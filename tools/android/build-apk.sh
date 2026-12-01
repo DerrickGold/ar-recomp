@@ -120,7 +120,8 @@ cp "$ROOT/diorama-layers.ini" "$ROOT/action-effects.ini" "$ASSETS/"
 (
   cd "$ASSETS"
   find . -type f ! -name android-assets.txt | sed 's|^\./||' | LC_ALL=C sort > "$WORK/asset-files.txt"
-  STAMP=$(xargs shasum -a 256 < "$WORK/asset-files.txt" | shasum -a 256 | cut -c1-16)
+  # NUL-split so asset names with spaces hash as one path each.
+  STAMP=$(tr '\n' '\0' < "$WORK/asset-files.txt" | xargs -0 shasum -a 256 | shasum -a 256 | cut -c1-16)
   { echo "stamp $STAMP"; cat "$WORK/asset-files.txt"; } > android-assets.txt
 )
 

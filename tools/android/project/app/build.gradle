@@ -32,6 +32,10 @@ android {
     androidResources {
         // The ROM and seed data must reach SDL_LoadFile byte-for-byte.
         noCompress += ['sfc', 'ini', 'ttf', 'otf', 'txt', 'armedia']
+        // AAPT's default ignore list minus '.*', which also drops dot-folders and
+        // so left game-assets/mods/.bundled/ out of the APK (issue #10).
+        // build-apk.sh already skips dotfiles when it stages assets.
+        ignoreAssetsPattern = '!.svn:!.git:!.ds_store:!*.scc:<dir>_*:!CVS:!thumbs.db:!picasa.ini:!*~'
     }
     lint { abortOnError = false }
 }

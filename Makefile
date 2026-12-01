@@ -208,10 +208,10 @@ config.ini:
 	@echo "seeded $@ from $(CONFIG_TEMPLATE)"
 
 dev: config.ini
-	go -C installer run ./cmd/actraiser-builder native-source --root .. --rom $(ROM)
+	go -C installer run ./cmd/actraiser-builder native-source --root .. --rom "$(ROM)"
 	@if [ -z "$$(ls src/gen/*.c 2>/dev/null)" ]; then \
 	  echo "=== regenerating (src/gen is empty) ==="; \
-	  go -C snesrecomp-go run ./cmd/snesbuild regen --root .. --rom $(ROM) --allow-stubs; \
+	  go -C snesrecomp-go run ./cmd/snesbuild regen --root .. --rom "$(ROM)" --allow-stubs; \
 	fi
 	cmake --preset play
 	cmake --build --preset play
@@ -221,15 +221,15 @@ dev: config.ini
 # without the Builder. Needs JDK 17 and the Android SDK/NDK listed in
 # tools/android/build-apk.sh. INSTALL=1 also installs and launches it over adb.
 android:
-	go -C installer run ./cmd/actraiser-builder native-source --root .. --rom $(ROM)
+	go -C installer run ./cmd/actraiser-builder native-source --root .. --rom "$(ROM)"
 	@if [ -z "$$(ls src/gen/*.c 2>/dev/null)" ]; then \
 	  echo "=== regenerating (src/gen is empty) ==="; \
-	  go -C snesrecomp-go run ./cmd/snesbuild regen --root .. --rom $(ROM) --allow-stubs; \
+	  go -C snesrecomp-go run ./cmd/snesbuild regen --root .. --rom "$(ROM)" --allow-stubs; \
 	fi
 	go -C snesrecomp-go build -o build/snesbuild ./cmd/snesbuild
 	@snesrecomp-go/build/snesbuild toolchain status --root . >/dev/null 2>&1 || \
 	  snesrecomp-go/build/snesbuild toolchain fetch --root .
-	tools/android/build-apk.sh --rom $(ROM) $(if $(filter 1,$(INSTALL)),--install)
+	tools/android/build-apk.sh --rom "$(ROM)" $(if $(filter 1,$(INSTALL)),--install)
 
 RELEASE_OPTIONS = -DBUILDER_LEGACY_ARCHIVES=$(if $(filter 0,$(DESKTOP)),ON,OFF) -DBUILDER_KEEP_BUILD=$(if $(KEEP_BUILD),ON,OFF)
 RELEASE_OPTIONS += $(if $(RELEASE_VERSION),$(call shell_quote,-DSNESBUILD_VERSION=$(RELEASE_VERSION)))
@@ -265,10 +265,10 @@ $(addprefix release-checked-,$(RELEASE_TARGETS)): release-checked-%: check-relea
 CROSS_TARGETS := x86_64-windows-gnu
 
 check-cross:
-	go -C installer run ./cmd/actraiser-builder native-source --root .. --rom $(ROM)
+	go -C installer run ./cmd/actraiser-builder native-source --root .. --rom "$(ROM)"
 	@if [ -z "$$(ls src/gen/*.c 2>/dev/null)" ]; then \
 	  echo "=== regenerating (src/gen is empty) ==="; \
-	  go -C snesrecomp-go run ./cmd/snesbuild regen --root .. --rom $(ROM) --allow-stubs || exit 1; \
+	  go -C snesrecomp-go run ./cmd/snesbuild regen --root .. --rom "$(ROM)" --allow-stubs || exit 1; \
 	fi
 	go -C snesrecomp-go build -o build/snesbuild ./cmd/snesbuild
 	@./snesrecomp-go/build/snesbuild toolchain fetch --root .

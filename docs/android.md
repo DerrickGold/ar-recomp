@@ -42,6 +42,10 @@ From the repository root:
 make android ROM=/absolute/path/to/your-usa-rom.sfc
 ```
 
+If the path contains spaces or brackets, as in the No-Intro name
+`ActRaiser (USA).sfc`, put quotes around it:
+`make android ROM="$HOME/roms/ActRaiser (USA).sfc"`.
+
 This prepares the native US language source, generates the game code if
 `src/gen/` is empty, cross-compiles the game for Android, and packages
 `build/android/ActRaiserRecomp-debug.apk`. The first build downloads the pinned
@@ -105,8 +109,10 @@ before uninstalling or switching computers.
 
 ## Known limitations
 
-- The first time an action stage starts in each session, the game can pause
-  for a few seconds while the GPU driver compiles its effect shaders.
+- The game prepares its shaders at launch, behind a loading indicator. On some
+  phones this takes several seconds. With **Action 3D** set to **Voxel 3D
+  (WIP)**, a second loading screen prepares that mode's shaders once per
+  session.
 - Android may close the game while it is in the background. Save in-game before
   switching away for long.
 - Only arm64 devices are supported. x86_64 emulators and Chromebooks are not.
