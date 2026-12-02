@@ -569,6 +569,8 @@ void advanceVoiceStream(DspState& dsp, std::span<const std::uint8_t, 65536> ram,
   const std::uint32_t position = v.pitchCounter & kGroupPositionMask;
   std::uint32_t advanced = position + step;
   if (advanced > kMaxGroupPosition) advanced = kMaxGroupPosition;
+  if (dsp.tap.advanced != nullptr)
+    dsp.tap.advanced(dsp.tap.context, voice, advanced - position);
   const std::uint32_t passed = (advanced >> 12) - (position >> 12);
   if (passed > v.pendingCount) {
     // A clamp-grade drain can reach a group's second pair one advance after
@@ -809,6 +811,8 @@ static void loadStartPointer(DspState& dsp, std::span<const std::uint8_t, 65536>
   v.brrAddress = start;
   v.decoderAddress = start;
   v.headerAddress = start;
+  if (dsp.tap.started != nullptr)
+    dsp.tap.started(dsp.tap.context, voice, voiceSourceNumber(dsp, voice), start);
 }
 
 // Primes a keyed voice's stream from its start block: decodes the block's
@@ -885,6 +889,17 @@ void tickDspSample(DspState& dsp) noexcept {
 // is FLG bit 7. Writes VxOUTX;
 // advances the stream and the envelope (or the key-on countdown). Extracted so the
 // frame-at-once path and the per-slot schedule compute a voice bit-for-bit alike.
+// The sample a voice folds into the mix: the host tap's substitute when one is
+// bound to this voice, otherwise the native sample. Noise voices are never
+// substituted.
+static int mixSample(DspState& dsp, std::size_t voice, bool noise, int sample) noexcept {
+  std::int16_t substitute = 0;
+  if (!noise && dsp.tap.sample != nullptr &&
+      dsp.tap.sample(dsp.tap.context, voice, &substitute))
+    return substitute;
+  return sample;
+}
+
 static int computeVoiceAmplitude(DspState& dsp, std::span<const std::uint8_t, 65536> ram,
                                  std::size_t voice, int prevAmplitude, bool softReset) noexcept {
   VoiceState& v = dsp.voices[voice];
@@ -923,6 +938,7 @@ static int computeVoiceAmplitude(DspState& dsp, std::span<const std::uint8_t, 65
   const bool keyOnConsumedThisSample = v.konDelay == kKeyOnStartupCalls;
 
   int amplitude;
+  int mixAmplitude = 0;
   if (v.restartPending) {
     // The final pre-key-on sample. The keying poll consumed a full restart for
     // this voice and armed its countdown, but the stream, envelope and phase
@@ -942,6 +958,7 @@ static int computeVoiceAmplitude(DspState& dsp, std::span<const std::uint8_t, 65
     const bool noise = ((dsp.latchedNon >> voice) & 1) != 0;
     const int sample = noise ? dsp.noiseLevel : interpolatedSample(dsp, voice);
     amplitude = (sample * static_cast<int>(v.envelope)) >> 11;
+    mixAmplitude = (mixSample(dsp, voice, noise, sample) * static_cast<int>(v.envelope)) >> 11;
     // The standing envelope takes this sample's own update before the restart
     // reads it — a header standing End+Mute kills it, otherwise the selected
     // mode runs once — so whether the startup walks or holds is decided by
@@ -992,6 +1009,7 @@ static int computeVoiceAmplitude(DspState& dsp, std::span<const std::uint8_t, 65
       const bool noise = ((dsp.latchedNon >> voice) & 1) != 0;
       const int sample = noise ? dsp.noiseLevel : interpolatedSample(dsp, voice);
       amplitude = (sample * static_cast<int>(v.envelope)) >> 11;
+      mixAmplitude = (mixSample(dsp, voice, noise, sample) * static_cast<int>(v.envelope)) >> 11;
     }
     v.envelope = 0;
     dsp[voiceRegister(voice, kVoiceEnvx)] = 0;
@@ -1051,8 +1069,10 @@ static int computeVoiceAmplitude(DspState& dsp, std::span<const std::uint8_t, 65
     // reaches the output a sample after the register driving it is read.
     const auto envelope = static_cast<int>(v.envelope);
     amplitude = (sample * envelope) >> 11;
+    mixAmplitude = (mixSample(dsp, voice, noise, sample) * envelope) >> 11;
     stepVoiceEnvelope(dsp, voice, headerEndMute);
   }
+  dsp.voiceMixAmplitude[voice] = mixAmplitude;
 
   // VxOUTX returns the high byte of the 15-bit amplitude (-128..+127).
   dsp[voiceRegister(voice, kVoiceOutx)] = static_cast<std::uint8_t>((amplitude >> 7) & 0xFF);
@@ -1063,7 +1083,7 @@ static int computeVoiceAmplitude(DspState& dsp, std::span<const std::uint8_t, 65
 // through its left volume (the S4 slot's work), clamping to signed 16 bits.
 static void applyVoiceLeft(DspState& dsp, std::size_t voice) noexcept {
   const int vol = static_cast<std::int8_t>(dsp[voiceRegister(voice, kVoiceVolLeft)]);
-  const int send = (dsp.voiceAmplitude[voice] * vol) >> 6;
+  const int send = (dsp.voiceMixAmplitude[voice] * vol) >> 6;
   dsp.mixLeft = clampSigned16(dsp.mixLeft + send);
   if (((dsp.latchedEon >> voice) & 1) != 0)
     dsp.echoSendLeft = clampSigned16(dsp.echoSendLeft + send);
@@ -1072,7 +1092,7 @@ static void applyVoiceLeft(DspState& dsp, std::size_t voice) noexcept {
 // The S5 slot's work — the same fold for the right channel.
 static void applyVoiceRight(DspState& dsp, std::size_t voice) noexcept {
   const int vol = static_cast<std::int8_t>(dsp[voiceRegister(voice, kVoiceVolRight)]);
-  const int send = (dsp.voiceAmplitude[voice] * vol) >> 6;
+  const int send = (dsp.voiceMixAmplitude[voice] * vol) >> 6;
   dsp.mixRight = clampSigned16(dsp.mixRight + send);
   if (((dsp.latchedEon >> voice) & 1) != 0)
     dsp.echoSendRight = clampSigned16(dsp.echoSendRight + send);
@@ -1120,8 +1140,9 @@ static StereoFrame stepDspSampleAtomic(DspState& dsp, std::span<const std::uint8
     dsp.preparedEnvx[voice] = dsp[voiceRegister(voice, kVoiceEnvx)];
     const int volLeft = static_cast<std::int8_t>(dsp[voiceRegister(voice, kVoiceVolLeft)]);
     const int volRight = static_cast<std::int8_t>(dsp[voiceRegister(voice, kVoiceVolRight)]);
-    const int sendLeft = (amplitude * volLeft) >> 6;
-    const int sendRight = (amplitude * volRight) >> 6;
+    const int mixAmplitude = dsp.voiceMixAmplitude[voice];
+    const int sendLeft = (mixAmplitude * volLeft) >> 6;
+    const int sendRight = (mixAmplitude * volRight) >> 6;
     left = clampSigned16(left + sendLeft);
     right = clampSigned16(right + sendRight);
     if (((dsp.latchedEon >> voice) & 1) != 0) {

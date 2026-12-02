@@ -1,6 +1,7 @@
 #include "snes/dsp.h"
 #include "snes/dsp_accuracy_bridge.h"
 #include "snes/saveload.h"
+#include "snesrecomp/runner/sample_replacement.h"
 
 #include <stdbool.h>
 #include <stdint.h>
@@ -460,6 +461,179 @@ done:
     dsp_setExtendedVoicesEnabled(false); dsp_setBusGains(100, 100);
 }
 
+static void test_sample_replacement(void) {
+    static const uint8_t looped[11] = {0x03, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0};
+    static int16_t steady[64];
+    static const int16_t brief[4] = {8000, 8000, 8000, 8000};
+    uint8_t vector_ram[0x10000];
+    uint8_t native_ram[0x10000], swapped_ram[0x10000], other_ram[0x10000];
+    uint8_t sfx_ram[0x10000], brief_ram[0x10000], virtual_ram[0x10000];
+    uint64_t identity = 0u;
+    SrSampleReplacement entry;
+    Dsp *native = new_dsp(native_ram);
+    Dsp *swapped = new_dsp(swapped_ram);
+    Dsp *other = new_dsp(other_ram);
+    Dsp *sfx = new_dsp(sfx_ram);
+    Dsp *brief_dsp = new_dsp(brief_ram);
+    Dsp *virtual_dsp = new_dsp(virtual_ram);
+    Dsp *all[6] = {native, swapped, other, sfx, brief_dsp, virtual_dsp};
+    uint8_t *rams[6] = {native_ram, swapped_ram, other_ram, sfx_ram,
+                        brief_ram, virtual_ram};
+    bool registers_match = true;
+
+    memset(vector_ram, 0, sizeof(vector_ram));
+    memcpy(vector_ram + 0x1000u, looped, 9u);
+    check(dsp_brrSampleIdentity(vector_ram, 0x1000u, 0x1000u, &identity) &&
+              identity == UINT64_C(0xf93f2ed424c34ea2),
+          "sample identity matches the looped reference vector");
+    vector_ram[0x2000u] = 0xb0u;
+    memset(vector_ram + 0x2001u, 0x12, 8u);
+    vector_ram[0x2009u] = 0xb1u;
+    memset(vector_ram + 0x200au, 0x34, 8u);
+    check(dsp_brrSampleIdentity(vector_ram, 0x2000u, 0x1234u, &identity) &&
+              identity == UINT64_C(0xaaf46009b57b1f00),
+          "sample identity matches the one-shot reference vector");
+    memset(vector_ram, 0, sizeof(vector_ram));
+    check(!dsp_brrSampleIdentity(vector_ram, 0xfff0u, 0u, &identity),
+          "a stream with no end block has no identity");
+
+    for (unsigned index = 0u; index < 6u; ++index) {
+        if (all[index] == NULL) goto done;
+        install_looping_brr(rams[index], 2u, 0x0300u);
+        dsp_write(all[index], 0x5du, 2u);
+    }
+    for (unsigned index = 0u; index < 64u; ++index) steady[index] = 8000;
+    check(dsp_brrSampleIdentity(native_ram, 0x0300u, 0x0300u, &identity),
+          "the installed sample has an identity");
+    memset(&entry, 0, sizeof(entry));
+    entry.identity = identity;
+    entry.frames = steady;
+    entry.frame_count = 64u;
+    entry.loop_start = 0u;
+    entry.loop_end = 64u;
+    entry.bus_mask = SR_SAMPLE_REPLACEMENT_BUS_MUSIC;
+    entry.step_q32 = UINT64_C(1) << 32;
+
+    /* Matching identity on the music bus. */
+    dsp_setSampleReplacements(swapped, &entry, 1u);
+    configure_voice(native, 0, kDspVoiceBus_Music, true);
+    configure_voice(swapped, 0, kDspVoiceBus_Music, true);
+    for (unsigned sample = 0u; sample < 48u; ++sample) {
+        run_samples(native, 1u);
+        run_samples(swapped, 1u);
+        if (dsp_read(native, 0x7cu) != dsp_read(swapped, 0x7cu) ||
+            dsp_read(native, 0x08u) != dsp_read(swapped, 0x08u) ||
+            dsp_read(native, 0x09u) != dsp_read(swapped, 0x09u))
+            registers_match = false;
+    }
+    check(registers_match,
+          "ENDX, ENVX and OUTX are unchanged by a replacement");
+    check(swapped->sampleBuffer[40u * 2u] != native->sampleBuffer[40u * 2u] &&
+              swapped->sampleBuffer[40u * 2u] != 0,
+          "a matching replacement changes the mix");
+    check(swapped->sampleBuffer[40u * 2u] == swapped->sampleBuffer[44u * 2u] &&
+              swapped->sampleBuffer[40u * 2u + 1u] ==
+                  swapped->sampleBuffer[44u * 2u + 1u],
+          "a constant looped replacement holds a constant level");
+
+    /* The SNES filter option holds the same steady level. */
+    {
+        uint8_t gauss_ram[0x10000];
+        Dsp *gauss = new_dsp(gauss_ram);
+        if (gauss != NULL) {
+            install_looping_brr(gauss_ram, 2u, 0x0300u);
+            dsp_write(gauss, 0x5du, 2u);
+            entry.interpolation = SR_SAMPLE_REPLACEMENT_INTERPOLATION_GAUSSIAN;
+            dsp_setSampleReplacements(gauss, &entry, 1u);
+            configure_voice(gauss, 0, kDspVoiceBus_Music, true);
+            run_samples(gauss, 48u);
+            check(gauss->sampleBuffer[40u * 2u] != 0 &&
+                      abs(gauss->sampleBuffer[40u * 2u] -
+                          swapped->sampleBuffer[40u * 2u]) <= 64 &&
+                      gauss->sampleBuffer[40u * 2u] ==
+                          gauss->sampleBuffer[44u * 2u],
+                  "gaussian interpolation matches the cubic steady level");
+            /* Three full-scale samples in a row wrap inside the hardware
+             * filter itself; a replacement must not reach that. */
+            {
+                static int16_t loud[64];
+                static const int16_t full_window[4] = {16383, 16383, 16383,
+                                                       16383};
+                bool wrapped = false;
+                check(sr_dsp_accuracy_gauss(full_window, 0u) < 0,
+                      "the hardware filter wraps on a full-scale window");
+                for (unsigned index = 0u; index < 64u; ++index)
+                    loud[index] = 32767;
+                entry.frames = loud;
+                dsp_setSampleReplacements(gauss, &entry, 1u);
+                control_voice(gauss, 0, 0x4cu, true);
+                run_samples(gauss, 200u);
+                /* Left volume is positive, so a wrap shows as a negative
+                 * left sample. */
+                for (unsigned index = 1u; index <= 64u; ++index)
+                    if (gauss->sampleBuffer[((gauss->sampleWrite - index) &
+                                             (DSP_SAMPLE_RING - 1u)) * 2u] < 0)
+                        wrapped = true;
+                check(!wrapped,
+                      "a full-scale gaussian replacement never wraps");
+                entry.frames = steady;
+            }
+            entry.interpolation = SR_SAMPLE_REPLACEMENT_INTERPOLATION_CUBIC;
+            dsp_setSampleReplacements(gauss, NULL, 0u);
+            dsp_free(gauss);
+        }
+    }
+
+    /* A set that matches nothing leaves the output untouched. */
+    entry.identity = identity ^ 1u;
+    dsp_setSampleReplacements(other, &entry, 1u);
+    configure_voice(other, 0, kDspVoiceBus_Music, true);
+    run_samples(other, 48u);
+    check(memcmp(other->sampleBuffer, native->sampleBuffer,
+                 48u * 2u * sizeof(native->sampleBuffer[0])) == 0,
+          "an unmatched replacement set leaves the output identical");
+
+    /* The bus mask keeps a music replacement off an effect voice. */
+    entry.identity = identity;
+    dsp_setSampleReplacements(sfx, &entry, 1u);
+    configure_voice(sfx, 0, kDspVoiceBus_Sfx, true);
+    run_samples(sfx, 48u);
+    check(memcmp(sfx->sampleBuffer, native->sampleBuffer,
+                 48u * 2u * sizeof(native->sampleBuffer[0])) == 0,
+          "a music-only replacement does not apply to an effect voice");
+
+    /* A one-shot replacement goes silent once it has played. */
+    entry.frames = brief;
+    entry.frame_count = 4u;
+    entry.loop_end = 0u;
+    dsp_setSampleReplacements(brief_dsp, &entry, 1u);
+    configure_voice(brief_dsp, 0, kDspVoiceBus_Music, false);
+    run_samples(brief_dsp, 48u);
+    check(brief_dsp->sampleBuffer[40u * 2u] == 0 &&
+              brief_dsp->sampleBuffer[40u * 2u + 1u] == 0,
+          "a one-shot replacement is silent after its last frame");
+
+    /* Extended voices use the same substitution. */
+    entry.frames = steady;
+    entry.frame_count = 64u;
+    entry.loop_end = 64u;
+    entry.bus_mask = SR_SAMPLE_REPLACEMENT_BUS_ALL;
+    dsp_setExtendedVoicesEnabled(true);
+    dsp_setSampleReplacements(virtual_dsp, &entry, 1u);
+    configure_voice(virtual_dsp, 8, kDspVoiceBus_Sfx, false);
+    control_voice(virtual_dsp, 8, 0x4cu, true);
+    run_samples(virtual_dsp, 48u);
+    check(virtual_dsp->sampleBuffer[40u * 2u] ==
+              swapped->sampleBuffer[40u * 2u],
+          "an extended voice plays the replacement at the same level");
+done:
+    for (unsigned index = 0u; index < 6u; ++index) {
+        if (all[index] != NULL) dsp_setSampleReplacements(all[index], NULL, 0u);
+        dsp_free(all[index]);
+    }
+    dsp_setExtendedVoicesEnabled(false);
+}
+
 int main(void) {
     dsp_setExtendedVoicesEnabled(false);
     dsp_setMusicBusMuted(false);
@@ -471,6 +645,7 @@ int main(void) {
     test_every_slot_continuation();
     test_effect_bank_slot_and_echo_parity();
     test_batched_clock_equivalence();
+    test_sample_replacement();
     if (failures != 0) {
         fprintf(stderr, "runtime DSP: %d failure(s)\n", failures);
         return 1;

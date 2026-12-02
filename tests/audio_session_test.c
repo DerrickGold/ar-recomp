@@ -60,6 +60,15 @@ void HostAudio_SetMasterVolumePercent(int percent) { Record('V'); }
 bool HostAudio_SetEnabled(bool enabled) { Record('A'); return true; }
 void NativeAudioMixer_ApplySettings(void) { Record('N'); }
 void MusicReplacements_ApplySetting(void) { Record('B'); }
+int InstrumentReplacements_LoadWithOverlay(const char *path,
+                                           const char *overlay) {
+  (void)path;
+  (void)overlay;
+  return 0;
+}
+void InstrumentReplacements_ApplySetting(void) {}
+void InstrumentReplacements_FrameTick(void) {}
+void InstrumentReplacements_Shutdown(void) {}
 void SessionFatal_RequestKind(SessionFailureKind kind, const char *format, ...) {
   assert(kind == kSessionFailure_AudioDevice);
   ++s_failures;

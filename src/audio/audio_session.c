@@ -12,6 +12,7 @@
 #include "audio/native_audio_extension.h"
 #include "audio/native_audio_mixer.h"
 #include "host/host_audio.h"
+#include "replacements/instrument_replacements.h"
 #include "replacements/music_replacements.h"
 #include "snesrecomp/game/types.h"
 
@@ -29,6 +30,9 @@ void AudioSession_Begin(void) {
     MusicReplacements_LoadWithOverlay("game-assets/manifest.ini",
                                      "game-assets/mods-active.ini");
   MusicReplacements_InstallHooks();
+  /* Instrument packs share the Enhanced music switch and both manifests. */
+  InstrumentReplacements_LoadWithOverlay("game-assets/manifest.ini",
+                                         "game-assets/mods-active.ini");
   NativeAudioExtension_Install();
   NativeAudioMixer_Install();
   AudioPresentationPolicy_Reset();
@@ -65,6 +69,7 @@ void AudioSession_AfterTicks(void) {
   /* Music replacement live policy (setting toggled off mid-song) takes its
    * own APU lock. Neither operation runs under a session-wide lock. */
   MusicReplacements_FrameTick();
+  InstrumentReplacements_FrameTick();
 }
 
 /* One application-level host-pause edge owns both transport layers. The order
@@ -89,6 +94,7 @@ void AudioSession_SetPaused(bool paused) {
 void AudioSession_End(void) {
   HostAudio_Shutdown();
   MusicReplacements_Shutdown();
+  InstrumentReplacements_Shutdown();
 }
 
 void AudioSession_ApplySetting(const SettingDesc *desc) {
@@ -99,6 +105,8 @@ void AudioSession_ApplySetting(const SettingDesc *desc) {
     NativeAudioMixer_ApplySettings();
   if (desc->field == &g_settings.audio_enabled)
     (void)HostAudio_SetEnabled(g_settings.audio_enabled);
-  if (desc->field == &g_settings.music_replacements)
+  if (desc->field == &g_settings.music_replacements) {
     MusicReplacements_ApplySetting();
+    InstrumentReplacements_ApplySetting();
+  }
 }

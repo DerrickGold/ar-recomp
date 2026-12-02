@@ -60,6 +60,15 @@ void sr_dsp_accuracy_saveload(SrDspAccuracy *accuracy, SaveLoadInfo *info);
 void sr_dsp_accuracy_write_semantic_v2(
     const SrDspAccuracy *accuracy, SnesSemanticWriter *writer);
 
+struct SrSampleReplacement;
+typedef const struct SrSampleReplacement *(*SrDspReplacementResolver)(
+    void *context, int channel, uint8_t srcn, uint16_t start);
+/* Install (or with a null resolver, remove) the host sample substitution.
+ * Every voice's current binding is dropped; a sounding voice plays its
+ * original sample until its next key-on. */
+void sr_dsp_accuracy_set_replacement_resolver(
+    SrDspAccuracy *accuracy, SrDspReplacementResolver resolver, void *context);
+
 void sr_dsp_accuracy_decode_brr(const uint8_t block[9], int16_t old,
                                 int16_t older, int16_t samples[16]);
 int16_t sr_dsp_accuracy_gauss(const int16_t window[4], uint8_t index);

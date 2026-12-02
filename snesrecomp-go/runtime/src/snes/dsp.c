@@ -227,6 +227,112 @@ void dsp_syncAccuracyMirrors(Dsp *dsp) {
     sync_accuracy_voice_mirrors(dsp);
 }
 
+/* --- Host sample replacement --------------------------------------------
+ * A configured entry is bound to a voice when the voice starts a sample with
+ * a matching identity on an allowed bus. Identities are cached by directory
+ * entry because hashing walks the whole BRR stream. */
+enum { kSampleIdentityCacheSize = 64 };
+
+typedef struct SampleIdentityCacheEntry {
+    uint16_t start;
+    uint16_t loop;
+    bool used;
+    bool valid;
+    uint64_t identity;
+} SampleIdentityCacheEntry;
+
+static const SrSampleReplacement *s_sample_replacements;
+static uint32_t s_sample_replacement_count;
+static SampleIdentityCacheEntry s_sample_identity_cache[kSampleIdentityCacheSize];
+static uint32_t s_sample_identity_next;
+
+bool dsp_brrSampleIdentity(const uint8_t *aram, uint16_t start, uint16_t loop,
+                           uint64_t *identity) {
+    uint64_t hash = UINT64_C(0xcbf29ce484222325);
+    uint32_t address = start;
+    uint8_t header;
+    uint16_t offset;
+    if (aram == NULL || identity == NULL) return false;
+    for (;;) {
+        if (address + 9u > 0x10000u) return false;
+        header = aram[address];
+        for (uint32_t index = 0u; index < 9u; ++index) {
+            hash ^= aram[address + index];
+            hash *= UINT64_C(0x100000001b3);
+        }
+        address += 9u;
+        if ((header & 1u) != 0u) break;
+    }
+    offset = (header & 2u) != 0u ? (uint16_t)(loop - start) : 0xffffu;
+    hash ^= (uint8_t)offset;
+    hash *= UINT64_C(0x100000001b3);
+    hash ^= (uint8_t)(offset >> 8);
+    hash *= UINT64_C(0x100000001b3);
+    *identity = hash;
+    return true;
+}
+
+void dsp_invalidateSampleIdentities(void) {
+    memset(s_sample_identity_cache, 0, sizeof(s_sample_identity_cache));
+    s_sample_identity_next = 0u;
+}
+
+static bool cached_sample_identity(const uint8_t *aram, uint16_t start,
+                                   uint16_t loop, uint64_t *identity) {
+    SampleIdentityCacheEntry *entry;
+    for (uint32_t index = 0u; index < kSampleIdentityCacheSize; ++index) {
+        entry = &s_sample_identity_cache[index];
+        if (entry->used && entry->start == start && entry->loop == loop) {
+            *identity = entry->identity;
+            return entry->valid;
+        }
+    }
+    entry = &s_sample_identity_cache[s_sample_identity_next];
+    s_sample_identity_next =
+        (s_sample_identity_next + 1u) % kSampleIdentityCacheSize;
+    entry->start = start;
+    entry->loop = loop;
+    entry->used = true;
+    entry->valid = dsp_brrSampleIdentity(aram, start, loop, &entry->identity);
+    *identity = entry->identity;
+    return entry->valid;
+}
+
+static const SrSampleReplacement *resolve_sample_replacement(
+        void *context, int channel, uint8_t srcn, uint16_t start) {
+    const Dsp *dsp = (const Dsp *)context;
+    uint16_t directory;
+    uint16_t loop;
+    uint64_t identity;
+    uint8_t bus_bit;
+    if (dsp == NULL || s_sample_replacement_count == 0u || channel < 0 ||
+        channel >= kDspMaximumVoiceCount)
+        return NULL;
+    directory = (uint16_t)(dsp->dirPage + 4u * srcn + 2u);
+    loop = (uint16_t)(dsp->apu_ram[directory] |
+                      ((uint16_t)dsp->apu_ram[(uint16_t)(directory + 1u)] << 8));
+    if (!cached_sample_identity(dsp->apu_ram, start, loop, &identity))
+        return NULL;
+    bus_bit = (uint8_t)(1u << dsp->voiceBus[channel]);
+    for (uint32_t index = 0u; index < s_sample_replacement_count; ++index) {
+        const SrSampleReplacement *entry = &s_sample_replacements[index];
+        if (entry->identity == identity && (entry->bus_mask & bus_bit) != 0u)
+            return entry;
+    }
+    return NULL;
+}
+
+void dsp_setSampleReplacements(Dsp *dsp, const SrSampleReplacement *entries,
+                               uint32_t count) {
+    if (dsp == NULL || dsp->accuracy == NULL) return;
+    if (entries == NULL) count = 0u;
+    s_sample_replacements = count != 0u ? entries : NULL;
+    s_sample_replacement_count = count;
+    sr_dsp_accuracy_set_replacement_resolver(
+        (SrDspAccuracy *)dsp->accuracy,
+        count != 0u ? resolve_sample_replacement : NULL, dsp);
+}
+
 Dsp *dsp_init(uint8_t *ram) {
     Dsp *dsp;
     if (ram == NULL) return NULL;
@@ -296,6 +402,7 @@ void dsp_saveload(Dsp *dsp, SaveLoadInfo *info) {
     saveload_u32(info, &dsp->sampleWrite);
     saveload_u32(info, &dsp->sampleRead);
     if (!info->saving && !info->failed) {
+        dsp_invalidateSampleIdentities();
         dsp_syncAccuracyMirrors(dsp);
         dsp_refreshMixControls(dsp);
     }

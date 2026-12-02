@@ -53,6 +53,13 @@
         const result = await request("rom-selection", options);
         operationStatus = null;
         await Promise.all([load(), onSelectionChanged()]);
+        if (result.bonus) {
+          // A recognised bonus ROM adds its own entry and leaves the entry it
+          // was chosen under free for the game ROM.
+          operationStatus = {key: "builder.roms.bonus_found_" + result.bonusState};
+          if (result.bonusState === "installed") document.dispatchEvent(new Event("workshop:content-imported"));
+          render();
+        }
         if (result.unavailable?.length) {
           const args = {names: result.unavailable.join(", ")};
           fail(new Error(ui.text("builder.roms.unavailable", args)), "Select ROMs");
@@ -112,7 +119,7 @@
       const browseID = restoreFocus && focused.closest(".rom-slot-card")?.querySelector(".rom-slot").id;
       const cards = inventory.map(entry => {
         const label = ui.text(releaseLabel(entry.id));
-        const purpose = entry.id === "us" ? "main" : entry.id === "ar2-us" ? "sequel" : "region";
+        const purpose = entry.bonus ? "bonus" : entry.id === "us" ? "main" : entry.id === "ar2-us" ? "sequel" : "region";
         const card = document.createElement("div");
         card.className = "rom-slot-card";
         card.dataset.bigRow = "";
@@ -128,6 +135,8 @@
         const status = document.createElement("small");
         status.className = "rom-slot-status";
         const states = [];
+        // The bonus entry appears only once its ROM has been recognised.
+        if (entry.bonus) states.push(ui.text("builder.roms.bonus_" + entry.bonus));
         if (entry.selected) states.push(ui.text(entry.origin === "launcher" ?
           "builder.roms.from_launcher" : "builder.roms.selected", {name: entry.selected}));
         if (entry.found && entry.found !== entry.selected) states.push(ui.text("builder.roms.found", {name: entry.found}));

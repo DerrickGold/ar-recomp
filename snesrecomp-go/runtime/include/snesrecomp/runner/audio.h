@@ -6,6 +6,7 @@
 #pragma once
 
 #include "snesrecomp/runner/base.h"
+#include "snesrecomp/runner/sample_replacement.h"
 
 #ifdef __cplusplus
 extern "C" {

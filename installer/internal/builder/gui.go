@@ -315,7 +315,10 @@ type application struct {
 	firstBuildAttempted bool
 	romChoices          map[string]romChoice
 	romIssues           []string
-	playResult          error
+	// marioPaintPending holds a recognised Mario Paint ROM until a game
+	// folder exists to install its instrument pack into.
+	marioPaintPending []byte
+	playResult        error
 	// slimBytes caches MeasureSlim's walk. Refreshed only when the size can
 	// have changed -- session start, after a build, after a cleanup -- because
 	// Detect runs at the poll interval and must not walk the tree.

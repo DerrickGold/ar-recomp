@@ -4,6 +4,7 @@
 
 extern "C" {
 #include "dsp.h"
+#include "snesrecomp/runner/sample_replacement.h"
 #include "support/audio_audit_internal.h"
 #include "saveload.h"
 #include "semantic_state.h"
@@ -45,7 +46,10 @@ std::uint8_t voiceRegister(int voice, std::uint8_t reg) noexcept {
 }
 
 void resetBank(DspState& state) noexcept {
+  // The host tap is embedder wiring, not emulated state: it survives a reset.
+  const DspState::VoiceTap tap = state.tap;
   state = DspState{};
+  state.tap = tap;
   state.regs[0x6C] = 0xE0;
 }
 
@@ -374,11 +378,153 @@ void semanticBankV2(SnesSemanticWriter *writer, const DspState& state) {
 
 }  // namespace
 
+// Playback state of one voice's host replacement sample. Never serialised:
+// after a state load every binding is dropped and a sounding voice plays its
+// original sample until its next key-on.
+struct ReplacementVoice {
+  const SrSampleReplacement* entry = nullptr;
+  std::uint64_t position = 0;  // 32.32 frames
+  bool ended = false;
+  bool looped = false;  // the position has wrapped at least once
+};
+
+struct ReplacementTapContext {
+  SrDspAccuracy* owner = nullptr;
+  int bank = 0;
+};
+
 struct SrDspAccuracy {
   std::array<DspState, kBankCount> banks{};
   std::uint8_t activeBankMask = 1u;
   bool extendedWasEnabled = false;
+  std::array<ReplacementVoice, kVoiceCount> replacement{};
+  std::array<ReplacementTapContext, kBankCount> tapContext{};
+  SrDspReplacementResolver resolver = nullptr;
+  void* resolverContext = nullptr;
 };
+
+namespace {
+
+ReplacementVoice& replacementVoice(void* context, std::size_t voice) noexcept {
+  auto* tap = static_cast<ReplacementTapContext*>(context);
+  return tap->owner->replacement[
+      static_cast<std::size_t>(tap->bank) * kVoicesPerBank + voice];
+}
+
+void replacementStarted(void* context, std::size_t voice, std::uint8_t srcn,
+                        std::uint16_t start) {
+  auto* tap = static_cast<ReplacementTapContext*>(context);
+  ReplacementVoice& state = replacementVoice(context, voice);
+  const int channel = tap->bank * kVoicesPerBank + static_cast<int>(voice);
+  state.entry = tap->owner->resolver != nullptr
+      ? tap->owner->resolver(tap->owner->resolverContext, channel, srcn, start)
+      : nullptr;
+  state.position = 0;
+  state.ended = false;
+  state.looped = false;
+}
+
+void replacementAdvanced(void* context, std::size_t voice,
+                         std::uint32_t delta) {
+  ReplacementVoice& state = replacementVoice(context, voice);
+  const SrSampleReplacement* entry = state.entry;
+  if (entry == nullptr || state.ended) return;
+  state.position += (static_cast<std::uint64_t>(delta) * entry->step_q32) >> 12;
+  if (entry->loop_end != 0) {
+    const std::uint64_t end = static_cast<std::uint64_t>(entry->loop_end) << 32;
+    if (state.position >= end) {
+      const std::uint64_t length =
+          static_cast<std::uint64_t>(entry->loop_end - entry->loop_start) << 32;
+      state.position = (static_cast<std::uint64_t>(entry->loop_start) << 32) +
+                       (state.position - end) % length;
+      state.looped = true;
+    }
+  } else if ((state.position >> 32) >= entry->frame_count) {
+    state.ended = true;
+  }
+}
+
+// One frame of the replacement, following the loop past its end and reading
+// silence beyond a one-shot.
+int replacementFrame(const SrSampleReplacement& entry, std::int64_t index,
+                     bool looped) noexcept {
+  // Inside the loop, the frame before the loop start is the loop's last one;
+  // reading the pre-loop frame there would click once per cycle.
+  if (looped && index < entry.loop_start)
+    index += entry.loop_end - entry.loop_start;
+  if (index < 0) index = 0;
+  if (entry.loop_end != 0 && index >= entry.loop_end) {
+    index = entry.loop_start +
+            (index - entry.loop_end) % (entry.loop_end - entry.loop_start);
+  }
+  if (index >= entry.frame_count) return 0;
+  return entry.frames[index];
+}
+
+bool replacementSample(void* context, std::size_t voice, std::int16_t* sample) {
+  ReplacementVoice& state = replacementVoice(context, voice);
+  const SrSampleReplacement* entry = state.entry;
+  if (entry == nullptr) return false;
+  if (state.ended) {
+    *sample = 0;
+    return true;
+  }
+  const auto index = static_cast<std::int64_t>(state.position >> 32);
+  // The core's own decoded samples are 15-bit. Halving 16-bit PCM puts a
+  // full-scale replacement at the level of a full-scale original sample.
+  const int p0 = replacementFrame(*entry, index - 1, state.looped) >> 1;
+  const int p1 = replacementFrame(*entry, index, state.looped) >> 1;
+  const int p2 = replacementFrame(*entry, index + 1, state.looped) >> 1;
+  const int p3 = replacementFrame(*entry, index + 2, state.looped) >> 1;
+  if (entry->interpolation == SR_SAMPLE_REPLACEMENT_INTERPOLATION_GAUSSIAN) {
+    // The hardware filter's middle addition wraps instead of saturating, and
+    // three full-scale samples in a row reach it. Original samples avoid
+    // that by construction; a replacement may not, so filter at half scale
+    // and double the result.
+    *sample = static_cast<std::int16_t>(2 * snaggletooth::gaussInterpolate(
+        SampleWindow{.newest = static_cast<std::int16_t>(p3 >> 1),
+                     .old = static_cast<std::int16_t>(p2 >> 1),
+                     .older = static_cast<std::int16_t>(p1 >> 1),
+                     .oldest = static_cast<std::int16_t>(p0 >> 1)},
+        static_cast<std::uint8_t>((state.position >> 24) & 0xFF)));
+    return true;
+  }
+  // Catmull-Rom in integers (fraction 1.15), so output is bit-identical on
+  // every host.
+  const std::int64_t t = static_cast<std::int64_t>((state.position >> 17) & 0x7FFF);
+  const std::int64_t a = -p0 + 3 * p1 - 3 * p2 + p3;
+  const std::int64_t b = 2 * p0 - 5 * p1 + 4 * p2 - p3;
+  const std::int64_t c = -p0 + p2;
+  std::int64_t value = ((a * t) >> 15) + b;
+  value = ((value * t) >> 15) + c;
+  value = ((value * t) >> 15) + 2 * p1;
+  *sample = static_cast<std::int16_t>(clamp16(static_cast<int>(value >> 1)));
+  return true;
+}
+
+void installReplacementTaps(SrDspAccuracy& accuracy) noexcept {
+  const bool enabled = accuracy.resolver != nullptr;
+  for (int bank = 0; bank < kBankCount; ++bank) {
+    accuracy.tapContext[bank] = ReplacementTapContext{&accuracy, bank};
+    DspState::VoiceTap& tap = accuracy.banks[bank].tap;
+    tap.context = enabled ? &accuracy.tapContext[bank] : nullptr;
+    tap.started = enabled ? replacementStarted : nullptr;
+    tap.advanced = enabled ? replacementAdvanced : nullptr;
+    tap.sample = enabled ? replacementSample : nullptr;
+    accuracy.banks[bank].voiceMixAmplitude = accuracy.banks[bank].voiceAmplitude;
+  }
+  accuracy.replacement = {};
+}
+
+}  // namespace
+
+extern "C" void sr_dsp_accuracy_set_replacement_resolver(
+    SrDspAccuracy *accuracy, SrDspReplacementResolver resolver, void *context) {
+  if (accuracy == nullptr) return;
+  accuracy->resolver = resolver;
+  accuracy->resolverContext = context;
+  installReplacementTaps(*accuracy);
+}
 
 extern "C" SrDspAccuracy *sr_dsp_accuracy_create(void) {
   void *storage = std::malloc(sizeof(SrDspAccuracy));
@@ -399,6 +545,7 @@ extern "C" void sr_dsp_accuracy_reset(SrDspAccuracy *accuracy) {
   for (auto& bank : accuracy->banks) resetBank(bank);
   accuracy->activeBankMask = 1u;
   accuracy->extendedWasEnabled = false;
+  installReplacementTaps(*accuracy);
 }
 
 extern "C" std::uint8_t sr_dsp_accuracy_read(
@@ -782,6 +929,9 @@ extern "C" void sr_dsp_accuracy_saveload(SrDspAccuracy *accuracy,
       if (!bankIsQuiescent(accuracy->banks[bank]))
         accuracy->activeBankMask |= static_cast<std::uint8_t>(1u << bank);
     }
+    // Replacement playback is not part of a snapshot: drop every binding and
+    // let the mix follow the restored native amplitudes.
+    installReplacementTaps(*accuracy);
   }
 }
 

@@ -129,6 +129,19 @@ void dsp_writeHardwareVoiceMask(Dsp *dsp, uint8_t address, uint8_t value,
 /* Private accuracy-unit seams. They are declared here because this is the
  * runner's device header, not part of the installed public ABI. */
 void dsp_refreshMixControls(Dsp *dsp);
+
+struct SrSampleReplacement;
+/* Host-side replacement samples (snesrecomp/runner/sample_replacement.h).
+ * Call with the APU lock held. `entries` stay caller-owned. */
+void dsp_setSampleReplacements(Dsp *dsp,
+                               const struct SrSampleReplacement *entries,
+                               uint32_t count);
+/* Forget cached sample identities after sample memory may have changed. */
+void dsp_invalidateSampleIdentities(void);
+/* FNV-1a 64 identity of the BRR sample at `start`; false when the stream has
+ * no end block. */
+bool dsp_brrSampleIdentity(const uint8_t *aram, uint16_t start, uint16_t loop,
+                           uint64_t *identity);
 void dsp_syncAccuracyMirrors(Dsp *dsp);
 
 extern bool g_dsp_extended_voices_enabled;

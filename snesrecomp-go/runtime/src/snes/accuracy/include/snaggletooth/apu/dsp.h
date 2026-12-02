@@ -472,6 +472,31 @@ struct DspState {
   // frame.
   std::array<int, 8> voiceAmplitude{};
 
+  // Project addition (not Snaggletooth, not emulated state): an optional host
+  // tap that lets the embedder substitute the sample a voice contributes to
+  // the mix and the echo send. The BRR stream, envelope, ENDX/ENVX/OUTX,
+  // pitch modulation and voiceAmplitude all stay native, so nothing the SPC
+  // program can observe changes. Never serialised and never hashed; a null
+  // callback means stock behaviour.
+  struct VoiceTap {
+    void* context = nullptr;
+    // The voice's start pointer was just read from the sample directory.
+    void (*started)(void* context, std::size_t voice, std::uint8_t srcn,
+                    std::uint16_t start) = nullptr;
+    // The stream advanced by `delta` (4.12 fixed point; 0x1000 = one sample).
+    void (*advanced)(void* context, std::size_t voice,
+                     std::uint32_t delta) = nullptr;
+    // Return true and write *sample to substitute this voice's mix sample.
+    bool (*sample)(void* context, std::size_t voice,
+                   std::int16_t* sample) = nullptr;
+  };
+  VoiceTap tap{};
+
+  // The amplitude each voice folds into the mix and the echo send. Equal to
+  // voiceAmplitude unless the tap substituted the sample. Not serialised: the
+  // embedder copies voiceAmplitude here after loading a state.
+  std::array<int, 8> voiceMixAmplitude{};
+
   // Each voice's amplitude from the sample BEFORE the one in voiceAmplitude —
   // the value the next voice's pitch modulation reads. A voice's compute moves
   // its standing amplitude here before overwriting it, so voice n's S3 scales its

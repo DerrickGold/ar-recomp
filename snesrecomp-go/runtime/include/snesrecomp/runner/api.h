@@ -226,7 +226,17 @@ typedef struct SnesRunnerApi {
     /** Resolve additive source overlap in completed capture guard columns. */
     SrResult (*resolve_ppu_capture_aprons)(
         SrRunnerHandle *runner, const SrPpuCaptureApronResolveRequest *request);
+    /** Replace original DSP samples by identity; a zero count clears. The
+     * entries and their frames stay caller-owned and must remain valid until
+     * the next call returns. Requires
+     * SR_RUNNER_CAP_AUDIO_SAMPLE_REPLACEMENT. */
+    SrResult (*configure_sample_replacements)(
+        SrRunnerHandle *runner, const SrSampleReplacementSet *set);
 } SnesRunnerApi;
+
+#define SNES_RUNNER_API_SAMPLE_REPLACEMENT_SIZE                           \
+    ((uint32_t)(offsetof(SnesRunnerApi, configure_sample_replacements) +  \
+                sizeof(((SnesRunnerApi *)0)->configure_sample_replacements)))
 
 #define SNES_RUNNER_API_PPU_CAPTURE_APRON_RESOLVE_SIZE \
     ((uint32_t)(offsetof(SnesRunnerApi, resolve_ppu_capture_aprons) + \

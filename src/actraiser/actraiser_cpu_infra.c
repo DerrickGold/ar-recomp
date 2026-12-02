@@ -4,6 +4,7 @@
 #include "snesrecomp/game/cpu.h"
 #include "replacements/hd_replacements.h"
 #include "audio/native_audio_mixer.h"
+#include "replacements/instrument_replacements.h"
 #include "audio/native_audio_extension.h"
 #include "replacements/music_replacements.h"
 #include "snesrecomp/runner.h"
@@ -95,6 +96,7 @@ static void ActRaiser_RunnerChanged(SrRunnerHandle *runner) {
   ActRaiserActionBg_BindRunner(runner);
   ActRaiser_WidescreenSpritesBindRunner(runner);
   NativeAudioMixer_BindRunner(runner);
+  InstrumentReplacements_BindRunner(runner);
 }
 
 static const RtlGameIdentity kActRaiserIdentity = {

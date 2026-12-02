@@ -12,6 +12,7 @@ import (
 
 	"github.com/DerrickGold/ar-recomp/installer/internal/ar2game"
 	"github.com/DerrickGold/ar-recomp/installer/internal/ar2master"
+	"github.com/DerrickGold/ar-recomp/installer/internal/mariopaint"
 	"github.com/DerrickGold/ar-recomp/installer/internal/regionalmedia"
 	"github.com/DerrickGold/ar-recomp/installer/internal/romset"
 )
@@ -44,10 +45,21 @@ func (app *application) selectUploadedROMs(w http.ResponseWriter, r *http.Reques
 	}
 	choices := make(map[string]romChoice)
 	unavailable := []string{}
+	bonusState := ""
 	for _, file := range files {
 		input, err := readUploadedROM(file)
 		if err != nil {
 			unavailable = append(unavailable, file.Filename)
+			continue
+		}
+		if marioPaintROM(input.Data) {
+			// Easter egg, accepted through any selector: it adds its own
+			// checklist entry and leaves the entry it was chosen under free.
+			if state, err := app.acceptMarioPaint(input.Data); err != nil {
+				unavailable = append(unavailable, input.Name)
+			} else {
+				bonusState = state
+			}
 			continue
 		}
 		id, _, err := romset.Identify(input.Data)
@@ -63,8 +75,12 @@ func (app *application) selectUploadedROMs(w http.ResponseWriter, r *http.Reques
 			choices[id] = romChoice{name: input.Name, uploaded: input.Data}
 		}
 	}
-	if app.updateROMChoices(w, choices, "") {
-		writeJSON(w, http.StatusOK, map[string]any{"unavailable": unavailable})
+	response := map[string]any{"unavailable": unavailable}
+	if bonusState != "" {
+		response["bonus"], response["bonusState"] = marioPaintROMID, bonusState
+	}
+	if (len(choices) == 0 && bonusState != "") || app.updateROMChoices(w, choices, "") {
+		writeJSON(w, http.StatusOK, response)
 	}
 }
 
@@ -75,6 +91,10 @@ func (app *application) initializeROMChoices() {
 		input, err := readLaunchROM(path)
 		if err != nil {
 			app.romIssues = append(app.romIssues, name)
+			continue
+		}
+		if marioPaintROM(input.Data) {
+			app.marioPaintPending = input.Data
 			continue
 		}
 		id, _, err := romset.Identify(input.Data)
@@ -135,6 +155,8 @@ func (app *application) serveROMChecklist(w http.ResponseWriter) {
 		Saved         bool   `json:"saved,omitempty"`
 		TextReference bool   `json:"textReference,omitempty"`
 		LanguagePack  bool   `json:"languagePack,omitempty"`
+		// Bonus marks the Mario Paint entry: "installed" or "pending".
+		Bonus string `json:"bonus,omitempty"`
 	}
 	found := app.foundROMs()
 	available := make(map[string]string)
@@ -171,6 +193,9 @@ func (app *application) serveROMChecklist(w http.ResponseWriter) {
 		}
 		rows = append(rows, item)
 	}
+	if state := app.marioPaintStatus(); state != "" {
+		rows = append(rows, row{ID: marioPaintROMID, SHA256: fmt.Sprintf("%x", mariopaint.Digest), Bonus: state})
+	}
 	w.Header().Set("Cache-Control", "no-store")
 	writeJSON(w, http.StatusOK, map[string]any{"roms": rows, "unavailable": app.romIssues})
 }
@@ -202,6 +227,16 @@ func (app *application) selectChecklistROM(w http.ResponseWriter, r *http.Reques
 		input, err := app.readBrowsedROM(request.Location, request.Path)
 		if err != nil {
 			writeJSONError(w, http.StatusBadRequest, err.Error())
+			return
+		}
+		if marioPaintROM(input.Data) {
+			state, err := app.acceptMarioPaint(input.Data)
+			if err != nil {
+				writeJSONError(w, http.StatusBadRequest, err.Error())
+				return
+			}
+			app.rememberBrowserFolder("ROM", request.Location, request.Path)
+			writeJSON(w, http.StatusOK, map[string]string{"id": marioPaintROMID, "name": input.Name, "bonus": marioPaintROMID, "bonusState": state})
 			return
 		}
 		release, _, err := romset.Identify(input.Data)

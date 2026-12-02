@@ -83,6 +83,11 @@ func (app *application) prepareSelectedBuildROMs(files []*multipart.FileHeader, 
 	seen := make(map[string]bool)
 	var inputs []romset.Input
 	for _, input := range uploads {
+		if marioPaintROM(input.Data) {
+			// Held until this build has made the game folder.
+			app.holdMarioPaint(input.Data)
+			continue
+		}
 		id, _, err := romset.Identify(input.Data)
 		if err != nil {
 			return "", fmt.Errorf("%s: unsupported ROM; select a clean supported ActRaiser ROM", input.Name)
@@ -221,6 +226,9 @@ func (app *application) installROMContent(plan *romset.Plan, reimport bool) erro
 			}
 			fmt.Fprintf(&lockedLogWriter{app: app}, "Optional content: %v\n", err)
 		}
+	}
+	if err := app.installPendingMarioPaint(); err != nil {
+		fmt.Fprintf(&lockedLogWriter{app: app}, "Optional content: %v\n", err)
 	}
 	return nil
 }

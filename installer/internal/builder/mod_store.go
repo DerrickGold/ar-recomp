@@ -334,6 +334,8 @@ func (payload modPayload) cacheFilename(digest string, index int) string {
 		extension = ".png"
 	case manualModType:
 		extension = ".pdf"
+	case instrumentModType:
+		extension = ".wav"
 	}
 	return fmt.Sprintf("%s-%d%s", digest, index, extension)
 }
@@ -369,6 +371,8 @@ func (pack modArchive) copyAsset(out io.Writer, name string) (manualAlbumVerdict
 		return manualAlbumVerdict{}, copyModTitle(out, source)
 	case manualModType:
 		return copyModManual(out, source)
+	case instrumentModType:
+		return manualAlbumVerdict{}, copyModInstrument(out, source)
 	default:
 		return manualAlbumVerdict{}, copyModAudio(out, source)
 	}
@@ -427,6 +431,8 @@ func (s *modStore) render(catalog *modCatalog) ([]byte, error) {
 			}
 			file := "mods-cache/" + option.pack.cacheFilename(option.pack.digest, option.index)
 			switch slot.Type {
+			case instrumentModType:
+				writeModInstrumentSections(&sections, option.pack)
 			case titleModType:
 				writeModTitleSections(&sections, file)
 			case manualModType:

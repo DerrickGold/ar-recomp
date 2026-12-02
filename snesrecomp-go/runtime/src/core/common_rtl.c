@@ -998,6 +998,8 @@ static bool upload_spc_image(CpuState *cpu, bool update_result) {
     if (g_rtl_game_audio->spc_upload_customize != NULL)
         success = g_rtl_game_audio->spc_upload_customize(
             cpu, &upload, source24);
+    /* Sample memory may have changed under any cached sample identity. */
+    dsp_invalidateSampleIdentities();
     if (customize_before != NULL) {
         uint32_t address;
         for (address = 0u; address < SR_APU_RAM_BYTE_COUNT; ++address) {

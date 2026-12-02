@@ -140,6 +140,8 @@ SrResult sr_runner_compare_exchange_spc_pc(
     SrSpcPcControlResult *out_result);
 SrResult sr_runner_configure_audio_mix(
     SrRunnerHandle *runner, const SrAudioMixControl *control);
+SrResult sr_runner_configure_sample_replacements(
+    SrRunnerHandle *runner, const SrSampleReplacementSet *set);
 SrResult sr_runner_query_apu_state(
     SrRunnerHandle *runner, const SrApuStateQuery *query,
     SrApuStateSnapshot *out_state);

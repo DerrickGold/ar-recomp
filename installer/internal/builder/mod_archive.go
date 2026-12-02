@@ -16,20 +16,24 @@ import (
 )
 
 const (
-	maxModBytes        = 1 << 30
-	maxModMetadata     = 64 << 10
-	maxModMembers      = 128
-	musicModType       = "actraiser-music"
-	titleModType       = "actraiser-title"
-	titleModTarget     = "title-artwork"
-	manualModType      = "actraiser-manual"
-	manualModTarget    = "in-game-manual"
-	languageModType    = lk.LanguageModType
-	maxTitlePNGBytes   = 32 << 20
-	titleArtworkWidth  = 2212
-	titleArtworkHeight = 760
-	maxTitlePixels     = 8 << 20
-	modGameID          = "actraiser-recomp"
+	maxModBytes     = 1 << 30
+	maxModMetadata  = 64 << 10
+	maxModMembers   = 128
+	musicModType    = "actraiser-music"
+	titleModType    = "actraiser-title"
+	titleModTarget  = "title-artwork"
+	manualModType   = "actraiser-manual"
+	manualModTarget = "in-game-manual"
+	// One instrument pack is active at a time, so every instrument pack
+	// competes for this single target. It never conflicts with music targets.
+	instrumentModType   = "actraiser-instruments"
+	instrumentModTarget = "instruments"
+	languageModType     = lk.LanguageModType
+	maxTitlePNGBytes    = 32 << 20
+	titleArtworkWidth   = 2212
+	titleArtworkHeight  = 760
+	maxTitlePixels      = 8 << 20
+	modGameID           = "actraiser-recomp"
 )
 
 var (
@@ -53,6 +57,8 @@ type modPayload struct {
 	Tracks  []modTrack `json:"tracks,omitempty"`
 	Artwork string     `json:"artwork,omitempty"`
 	Manual  string     `json:"manual,omitempty"`
+	// Instruments belongs to instrument packs only.
+	Instruments []modInstrument `json:"instruments,omitempty"`
 }
 
 type modTrack struct {
@@ -78,6 +84,8 @@ func (payload modPayload) targets() []string {
 		return []string{titleModTarget}
 	case manualModType:
 		return []string{manualModTarget}
+	case instrumentModType:
+		return []string{instrumentModTarget}
 	}
 	targets := make([]string, len(payload.Tracks))
 	for i, track := range payload.Tracks {
@@ -92,6 +100,12 @@ func (payload modPayload) assetPaths() []string {
 		return []string{payload.Artwork}
 	case manualModType:
 		return []string{payload.Manual}
+	case instrumentModType:
+		paths := make([]string, len(payload.Instruments))
+		for i, instrument := range payload.Instruments {
+			paths[i] = instrument.File
+		}
+		return paths
 	}
 	paths := make([]string, len(payload.Tracks))
 	for i, track := range payload.Tracks {
@@ -246,7 +260,12 @@ func (payload modPayload) validate() error {
 	if payload.Format != 1 || payload.Game != modGameID || !modIDPattern.MatchString(payload.ID) {
 		return fmt.Errorf("invalid ActRaiser pack format, game, or ID")
 	}
+	if payload.Type != instrumentModType && len(payload.Instruments) != 0 {
+		return fmt.Errorf("only an instrument pack may assign instruments")
+	}
 	switch payload.Type {
+	case instrumentModType:
+		return payload.validateInstruments()
 	case musicModType:
 		return payload.validateMusic()
 	case titleModType:
@@ -313,6 +332,9 @@ func (pack modArchive) validateAssetMembers() error {
 		}
 		if pack.Type == titleModType && entry.UncompressedSize64 > maxTitlePNGBytes {
 			return fmt.Errorf("title artwork exceeds %d MiB", maxTitlePNGBytes>>20)
+		}
+		if pack.Type == instrumentModType && entry.UncompressedSize64 > maxInstrumentWAVBytes {
+			return fmt.Errorf("instrument sample %q exceeds %d MiB", name, maxInstrumentWAVBytes>>20)
 		}
 		if pack.Type == manualModType && entry.UncompressedSize64 > maxManualBytes {
 			return fmt.Errorf("the manual exceeds the %d MiB safety limit", maxManualBytes>>20)

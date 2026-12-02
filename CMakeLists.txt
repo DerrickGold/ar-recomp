@@ -3634,6 +3634,23 @@ if(BUILD_TESTING)
     target_link_libraries(actraiser_scene_asset_dump_test PRIVATE SDL3::SDL3)
     add_test(NAME actraiser_scene_asset_dump COMMAND actraiser_scene_asset_dump_test)
 
+    add_executable(actraiser_instrument_manifest_test
+        tests/instrument_manifest_test.c
+        src/replacements/manifest_utils.c
+        src/replacements/instrument_replacements.c
+    )
+    target_link_libraries(actraiser_instrument_manifest_test PRIVATE
+        actraiser_performance_test_support)
+    target_include_directories(actraiser_instrument_manifest_test PRIVATE
+        ${CMAKE_SOURCE_DIR}/src
+        ${SNESRECOMP_RUNNER_PUBLIC_INCLUDE_DIRS}
+    )
+    if(NOT MSVC)
+        target_link_libraries(actraiser_instrument_manifest_test PRIVATE m)
+    endif()
+    add_test(NAME actraiser_instrument_manifest
+        COMMAND actraiser_instrument_manifest_test)
+
     add_executable(actraiser_music_manifest_test
         tests/music_manifest_test.c
         src/replacements/manifest_utils.c

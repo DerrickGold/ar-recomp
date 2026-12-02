@@ -10,6 +10,8 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/DerrickGold/ar-recomp/installer/internal/mariopaint"
+
 	lk "github.com/DerrickGold/ar-recomp/installer/internal/localization"
 )
 
@@ -58,6 +60,18 @@ func RunMods(args []string, stdout, stderr io.Writer) int {
 		return fail(fmt.Errorf("invalid arguments; see mods help"), 2)
 	}
 	var source *os.File
+	if action == "install" && !strings.EqualFold(filepath.Ext(flags.Arg(0)), ".o2r") {
+		// Easter egg: a Mario Paint ROM installs its generated instrument pack.
+		if rom, _, err := readBoundedRegularFile(flags.Arg(0), mariopaint.Size+512); err == nil && marioPaintROM(rom) {
+			if err := os.MkdirAll(*root, 0755); err != nil {
+				return fail(err, 1)
+			}
+			if err := installMarioPaintMod(*root, directories, rom); err != nil {
+				return fail(err, 1)
+			}
+			action = "list"
+		}
+	}
 	if action == "inspect" || action == "install" {
 		if !strings.EqualFold(filepath.Ext(flags.Arg(0)), ".o2r") {
 			return fail(fmt.Errorf("select an .o2r mod pack"), 2)

@@ -183,3 +183,33 @@ SrResult sr_runner_configure_audio_mix(
     RtlApuUnlock();
     return SR_RESULT_OK;
 }
+
+SrResult sr_runner_configure_sample_replacements(
+        SrRunnerHandle *runner, const SrSampleReplacementSet *set) {
+    Snes *snes = runner_from_handle(runner);
+    uint32_t index;
+    if (snes == NULL || set == NULL ||
+        set->struct_size < SR_SAMPLE_REPLACEMENT_SET_SIZE ||
+        set->count > SR_SAMPLE_REPLACEMENT_MAX_ENTRIES ||
+        (set->count != 0u && set->entries == NULL))
+        return SR_RESULT_INVALID_ARGUMENT;
+    for (index = 0u; index < set->count; ++index) {
+        const SrSampleReplacement *entry = &set->entries[index];
+        if (entry->frames == NULL || entry->frame_count == 0u ||
+            entry->step_q32 == 0u ||
+            (entry->bus_mask & ~SR_SAMPLE_REPLACEMENT_BUS_ALL) != 0u ||
+            entry->bus_mask == 0u ||
+            entry->interpolation >
+                SR_SAMPLE_REPLACEMENT_INTERPOLATION_GAUSSIAN ||
+            (entry->loop_end != 0u &&
+             (entry->loop_end > entry->frame_count ||
+              entry->loop_start >= entry->loop_end)))
+            return SR_RESULT_INVALID_ARGUMENT;
+    }
+    if (snes->apu == NULL || snes->apu->dsp == NULL)
+        return SR_RESULT_UNAVAILABLE;
+    RtlApuLock();
+    dsp_setSampleReplacements(snes->apu->dsp, set->entries, set->count);
+    RtlApuUnlock();
+    return SR_RESULT_OK;
+}
