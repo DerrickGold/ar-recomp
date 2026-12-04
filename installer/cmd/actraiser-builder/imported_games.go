@@ -50,6 +50,7 @@ func buildImportedGames(values guiFlags, root, dataRoot, scratch, driver, binary
 	if values.inputID != "" {
 		args = append(args, "--input-id", values.inputID)
 	}
+	args = append(args, values.android.buildArgs()...)
 	result, err := run(driver, output, args...)
 	if err != nil {
 		return err
@@ -62,7 +63,7 @@ func buildImportedGames(values guiFlags, root, dataRoot, scratch, driver, binary
 	if err != nil {
 		return err
 	}
-	// Both paths belong to this attempt's scratch tree. The existing desktop
-	// installer owns publishing/rollback after this step succeeds.
+	// Both paths belong to this attempt's scratch tree. The game installer
+	// (desktop, or InstallAndroidGame) owns publishing/rollback after this.
 	return os.WriteFile(filepath.Join(filepath.Dir(binary), filepath.Base(module)), data, 0755)
 }

@@ -75,6 +75,24 @@ bool AndroidPlatform_PrepareStorage(char *rom_path, size_t rom_path_size) {
   SDL_SetHint(SDL_HINT_ORIENTATIONS, "LandscapeLeft LandscapeRight");
   StartConsoleLogcat();
 
+  /* The Android Builder app builds the game on the phone and loads it from
+   * its own data folder, which already holds the ROM and seed data. It names
+   * that folder before loading the game; there are no APK assets to copy. */
+  const char *builder_root = SDL_getenv_unsafe("AR_ANDROID_DATA_ROOT");
+  if (builder_root && *builder_root) {
+    if (chdir(builder_root) != 0) {
+      __android_log_print(ANDROID_LOG_ERROR, kLogTag, "cannot use data root %s: %s",
+                          builder_root, strerror(errno));
+      return false;
+    }
+    __android_log_print(ANDROID_LOG_INFO, kLogTag, "data root %s (Builder)", builder_root);
+    if (SDL_setenv_unsafe("AR_USER_DATA_DIR", builder_root, 1) != 0) return false;
+    const char *rom = SDL_getenv_unsafe("AR_ANDROID_ROM");
+    if (rom && *rom) return snprintf(rom_path, rom_path_size, "%s", rom) < (int)rom_path_size;
+    return snprintf(rom_path, rom_path_size, "%s/user-rom.sfc", builder_root) <
+           (int)rom_path_size;
+  }
+
   const char *base = SDL_GetAndroidExternalStoragePath();
   if (!base || !*base) base = SDL_GetAndroidInternalStoragePath();
   if (!base || !*base) {

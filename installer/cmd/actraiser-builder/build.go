@@ -157,6 +157,7 @@ func buildGameFromGUI(ctx context.Context, values guiFlags, root, outputDir, rom
 	if values.buildWorkspace != "" {
 		buildArgs = append(buildArgs, "--input-id", values.inputID)
 	}
+	buildArgs = append(buildArgs, values.android.buildArgs()...)
 	buildResult, err := run(snesbuild, output, buildArgs...)
 	if err != nil {
 		return builder.Result{}, err
@@ -248,6 +249,13 @@ func cleanBuildEnvironment(scratch string) []string {
 // Publish a single player artifact. Legacy generic archives retain their
 // separate loose-binary/launcher installation path above.
 func publishBundledGame(ctx context.Context, values guiFlags, root, outputDir, romPath, binary string, output io.Writer) (builder.Result, error) {
+	if hostOS == "android" {
+		installed, err := desktop.InstallAndroidGame(binary, romPath, outputDir)
+		if err != nil {
+			return builder.Result{}, err
+		}
+		return builder.Result{Message: "Build complete — your playable game is ready.", OutputPath: installed, BinaryPath: installed, WorkingDir: outputDir}, nil
+	}
 	helper, err := os.Executable()
 	if err != nil {
 		return builder.Result{}, err

@@ -1,0 +1,201 @@
+/* Touch layout for phones: the Android Builder app, touch-first phones, or
+ * ?view=mobile (mobile.js sets :root[data-mobile]). The desktop and Big Screen
+ * layouts are unchanged; everything here is scoped to that attribute.
+ *
+ * Portrait: the sections become a bottom tab bar within thumb reach.
+ * Landscape on a phone: a narrow side rail instead, so the short screen keeps
+ * its height for content. Touch targets are at least 44px, text inputs use
+ * 16px so focusing one never zooms the page, and dialogs become sheets. */
+
+:root[data-mobile=true] {
+  --tabbar-h:62px;
+  --rail-w:88px;
+  --workspace-gutter:16px;
+  --workspace-header-h:56px;
+  -webkit-text-size-adjust:100%;
+  -webkit-tap-highlight-color:transparent;
+}
+:root[data-mobile=true] body:not([data-big-screen=true]) {
+  padding-bottom:calc(var(--tabbar-h) + env(safe-area-inset-bottom) + 20px);
+  overscroll-behavior-y:none;
+}
+:root[data-mobile=true] { scrollbar-gutter:auto; }
+
+/* --- Section navigation: bottom tab bar ------------------------------------ */
+:root[data-mobile=true] body:not([data-big-screen=true]) .sidebar {
+  position:fixed;
+  inset:auto 0 0 0;
+  width:auto;
+  height:auto;
+  flex-direction:row;
+  align-items:stretch;
+  gap:0;
+  padding:0 env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+  border-right:0;
+  border-top:1px solid #ffffff17;
+  background:#0e1723f2;
+  backdrop-filter:blur(10px);
+  overflow:visible;
+  z-index:20;
+}
+:root[data-mobile=true] body:not([data-big-screen=true]) :is(.brand,.sidebar-bottom) { display:none; }
+:root[data-mobile=true] body:not([data-big-screen=true]) .sidebar .tabs {
+  flex:1;
+  flex-direction:row;
+  flex-wrap:nowrap;
+  gap:0;
+}
+:root[data-mobile=true] body:not([data-big-screen=true]) .sidebar .tab {
+  flex:1 1 0;
+  min-width:0;
+  min-height:var(--tabbar-h);
+  flex-direction:column;
+  justify-content:center;
+  align-items:center;
+  gap:3px;
+  padding:7px 2px 6px;
+  border-radius:0;
+  font-size:11px;
+  font-weight:600;
+  line-height:1.15;
+  text-align:center;
+  color:#91a2b8;
+}
+:root[data-mobile=true] body:not([data-big-screen=true]) .sidebar .tab > span:not(.badge) {
+  max-width:100%;
+  overflow:hidden;
+  text-overflow:ellipsis;
+  white-space:nowrap;
+}
+:root[data-mobile=true] body:not([data-big-screen=true]) .sidebar .tab::before {
+  font-size:21px;
+  line-height:1;
+  height:22px;
+  font-family:var(--font-ui);
+}
+:root[data-mobile=true] #tab-home::before { content:"▶"; font-size:18px !important; }
+:root[data-mobile=true] #tab-workshop::before { content:"✎"; }
+:root[data-mobile=true] #tab-build::before { content:"⚒"; }
+:root[data-mobile=true] #tab-mods::before { content:"❖"; }
+:root[data-mobile=true] #tab-progress::before { content:"◔"; }
+:root[data-mobile=true] #tab-settings::before { content:"⚙"; }
+:root[data-mobile=true] body:not([data-big-screen=true]) .sidebar .tab[aria-selected=true] {
+  background:transparent;
+  color:var(--gold);
+}
+:root[data-mobile=true] body:not([data-big-screen=true]) .sidebar .tab[aria-selected=true]::after {
+  content:"";
+  position:absolute;
+  inset:0 22% auto;
+  height:3px;
+  border-radius:0 0 3px 3px;
+  background:var(--gold);
+}
+:root[data-mobile=true] body:not([data-big-screen=true]) .sidebar .tab .badge {
+  position:absolute;
+  top:8px;
+  right:calc(50% - 20px);
+  margin:0;
+}
+@media (hover:none) {
+  :root[data-mobile=true] .tab:hover:not([aria-selected=true]) { background:transparent; }
+}
+:root[data-mobile=true] body:not([data-big-screen=true]) main { margin-left:0; }
+
+/* --- Top bar: status and language ------------------------------------------ */
+:root[data-mobile=true] .workspace-bar {
+  min-height:var(--workspace-header-h);
+  padding:6px var(--workspace-gutter);
+  padding-top:calc(6px + env(safe-area-inset-top));
+  gap:8px;
+}
+:root[data-mobile=true] #dock {
+  justify-content:flex-start;
+  gap:8px;
+}
+:root[data-mobile=true] #dock .status-badge { max-width:100%; }
+:root[data-mobile=true] #dock-launch,
+:root[data-mobile=true] #dock-error { padding:8px 12px; font-size:13px; }
+:root[data-mobile=true] .bar-language select { max-width:42vw; }
+
+/* --- Content ----------------------------------------------------------------- */
+:root[data-mobile=true] .panel { padding-block:18px; }
+:root[data-mobile=true] .hero-copy h1 { font-size:36px; }
+:root[data-mobile=true] .actions { flex-wrap:wrap; }
+:root[data-mobile=true] .actions > button { flex:1 1 140px; }
+:root[data-mobile=true] .workshop-tabs {
+  flex-wrap:nowrap;
+  overflow-x:auto;
+  scrollbar-width:none;
+  scroll-snap-type:x proximity;
+}
+:root[data-mobile=true] .workshop-tabs > .tab { flex:none; scroll-snap-align:start; }
+:root[data-mobile=true] #builder-drop-hint { display:none !important; }
+
+/* --- Touch targets ------------------------------------------------------------ */
+:root[data-mobile=true] :is(button,select,summary,input:is([type=text],[type=search],[type=number],[type=url],:not([type]))) {
+  min-height:44px;
+}
+:root[data-mobile=true] :is(input,select,textarea) { font-size:16px; }
+:root[data-mobile=true] input:is([type=checkbox],[type=radio]) { width:22px; height:22px; }
+:root[data-mobile=true] input[type=range] { min-height:32px; }
+
+/* --- Dialogs become sheets ----------------------------------------------------- */
+:root[data-mobile=true] .builder-dialog {
+  width:100vw;
+  max-width:100vw;
+  margin:auto 0 0;
+  max-height:92dvh;
+  border-radius:16px 16px 0 0;
+  border-inline:0;
+  border-bottom:0;
+  padding-bottom:calc(var(--dialog-padding) + env(safe-area-inset-bottom));
+}
+:root[data-mobile=true] .builder-dialog .dialog-actions { flex-wrap:wrap; }
+:root[data-mobile=true] .builder-dialog .dialog-actions > button { flex:1 1 140px; }
+
+/* --- Phone landscape: side rail ---------------------------------------------- */
+@media (orientation:landscape) and (max-height:540px) {
+  :root[data-mobile=true] { --workspace-header-h:48px; }
+  :root[data-mobile=true] body:not([data-big-screen=true]) { padding-bottom:20px; }
+  :root[data-mobile=true] body:not([data-big-screen=true]) .sidebar {
+    inset:0 auto 0 0;
+    width:calc(var(--rail-w) + env(safe-area-inset-left));
+    flex-direction:column;
+    justify-content:center;
+    padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom) env(safe-area-inset-left);
+    border-top:0;
+    border-right:1px solid #ffffff17;
+    overflow-y:auto;
+  }
+  :root[data-mobile=true] body:not([data-big-screen=true]) .sidebar .tabs { flex:none; flex-direction:column; }
+  :root[data-mobile=true] body:not([data-big-screen=true]) .sidebar .tab {
+    flex:none;
+    min-height:min(62px,calc((100dvh - 8px) / 6));
+    padding-block:4px;
+  }
+  :root[data-mobile=true] body:not([data-big-screen=true]) .sidebar .tab[aria-selected=true]::after {
+    inset:22% auto 22% 0;
+    width:3px;
+    height:auto;
+    border-radius:0 3px 3px 0;
+  }
+  :root[data-mobile=true] body:not([data-big-screen=true]) main {
+    margin-left:calc(var(--rail-w) + env(safe-area-inset-left));
+    padding-right:env(safe-area-inset-right);
+  }
+  :root[data-mobile=true] .workspace-bar { padding-block:4px; }
+  :root[data-mobile=true] .builder-dialog {
+    width:min(640px,calc(100vw - 32px));
+    margin:auto;
+    max-height:calc(100dvh - 16px);
+    border:1px solid var(--line);
+    border-radius:12px;
+    padding-bottom:var(--dialog-padding);
+  }
+}
+
+/* --- Inside the Android Builder app ------------------------------------------ */
+/* The game opens in its own activity and the Workshop stays behind it, so
+ * there is no Builder window to close on launch. */
+:root[data-android-host=true] #close-on-launch-setting { display:none; }

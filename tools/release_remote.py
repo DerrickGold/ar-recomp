@@ -24,6 +24,9 @@ from types import SimpleNamespace
 MARKER = "ActRaiserRecomp release-remote v1\n"
 MANIFEST = ".release-remote-artifacts.json"
 DEFAULT_DIRECTORY = "~/.cache/actraiser-recomp/release-remote"
+# Built only on the machine running release-remote: the Android release is
+# signed with the project key, which stays on this machine.
+LOCAL_ONLY_TARGETS = ("android-arm64",)
 
 
 def source_files(root):
@@ -112,6 +115,12 @@ def release_plan(args, work):
     return platforms, names
 
 
+def commit_time(value):
+    if value and not re.fullmatch(r"[1-9][0-9]{0,11}", value):
+        raise argparse.ArgumentTypeError("commit time must be a Unix time in seconds")
+    return value
+
+
 def validate_names(names):
     for name in names:
         if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.+-]*", name):
@@ -158,6 +167,9 @@ def build_release(args, work, base):
             cache_directory(go_cache / platform), target_is_directory=True)
     command = ["make", "release", "PLATFORMS=" + args.platforms,
                "DESKTOP=" + args.desktop, "RELEASE_VERSION=" + args.version]
+    if args.commit_time:
+        # Workers have no Git history; Android's versionCode comes from this.
+        command.append("RELEASE_COMMIT_TIME=" + args.commit_time)
     if args.keep_build:
         command.append("KEEP_BUILD=1")
     # Logs go to stderr; stdout is reserved for the returned artifact archive.
@@ -305,6 +317,8 @@ def worker_arguments(args):
     command = ["--worker", "--queue-worker", "--remote-dir", args.remote_dir,
                "--platforms", args.platforms, "--desktop", args.desktop,
                "--version", args.version]
+    if args.commit_time:
+        command += ["--commit-time", args.commit_time]
     if args.keep_build:
         command.append("--keep-build")
     return command
@@ -398,8 +412,20 @@ def assign_targets(hosts, platforms):
     canonical = {"linux-x86_64" if target == "steam-deck" else target for target in targets}
     if len(canonical) != len(targets):
         raise ValueError("Duplicate release target; each target must be built exactly once")
-    return ([(host, targets[index:index + 1]) for index, host in enumerate(hosts)],
-            targets[len(hosts):])
+    # Each entry is (host, initial targets, takes from the shared queue).
+    local = [target for target in targets if target in LOCAL_ONLY_TARGETS]
+    shared = [target for target in targets if target not in LOCAL_ONLY_TARGETS]
+    assignments = []
+    for host in hosts:
+        if host == "localhost" and local:
+            assignments.append((host, local, True))
+        else:
+            assignments.append((host, shared[:1], True))
+            shared = shared[1:]
+    if local and "localhost" not in hosts:
+        # A machine the user did not name builds only what must stay here.
+        assignments.append(("localhost", local, False))
+    return assignments, shared
 
 
 def emit_diagnostics(job, block, log, final=False):
@@ -463,7 +489,9 @@ def worker_record(job, record, selector, state, log):
             raise ValueError(f"[{job.host}] Worker became idle before returning its artifacts")
         target = job.initial
         job.initial = None
-        if not target and state.queue:
+        if not target and job.initial_queue:
+            target = job.initial_queue.pop(0)
+        if not target and state.queue and job.shares_queue:
             target = state.queue.popleft()
         if target:
             job.active = target
@@ -557,17 +585,18 @@ def run_workers(args, assignments, queued, snapshot, stage, attempt, log):
     with ExitStack() as stack:
         selector = stack.enter_context(selectors.DefaultSelector())
         state = SimpleNamespace(queue=deque(queued), results=[], stage=stage, stack=stack,
-                                total=len(queued) + sum(len(targets) for _host, targets in assignments))
+                                total=len(queued) + sum(len(targets) for _host, targets, _shares in assignments))
         complete = False
         try:
-            for host, targets in assignments:
+            for host, targets, shares in assignments:
                 if not targets:
                     continue
                 selected = argparse.Namespace(**vars(args))
                 selected.host = host
                 job = SimpleNamespace(host=host, platforms=targets, eof=False,
                                       diagnostics=bytearray(), pending=b"", last_progress=0,
-                                      initial=targets[0], active=None, stopping=False,
+                                      initial=targets[0], initial_queue=list(targets[1:]),
+                                      shares_queue=shares, active=None, stopping=False,
                                       uploading=True, receiving=0, responses=bytearray(),
                                       source_bytes=snapshot.stat().st_size,
                                       sending=bytearray((json.dumps({"source_bytes": snapshot.stat().st_size}) + "\n").encode()))
@@ -680,13 +709,17 @@ def local_action(args):
     if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.+-]*", args.version):
         raise ValueError("Release version must contain only letters, digits, '.', '_', '+', or '-' "
                          "and start with a letter or digit")
+    if not args.commit_time:
+        args.commit_time = subprocess.check_output(
+            ["git", "log", "-1", "--format=%ct"], cwd=root, text=True).strip()
     size = sum((root / name).stat().st_size for name in files)
     print(f"Release {args.version}: {len(files)} source files, {size / (1024 * 1024):.1f} MiB",
           flush=True)
     print(f"Build hosts: {', '.join(args.host)}; platforms: {args.platforms}", flush=True)
-    for host, targets in assignments:
-        print(f"[{host}] Initial target: {' '.join(targets) if targets else '(idle; no targets assigned)'}",
-              flush=True)
+    for host, targets, shares in assignments:
+        note = "" if shares else " (this machine, for its local-only targets)"
+        print(f"[{host}] Initial target: {' '.join(targets) if targets else '(idle; no targets assigned)'}"
+              + note, flush=True)
     print(f"Shared queue: {' '.join(queued) if queued else '(empty)'}; idle hosts take the next target",
           flush=True)
     if args.dry_run:
@@ -701,7 +734,7 @@ def local_action(args):
     print(f"Build log: {log_path}", flush=True)
     with log_path.open("wb") as log:
         progress(log, f"Release {args.version}; build hosts: {', '.join(args.host)}; platforms: {args.platforms}")
-        for host, targets in assignments:
+        for host, targets, _shares in assignments:
             progress(log, f"[{host}] Initial target: {' '.join(targets) if targets else '(idle)'}")
         progress(log, f"Shared queue: {' '.join(queued) if queued else '(empty)'}")
         progress(log, f"Local source: {root}; remote cache: {args.remote_dir}")
@@ -742,6 +775,9 @@ def main():
     parser.add_argument("--dry-run", action="store_true")
     parser.add_argument("--worker", action="store_true", help=argparse.SUPPRESS)
     parser.add_argument("--queue-worker", action="store_true", help=argparse.SUPPRESS)
+    parser.add_argument("--commit-time", default="", type=commit_time,
+                        help="release commit's Unix time for Android's versionCode; "
+                             "defaults to git log -1 --format=%%ct")
     parser.add_argument("--version", default="",
                         help="release tag or build version; defaults to git describe --tags --always --dirty")
     args = parser.parse_args()

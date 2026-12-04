@@ -3,6 +3,9 @@
 #include <SDL3/SDL.h>
 #include <stdio.h>
 #include <string.h>
+#ifdef __ANDROID__
+#include <dlfcn.h>
+#endif
 
 static SDL_SharedObject *s_module;
 static const ArImportedGameApi *s_api;
@@ -105,7 +108,24 @@ bool ImportedGameSession_Start(const uint8_t *rom, size_t size, uint8_t stage,
 #else
   const char *name = "actraiser2-native.so";
 #endif
+#ifdef __ANDROID__
+  /* The Builder publishes the module beside libmain.so in the game folder;
+   * SDL_GetBasePath is not that folder on Android. */
+  char folder[sizeof(s_session.module_path)];
+  const char *base = folder;
+  Dl_info self;
+  const char *slash = NULL;
+  if (dladdr((const void *)&ImportedGameSession_Start, &self) && self.dli_fname)
+    slash = strrchr(self.dli_fname, '/');
+  if (!slash || (size_t)(slash - self.dli_fname + 1) >= sizeof(folder)) {
+    Failure("Cannot locate imported-game module");
+    return false;
+  }
+  memcpy(folder, self.dli_fname, (size_t)(slash - self.dli_fname + 1));
+  folder[slash - self.dli_fname + 1] = 0;
+#else
   const char *base = SDL_GetBasePath();
+#endif
   if (!base || snprintf(s_session.module_path, sizeof(s_session.module_path), "%s%s", base, name)
       >= (int)sizeof(s_session.module_path)) {
     Failure("Cannot locate imported-game module");

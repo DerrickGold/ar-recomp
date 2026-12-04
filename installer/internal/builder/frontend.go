@@ -25,6 +25,8 @@ func serveFrontend(w http.ResponseWriter, r *http.Request, endpoint string) {
 		"builder/app.js":                  "web/app.js",
 		"builder/big-screen.js":           "big-screen.js",
 		"builder/big-screen.css":          "web/big-screen.css",
+		"builder/mobile.css":              "web/mobile.css",
+		"builder/mobile.js":               "web/mobile.js",
 		"builder/mod-packs.js":            "web/mod-packs.js",
 		"builder/mod-preview.js":          "web/mod-preview.js",
 		"builder/audio-transport.js":      "web/audio-transport.js",

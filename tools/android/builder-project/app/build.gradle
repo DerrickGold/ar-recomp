@@ -1,0 +1,63 @@
+plugins {
+    id 'com.android.application'
+}
+
+// The Android Builder: the desktop Builder/Workshop server and its compiler,
+// running on the phone. It builds the game from the player's ROM into the
+// app's private files and loads it in GameActivity. build-builder-apk.sh
+// stages libs/ (SDL's Java classes), src/main/jniLibs (Zig, the Go tools and
+// SDL) and src/main/assets (the build-input payload) before running Gradle.
+//
+// Release builds come out unsigned: build-builder-apk.sh signs them with
+// apksigner so the release key never passes through Gradle. The version
+// arrives as -ParVersionName/-ParVersionCode from the release pipeline.
+def arVersionName = project.findProperty('arVersionName') ?: '0.0.0-dev'
+def arVersionCode = (project.findProperty('arVersionCode') ?: '1') as int
+
+android {
+    namespace = "io.github.derrickgold.arrecomp.builder"
+    compileSdk 35
+    ndkVersion = "28.2.13676358"
+    defaultConfig {
+        applicationId "io.github.derrickgold.arrecomp.builder"
+        minSdk 29
+        targetSdk 35
+        versionCode arVersionCode
+        versionName arVersionName
+        ndk { abiFilters 'arm64-v8a' }
+    }
+    buildTypes {
+        debug {
+            debuggable true
+            // A development build installs beside the released app instead
+            // of failing over it with a different signature.
+            applicationIdSuffix '.debug'
+            versionNameSuffix '-debug'
+        }
+        release {
+            debuggable false
+            // R8 stays off: SDL's Java side is reached from native code by
+            // name, and the APK's size is the payload, not the classes.
+            minifyEnabled false
+        }
+    }
+    packagingOptions {
+        jniLibs {
+            // Zig and the Go tools are programs, not libraries: Android runs
+            // them only from the extracted nativeLibraryDir (files the app
+            // writes itself are not executable).
+            useLegacyPackaging = true
+            // Leave the programs byte-for-byte as built.
+            keepDebugSymbols += ['**/libzig.so', '**/libbuilder.so', '**/libsnesbuild.so']
+        }
+    }
+    androidResources {
+        // The payload is extracted with ZipInputStream; it is already stored.
+        noCompress += ['zip', 'id']
+    }
+    lint { abortOnError = false }
+}
+
+dependencies {
+    implementation files('libs/sdl3-classes.jar')
+}

@@ -172,3 +172,26 @@ func TestLockedLogWriterKeepsBoundedTail(t *testing.T) {
 			app.log.Len(), strings.HasSuffix(app.log.String(), "tail"))
 	}
 }
+
+func TestBuilderProgressOmitsTheLog(t *testing.T) {
+	app := newApplication(context.Background(), Options{ProjectRoot: t.TempDir()}, "secret")
+	app.mu.Lock()
+	app.state = "building"
+	app.log.WriteString("a long compiler log")
+	app.progress.Percent = 42
+	app.mu.Unlock()
+	response := httptest.NewRecorder()
+	app.ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/secret/progress", nil))
+	if response.Code != http.StatusOK || strings.Contains(response.Body.String(), "compiler log") {
+		t.Fatalf("progress = %d %s", response.Code, response.Body.String())
+	}
+	var current struct {
+		State    string `json:"state"`
+		Progress struct {
+			Percent int `json:"percent"`
+		} `json:"progress"`
+	}
+	if err := json.NewDecoder(response.Body).Decode(&current); err != nil || current.State != "building" || current.Progress.Percent != 42 {
+		t.Fatalf("progress %+v %v", current, err)
+	}
+}

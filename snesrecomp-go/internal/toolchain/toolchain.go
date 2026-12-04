@@ -66,6 +66,11 @@ var pinnedZig = map[string]pin{
 	"linux/arm64": stablePin(
 		"zig-aarch64-linux-0.16.0.tar.xz",
 		"ea4b09bfb22ec6f6c6ceac57ab63efb6b46e17ab08d21f69f3a48b38e1534f17"),
+	// Android runs the static aarch64-linux release unmodified (measured on
+	// an Android 16 phone); the Android Builder app ships it.
+	"android/arm64": stablePin(
+		"zig-aarch64-linux-0.16.0.tar.xz",
+		"ea4b09bfb22ec6f6c6ceac57ab63efb6b46e17ab08d21f69f3a48b38e1534f17"),
 	"windows/amd64": stablePin(
 		"zig-x86_64-windows-0.16.0.zip",
 		"68659eb5f1e4eb1437a722f1dd889c5a322c9954607f5edcf337bc3684a75a7e"),

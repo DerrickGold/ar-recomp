@@ -10,7 +10,14 @@ import (
 // Known application-built modules only. Imported data never selects code paths
 // or libraries; absence is valid for a game built without optional content.
 func nativeModules(binary string) ([]string, error) {
-	extension := map[string]string{"darwin": ".dylib", "linux": ".so", "windows": ".dll"}[runtime.GOOS]
+	return nativeModulesFor(binary, runtime.GOOS)
+}
+
+func nativeModulesFor(binary, goos string) ([]string, error) {
+	extension, ok := map[string]string{"android": ".so", "darwin": ".dylib", "linux": ".so", "windows": ".dll"}[goos]
+	if !ok {
+		return nil, fmt.Errorf("no native module format for %s", goos)
+	}
 	path := filepath.Join(filepath.Dir(binary), "actraiser2-native"+extension)
 	info, err := os.Lstat(path)
 	if os.IsNotExist(err) {

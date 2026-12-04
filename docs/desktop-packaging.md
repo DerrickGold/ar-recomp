@@ -416,6 +416,11 @@ platform. To build only the Linux browser Builder archive, use
 `make release-linux-x86_64 DESKTOP=0` or `make release-linux-arm64 DESKTOP=0`.
 The [Builder README](../installer/README.md) covers local CLI builds.
 
+The Android Builder APK is an opt-in target, `android-arm64`, which the default
+matrix never builds: `make release-android-arm64`, or add it to `PLATFORMS`.
+It needs the Android SDK and the project's release signing key; see
+[Releasing the Android Builder](android.md#releasing-the-android-builder).
+
 The release build verifies the checked-in SDL package URLs and checksums.
 When updating the pins, check both glibc limits and the host dependencies in
 each lockfile. Test the x64 AppImage on Steam Deck and the ARM64 AppImage on
@@ -460,7 +465,14 @@ needs Python 3.9+, Make, Go 1.27.4+, CMake 3.25+, and the same packaging
 prerequisites as a local release. Use macOS for the full desktop release matrix;
 archive-only builds with `DESKTOP=0` also support Linux hosts. Each active host
 must support all selected targets, since it may take any target from the queue;
-host capabilities are not detected automatically.
+host capabilities are not detected automatically. The exception is
+`android-arm64`, which is signed with the release key: it always builds on the
+machine running `make release-remote`, never on a remote host, so the key never
+leaves that machine. If `localhost` is listed, it starts with `android-arm64`
+and then helps with the queue. If it is not, `localhost` is added to build
+`android-arm64` only. Either way, this machine needs the Android SDK and the
+release key (see [Android](android.md#releasing-the-android-builder)), and the
+remote hosts need neither.
 SSH must work without an interactive password prompt. The alias and credentials stay in your
 local SSH configuration; no machine configuration is saved in the repository.
 

@@ -27,6 +27,7 @@ type guiFlags struct {
 	jobs                                               int
 	allowStubs, noOpen                                 bool
 	standaloneOutput                                   bool
+	android                                            androidHostFlags
 }
 
 func runGUI(args []string) error {
@@ -64,8 +65,12 @@ func runGUI(args []string) error {
 	flags.IntVar(&values.jobs, "jobs", runtime.NumCPU(), "parallel generation/build workers")
 	flags.BoolVar(&values.allowStubs, "allow-stubs", false, "complete despite the inherited hard-stub backlog")
 	flags.BoolVar(&values.noOpen, "no-open", false, "print the local URL without opening a browser")
+	addAndroidHostFlags(flags, &values.android)
 	flags.StringVar(&values.readyFile, "ready-file", "", "create a private JSON session descriptor for a desktop host")
 	if err := flags.Parse(args); err != nil {
+		return err
+	}
+	if err := values.android.validate(values.buildWorkspace); err != nil {
 		return err
 	}
 	sessionWindowMode, err := playSessionWindowMode(*gameWindowMode, os.Getenv("RECOMPLAUNCHER_MODE"))
@@ -111,7 +116,8 @@ func runGUI(args []string) error {
 	}
 	if values.standaloneOutput {
 		dataRoot = outputDir
-		if values.importSearchDir == "" {
+		// A phone has no earlier desktop installation beside the app to import.
+		if values.importSearchDir == "" && hostOS != "android" {
 			values.importSearchDir = filepath.Dir(outputDir)
 		}
 		if values.buildWorkspace == "" {
@@ -126,7 +132,10 @@ func runGUI(args []string) error {
 	fmt.Fprintf(os.Stdout, "Build inputs: %s\nBuild workspace: %s\nGame output: %s\n", root, values.buildWorkspace, outputDir)
 	buildChecker := &gameBuildChecker{outputDir: outputDir, inputID: bundledBuildID(root, values.inputID), version: version}
 	var launchSession func(builder.Result) (<-chan error, error)
-	if *playSession {
+	launch := launchBuiltGame
+	if hostOS == "android" {
+		launch = launchAndroidGame
+	} else if *playSession {
 		launchSession = func(result builder.Result) (<-chan error, error) {
 			return startGameSession(result, sessionWindowMode)
 		}
@@ -152,7 +161,7 @@ func runGUI(args []string) error {
 		Build: func(ctx context.Context, romPath string, output io.Writer) (builder.Result, error) {
 			return buildFromGUI(ctx, values, root, outputDir, romPath, output)
 		},
-		Launch:        launchBuiltGame,
+		Launch:        launch,
 		LaunchSession: launchSession,
 		// Lets the GUI open as a launcher beside an existing build, and refuse a
 		// rebuild whose inputs have been cleaned away. See install_state.go for

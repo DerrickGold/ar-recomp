@@ -93,3 +93,55 @@ func TestGameFolderRefusesDestinationSymlink(t *testing.T) {
 		t.Fatal("accepted redirect")
 	}
 }
+
+func TestAndroidGamePublishesReadOnlyLibraryAndROM(t *testing.T) {
+	source, output := t.TempDir(), t.TempDir()
+	put(t, filepath.Join(source, "libmain.so"), "game")
+	put(t, filepath.Join(source, "input.sfc"), "ROM")
+	put(t, filepath.Join(output, "settings.ini"), "user settings")
+	put(t, filepath.Join(output, "libmain.so"), "old game")
+	if err := os.Chmod(filepath.Join(output, "libmain.so"), 0444); err != nil {
+		t.Fatal(err)
+	}
+	installed, err := InstallAndroidGame(filepath.Join(source, "libmain.so"), filepath.Join(source, "input.sfc"), output)
+	if err != nil || installed != filepath.Join(output, "libmain.so") {
+		t.Fatal(installed, err)
+	}
+	for path, want := range map[string]string{"libmain.so": "game", "user-rom.sfc": "ROM", "settings.ini": "user settings"} {
+		if got := read(t, filepath.Join(output, path)); got != want {
+			t.Fatalf("%s: %q", path, got)
+		}
+	}
+	info, err := os.Stat(installed)
+	if err != nil || info.Mode().Perm() != 0444 {
+		t.Fatalf("library must be read-only: %v %v", info.Mode(), err)
+	}
+	if _, err := os.Stat(filepath.Join(output, "tools")); !os.IsNotExist(err) {
+		t.Fatalf("Android output must not carry a Builder helper: %v", err)
+	}
+	if _, err := InstallAndroidGame(filepath.Join(source, "input.sfc"), filepath.Join(source, "input.sfc"), output); err == nil {
+		t.Fatal("accepted a library that is not libmain.so")
+	}
+}
+
+func TestAndroidGamePublishesTheImportedGameModuleReadOnly(t *testing.T) {
+	source, output := t.TempDir(), t.TempDir()
+	put(t, filepath.Join(source, "libmain.so"), "game")
+	put(t, filepath.Join(source, "actraiser2-native.so"), "module")
+	put(t, filepath.Join(source, "input.sfc"), "ROM")
+	put(t, filepath.Join(output, "actraiser2-native.so"), "old module")
+	if err := os.Chmod(filepath.Join(output, "actraiser2-native.so"), 0444); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := InstallAndroidGame(filepath.Join(source, "libmain.so"), filepath.Join(source, "input.sfc"), output); err != nil {
+		t.Fatal(err)
+	}
+	module := filepath.Join(output, "actraiser2-native.so")
+	if got := read(t, module); got != "module" {
+		t.Fatalf("module: %q", got)
+	}
+	info, err := os.Stat(module)
+	if err != nil || info.Mode().Perm() != 0444 {
+		t.Fatalf("module must be read-only: %v %v", info.Mode(), err)
+	}
+}

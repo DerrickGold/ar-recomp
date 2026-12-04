@@ -1,26 +1,32 @@
 # Android preview builds
 
 ActRaiser Recompiled can run on Android phones and tablets. This is a preview
-for testers: the Builder and Workshop cannot build Android yet, so you build a
-debug APK from a source checkout and install it over USB.
+for testers. There are two ways to get it: build a debug APK from a source
+checkout and install it over USB, or install the experimental Android Builder
+app, which builds the game on the phone from your ROM. The Android Builder is
+also published with each release as a signed APK to sideload
+([Installing a released Android Builder](#installing-a-released-android-builder)).
 
-The APK contains your ROM and is for your own device. Do not share it.
+The APK from `make android` contains your ROM and is for your own device. Do
+not share it.
 
 ## What you need
 
 - A source checkout on **macOS or Linux**, and your **US ROM**.
-- **Go 1.27.4** or newer and **GNU Make**. The build fetches its own pinned Zig
-  compiler.
+- **Go 1.27.4** or newer, **GNU Make** and **CMake** (Ninja is used when
+  installed). The build fetches its own pinned Zig compiler.
 - **JDK 17**, and the **Android SDK** with these packages: `platform-tools`,
   `platforms;android-35`, `build-tools;35.0.0` and `ndk;28.2.13676358`.
   Installing them asks you to accept Google's Android SDK license.
 - An **arm64 Android device** running **Android 10 or newer** with **Vulkan**
-  support (most phones from the last several years).
+  support (most phones from the last several years). Devices that use 16 KB
+  memory pages (an Android 15+ option) are supported: every library in the
+  APKs is 16 KB-aligned, and the build refuses one that is not.
 
 On macOS:
 
 ```sh
-brew install go openjdk@17
+brew install go cmake openjdk@17
 brew install --cask android-commandlinetools
 ```
 
@@ -50,8 +56,152 @@ This prepares the native US language source, generates the game code if
 `src/gen/` is empty, cross-compiles the game for Android, and packages
 `build/android/ActRaiserRecomp-debug.apk`. The first build downloads the pinned
 Zig compiler, SDL's official Android release and the Gradle build tool, all
-checksum-verified. Depending on your connection that can take 5–20 minutes,
+checksum-verified, plus the SDL3_ttf source (about 40 MB with its font
+libraries), which it compiles once in about half a minute because SDL's
+prebuilt Android SDL3_ttf 3.2.2 is not 16 KB page-aligned. Depending on your
+connection that can take 5–20 minutes,
 plus a few minutes of compiling. Later builds recompile only what changed.
+
+For testing only, a build can also install on **Android 9** (API 28), for
+example an older tablet. Released builds stay at Android 10:
+
+```sh
+AR_ANDROID_TARGET=aarch64-linux-android.28 AR_GRADLE_ARGS=-ParMinSdk=28 \
+  make android ROM=/absolute/path/to/your-usa-rom.sfc
+```
+
+It has been tried on a 2020 Fire HD 8 (Android 9) and the Android 15 emulator.
+
+## Build on the phone: the Android Builder (experimental)
+
+The Android Builder is an app that runs the Builder and Workshop on the phone
+itself and builds the game there from your ROM, so the APK holds no ROM and
+nothing needs to be built on a computer after installing it:
+
+```sh
+make android-builder INSTALL=1
+```
+
+This packages `build/android-builder/ActRaiserBuilder-debug.apk` (about 185 MB:
+the Builder, the pinned Zig compiler and the game's build inputs) and, with
+`INSTALL=1`, installs and opens it. It needs the JDK and Android SDK packages
+listed above, but no ROM. This development build is called **ActRaiser Builder
+(dev)** on the phone and installs beside a released copy instead of replacing
+it; the two keep separate data.
+
+In the app:
+
+1. The first launch unpacks the build tools (about 110 MB, once per version).
+2. In **Setup**, tap **ActRaiser (USA)** and choose your ROM file.
+3. Tap **Build**. A full build takes several minutes and needs about 4 GB of
+   free memory. Keep the app on screen: it keeps the screen awake while
+   building, because Android runs background work on the phone's slower cores
+   (measured at about four times slower). The notification shows the build's
+   progress, and the build continues if you switch away.
+4. Tap **Play**. The game opens in its own window; your saves and settings stay
+   in the app's private storage.
+
+The Workshop uses a touch layout on phones: a tab bar along the bottom in
+portrait and a side rail in landscape. Mods, music and languages work as on
+the desktop, including imported ActRaiser 2 content (the Builder compiles it
+too, which adds to the build time), except that the Languages font check and
+dialogue playback are not available on Android yet.
+
+## Installing a released Android Builder
+
+Each release can include `ActRaiserRecompBuilder-<version>-android-arm64.apk`
+with a `.sha256` checksum beside it. The app is not on Google Play, so you
+install it yourself ("sideloading"):
+
+1. Download the APK on the phone, or on a computer and copy it over.
+2. Optional, recommended: check that it is the real release. On a computer,
+   compare `shasum -a 256 ActRaiserRecompBuilder-*.apk` with the `.sha256`
+   file, and check who signed it with
+   `apksigner verify --print-certs ActRaiserRecompBuilder-*.apk` (from the
+   Android SDK's build-tools). The certificate's SHA-256 digest must be the
+   one in this repository's
+   [`tools/android/release-certificate.sha256`](../tools/android/release-certificate.sha256).
+   On the phone, the AppVerifier app shows the same digest.
+3. Open the APK. Android asks once whether the app you opened it from (your
+   browser or file manager) may install apps; allow it.
+4. To update, install a newer release the same way. Android only accepts an
+   update signed with the same key, so your ROM, builds, saves and settings
+   carry over. Uninstalling deletes them.
+
+Starting in 2026–2027, Google is phasing in developer verification for apps
+installed outside Google Play on certified Android devices, region by region.
+Where it applies, Android may show an extra confirmation, or a delay, before
+installing an app from an unregistered developer. Installing over USB with
+`adb install` is not affected.
+
+## Releasing the Android Builder
+
+For maintainers. The release APK is an opt-in release target, never part of
+the default `make release` matrix:
+
+```sh
+make release-android-arm64
+make release PLATFORMS="macos-arm64 android-arm64"
+make release-remote build-host PLATFORMS="macos-arm64 android-arm64"
+```
+
+It writes `release/ActRaiserRecompBuilder-<version>-android-arm64.apk` and its
+`.sha256`, named like the desktop downloads. The machine that builds it needs
+the JDK and Android SDK packages listed in [What you need](#what-you-need),
+`zip`, and the release key below. Linux hosts default to `~/Android/Sdk`; set
+`ANDROID_HOME` otherwise. `make release-remote` always builds the APK on the
+machine you run it from, never on a remote host, so the key and the Android
+SDK are needed only there.
+
+What the release build does differently from `make android-builder`:
+
+- **A release build**, not debuggable, without WebView debugging, under the
+  final package name `io.github.derrickgold.arrecomp.builder`.
+- **Version.** `versionName` is the release version. `versionCode`, which
+  Android uses to tell an update from a downgrade, counts the minutes from
+  2020-01-01 UTC to the release commit, so every later commit releases with a
+  larger one. `release-remote` sends the coordinator's commit time to its
+  Git-free workers (`RELEASE_COMMIT_TIME` overrides it).
+- **Signing.** The APK is aligned and signed with APK Signature Schemes v2 and
+  v3 by `tools/android/sign-release-apk.sh`, which then verifies the
+  signature, refuses any certificate other than the pinned one, and checks the
+  package name, version and that it is not debuggable.
+- **Contents.** `utils/` holds exactly what the desktop packages install
+  (`installer/packaging/utils-content.cmake`), plus the notices for what only
+  the APK carries: SDL3, SDL3_ttf and its libraries, Zig, Go and the NDK
+  sysroot, under `utils/licenses/`.
+
+### The release key
+
+Every copy of the app trusts one signing key for life: updates signed with
+anything else do not install. Create it once, on the machine that will sign
+releases:
+
+```sh
+tools/android/create-release-key.sh
+```
+
+It asks for a password and writes `~/.config/actraiser-recomp/android/release.p12`
+and `~/.config/actraiser-recomp/android-signing.env` (readable only by you),
+which the release build reads, including over `release-remote`'s
+non-interactive SSH. You can set the same variables in the environment instead:
+`ACTRAISER_ANDROID_KEYSTORE`, `ACTRAISER_ANDROID_KEY_ALIAS`,
+`ACTRAISER_ANDROID_KEYSTORE_PASS` and, only if it differs,
+`ACTRAISER_ANDROID_KEY_PASS`. Then:
+
+1. Commit the printed certificate digest as
+   `tools/android/release-certificate.sha256`. Releases fail until it exists,
+   and whenever the key does not match it.
+2. Back up the keystore and its password offline. A lost key cannot be
+   replaced: players would have to uninstall, losing their data, to move to a
+   new one. A compromised key can be rotated to a new one with
+   `apksigner rotate`, thanks to the v3 signature.
+3. Keep the key on one signing host. With `release-remote`, send
+   `android-arm64` to that host alone, since any host may take any queued
+   target.
+4. For Android's developer verification, register the package name
+   `io.github.derrickgold.arrecomp.builder` and this key in the Android
+   Developer Console before it applies to your players' regions.
 
 ## Install on your device
 

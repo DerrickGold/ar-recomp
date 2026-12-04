@@ -19,6 +19,8 @@
 # `make release-remote <host> [<host> ...]` splits targets across SSH aliases and
 # optional localhost, then retrieves verified downloads into release/.
 # Idle hosts take queued targets as they finish; each target is built once.
+# android-arm64 always builds on this machine (localhost), where the signing
+# key is, and is added as a local worker when localhost is not listed.
 # No host configuration is saved in this tree.
 # Checked targets share one gate per make invocation, including parallel builds.
 # Check dependencies: CONTRIBUTING.md.
@@ -92,7 +94,8 @@
 
 PACKAGING := installer/packaging
 PLATFORMS := macos-arm64 macos-x86_64 linux-x86_64 linux-arm64 windows-x86_64 windows-arm64
-RELEASE_TARGETS := $(sort $(PLATFORMS) steam-deck)
+# android-arm64 is opt-in: name it in PLATFORMS or run make release-android-arm64.
+RELEASE_TARGETS := $(sort $(PLATFORMS) steam-deck android-arm64)
 DESKTOP ?= 1
 ROM ?= ar.sfc
 PYTHON ?= python3
@@ -124,12 +127,13 @@ release-remote:
 	  --platforms $(call shell_quote,$(PLATFORMS)) --desktop $(if $(filter 0,$(DESKTOP)),0,1) \
 	  --remote-dir $(call shell_quote,$(REMOTE_DIR)) \
 	  $(if $(RELEASE_VERSION),$(call shell_quote,--version=$(RELEASE_VERSION))) \
+	  $(if $(RELEASE_COMMIT_TIME),$(call shell_quote,--commit-time=$(RELEASE_COMMIT_TIME))) \
 	  $(if $(KEEP_BUILD),--keep-build) $(if $(filter 1,$(REMOTE_DRY_RUN)),--dry-run)
 $(RELEASE_REMOTE_HOSTS):
 	@:
 else
 
-.PHONY: dev android release $(addprefix release-,$(RELEASE_TARGETS)) release-checked $(addprefix release-checked-,$(RELEASE_TARGETS)) check check-release check-c check-c-release check-c-asan check-go check-shaders check-constants check-appimage check-cross check-localization-roms check-localization-workflow clean clean-all clean-release clean-packaging-mounts
+.PHONY: dev android android-builder release $(addprefix release-,$(RELEASE_TARGETS)) release-checked $(addprefix release-checked-,$(RELEASE_TARGETS)) check check-release check-c check-c-release check-c-asan check-go check-shaders check-constants check-appimage check-cross check-localization-roms check-localization-workflow clean clean-all clean-release clean-packaging-mounts
 
 # ROM-free presets use separate trees and never disturb the play/dev presets.
 CHECK_JOBS ?= $(shell getconf _NPROCESSORS_ONLN 2>/dev/null || echo 4)
@@ -231,9 +235,17 @@ android:
 	  snesrecomp-go/build/snesbuild toolchain fetch --root .
 	tools/android/build-apk.sh --rom "$(ROM)" $(if $(filter 1,$(INSTALL)),--install)
 
+# Android Builder (docs/android.md): a debug APK that runs the Builder and
+# Workshop on the phone and builds the game there from the player's ROM. It
+# carries no ROM. Needs the same JDK and Android SDK/NDK as `make android`.
+# INSTALL=1 also installs and opens it over adb.
+android-builder:
+	tools/android/build-builder-apk.sh $(if $(filter 1,$(INSTALL)),--install)
+
 RELEASE_OPTIONS = -DBUILDER_LEGACY_ARCHIVES=$(if $(filter 0,$(DESKTOP)),ON,OFF) -DBUILDER_KEEP_BUILD=$(if $(KEEP_BUILD),ON,OFF)
 RELEASE_OPTIONS += $(if $(RELEASE_VERSION),$(call shell_quote,-DSNESBUILD_VERSION=$(RELEASE_VERSION)))
 RELEASE_OPTIONS += $(if $(filter 0,$(TRIM_ZIG)),-DSNESBUILD_TRIM_ZIG=OFF)
+RELEASE_OPTIONS += $(if $(RELEASE_COMMIT_TIME),$(call shell_quote,-DSNESBUILD_COMMIT_TIME=$(RELEASE_COMMIT_TIME)))
 
 release:
 	cmake "-DBUILDER_PLATFORMS=$(PLATFORMS)" $(RELEASE_OPTIONS) -P $(PACKAGING)/release.cmake

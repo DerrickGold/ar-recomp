@@ -55,6 +55,27 @@ foreach(_platform IN LISTS _selected)
     if(IS_SYMLINK "${_build}/${_platform}")
         message(FATAL_ERROR "Refusing symlinked platform build: ${_platform}")
     endif()
+    if(_kind STREQUAL "android")
+        # Gradle and apksigner, not a CMake preset: see build-builder-apk.sh.
+        builder_resolve_android_version_code(_version_code)
+        foreach(_leaf "${_name}" "${_name}.sha256")
+            if(IS_SYMLINK "${_release}/${_leaf}" OR IS_DIRECTORY "${_release}/${_leaf}")
+                message(FATAL_ERROR "Refusing unexpected release path: ${_release}/${_leaf}")
+            endif()
+        endforeach()
+        execute_process(COMMAND "${CMAKE_COMMAND}" -E env "GOCACHE=${_build}/${_platform}/go-cache"
+            "${_repo}/tools/android/build-builder-apk.sh" --release
+            --version "${SNESBUILD_VERSION}" --version-code "${_version_code}"
+            --output "${_release}" --work "${_build}/${_platform}/apk"
+            --cache "${CMAKE_CURRENT_LIST_DIR}/cache/android"
+            --host-toolchain "${_build}/host-toolchain"
+            WORKING_DIRECTORY "${_repo}" COMMAND_ERROR_IS_FATAL ANY)
+        if(NOT BUILDER_KEEP_BUILD)
+            file(REMOVE_RECURSE "${_build}/${_platform}")
+        endif()
+        message(STATUS "[${_target_index}/${_target_count}] Finished ${_platform}: ${_name}")
+        continue()
+    endif()
     execute_process(COMMAND "${CMAKE_COMMAND}" --preset "${_platform}" ${_configure_options}
         WORKING_DIRECTORY "${CMAKE_CURRENT_LIST_DIR}" COMMAND_ERROR_IS_FATAL ANY)
     if(_kind STREQUAL "desktop")

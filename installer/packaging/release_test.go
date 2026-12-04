@@ -677,3 +677,66 @@ func TestPortableReleaseBundlesWrapExistingArtifacts(t *testing.T) {
 		})
 	}
 }
+
+func TestAndroidBuilderIsAnOptInSignedAPK(t *testing.T) {
+	cmake := releaseCMake(t)
+	for _, legacy := range []bool{false, true} {
+		output, err := exec.Command(cmake, "-DBUILDER_PRINT_PLAN=ON", "-DSNESBUILD_VERSION=v0900",
+			"-DBUILDER_PLATFORMS=android-arm64", fmt.Sprintf("-DBUILDER_LEGACY_ARCHIVES=%t", legacy),
+			"-P", "release.cmake").CombinedOutput()
+		if err != nil {
+			t.Fatal(err, string(output))
+		}
+		// DESKTOP=0 changes desktop downloads only; Android stays one APK.
+		if !strings.Contains(string(output), "Release plan: android-arm64 | android | ActRaiserRecompBuilder-v0900-android-arm64.apk\n") {
+			t.Fatal("wrong Android plan", legacy, string(output))
+		}
+	}
+	output, err := exec.Command(cmake, "-DBUILDER_PRINT_PLAN=ON", "-DSNESBUILD_VERSION=v0900", "-P", "release.cmake").CombinedOutput()
+	if err != nil || strings.Contains(string(output), "android") {
+		t.Fatal("the default release must not need the Android SDK", err, string(output))
+	}
+	makefile, err := os.ReadFile("../../Makefile")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(makefile), "PLATFORMS := macos-arm64 macos-x86_64 linux-x86_64 linux-arm64 windows-x86_64 windows-arm64\n") {
+		t.Fatal("Make's default PLATFORMS changed; keep android-arm64 opt-in")
+	}
+}
+
+func TestAndroidVersionCodeGrowsWithTheReleaseCommit(t *testing.T) {
+	cmake := releaseCMake(t)
+	helper, err := filepath.Abs("release_version.cmake")
+	if err != nil {
+		t.Fatal(err)
+	}
+	script := filepath.Join(t.TempDir(), "code.cmake")
+	body := fmt.Sprintf("include(%q)\nbuilder_resolve_android_version_code(code)\nmessage(STATUS \"code=${code}\")\n", filepath.ToSlash(helper))
+	if err := os.WriteFile(script, []byte(body), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	code := func(commitTime string) (string, error) {
+		output, err := exec.Command(cmake, "-DSNESBUILD_COMMIT_TIME="+commitTime, "-P", script).CombinedOutput()
+		text := string(output)
+		if i := strings.Index(text, "code="); err == nil && i >= 0 {
+			return strings.TrimSpace(text[i+5:]), nil
+		}
+		return "", fmt.Errorf("%v: %s", err, text)
+	}
+	for commitTime, want := range map[string]string{
+		"1577836860": "1",       // a minute after 2020-01-01 UTC
+		"1577836919": "1",       // the same minute
+		"1577836920": "2",       // the next minute
+		"1798761600": "3682080", // 2027-01-01 UTC
+	} {
+		if got, err := code(commitTime); err != nil || got != want {
+			t.Fatalf("commit time %s: got %q, %v; want %s", commitTime, got, err, want)
+		}
+	}
+	for _, bad := range []string{"1577836800", "12", "-5", "1798761600;x", "now"} {
+		if got, err := code(bad); err == nil {
+			t.Fatalf("commit time %q accepted as code %s", bad, got)
+		}
+	}
+}

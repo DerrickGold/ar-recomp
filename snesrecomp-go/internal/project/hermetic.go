@@ -198,9 +198,6 @@ func HermeticBuild(options HermeticOptions) (string, error) {
 	}
 
 	runnerDirectory := RunnerDirectory(paths.ToolchainDir)
-	if manifest.Module && IsAndroidTarget(options.Target) {
-		return "", fmt.Errorf("native modules currently require a desktop target")
-	}
 	runner, err := selectRuntimeInputsForModule(runnerDirectory, options.Target, manifest.Module)
 	if err != nil {
 		return "", err
@@ -534,7 +531,7 @@ func HermeticBuild(options HermeticOptions) (string, error) {
 	linkArgs = append(linkArgs, "-o", binary)
 	if manifest.Module {
 		linkArgs = append(linkArgs, "-shared")
-		if targetOS == "linux" {
+		if targetOS == "linux" { // Android targets too: TargetOS reports "linux"
 			linkArgs = append(linkArgs, "-Wl,-Bsymbolic")
 		}
 	}
@@ -564,7 +561,7 @@ func HermeticBuild(options HermeticOptions) (string, error) {
 	}
 	linkArgs = append(linkArgs, manifest.Link...)
 	if androidCRTDir != "" {
-		linkArgs = append(linkArgs, androidLinkArgs(androidCRTDir)...)
+		linkArgs = append(linkArgs, androidLinkArgs(androidCRTDir, filepath.Base(binary))...)
 	}
 	tools.printf("hermetic: linking %s\n", binary)
 	command := subprocess.CommandContext(ctx, options.ZigPath, linkArgs...)

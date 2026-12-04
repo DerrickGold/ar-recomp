@@ -564,6 +564,61 @@ class RemoteReleaseTest(unittest.TestCase):
         self.assertCountEqual([path.name for path in release.iterdir()], names)
         release_remote.verify_artifacts(release, names)
 
+    def test_android_apk_gets_the_coordinators_commit_time(self):
+        # Git-free workers cannot read the commit time that Android's
+        # versionCode comes from; the coordinator must send it.
+        commit_time = subprocess.check_output(
+            ["git", "log", "-1", "--format=%ct"], cwd=self.root, text=True).strip()
+        result = self.run_release("PLATFORMS=android-arm64")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        name = f"ActRaiserRecompBuilder-{self.version}-android-arm64.apk"
+        release = self.root / "release"
+        self.assertCountEqual([path.name for path in release.iterdir()], [name, name + ".sha256"])
+        release_remote.verify_artifacts(release, [name, name + ".sha256"])
+        command = json.loads((self.remote / "downloads/release-command.json").read_text())
+        self.assertIn("-DSNESBUILD_COMMIT_TIME=" + commit_time, command)
+        result = self.run_release("PLATFORMS=android-arm64", "RELEASE_COMMIT_TIME=1798761600",
+                                  host="localhost")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        command = json.loads((self.remote / "downloads/release-command.json").read_text())
+        self.assertIn("-DSNESBUILD_COMMIT_TIME=1798761600", command)
+        result = self.run_release("PLATFORMS=android-arm64", "RELEASE_COMMIT_TIME=soon")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("commit time", result.stderr)
+
+    def test_android_is_pinned_to_the_coordinating_machine(self):
+        assign = release_remote.assign_targets
+        # Named: localhost takes Android first, whatever the order, and still
+        # helps with the shared queue afterwards.
+        self.assertEqual(assign(["first-box", "localhost"], "macos-arm64 linux-arm64 android-arm64"),
+                         ([("first-box", ["macos-arm64"], True),
+                           ("localhost", ["android-arm64"], True)], ["linux-arm64"]))
+        # Not named: an extra local worker builds Android and nothing else.
+        self.assertEqual(assign(["first-box"], "android-arm64 macos-arm64 linux-arm64"),
+                         ([("first-box", ["macos-arm64"], True),
+                           ("localhost", ["android-arm64"], False)], ["linux-arm64"]))
+        self.assertEqual(assign(["first-box"], "android-arm64"),
+                         ([("first-box", [], True), ("localhost", ["android-arm64"], False)], []))
+        result = self.run_release("PLATFORMS=android-arm64 macos-arm64", "REMOTE_DRY_RUN=1")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("[build-box] Initial target: macos-arm64", result.stdout)
+        self.assertIn("[localhost] Initial target: android-arm64 (this machine", result.stdout)
+
+        platforms = "android-arm64 linux-arm64 macos-arm64 windows-arm64"
+        result = self.run_release("PLATFORMS=" + platforms, MULTI_HOST="1")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
+        def built(cache):
+            events = cache / "downloads/release-events.jsonl"
+            return [next(arg.split("=", 1)[1] for arg in json.loads(line)
+                         if arg.startswith("-DBUILDER_PLATFORMS="))
+                    for line in events.read_text().splitlines()]
+        self.assertEqual(built(self.remote), ["android-arm64"])
+        self.assertCountEqual(built(Path(str(self.remote) + "-build-box")),
+                              ["linux-arm64", "macos-arm64", "windows-arm64"])
+        self.assertIn(f"ActRaiserRecompBuilder-{self.version}-android-arm64.apk",
+                      {path.name for path in (self.root / "release").iterdir()})
+
     def test_failed_host_stops_peers_preserves_outputs_and_keeps_host_diagnostics(self):
         barrier = Path(self.temporary.name) / "barrier"
         barrier.mkdir()

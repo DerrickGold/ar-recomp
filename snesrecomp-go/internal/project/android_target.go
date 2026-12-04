@@ -74,13 +74,16 @@ func androidToolEnv(options HermeticOptions, outputDir string) ([]string, string
 	return []string{"ZIG_LIBC=" + libcFile}, crtDir, nil
 }
 
-// androidLinkArgs turns the executable link into SDLActivity's libmain.so.
-func androidLinkArgs(crtDir string) []string {
+// androidLinkArgs turns the link into an Android shared library named soname:
+// SDLActivity's libmain.so for a game, or the module's own file name for a
+// native module the game loads at run time. libdl provides dladdr, which the
+// game uses to find its module beside libmain.so.
+func androidLinkArgs(crtDir, soname string) []string {
 	return []string{
 		"-shared",
-		"-Wl,-soname," + androidLibraryName,
+		"-Wl,-soname," + soname,
 		"-Wl,-z,max-page-size=16384",
 		"-L" + crtDir,
-		"-llog", "-landroid",
+		"-llog", "-landroid", "-ldl",
 	}
 }

@@ -25,13 +25,13 @@ done
 [[ -n "$ROM" && -f "$ROM" ]] || { echo "pass --rom <US ROM>" >&2; exit 2; }
 ROM=$(cd "$(dirname "$ROM")" && pwd)/$(basename "$ROM")
 
-TARGET=aarch64-linux-android.29
+# Test-only Android 9 builds override both this and the Gradle minSdk:
+# AR_ANDROID_TARGET=aarch64-linux-android.28 AR_GRADLE_ARGS=-ParMinSdk=28.
+TARGET=${AR_ANDROID_TARGET:-aarch64-linux-android.29}
 ABI=arm64-v8a
 NDK_VERSION=28.2.13676358
 SDL_VERSION=3.4.12
-SDL_TTF_VERSION=3.2.2
 SDL_ANDROID_SHA=21e60b78542c05afb81df015d0f8f8cb30e57fcafebaf2dbc38cb62ba92d6198
-SDL_TTF_ANDROID_SHA=48e534daf88eec5c7f0c95fa6ca0e8a5f38f5fc7276824573131cebc403ee14c
 SDL_SOURCE_SHA=f07b958a9ac5020fb7a44cadb957f658b2149c3c8abb4f63145fac9303249db7
 
 ANDROID_HOME=${ANDROID_HOME:-$HOME/Library/Android/sdk}
@@ -65,24 +65,25 @@ fetch() {  # url sha256 -> cached path
 }
 
 SDL_ZIP=$(fetch "https://github.com/libsdl-org/SDL/releases/download/release-$SDL_VERSION/SDL3-devel-$SDL_VERSION-android.zip" $SDL_ANDROID_SHA)
-TTF_ZIP=$(fetch "https://github.com/libsdl-org/SDL_ttf/releases/download/release-$SDL_TTF_VERSION/SDL3_ttf-devel-$SDL_TTF_VERSION-android.zip" $SDL_TTF_ANDROID_SHA)
 SDL_SRC=$(fetch "https://github.com/libsdl-org/SDL/releases/download/release-$SDL_VERSION/SDL3-$SDL_VERSION.tar.gz" $SDL_SOURCE_SHA)
 
 # One SDK folder with both libraries' headers and arm64 .so files, the layout
 # `snesbuild --sdl-include/--sdl-lib` expects. Restaged only when the pins
-# change: fresh header mtimes would make every object look stale.
-SDK_STAMP="$SDL_ANDROID_SHA $SDL_TTF_ANDROID_SHA"
+# change: fresh header mtimes would make every object look stale. SDL3_ttf is
+# built from source (build-sdl-ttf.sh): its official 3.2.2 AAR is not 16 KB
+# page-aligned.
+SDK_STAMP="$SDL_ANDROID_SHA $(shasum -a 256 "$ROOT/tools/android/build-sdl-ttf.sh" | cut -c1-64)"
 if [[ "$(cat "$SDK/.stamp" 2>/dev/null)" != "$SDK_STAMP" ]]; then
 rm -rf "$SDK" "$WORK/aar"
-mkdir -p "$SDK/include" "$SDK/lib" "$WORK/aar/sdl" "$WORK/aar/ttf"
+mkdir -p "$SDK/include" "$SDK/lib" "$WORK/aar/sdl"
 unzip -qo "$SDL_ZIP" "SDL3-$SDL_VERSION.aar" -d "$WORK/aar"
-unzip -qo "$TTF_ZIP" "SDL3_ttf-$SDL_TTF_VERSION.aar" -d "$WORK/aar"
 unzip -qo "$WORK/aar/SDL3-$SDL_VERSION.aar" -d "$WORK/aar/sdl"
-unzip -qo "$WORK/aar/SDL3_ttf-$SDL_TTF_VERSION.aar" -d "$WORK/aar/ttf"
 cp -R "$WORK/aar/sdl/prefab/modules/SDL3-Headers/include/SDL3" "$SDK/include/"
-cp -R "$WORK/aar/ttf/prefab/modules/SDL3_ttf-shared/include/SDL3_ttf" "$SDK/include/"
 cp "$WORK/aar/sdl/prefab/modules/SDL3-shared/libs/android.$ABI/libSDL3.so" "$SDK/lib/"
-cp "$WORK/aar/ttf/prefab/modules/SDL3_ttf-shared/libs/android.$ABI/libSDL3_ttf.so" "$SDK/lib/"
+"$ROOT/tools/android/build-sdl-ttf.sh" --ndk "$NDK" --sdl-include "$SDK/include" \
+  --sdl-lib "$SDK/lib/libSDL3.so" --cache "$CACHE" --out "$WORK/sdl-ttf"
+cp -R "$WORK/sdl-ttf/include/SDL3_ttf" "$SDK/include/"
+cp "$WORK/sdl-ttf/lib/libSDL3_ttf.so" "$SDK/lib/"
 echo "$SDK_STAMP" > "$SDK/.stamp"
 fi
 
@@ -106,6 +107,9 @@ mkdir -p "$PROJECT/app/libs" "$PROJECT/app/src/main/jniLibs/$ABI" \
 cp "$WORK/aar/sdl/classes.jar" "$PROJECT/app/libs/sdl3-classes.jar"
 cp "$LIBMAIN" "$SDK/lib/libSDL3.so" "$SDK/lib/libSDL3_ttf.so" \
   "$PROJECT/app/src/main/jniLibs/$ABI/"
+# Every library must load on 16 KB page-size devices.
+"$ROOT/tools/android/check-page-alignment.sh" \
+  "$NDK/toolchains/llvm/prebuilt/$NDK_HOST/bin/llvm-readelf" "$PROJECT/app/src/main/jniLibs/$ABI"/*.so
 cp "$ROOT/installer/internal/appicons/assets/game/256.png" \
   "$PROJECT/app/src/main/res/mipmap-xxxhdpi/ic_launcher.png"
 
@@ -125,7 +129,7 @@ cp "$ROOT/diorama-layers.ini" "$ROOT/action-effects.ini" "$ASSETS/"
   { echo "stamp $STAMP"; cat "$WORK/asset-files.txt"; } > android-assets.txt
 )
 
-(cd "$PROJECT" && ./gradlew --quiet assembleDebug)
+(cd "$PROJECT" && ./gradlew --quiet assembleDebug ${AR_GRADLE_ARGS:-})
 APK=$PROJECT/app/build/outputs/apk/debug/app-debug.apk
 cp "$APK" "$WORK/ActRaiserRecomp-debug.apk"
 echo "APK: $WORK/ActRaiserRecomp-debug.apk ($(du -h "$APK" | cut -f1))"

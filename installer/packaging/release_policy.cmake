@@ -2,7 +2,11 @@
 include_guard(GLOBAL)
 include("${CMAKE_CURRENT_LIST_DIR}/release_version.cmake")
 set(BUILDER_ALL_PLATFORMS macos-arm64 macos-x86_64 linux-x86_64 linux-arm64 windows-x86_64 windows-arm64)
-set(BUILDER_SUPPORTED_PLATFORMS ${BUILDER_ALL_PLATFORMS} steam-deck)
+# Opt-in targets: built only when named in PLATFORMS, never by default.
+# android-arm64 is the sideloaded Android Builder APK; it needs the Android
+# SDK/NDK and the release signing key (docs/android.md).
+set(BUILDER_OPTIONAL_PLATFORMS android-arm64)
+set(BUILDER_SUPPORTED_PLATFORMS ${BUILDER_ALL_PLATFORMS} steam-deck ${BUILDER_OPTIONAL_PLATFORMS})
 
 # Keep the old Deck target as an alias for the Linux x64 download.
 function(builder_release_suffix platform out_name)
@@ -39,6 +43,14 @@ endfunction()
 
 function(builder_release_layout platform legacy out_kind out_name out_fallback out_retired)
     builder_release_suffix("${platform}" _suffix)
+    if(platform STREQUAL "android-arm64")
+        # One signed APK, whatever DESKTOP says.
+        set(${out_kind} android PARENT_SCOPE)
+        set(${out_name} "ActRaiserRecompBuilder-${_suffix}.apk" PARENT_SCOPE)
+        set(${out_fallback} "" PARENT_SCOPE)
+        set(${out_retired} "" PARENT_SCOPE)
+        return()
+    endif()
     set(_base "ActRaiserRecompBuilder-${_suffix}")
     set(_archive "actraiser-recomp-${_suffix}.tar.xz")
     set(_fallback "")

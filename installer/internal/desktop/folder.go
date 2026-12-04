@@ -68,6 +68,58 @@ func InstallGameFolder(binary, helper, rom, destination string) (string, error) 
 	return filepath.Join(destination, name), nil
 }
 
+// InstallAndroidGame publishes an on-device build for the Android Builder: the
+// game is a shared library that the host's SDLActivity loads, not a program
+// it runs. Android 16 warns about loading a writable library and a later
+// release will refuse it, so the library is published read-only, as is the
+// optional ActRaiser 2 module built beside it (the game loads that one itself
+// from this folder). No Builder helper is copied: the Builder app is what
+// loads the game.
+func InstallAndroidGame(library, rom, destination string) (string, error) {
+	const name = "libmain.so"
+	if filepath.Base(library) != name {
+		return "", fmt.Errorf("an Android game build must produce %s, not %s", name, filepath.Base(library))
+	}
+	files := map[string]string{"user-rom.sfc": rom, name: library}
+	order := []string{"user-rom.sfc"}
+	modules, err := nativeModulesFor(library, "android")
+	if err != nil {
+		return "", err
+	}
+	for _, module := range modules {
+		files[filepath.Base(module)] = module
+		order = append(order, filepath.Base(module))
+	}
+	order = append(order, name)
+	if err := os.MkdirAll(destination, 0755); err != nil {
+		return "", err
+	}
+	stage, err := os.MkdirTemp(destination, ".actraiser-game-update-")
+	if err != nil {
+		return "", err
+	}
+	keep := false
+	defer func() {
+		if !keep {
+			_ = os.RemoveAll(stage)
+		}
+	}() // Only our exact staging directory.
+	for _, leaf := range order {
+		mode := os.FileMode(0444)
+		if leaf == "user-rom.sfc" {
+			mode = 0600
+		}
+		if err := copyFileAtomic(files[leaf], filepath.Join(stage, "new", leaf), mode); err != nil {
+			return "", err
+		}
+	}
+	keep, err = publishGameFiles(stage, destination, order, os.Rename)
+	if err != nil {
+		return "", err
+	}
+	return filepath.Join(destination, name), nil
+}
+
 func publishGameFiles(stage, destination string, order []string, rename func(string, string) error) (keepBackup bool, err error) {
 	existed := make(map[string]os.FileMode)
 	for _, leaf := range order {

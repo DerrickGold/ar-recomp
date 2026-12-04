@@ -560,6 +560,8 @@ func (app *application) ServeHTTP(response http.ResponseWriter, request *http.Re
 		app.startBuild(response, request)
 	case endpoint == "build-report" && request.Method == http.MethodPost:
 		app.saveBuildReport(response, request)
+	case endpoint == "progress" && request.Method == http.MethodGet:
+		app.writeProgress(response)
 	case endpoint == "launch" && request.Method == http.MethodPost:
 		app.launch(response, request)
 	case endpoint == "slim" && request.Method == http.MethodPost:
@@ -569,6 +571,18 @@ func (app *application) ServeHTTP(response http.ResponseWriter, request *http.Re
 	default:
 		http.NotFound(response, request)
 	}
+}
+
+// writeProgress is the build state without the log, for hosts that show
+// progress outside the page (the Android build notification polls it).
+func (app *application) writeProgress(response http.ResponseWriter) {
+	app.mu.Lock()
+	current := struct {
+		State    string   `json:"state"`
+		Progress progress `json:"progress"`
+	}{app.state, app.progress}
+	app.mu.Unlock()
+	writeJSON(response, http.StatusOK, current)
 }
 
 func (app *application) writeStatus(response http.ResponseWriter) {

@@ -221,6 +221,9 @@ func runtimeBuildInputAvailable(root string) bool {
 }
 
 func nativeRuntimeArchivePath(runtimeDir string) (string, error) {
+	if hostOS == "android" {
+		return filepath.Join(runtimeDir, "lib", androidTarget, "libsnesrecomp_runtime.a"), nil
+	}
 	architecture := map[string]string{"amd64": "x86_64", "arm64": "aarch64"}[runtime.GOARCH]
 	operatingSystem := map[string]string{
 		"darwin": "macos", "linux": "linux-gnu", "windows": "windows-gnu",
@@ -351,6 +354,9 @@ var bundleScriptPrefixes = []string{"run-game.", "run-build."}
 // the executable whose name matches the project's binary, so that is what is
 // looked for -- with the bundle's own scripts explicitly rejected either way.
 func findGameBinary(dir string) string {
+	if hostOS == "android" {
+		return androidGameLibrary(dir)
+	}
 	entries, err := os.ReadDir(dir)
 	if err != nil {
 		return ""

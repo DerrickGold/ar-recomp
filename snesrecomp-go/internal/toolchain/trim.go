@@ -39,6 +39,9 @@ var trimTarget = map[string][]string{
 		"libc/include/generic-glibc", "libc/include/aarch64-linux-gnu",
 		"libc/include/aarch64-linux-any", "libc/include/any-linux-any", "libc/glibc",
 	},
+	// Android builds take bionic from an NDK sysroot through ZIG_LIBC, so no
+	// Zig-provided libc is read at all.
+	"android/arm64": {},
 }
 
 // TrimResult counts what TrimLib removed and kept.

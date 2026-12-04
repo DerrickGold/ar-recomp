@@ -21,6 +21,12 @@ SDK license and upstream FreeType, HarfBuzz, PlutoSVG, and PlutoVG notices are
 retained under `utils/licenses/SDL3_ttf` in distributions. Source provenance is
 recorded in `packaging/licenses/sdl-ttf/README.md`.
 
+The Android APKs carry SDL's official Android SDL3 library. Their SDL3_ttf is
+compiled from the official SDL3_ttf 3.2.2 source release and the same
+FreeType, HarfBuzz, PlutoSVG and PlutoVG commits, with 16 KB page alignment
+(`tools/android/build-sdl-ttf.sh`); its notices are under
+`utils/licenses/SDL3_ttf` in the Android Builder's payload.
+
 The bundled Noto font files retain their SIL Open Font License files beside the
 fonts under `game-assets/fonts/noto`. Provenance and hashes are recorded in that
 directory's README. Retail fonts and scripts are not distributed.

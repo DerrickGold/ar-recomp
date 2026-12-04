@@ -9,7 +9,11 @@
  * android-assets.txt. This selects the app's external files directory
  * (visible over USB, no storage permission needed), copies the listed assets
  * there when the APK's stamp changes, publishes AR_USER_DATA_DIR and returns
- * the absolute ROM path. Must run before SDL_Init and any file IO. */
+ * the absolute ROM path. Must run before SDL_Init and any file IO.
+ *
+ * A game built on the phone by the Android Builder app is loaded with
+ * AR_ANDROID_DATA_ROOT (and optionally AR_ANDROID_ROM) in the environment;
+ * that folder is used as is and no APK assets are copied. */
 bool AndroidPlatform_PrepareStorage(char *rom_path, size_t rom_path_size);
 
 /* SDLActivity calls SDL_main on a Java thread with ART's default ~1 MB stack.

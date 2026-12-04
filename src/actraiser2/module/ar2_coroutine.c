@@ -28,6 +28,24 @@ void Ar2Coroutine_Destroy(void) {
   host = game = NULL;
   converted = false;
 }
+#elif defined(__ANDROID__) && defined(__aarch64__)
+/* Bionic has no getcontext/makecontext/swapcontext. */
+#include "platform/aarch64_coroutine.h"
+static void *host_sp, *game_sp;
+static void *stack;
+bool Ar2Coroutine_Create(void (*entry)(void)) {
+  stack = malloc(8 * 1024 * 1024);
+  if (!stack) return false;
+  game_sp = ArCoroutine_PrepareStack(stack, 8 * 1024 * 1024, entry);
+  return true;
+}
+void Ar2Coroutine_Resume(void) { ArCoroutine_Switch(&host_sp, game_sp); }
+void Ar2Coroutine_Yield(void) { ArCoroutine_Switch(&game_sp, host_sp); }
+void Ar2Coroutine_Destroy(void) {
+  free(stack);
+  stack = NULL;
+  host_sp = game_sp = NULL;
+}
 #else
 #include <ucontext.h>
 #if defined(__clang__) || defined(__GNUC__)

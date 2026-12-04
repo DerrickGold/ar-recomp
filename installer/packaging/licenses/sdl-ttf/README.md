@@ -10,6 +10,10 @@ The selected SDK version and verified archive provenance are recorded in
 `utils/licenses/sdl-sdk.lock.json`. These supplemental notice copies describe
 the reviewed 3.2.2 dependencies; check upstream dependency/license changes as
 part of release acceptance when a newer stable SDL3_ttf is selected.
+The Android APKs compile SDL3_ttf 3.2.2 from its source release with exactly
+these dependency commits (`tools/android/build-sdl-ttf.sh`), because the
+official 3.2.2 Android library is not 16 KB page-aligned; its `LICENSE.txt`
+comes from that hash-verified source release.
 Keep this directory when slimming the compiler SDK or sharing a playable copy.
 
 | Notice | Upstream revision and original file |
