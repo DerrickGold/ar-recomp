@@ -810,6 +810,27 @@ static void ConfigureMetalDrawables(ArSdlRenderBackend *backend) {
   }
 }
 
+/* Android destroys a window's surface whenever the activity pauses. SDL's
+ * Vulkan backend then creates its next surface from a null native window and
+ * crashes inside vkCreateAndroidSurfaceKHR. That happens when the window is
+ * claimed (a quick relaunch on a Galaxy S22) and when a swapchain image is
+ * acquired after the surface was lost (Home during startup's loading screen,
+ * reproduced on the emulator every time). SDL_CreateRenderer and the game loop
+ * avoid it by pumping events, which blocks while paused
+ * (SDL_HINT_ANDROID_BLOCK_ON_PAUSE, left at its default). SDL queues the pause
+ * before it drops the surface and resumes only once a new one exists, so a
+ * live surface is in place on return, unless the activity was destroyed.
+ * Claiming and presenting call this first because the startup loading screen
+ * presents without running the game loop. */
+static bool WaitForActiveWindowSurface(void) {
+#ifdef __ANDROID__
+  SDL_PumpEvents();
+  if (SDL_PeepEvents(NULL, 0, SDL_PEEKEVENT, SDL_EVENT_TERMINATING, SDL_EVENT_TERMINATING) > 0)
+    return SDL_SetError("Android activity was destroyed; its window has no surface");
+#endif
+  return true;
+}
+
 static bool PresentWindow(ArSdlRenderBackend *backend) {
   const bool trace = backend->present_trace_enabled;
   if (trace) backend->present_trace = (ArSdlPresentTrace){0};
@@ -831,7 +852,8 @@ static bool PresentWindow(ArSdlRenderBackend *backend) {
   if (trace) backend->present_trace.command_ns = command_acquired - flushed;
   SDL_GPUTexture *swapchain = NULL;
   Uint32 width = 0, height = 0;
-  if (!SDL_WaitAndAcquireGPUSwapchainTexture(commands, backend->output_window,
+  if (!WaitForActiveWindowSurface() ||
+      !SDL_WaitAndAcquireGPUSwapchainTexture(commands, backend->output_window,
           &swapchain, &width, &height)) {
     SDL_CancelGPUCommandBuffer(commands);
     return false;
@@ -1316,7 +1338,8 @@ static bool CreateForWindowWithDriver(ArRenderDevice *device,
   if (!ordered || strcmp(ordered, "0") != 0) {
     SDL_GPUDevice *gpu = CreateOutputGpuDevice(window, gpu_driver);
     if (!gpu) { free(backend); return false; }
-    if (!SDL_ClaimWindowForGPUDevice(gpu, window)) {
+    /* After device creation, the slow part, so the surface is checked last. */
+    if (!WaitForActiveWindowSurface() || !SDL_ClaimWindowForGPUDevice(gpu, window)) {
       SDL_DestroyGPUDevice(gpu);
       free(backend);
       return false;
