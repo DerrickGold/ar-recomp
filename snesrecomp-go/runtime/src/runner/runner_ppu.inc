@@ -271,6 +271,8 @@ static SrResult query_ppu_frame_state(SrRunnerHandle *runner,
     out_state->hud_player_row_y = ppu->wsHudPlayerRowY;
     out_state->hud_left_only_y = ppu->wsHudLeftOnlyY;
     out_state->margin_budget = ppu->extraLeftRight;
+    if (ppu->scaledBg1Content)
+        out_state->flags |= SR_PPU_FRAME_SCALED_BG1;
     out_state->mode7_override_active = ppu->m7Override.rgba != NULL ? 1u : 0u;
     out_state->overlay_count = SR_PPU_OVERLAY_SOURCE_COUNT;
     for (source = 0u; source < SR_PPU_OVERLAY_SOURCE_COUNT; ++source) {
@@ -398,7 +400,7 @@ static SrResult query_ppu_surfaces(
                 ? ppu->m7OverlayHeight : rendered_height * scale,
             apron + ppu->extraLeftRight * (int32_t)scale,
             PpuVerticalOrigin(ppu) * (int32_t)scale, scale,
-            ppu->m7Override.rgba != NULL);
+            ppu->m7Override.rgba != NULL || ppu->scaledBg1Content);
     }
     return SR_RESULT_OK;
 }
@@ -1533,7 +1535,8 @@ SrResult sr_runner_apply_ppu_frame_policy(
         policy->struct_size < SR_PPU_FRAME_POLICY_V2_SIZE ||
         (policy->flags &
          ~(SR_PPU_FRAME_POLICY_PAD_CAPTURED_TO_BUDGET |
-           SR_PPU_FRAME_POLICY_FINALIZE)) != 0u ||
+           SR_PPU_FRAME_POLICY_FINALIZE | SR_PPU_FRAME_POLICY_HD_MODE7 |
+           SR_PPU_FRAME_POLICY_SCALE2X_BG1)) != 0u ||
         policy->margin_budget_pixels > SR_PPU_HORIZONTAL_MARGIN_MAX ||
         policy->margin_left_pixels > policy->margin_budget_pixels ||
         policy->margin_right_pixels > policy->margin_budget_pixels ||
@@ -1635,6 +1638,8 @@ SrResult sr_runner_apply_ppu_frame_policy(
             ppu, (int)policy->margin_left_pixels,
             (int)policy->margin_right_pixels, 0);
     }
+    ppu->hdMode7 = (policy->flags & SR_PPU_FRAME_POLICY_HD_MODE7) != 0u;
+    ppu->scale2xBg1 = (policy->flags & SR_PPU_FRAME_POLICY_SCALE2X_BG1) != 0u;
     PpuSetWidescreenLayerClamp(
         ppu, (uint8_t)policy->layer_clamp_mask);
     PpuSetWidescreenLayerMirror(

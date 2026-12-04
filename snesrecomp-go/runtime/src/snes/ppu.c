@@ -152,6 +152,7 @@ static uint16_t color_math(uint16_t first, uint16_t second,
 }
 
 static void reset_layer_policy(Ppu *ppu) {
+    ppu->hdMode7 = ppu->scale2xBg1 = ppu->scaledBg1Content = false;
     ppu->wsLayerClamp = 0;
     ppu->wsLayerMirror = 0;
     ppu->wsLayerRepeat = 0;
@@ -696,6 +697,7 @@ bool PpuBindMode7OverlaySurface(Ppu *ppu, uint8_t *pixels, size_t pitch,
     ppu->m7OverlayHeight = pixels != NULL ? height : 0u;
     ppu->m7OverlayScale = pixels != NULL ? scale : 0u;
     ppu->m7OverlayMaybeDirty = pixels != NULL;
+    ppu->scaledBg1Content = false;
     if (pixels == NULL) memset(&ppu->m7Override, 0, sizeof(ppu->m7Override));
     note_surface_binding(ppu);
     return true;
@@ -1512,24 +1514,28 @@ static void mode7_sample_coordinates(Ppu *ppu, int x, int sample_y,
     *source_y = cache->source_y;
 }
 
-static bool sample_mode7(Ppu *ppu, int layer, int x, int y, SrPpuPixel *out) {
-    /* TM/TS bits do not create absent Mode 7 backgrounds. This also prevents
-     * observational captures from exporting the affine map as BG3/BG4. */
-    if (layer > 1 || (layer == 1 && !PPU_m7extBg(ppu))) return false;
-    uint32_t px, py;
-    int tile, pixel;
-    mode7_sample_coordinates(ppu, x, y, &px, &py);
+static unsigned mode7_texel(const Ppu *ppu, uint32_t px, uint32_t py) {
+    int tile;
     if (PPU_m7largeField(ppu) && (px | py) > UINT32_C(0x3ffff)) {
-        if (!PPU_m7charFill(ppu)) return false;
+        if (!PPU_m7charFill(ppu)) return 0;
         tile = 0;
     } else {
         tile = ppu->vram[
             (((py >> 11) & 0x7fu) * 128u + ((px >> 11) & 0x7fu)) &
             0x7fffu] & 0xff;
     }
-    pixel = ppu->vram[
+    return ppu->vram[
         (tile * 64 + ((py >> 8) & 7u) * 8u + ((px >> 8) & 7u)) &
         0x7fffu] >> 8;
+}
+
+static bool sample_mode7(Ppu *ppu, int layer, int x, int y, SrPpuPixel *out) {
+    /* TM/TS bits do not create absent Mode 7 backgrounds. This also prevents
+     * observational captures from exporting the affine map as BG3/BG4. */
+    if (layer > 1 || (layer == 1 && !PPU_m7extBg(ppu))) return false;
+    uint32_t px, py;
+    mode7_sample_coordinates(ppu, x, y, &px, &py);
+    unsigned pixel = mode7_texel(ppu, px, py);
     if (pixel == 0) return false;
     out->valid = true; out->color = ppu->cgram[pixel]; out->layer = (uint8_t)layer;
     out->priority = layer == 1 ? (pixel >> 7) : 0;
@@ -2847,11 +2853,90 @@ static uint32_t mode7_override_rgb(Ppu *ppu, int x, uint32_t art,
     return rgb;
 }
 
+/* Filter only winning BG1 pixels. Zero marks a sprite, menu, window or
+ * missing neighbor. The one-row delay lets Scale2x see the actual next
+ * scanline, including its scroll and palette changes. Unchanged quadrants
+ * are transparent so the original framebuffer remains authoritative. */
+static void scale2x_bg1_line(Ppu *ppu, int y, int row, int origin, int width) {
+    uint32_t *south = ppu->scale2xRows[row % 3];
+    memset(south, 0, sizeof(ppu->scale2xRows[0]));
+    if (PPU_forcedBlank(ppu) || PPU_mode(ppu) != 1 ||
+        (PPU_mosaicEnabled(ppu, 0) && PPU_mosaicSize(ppu) > 1) ||
+        !ppu->renderBuffer || (unsigned)row >= ppu->renderHeight) return;
+    int base = surface_origin_x(ppu, ppu->renderPitch);
+    const uint32_t *line = (const uint32_t *)(ppu->renderBuffer +
+        (size_t)row * ppu->renderPitch);
+    int left = -ppu->extraLeftCur, right = kPpuXPixels + ppu->extraRightCur;
+    for (int x = left; x < right; ++x) {
+        SrPpuPixel winner = resolve_screen(ppu, x, y, false, false, 0,
+                                            true, -1, false, NULL, NULL);
+        if (winner.layer == 0 && (unsigned)(base + x) < ppu->renderPitch / 4u)
+            south[x + kPpuExtraLeftRight] = 0xff000000u | line[base + x];
+    }
+    if (row < 2) return;
+    const uint32_t *north = ppu->scale2xRows[(row + 1) % 3];
+    const uint32_t *mid = ppu->scale2xRows[(row + 2) % 3];
+    uint8_t *dest = ppu->m7OverlayBuffer + (size_t)(row - 1) * 4 * ppu->m7OverlayPitch;
+    for (int x = left + 1; x < right - 1; ++x) {
+        int i = x + kPpuExtraLeftRight, col = origin + 4 * x;
+        uint32_t n = north[i], s = south[i], w = mid[i-1], e = mid[i+1];
+        if (!mid[i] || !n || !s || !w || !e || n == s || w == e ||
+            col < 0 || col + 4 > width) continue;
+        for (int dy = 0; dy < 4; ++dy) {
+            uint32_t v = dy < 2 ? n : s;
+            uint32_t *out = (uint32_t *)(dest + dy * ppu->m7OverlayPitch) + col;
+            if (v == mid[i] || (v != w && v != e)) continue;
+            ppu->scaledBg1Content = true;
+            if (v == w) out[0] = out[1] = v;
+            if (v == e) out[2] = out[3] = v;
+        }
+    }
+}
+
+/* Sample the native affine plane on a 4x4 grid and box-filter each group
+ * of four samples into one of the four output quadrants. Resolve other
+ * sources once per original pixel so objects and windows stay pixel aligned. */
+static void hd_mode7_cell(Ppu *ppu, int x, int y, uint32_t px, uint32_t py,
+        int dx, int dy, bool on_main, bool on_sub, uint8_t *surface, unsigned rows) {
+    SrPpuPixel main = resolve_screen(ppu, x, y, false, false, 0, true, 0, false, NULL, NULL);
+    SrPpuPixel sub = resolve_screen(ppu, x, y, true, false, 0, true, 0, false, NULL, NULL);
+    int rank = layer_rank(ppu, 0, 0);
+    on_main = on_main && rank > main.rank;
+    on_sub = on_sub && rank > sub.rank;
+    if (!on_main && !on_sub) return;
+    ppu->scaledBg1Content = true;
+    for (unsigned qy = 0; qy < rows; qy += 2) {
+        for (unsigned qx = 0; qx < 4; qx += 2) {
+            unsigned rb = 0, green = 0;
+            for (unsigned sy = qy; sy < qy + 2; ++sy) {
+                int fy = (int)(2 * sy + 1) - (PPU_m7yFlip(ppu) ? 8 : 0);
+                for (unsigned sx = qx; sx < qx + 2; ++sx) {
+                    int fx = (int)(2 * sx + 1) - (PPU_m7xFlip(ppu) ? 8 : 0);
+                    unsigned index = mode7_texel(ppu,
+                        px + (uint32_t)((ppu->mode7SampleCache.step_x * fx + dx * fy) / 8),
+                        py + (uint32_t)((ppu->mode7SampleCache.step_y * fx + dy * fy) / 8));
+                    SrPpuPixel bg = {.color = ppu->cgram[index], .layer = 0};
+                    uint32_t rgb = color_rgb(ppu, final_color(ppu, x,
+                        index && on_main ? &bg : &main, index && on_sub ? &bg : &sub));
+                    rb += rgb & 0xff00ffu;
+                    green += rgb & 0xff00u;
+                }
+            }
+            uint32_t color = 0xff000000u | ((rb >> 2) & 0xff00ffu) | ((green >> 2) & 0xff00u);
+            for (unsigned r = qy; r < qy + 2 && r < rows; ++r) {
+                uint32_t *out = (uint32_t *)(surface + r * ppu->m7OverlayPitch);
+                out[qx] = out[qx + 1] = color;
+            }
+        }
+    }
+}
+
 static void render_mode7_override_line(Ppu *ppu, int screen_y) {
     unsigned scale = ppu->m7OverlayScale;
     int row = output_row(ppu, screen_y);
+    bool native = scale == 4 && !ppu->m7Override.rgba && (ppu->hdMode7 || ppu->scale2xBg1);
     if (ppu->m7OverlayBuffer == NULL || scale == 0u || row < 0 ||
-        (!ppu->m7Override.rgba && !ppu->m7OverlayMaybeDirty)) return;
+        (!native && !ppu->m7Override.rgba && !ppu->m7OverlayMaybeDirty)) return;
     unsigned start = (unsigned)row * scale;
     if (start >= ppu->m7OverlayHeight) return;
     unsigned rows = ppu->m7OverlayHeight - start;
@@ -2862,13 +2947,19 @@ static void render_mode7_override_line(Ppu *ppu, int screen_y) {
      * row). Retire the clear at that boundary too: later rows return above. */
     if (start + rows == ppu->m7OverlayHeight ||
         screen_y == kPpuYPixels - 1 + ppu->extraBottomCur)
-        ppu->m7OverlayMaybeDirty = ppu->m7Override.rgba != NULL;
-    if (PPU_forcedBlank(ppu) || PPU_mode(ppu) != 7 || !ppu->m7Override.rgba)
-        return;
+        ppu->m7OverlayMaybeDirty = native || ppu->m7Override.rgba != NULL;
     int width = (int)(ppu->m7OverlayPitch / sizeof(uint32_t));
     int span = (kPpuXPixels + 2 * ppu->extraLeftRight) * (int)scale;
     int origin = (width > span ? (width - span) / 2 : 0) +
         ppu->extraLeftRight * (int)scale;
+    if (native && ppu->scale2xBg1)
+        scale2x_bg1_line(ppu, screen_y, row, origin, width);
+    if (PPU_forcedBlank(ppu) || PPU_mode(ppu) != 7 ||
+        (!ppu->m7Override.rgba && (!native || !ppu->hdMode7 || PPU_m7extBg(ppu)))) return;
+    /* At 1:1 every subsample hits the same native texel. Leave the settled
+     * title and its menu on the original framebuffer without a texture upload. */
+    if (native && ppu->m7matrix[0] == 256 && ppu->m7matrix[1] == 0 &&
+        ppu->m7matrix[2] == 0 && ppu->m7matrix[3] == 256) return;
     int rank = layer_rank(ppu, 0, 0);
     int ystep_x = PPU_m7yFlip(ppu) ? -ppu->m7matrix[1] : ppu->m7matrix[1];
     int ystep_y = PPU_m7yFlip(ppu) ? -ppu->m7matrix[3] : ppu->m7matrix[3];
@@ -2887,6 +2978,12 @@ static void render_mode7_override_line(Ppu *ppu, int screen_y) {
                 &source_x, &sample_y, NULL, &mosaic)) continue;
         uint32_t px, py;
         mode7_sample_coordinates(ppu, source_x, sample_y, &px, &py);
+        if (native) {
+            if (!mosaic)
+                hd_mode7_cell(ppu, x, screen_y, px, py, ystep_x, ystep_y,
+                              on_main, on_sub, surface + (size_t)column * 4, rows);
+            continue;
+        }
         uint32_t ignored;
         bool native_covered = mode7_override_texel(&ppu->m7Override, px, py, &ignored);
         int xstep_x = ppu->mode7SampleCache.step_x;
@@ -7074,6 +7171,7 @@ bool PpuRenderNativeBackgroundView(Ppu *ppu,
 void ppu_runLine(Ppu *ppu, int line) {
     if (ppu == NULL) return;
     if (line == 0) {
+        ppu->scaledBg1Content = false;
         ppu->objOverlayClearBindingGeneration = 0;
         ppu->captureApronBindingGeneration = 0;
         memset(ppu->captureApronLines, 0, sizeof(ppu->captureApronLines));

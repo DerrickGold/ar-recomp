@@ -36,19 +36,22 @@ static void TestSimSpriteRangePolicy(void) {
   CHECK(policy.real_oam_horizontal == 0);
   CHECK(policy.extended_horizontal == 256);
   CHECK(policy.extended_vertical == 256);
-  CHECK(policy.lifetime == 256);
+  CHECK(policy.lifetime_horizontal == 256);
+  CHECK(policy.lifetime_vertical == 256);
 
   policy = ActRaiser_ResolveSimSpriteRangePolicy(true, 64, true, 120);
   CHECK(policy.real_oam_horizontal == 120);
   CHECK(policy.extended_horizontal == 120);
   CHECK(policy.extended_vertical == 64);
-  CHECK(policy.lifetime == 64);
+  CHECK(policy.lifetime_horizontal == 64);
+  CHECK(policy.lifetime_vertical == 64);
 
   policy = ActRaiser_ResolveSimSpriteRangePolicy(false, 256, true, 72);
   CHECK(policy.real_oam_horizontal == 72);
   CHECK(policy.extended_horizontal == 72);
   CHECK(policy.extended_vertical == 0);
-  CHECK(policy.lifetime == 0);
+  CHECK(policy.lifetime_horizontal == 72);
+  CHECK(policy.lifetime_vertical == 0);
 }
 
 static void TestSimulationTownScope(void) {

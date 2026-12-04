@@ -390,6 +390,8 @@ struct Ppu {
     bool backgroundFullAdd;
     uint16_t backgroundPaletteCgram[3][256];
     uint32_t backgroundPaletteKey[3];
+    bool hdMode7, scale2xBg1, scaledBg1Content;
+    uint32_t scale2xRows[3][kPpuBufWidth];
     uint8_t m7OverlayMaybeDirty;
     uint8_t *m7OverlayBuffer;
     uint32_t m7OverlayPitch;

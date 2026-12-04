@@ -504,6 +504,16 @@ void ActRaiser_ApplyWidescreenPolicy(void) {
   }
   const uint8 map_group = g_ram[kActRaiserWram_MapGroup];
   const uint8 map_number = g_ram[kActRaiserWram_CurrentMap];
+  /* The original title uses Mode 7 even when world navigation is 3D. */
+  if (!survey && map_group == kActRaiserMapGroup_NonAction) {
+    if (g_settings.hd_mode7 &&
+        (map_number == kActRaiserNonActionMap_Title ||
+         (map_number == kActRaiserNonActionMap_WorldMap && !g_settings.sim3d_world_navigation)))
+      frame_policy.flags |= SR_PPU_FRAME_POLICY_HD_MODE7;
+    if (ActRaiser_IsSimulationTown(map_group, map_number) &&
+        g_settings.hd_town_filter && !g_settings.sim3d_mode)
+      frame_policy.flags |= SR_PPU_FRAME_POLICY_SCALE2X_BG1;
+  }
   s_pending_scenery_section = CurrentScenerySection();
   if (map_group == kActRaiserMapGroup_DeathHeim && map_number == kActRaiserDeathHeimMap_Hub)
     Diorama_PublishLiveLayerSection(map_group, map_number, s_pending_scenery_section);

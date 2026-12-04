@@ -468,11 +468,13 @@ typedef struct ActRaiserSimSpriteRangePolicy {
   int real_oam_horizontal;
   int extended_horizontal;
   int extended_vertical;
-  int lifetime;
+  int lifetime_horizontal;
+  int lifetime_vertical;
 } ActRaiserSimSpriteRangePolicy;
 
-/* Pure policy split: display geometry may widen real OAM horizontally, while
- * the player range independently raises host-only reach and gameplay lifetime.
+/* Classic arrows must reach the visible edges when the camera stops
+ * short of the native limits. In 3D the player range independently sets
+ * projectile lifetime on both axes, regardless of the capture width.
  * Keeping this outside the live emitter makes 4:3/Wide Raw behavior unit
  * testable instead of depending on a ROM replay to catch preset coupling. */
 static inline ActRaiserSimSpriteRangePolicy
@@ -488,7 +490,8 @@ ActRaiser_ResolveSimSpriteRangePolicy(bool sim3d_enabled, int view_range,
     .extended_horizontal = gameplay_range > real_oam
         ? gameplay_range : real_oam,
     .extended_vertical = gameplay_range,
-    .lifetime = gameplay_range,
+    .lifetime_horizontal = sim3d_enabled ? gameplay_range : real_oam,
+    .lifetime_vertical = gameplay_range,
   };
 }
 

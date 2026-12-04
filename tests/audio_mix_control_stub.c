@@ -20,3 +20,10 @@ void dsp_copyRegisters(const Dsp *dsp, uint8_t registers[0x80]) {
   if (dsp == NULL || registers == NULL) return;
   memcpy(registers, dsp->ram, sizeof(dsp->ram));
 }
+
+void dsp_setSampleReplacements(Dsp *dsp, const struct SrSampleReplacement *entries,
+                               uint32_t count) {
+  (void)dsp;
+  (void)entries;
+  (void)count;
+}

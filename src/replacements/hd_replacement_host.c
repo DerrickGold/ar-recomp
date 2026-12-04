@@ -158,48 +158,51 @@ void HdReplacementHost_LoadTextures(void) {
   Settings_SetHdReplacementsAvailable(loaded_art_count > 0);
 }
 
+/* Native map enhancement shares the title art surface. Allocate only
+ * when requested, including on a live settings change without an art pack. */
+static void BindScaledSurface(const HostPpuOutputControl *output) {
+  if (s_m7_overlay_pixels || !output || !ArRenderDevice_IsReady(&g_render_device)) return;
+  const size_t capacity_pitch =
+      (size_t)SR_PPU_SURFACE_MAX_WIDTH * kHdMode7Scale *
+      kArgbBytesPerPixel;
+  const size_t active_pitch =
+      (size_t)g_snes_width * kHdMode7Scale * kArgbBytesPerPixel;
+  const size_t capacity_bytes =
+      capacity_pitch * kActRaiserAuthenticHeight * kHdMode7Scale;
+  s_m7_overlay_pixels = calloc(
+      1, capacity_bytes);
+  const ArRenderTextureDesc texture_desc = {
+    .width = SR_PPU_SURFACE_MAX_WIDTH * kHdMode7Scale,
+    .height = g_snes_height * kHdMode7Scale,
+    .format = kArRenderPixelFormat_Argb8888,
+    .usage = kArRenderTextureUsage_Streaming,
+    .filter = kArRenderFilter_Nearest,
+    .blend = kArRenderBlendMode_Alpha,
+  };
+  (void)ArRenderDevice_CreateTexture(
+      &g_render_device, &texture_desc, &s_m7_texture);
+  if (s_m7_overlay_pixels && ArRenderTexture_IsValid(s_m7_texture)) {
+    (void)HostPpuOutputControl_Bind(
+          output, SR_PPU_OUTPUT_MODE7, 0u, 0u, kHdMode7Scale,
+          s_m7_overlay_pixels, capacity_bytes, active_pitch,
+          kActRaiserAuthenticHeight * kHdMode7Scale, 0u);
+  } else {
+    ArRenderDevice_DestroyTexture(&g_render_device, s_m7_texture);
+    s_m7_texture = ArRenderTexture_Invalid();
+    free(s_m7_overlay_pixels);
+    s_m7_overlay_pixels = NULL;
+    RuntimeLog_Printf("[hd-manifest] mode7 host-surface allocation failed: %s\n",
+            ArRenderDevice_LastError(&g_render_device));
+  }
+}
+
 void HdReplacementHost_BindSurfaces(void) {
   HostPpuOutputControl output;
   const bool output_available = HostPpuOutputControl_Begin(&output);
+  bool scaled = g_settings.hd_mode7 || g_settings.hd_town_filter;
   for (int i = 0; i < g_hd_replacement_count; i++) {
     const HdReplacement *entry = &g_hd_replacements[i];
-    if (entry->plane == kHdPlane_Mode7 && entry->pixels &&
-        !s_m7_overlay_pixels && ArRenderDevice_IsReady(&g_render_device)) {
-      const size_t capacity_pitch =
-          (size_t)SR_PPU_SURFACE_MAX_WIDTH * kHdMode7Scale *
-          kArgbBytesPerPixel;
-      const size_t active_pitch =
-          (size_t)g_snes_width * kHdMode7Scale * kArgbBytesPerPixel;
-      const size_t capacity_bytes =
-          capacity_pitch * kActRaiserAuthenticHeight * kHdMode7Scale;
-      s_m7_overlay_pixels = calloc(
-          1, capacity_bytes);
-      const ArRenderTextureDesc texture_desc = {
-        .width = SR_PPU_SURFACE_MAX_WIDTH * kHdMode7Scale,
-        .height = g_snes_height * kHdMode7Scale,
-        .format = kArRenderPixelFormat_Argb8888,
-        .usage = kArRenderTextureUsage_Streaming,
-        .filter = kArRenderFilter_Nearest,
-        .blend = kArRenderBlendMode_Alpha,
-      };
-      (void)ArRenderDevice_CreateTexture(
-          &g_render_device, &texture_desc, &s_m7_texture);
-      if (s_m7_overlay_pixels && ArRenderTexture_IsValid(s_m7_texture)) {
-        if (output_available)
-          (void)HostPpuOutputControl_Bind(
-              &output, SR_PPU_OUTPUT_MODE7, 0u, 0u, kHdMode7Scale,
-              s_m7_overlay_pixels, capacity_bytes, active_pitch,
-              kActRaiserAuthenticHeight * kHdMode7Scale, 0u);
-      } else {
-        ArRenderDevice_DestroyTexture(&g_render_device, s_m7_texture);
-        s_m7_texture = ArRenderTexture_Invalid();
-        free(s_m7_overlay_pixels);
-        s_m7_overlay_pixels = NULL;
-        RuntimeLog_Printf("[hd-manifest] mode7 host-surface allocation failed: %s\n",
-                ArRenderDevice_LastError(&g_render_device));
-      }
-      continue;
-    }
+    if (entry->plane == kHdPlane_Mode7 && entry->pixels) scaled = true;
     if (entry->plane != kHdPlane_Screen ||
         !ArRenderTexture_IsValid(entry->texture))
       continue;
@@ -222,6 +225,7 @@ void HdReplacementHost_BindSurfaces(void) {
           (size_t)g_snes_width * kArgbBytesPerPixel,
           kHostDisplayFramebufferHeight, 0u);
   }
+  if (scaled && output_available) BindScaledSurface(&output);
 }
 
 void HdReplacementHost_RebindSurfaces(const HostPpuOutputControl *output) {

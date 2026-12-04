@@ -1398,6 +1398,12 @@ const SettingDesc g_setting_descs[] = {
   BOOL_SETTING(hd_replacements, "AR_HD_REPLACEMENTS", "HD replacements",
                "Use installed HD artwork for matching game assets.",
                kSettingCat_Display, 1, false, HdReplacementsAvailable, NULL),
+  BOOL_SETTING_MODERN(hd_mode7, "AR_HD_MODE7", "HD Mode 7",
+               "Smooth rotation and zoom on the original title screen and classic world map. The 3D world uses its own filtering.",
+               kSettingCat_Display, 1, false, NULL, NULL),
+  BOOL_SETTING_MODERN(hd_town_filter, "AR_HD_TOWN_FILTER", "HD town backgrounds",
+               "Smooth diagonal edges in classic town scenery while keeping sprites and text sharp. Applies when Simulation town 3D is off.",
+               kSettingCat_Display, 0, false, NULL, NULL),
   { "extended_aspect", "AR_EXTENDED_ASPECT_RATIO", "Screen ratio",
     "Auto fits action stages, world navigation, and towns to the window without stretching. "
     "Extra height needs an action scene or a 3D world or town view. Scene limits can leave "

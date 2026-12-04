@@ -14,6 +14,7 @@
 #include "dev/debug_state.h"
 #include "dev/host_dev_tools.h"
 #include "randomizer/randomizer.h"
+#include "replacements/hd_replacement_host.h"
 #include "host/host_display.h"
 #include "host/host_input.h"
 #include "host/imported_world_travel.h"
@@ -146,6 +147,8 @@ static void OnRuntimeSettingChanged(const SettingDesc *desc,
   Diorama_ApplySetting(desc);
   if (!Sim3DTextures_ValidateSetting(desc))
     return;
+  if (desc->field == &g_settings.hd_mode7 || desc->field == &g_settings.hd_town_filter)
+    HdReplacementHost_BindSurfaces();
   HostDisplay_ApplySetting(desc);
 }
 

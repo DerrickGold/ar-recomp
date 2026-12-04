@@ -32,6 +32,8 @@ static ActionApronGeometry s_apron;
 const ActRaiserDisplayGeometry *const g_actraiser_display_geometry = &s_geometry;
 extern RecompReturn ActRaiser_ObjectVisibilityScanWide(CpuState *cpu);
 extern RecompReturn ActRaiser_BuildObjectSprites(CpuState *cpu);
+extern RecompReturn ActRaiser_UpdateSimCamera(CpuState *cpu);
+extern RecompReturn ActRaiser_SimProjectileVisible(CpuState *cpu);
 extern RecompReturn ActRaiser_BuildSimSprites(CpuState *cpu);
 extern RecompReturn ActRaiser_BuildSimSpritesAlt(CpuState *cpu);
 
@@ -39,7 +41,8 @@ static uint16_t Read(unsigned at) { return ByteOrder_ReadLe16(g_ram + at); }
 static void Write(unsigned at, uint16_t v) { ByteOrder_WriteLe16(g_ram + at, v); }
 uint8 cpu_read8(CpuState *cpu, uint8 bank, uint16 at) {
   (void)cpu;
-  assert(bank == 0 || bank == 0x7e);
+  if (bank == 0x7f) return g_ram[0x10000 + at];
+  assert(bank == 0 || bank == 0x7e || (bank == 1 && at < 0x2000));
   if (at >= 0x4000) ++s_composition_reads;
   return g_ram[at];
 }
@@ -48,8 +51,8 @@ uint16 cpu_read16(CpuState *cpu, uint8 bank, uint16 at) {
 }
 void cpu_write8(CpuState *cpu, uint8 bank, uint16 at, uint8 v) {
   (void)cpu;
-  assert(bank == 0 || bank == 0x7e);
-  g_ram[at] = v;
+  assert(bank == 0 || bank == 0x7e || bank == 0x7f);
+  g_ram[(bank == 0x7f ? 0x10000 : 0) + at] = v;
 }
 void cpu_write16(CpuState *cpu, uint8 bank, uint16 at, uint16 v) {
   cpu_write8(cpu, bank, at, v);
@@ -641,6 +644,96 @@ static void TestDeathHeimProjectionUsesSharedEmission(void) {
     assert(s_position_count == 0);
   }
 }
+static void CheckTownCamera(int target, int shake, int expected) {
+  Write(kActRaiserWram_SimCameraTargetX, target);
+  Write(kActRaiserWram_SimCameraTargetY, 212);
+  Write(0x19f65, (uint16_t)shake);
+  Write(0x19f67, 3);
+  CpuState cpu = {.S = 0x1ff, .ram = g_ram};
+  assert(ActRaiser_UpdateSimCamera(&cpu) == RECOMP_RETURN_NORMAL);
+  assert(Read(kActRaiserWram_Bg1CameraX) == expected);
+  assert(Read(kActRaiserWram_Bg1CameraY) == 103);
+  assert(!Read(0x19f65) && !Read(0x19f67) && cpu.S == 0x202);
+}
+
+static bool ArrowVisible(int anchor_x, int y) {
+  CpuState cpu = {.X = kActRaiserWram_SimAngelArrowRecord, .S = 0x1ff, .ram = g_ram};
+  Write(cpu.X + 0x0a, (uint16_t)(anchor_x - 4));
+  Write(cpu.X + 0x0c, y);
+  assert(ActRaiser_SimProjectileVisible(&cpu) == RECOMP_RETURN_NORMAL);
+  return !cpu._flag_C;
+}
+
+static void TestClassicTownCamera(void) {
+  Reset(0);
+  g_ram[kActRaiserWram_MapGroup] = kActRaiserMapGroup_NonAction;
+  g_settings.display_mode = kDisplayMode_WideFull;
+  g_settings.extended_aspect = kScreenAspect_169;
+  g_settings.ws_sim = g_settings.ws_sim_sprites = true;
+  /* Action diorama can reserve 120 columns even when fewer are displayed. */
+  s_geometry = (ActRaiserDisplayGeometry){
+      .widescreen_active = true, .render_extra = 120, .display_extra = 71};
+  for (int town = kActRaiserSimulationTown_First; town <= kActRaiserSimulationTown_Last; ++town) {
+    g_ram[kActRaiserWram_CurrentMap] = town;
+    CheckTownCamera(8, -1, 71);
+    CheckTownCamera(504, 1, 185);
+    CheckTownCamera(256, 2, 130);
+  }
+  CheckTownCamera(8, 0, 71);
+  int l, r, t, b;
+  ActRaiser_SimSpriteMargins(&l, &r, &t, &b);
+  assert(l == 71 && r == 71 && t == 0 && b == 0);
+  assert(ArrowVisible(0, 120) && ArrowVisible(397, 120));
+  assert(!ArrowVisible(398, 120) && !ArrowVisible(70, 102));
+  CheckTownCamera(504, 0, 185);
+  assert(ArrowVisible(511, 120) && !ArrowVisible(512, 120));
+
+  /* With native sprite clipping, camera follow must keep the angel in
+   * the central 256 pixels all the way to either map edge. */
+  g_settings.display_mode = kDisplayMode_Custom;
+  g_settings.ws_sim_sprites = false;
+  assert(!ArrowVisible(511, 120));
+  CheckTownCamera(8, 0, 0);
+  CheckTownCamera(504, 0, 256);
+  g_settings.ws_sim_sprites = true;
+  CheckTownCamera(504, 0, 185);
+  g_settings.display_mode = kDisplayMode_WideFull;
+  g_settings.sim3d_mode = true;
+  CheckTownCamera(8, 0, 0);
+  CheckTownCamera(504, 0, 256);
+  /* 3D keeps the full capture budget for sprites and the independent
+   * gameplay range for arrows, even when the displayed width is smaller. */
+  CheckTownCamera(256, 0, 128);
+  ActRaiser_SimSpriteMargins(&l, &r, &t, &b);
+  assert(l == 120 && r == 120 && t == 0 && b == 0);
+  assert(!ArrowVisible(127, 120));
+  g_settings.sim_view_range = 32;
+  assert(ArrowVisible(96, 120) && !ArrowVisible(95, 120));
+  assert(ArrowVisible(128, 71) && !ArrowVisible(128, 70));
+  g_settings.sim3d_mode = false;
+  CheckTownCamera(8, 0, 71);
+  assert(!ArrowVisible(71, 102));
+  g_settings.ws_sim = false;
+  CheckTownCamera(8, 0, 0);
+  g_settings.ws_sim = true;
+  g_settings.display_mode = kDisplayMode_WideRaw;
+  CheckTownCamera(504, 0, 256);
+  g_settings.display_mode = kDisplayMode_43;
+  CheckTownCamera(8, 0, 0);
+  g_settings.extended_aspect = kScreenAspect_Auto;
+  g_settings.ws_sim = g_settings.ws_sim_sprites = false;
+  s_geometry.display_extra = 120;
+  CheckTownCamera(8, 0, 120);
+  CheckTownCamera(504, 0, 136);
+  assert(ArrowVisible(511, 120));
+  s_geometry.display_extra = 0;
+  CheckTownCamera(8, 0, 0);
+  s_geometry.display_extra = 120;
+  g_ram[kActRaiserWram_CurrentMap] = kActRaiserNonActionMap_Temple;
+  CheckTownCamera(8, 0, 0);
+  s_geometry = (ActRaiserDisplayGeometry){0};
+}
+
 static void TestCompleteBubblesAtWindowEdges(void) {
   /* The bottom part crosses the flat emitter's edge while the projected
    * bubble can still be visible above its roof. Check both emitters, every
@@ -726,6 +819,11 @@ static void TestAutoDrawIgnoresManualProfile(void) {
 }
 
 int main(int argc, char **argv) {
+  if (argc == 2 && !strcmp(argv[1], "sim-camera")) {
+    TestClassicTownCamera();
+    puts("classic SIM camera edge regression passed");
+    return 0;
+  }
   TestWaveRetentionWindow();
   TestPharaohPlaceholder();
   TestFittedCameraPreservesAuthenticActivation();

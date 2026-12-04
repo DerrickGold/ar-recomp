@@ -640,6 +640,18 @@ current mode. Native window sizing still reads the saved `window_scale`
 value. The separate **Voxel edge quality** setting controls edge treatment
 in 3D towns.
 
+**Video → General** has two filters that work without an HD artwork pack.
+
+- **HD Mode 7** is on by default. It samples the original artwork on a finer
+  grid to smooth rotation and zoom on the title screen and classic world map.
+  **World navigation 3D** uses its own filtering.
+- **HD town backgrounds** is off by default. It uses Scale2x to smooth diagonal
+  edges in classic town scenery while leaving sprites and text sharp. It applies
+  when **Simulation town 3D** is off.
+
+Your choices are saved independently and take effect again when you return
+to each classic view.
+
 **3D supersampling** lets a fixed preset render above the game viewport size
 and downsample the scene. On a 1280×800 display with a 16:10 view, 1080p
 renders the 3D scene at 1728×1080. Higher presets use more GPU time.

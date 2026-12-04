@@ -549,6 +549,64 @@ static void test_mode7_hardware_origin(Ppu *ppu) {
     }
 }
 
+static void test_scaled_backgrounds(Ppu *ppu) {
+    enum { width = kPpuXPixels * 4 };
+    uint32_t pixels[kPpuXPixels * 3], scaled[width * 12];
+    ppu_reset(ppu);
+    ppu->inidisp = 15;
+    ppu->bgmode = 7;
+    ppu->screenEnabled[0] = 1;
+    ppu->m7matrix[0] = 0x200;
+    ppu->m7matrix[3] = 0x100;
+    ppu->cgram[1] = 0x001f;
+    ppu->cgram[2] = 0x03e0;
+    ppu->vram[0] = 1;
+    ppu->vram[64 + 8] = 0x0100;
+    ppu->vram[64 + 9] = 0x0200;
+    PpuBeginDrawing(ppu, (uint8_t *)pixels, kPpuXPixels * 4, 0);
+    CHECK(PpuBindMode7OverlaySurface(ppu, (uint8_t *)scaled, width * 4, 4, 12));
+    ppu->hdMode7 = true;
+    ppu_runLine(ppu, 0);
+    ppu_runLine(ppu, 1);
+    CHECK(pixels[0] == 0xff0000u);
+    CHECK(scaled[0] == 0xffff0000u && scaled[2] == 0xff00ff00u);
+    /* A 1.5x step straddles the red/green boundary in the second half. */
+    ppu->m7matrix[0] = 0x180;
+    ppu_runLine(ppu, 0);
+    ppu_runLine(ppu, 1);
+    CHECK(scaled[2] == 0xff7f7f00u && ppu->scaledBg1Content);
+    /* The title settles to an unscaled logo before the menu appears. */
+    ppu->m7matrix[0] = 0x100;
+    ppu_runLine(ppu, 0);
+    ppu_runLine(ppu, 1);
+    CHECK(!ppu->scaledBg1Content && !scaled[0] && pixels[0] == 0xff0000u);
+    ppu->m7matrix[0] = 0x180;
+    ppu->hdMode7 = false;
+    ppu_runLine(ppu, 1);
+    CHECK(!scaled[0] && !scaled[2] && pixels[0] == 0xff0000u);
+
+    ppu_reset(ppu);
+    ppu->inidisp = 15;
+    ppu->bgmode = 1;
+    ppu->screenEnabled[0] = 1;
+    ppu->bgXsc[0] = 0x60;
+    ppu->vram[0x6000] = 1;
+    ppu->cgram[1] = 0x001f;
+    ppu->cgram[2] = 0x03e0;
+    fill_solid_4bpp_tile(ppu, 1, 1);
+    /* Green north and west of the red center at (2,1). */
+    ppu->vram[17] = 0x20df;
+    ppu->vram[18] = 0x40bf;
+    PpuBeginDrawing(ppu, (uint8_t *)pixels, kPpuXPixels * 4, 0);
+    CHECK(PpuBindMode7OverlaySurface(ppu, (uint8_t *)scaled, width * 4, 4, 12));
+    ppu->scale2xBg1 = true;
+    for (int y = 0; y <= 3; ++y) ppu_runLine(ppu, y);
+    CHECK(pixels[kPpuXPixels + 2] == 0xff0000u);
+    CHECK(ppu->scaledBg1Content && scaled[4 * width + 8] == 0xff00ff00u);
+    CHECK(!scaled[4 * width + 10] && !scaled[6 * width + 8]);
+    CHECK(PpuBindMode7OverlaySurface(ppu, NULL, 0, 0, 0));
+}
+
 static int fixture_bpp(int mode, int layer) {
     static const uint8_t depths[8][4] = {
         {2, 2, 2, 2}, {4, 4, 2, 0}, {4, 4, 0, 0}, {8, 4, 0, 0},
@@ -3024,6 +3082,7 @@ int main(int argc, char **argv) {
         test_virtual_provider_vertical_margin_continues_world(ppu);
         test_hud_split_does_not_widen_bg3(ppu);
         test_mode7_hardware_origin(ppu);
+        test_scaled_backgrounds(ppu);
         test_mode2_offset_per_tile();
         test_mode2_big_tile_offset_map();
         test_mode2_large_target_eight_pixel_opt_fetches();

@@ -343,6 +343,9 @@ typedef struct Settings {
   /* Master toggle for manifest-driven HD graphics replacements
    * (game-assets/manifest.ini). The menu disables it when no art loaded. */
   bool hd_replacements;
+  /* Native background filters for the two independent classic map views. */
+  bool hd_mode7;
+  bool hd_town_filter;
 
   /* Application presentation settings. Video buffers reserve the PPU's
    * maximum width, so screen/pixel aspect changes can select a new live

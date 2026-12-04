@@ -407,7 +407,8 @@ void FrameSlot_Capture(FrameSlot *dst, const SimFrameData *annotated_sim) {
       }
     }
 
-    dst->m7_active = ppu_frame->mode7_override_active != 0u;
+    dst->m7_active = ppu_frame->mode7_override_active != 0u ||
+        (ppu_frame->flags & SR_PPU_FRAME_SCALED_BG1) != 0u;
   }
 
   if (have_ppu_view && dst->bg3_state_valid) {

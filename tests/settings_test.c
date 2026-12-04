@@ -291,6 +291,13 @@ static void TestDefaultsAndMetadata(void) {
   const SettingDesc *inspector = Settings_Find("scene_inspector");
   const SettingDesc *dump_assets = Settings_Find("dump_scene_assets");
   const SettingDesc *sim_mode = Settings_Find("sim3d_mode");
+  const SettingDesc *flat_maps[] = {Settings_Find("hd_mode7"), Settings_Find("hd_town_filter")};
+  for (unsigned i = 0; i < 2; ++i) {
+    CHECK(flat_maps[i] && flat_maps[i]->category == kSettingCat_Display);
+    CHECK(Settings_IsMenuVisible(flat_maps[i]) && !Settings_IsDebugOnly(flat_maps[i]));
+    CHECK(Settings_IsAvailable(flat_maps[i]));
+  }
+  CHECK(flat_maps[0]->defval == 1 && flat_maps[1]->defval == 0);
   const SettingDesc *church = Settings_Find("sim3d_church");
   CHECK(church && church->category == kSettingCat_Simulation);
   CHECK(!Settings_IsDebugOnly(church) && Settings_IsMenuVisible(church));
@@ -912,6 +919,7 @@ static void TestConfigSettingsEnvironmentPrecedence(void) {
   Settings_FinalizeDisplayMode();
 
   CHECK(g_settings.window_scale == 5); /* settings > config */
+  CHECK(g_settings.hd_mode7 && !g_settings.hd_town_filter);
   /* Legacy [Graphics] Fullscreen=1 maps to Borderless; [KeyMap] Fullscreen did
    * not clobber it. */
   CHECK(g_settings.window_mode == kWindowMode_Borderless);
@@ -929,6 +937,7 @@ static void TestConfigSettingsEnvironmentPrecedence(void) {
   CHECK(g_settings.cheat_moonjump_speed == 9);
 
   CHECK(Settings_SetLong(Settings_Find("window_scale"), 6) == kSettingChange_Applied);
+  CHECK(Settings_SetLong(Settings_Find("hd_mode7"), 0) == kSettingChange_Applied);
   CHECK(Settings_SetLong(Settings_Find("audio_master_volume"), 40) == kSettingChange_Applied);
   CHECK(Settings_SetText(Settings_Find("localization_presentation"), "Enhanced") ==
         kSettingChange_Applied);
@@ -936,6 +945,7 @@ static void TestConfigSettingsEnvironmentPrecedence(void) {
         kSettingChange_Applied);
   CHECK(Settings_Save(saved_path));
   CHECK(FileContains(saved_path, "window_scale = 6"));
+  CHECK(FileContains(saved_path, "hd_mode7 = Off"));
   CHECK(FileContains(saved_path, "audio_master_volume = 40%"));
   CHECK(FileContains(saved_path, "localization_presentation = Enhanced"));
   CHECK(FileContains(saved_path, "localization_font_scale_percent = 115"));
@@ -969,6 +979,7 @@ static void TestConfigSettingsEnvironmentPrecedence(void) {
   DisplayGeometry_SetHorizontal(52, 52);
   Settings_InitWithFile(saved_path);
   Settings_FinalizeDisplayMode();
+  CHECK(!g_settings.hd_mode7);
   CHECK(g_settings.window_scale == 6);
   CHECK(g_settings.window_mode == kWindowMode_Windowed);
   CHECK(g_settings.audio_master_volume == 45);

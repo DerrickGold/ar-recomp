@@ -171,6 +171,7 @@ typedef struct SrPpuOverlayState {
 } SrPpuOverlayState;
 
 #define SR_PPU_FRAME_HUD_POLICY_CONFIGURED UINT32_C(0x00000001)
+#define SR_PPU_FRAME_SCALED_BG1 UINT32_C(0x00000002)
 
 /* Frame-derived runner policy and capture state. HUD fields echo the policy
  * published by the integration; the runner does not infer HUD geometry from
@@ -512,6 +513,11 @@ typedef struct SrPpuHorizontalMarginRequest {
  * provider bindings and layer extents while replacing exact margins, fill
  * modes, row bands, vertical clipping, and HUD state. */
 #define SR_PPU_FRAME_POLICY_FINALIZE UINT32_C(0x00000002)
+/* Optional native BG1 processing into a 4x SR_PPU_OUTPUT_MODE7 surface.
+ * An explicit canvas override takes precedence. Main and authentic output
+ * remain untouched. Mode 7 uses affine supersampling, Mode 1 uses Scale2x. */
+#define SR_PPU_FRAME_POLICY_HD_MODE7 UINT32_C(0x00000004)
+#define SR_PPU_FRAME_POLICY_SCALE2X_BG1 UINT32_C(0x00000008)
 #define SR_PPU_FRAME_POLICY_LAYER_MASK UINT32_C(0x0000000f)
 #define SR_PPU_FRAME_POLICY_BAND_MAX 32u
 

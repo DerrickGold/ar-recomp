@@ -3317,6 +3317,18 @@ int main(int argc, char **argv) {
   CHECK(saved != NULL);
   if (saved) fclose(saved);
 
+  /* Classic filters can be selected independently without a replacement pack. */
+  RowToKey("hd_mode7");
+  CHECK(g_settings.hd_mode7 && !g_settings.hd_town_filter);
+  CHECK(SettingsOverlay_HandleKey(SDLK_LEFT, true, false));
+  CHECK(!g_settings.hd_mode7 && !g_settings.hd_town_filter);
+  CHECK(SettingsOverlay_HandleKey(SDLK_RIGHT, true, false));
+  CHECK(g_settings.hd_mode7 && !g_settings.hd_town_filter);
+  RowToKey("hd_town_filter");
+  CHECK(SettingsOverlay_HandleKey(SDLK_RIGHT, true, false));
+  CHECK(g_settings.hd_mode7 && g_settings.hd_town_filter);
+  CHECK(!g_settings.sim3d_mode && !g_settings.sim3d_world_navigation);
+
   /* Aspect rows share the Video section's General tab. */
   RowToKey("extended_aspect");
   CHECK(SettingsOverlay_HandleKey(SDLK_RIGHT, true, false));
