@@ -586,6 +586,29 @@ class RemoteReleaseTest(unittest.TestCase):
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("commit time", result.stderr)
 
+    def test_default_release_builds_android_on_the_coordinating_machine(self):
+        result = subprocess.run(
+            ["make", "release-remote", "build-box", "REMOTE_DIR=" + str(self.remote),
+             "PYTHON=" + sys.executable],
+            cwd=self.root, env=dict(self.environment, MULTI_HOST="1"),
+            text=True, capture_output=True, timeout=60)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
+        def built(cache):
+            events = cache / "downloads/release-events.jsonl"
+            return [next(arg.split("=", 1)[1] for arg in json.loads(line)
+                         if arg.startswith("-DBUILDER_PLATFORMS="))
+                    for line in events.read_text().splitlines()]
+
+        self.assertEqual(built(self.remote), ["android-arm64"])
+        self.assertCountEqual(built(Path(str(self.remote) + "-build-box")), [
+            "macos-arm64", "macos-x86_64", "linux-x86_64", "linux-arm64",
+            "windows-x86_64", "windows-arm64"])
+        names = [path.name for path in (self.root / "release").iterdir()]
+        self.assertEqual(len(names), 18)
+        self.assertIn(f"ActRaiserRecompBuilder-{self.version}-android-arm64.apk", names)
+        release_remote.verify_artifacts(self.root / "release", names)
+
     def test_android_is_pinned_to_the_coordinating_machine(self):
         assign = release_remote.assign_targets
         # Named: localhost takes Android first, whatever the order, and still

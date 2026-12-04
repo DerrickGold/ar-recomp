@@ -15,7 +15,7 @@ action stages and towns depth with optional 3D views.
 
 [![Total GitHub release downloads](https://img.shields.io/github/downloads/DerrickGold/ar-recomp/total)](https://github.com/DerrickGold/ar-recomp/releases)
 ![Downloads for the latest GitHub release](https://img.shields.io/github/downloads-pre/DerrickGold/ar-recomp/latest/total)
-![GitHub commits since the release tag](https://img.shields.io/github/commits-since/DerrickGold/ar-recomp/v0950)
+![GitHub commits since the release tag](https://img.shields.io/github/commits-since/DerrickGold/ar-recomp/v0960)
 
 ## AI disclosure
 
@@ -39,7 +39,7 @@ on an independent decompilation.
 | USA campaign | ✅ Playable end to end | Playtesting covered all six towns, all twelve acts, Death Heim, and the ending. |
 | Action stage graphics | 🔵 Ongoing polish | Action stages in all six lands have their own environmental effects. Widescreen artwork, Diorama backgrounds and skyboxes, and Voxel rooms are still being refined, including Death Heim. |
 | Desktop platforms | ✅ Major platforms tested | Windows, Apple Silicon macOS, and Steam Deck are playable. Builds are also available for Intel macOS and desktop Linux. |
-| Android | 🟡 Preview | Build and install the preview from source. See [Android preview builds](docs/android.md). |
+| Android | 🟡 Experimental | Install the Builder APK and build on your device. Requires Android 10+, arm64, and Vulkan. Device coverage and performance still need extensive testing. See [Android setup](docs/android.md#installing-a-released-android-builder). |
 | Localization | ✅ Available | Create and export translations in Workshop, then install and enable them in Manage Mods. See [Language packs](docs/language-packs.md). |
 | Mod packs | ✅ Asset packs available | Install, preview, and choose music, title artwork, languages, and manuals in `.o2r` packs. Broader mod support is planned. See [Mod packs](#mod-packs). |
 | Regional rules | 🔵 Ready for more testing | US, Japanese, and European rules are implemented. More playtesting across campaigns and settings combinations is needed. |
@@ -87,6 +87,7 @@ below, `<tag>` stands for the release tag shown on the download page.
 | Linux x64, including Steam Deck | `ActRaiserRecompBuilder-<tag>-linux-x64.AppImage` | Open the AppImage. On Steam Deck, use Desktop Mode for a manual install. |
 | Linux ARM64 | `ActRaiserRecompBuilder-<tag>-linux-arm64.AppImage` | Open the AppImage on Ubuntu 26.04 LTS or a system that meets the [Linux AppImage requirements](docs/desktop-packaging.md#linux-appimage-requirements). |
 | Linux browser Builder fallback (x64 or ARM64) | `ActRaiserRecompBuilder-<tag>-linux-x64.tar.xz` or `-linux-arm64.tar.xz` | Run `./ActRaiserRecompBuilder.sh` in the extracted folder. It opens the Workshop in your browser. |
+| Android 10+ (arm64, Vulkan) | `ActRaiserRecompBuilder-<tag>-android-arm64.apk` | Install the APK, select your USA ROM, and build on the device. [Experimental Android setup](docs/android.md#installing-a-released-android-builder). |
 
 Older releases label the Linux x64 AppImage `steam-deck`. Keep the portable
 Builder beside its `.portable` file. On first launch, the Builder may take a

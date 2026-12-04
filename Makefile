@@ -2,11 +2,13 @@
 #
 # `make release` cross-builds every platform's self-contained bundle
 # (plus SHA-256 sidecars) into ./release/:
-# Portable ZIPs for macOS and Windows, plus Linux AppImages and browser Builder archives.
+# Portable ZIPs for macOS and Windows, Linux AppImages and browser Builder
+# archives, and the signed Android Builder APK.
 # Requires Go and CMake; the C
 # toolchain and supported SDL3 redistributables are downloaded and bundled by
 # the packaging project. Desktop releases also need native host packaging tools;
 # macOS can cross-build all release targets without a VM.
+# The full matrix also needs the Android SDK/NDK, JDK, and release signing key.
 # See docs/desktop-packaging.md for Builder distribution prerequisites.
 # DESKTOP=0 explicitly requests legacy archives instead of the default matrix.
 # Linux x64 enforces glibc 2.35, and Linux ARM64 enforces glibc 2.38.
@@ -93,8 +95,7 @@
 #   make clean-release  remove only the packaged bundles + packaging build.
 
 PACKAGING := installer/packaging
-PLATFORMS := macos-arm64 macos-x86_64 linux-x86_64 linux-arm64 windows-x86_64 windows-arm64
-# android-arm64 is opt-in: name it in PLATFORMS or run make release-android-arm64.
+PLATFORMS := macos-arm64 macos-x86_64 linux-x86_64 linux-arm64 windows-x86_64 windows-arm64 android-arm64
 RELEASE_TARGETS := $(sort $(PLATFORMS) steam-deck android-arm64)
 DESKTOP ?= 1
 ROM ?= ar.sfc

@@ -372,8 +372,10 @@ brew install go cmake pkgconf xz zstd squashfs glib shared-mime-info sevenzip
 
 Run `make release` from the repository root to build the configured platform
 downloads without a VM. The default matrix publishes portable ZIPs for macOS
-and Windows, and an AppImage plus a browser Builder archive for each Linux
-architecture. For one platform, use a target such as `make release-windows-arm64`.
+and Windows, an AppImage plus a browser Builder archive for each Linux
+architecture, and the signed Android Builder APK. The full matrix also needs
+the Android SDK/NDK, JDK, and release signing key described below. For one
+platform, use a target such as `make release-windows-arm64`.
 These commands run packaging directly; they do not require Python lint modules,
 Node.js lint tools, or the game test dependencies.
 
@@ -415,14 +417,17 @@ For validation followed by packaging, set up the
 `make check-release` (the ordinary checks plus optimized tests) first and stop
 if a check fails. `make check-release` also works independently.
 
-`make release DESKTOP=0` selects script-based archive packaging on every
-platform. To build only the Linux browser Builder archive, use
+`make release DESKTOP=0` selects script-based archive packaging for desktop
+platforms. Android remains a signed APK. To build only the Linux browser
+Builder archive, use
 `make release-linux-x86_64 DESKTOP=0` or `make release-linux-arm64 DESKTOP=0`.
 The [Builder README](../installer/README.md) covers local CLI builds.
 
-The Android Builder APK is an opt-in target, `android-arm64`, which the default
-matrix never builds: `make release-android-arm64`, or add it to `PLATFORMS`.
-It needs the Android SDK and the project's release signing key; see
+The default release matrix includes the Android Builder APK, `android-arm64`.
+Use `make release-android-arm64` to build only the APK. For desktop-only builds,
+select specific targets with `PLATFORMS`, or use a target such as
+`make release-macos-arm64`. Android needs the SDK/NDK, JDK, and the project's
+release signing key; see
 [Releasing the Android Builder](android.md#releasing-the-android-builder).
 
 The release build verifies the checked-in SDL package URLs and checksums.

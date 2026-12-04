@@ -1,12 +1,10 @@
 # One release matrix shared by Make and the CMake orchestrator.
 include_guard(GLOBAL)
 include("${CMAKE_CURRENT_LIST_DIR}/release_version.cmake")
-set(BUILDER_ALL_PLATFORMS macos-arm64 macos-x86_64 linux-x86_64 linux-arm64 windows-x86_64 windows-arm64)
-# Opt-in targets: built only when named in PLATFORMS, never by default.
-# android-arm64 is the sideloaded Android Builder APK; it needs the Android
-# SDK/NDK and the release signing key (docs/android.md).
-set(BUILDER_OPTIONAL_PLATFORMS android-arm64)
-set(BUILDER_SUPPORTED_PLATFORMS ${BUILDER_ALL_PLATFORMS} steam-deck ${BUILDER_OPTIONAL_PLATFORMS})
+# The default matrix includes the signed Android Builder APK. It needs the
+# Android SDK/NDK, JDK, and release signing key (docs/android.md).
+set(BUILDER_ALL_PLATFORMS macos-arm64 macos-x86_64 linux-x86_64 linux-arm64 windows-x86_64 windows-arm64 android-arm64)
+set(BUILDER_SUPPORTED_PLATFORMS ${BUILDER_ALL_PLATFORMS} steam-deck)
 
 # Keep the old Deck target as an alias for the Linux x64 download.
 function(builder_release_suffix platform out_name)

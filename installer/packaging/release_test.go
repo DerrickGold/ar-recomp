@@ -188,8 +188,11 @@ func TestDefaultReleaseMatrixAndExplicitLegacyEscapeHatch(t *testing.T) {
 					t.Fatal(err, string(output))
 				}
 				text := string(output)
-				if strings.Count(text, "Release plan:") != 6 || strings.Contains(text, "steam-deck") {
+				if strings.Count(text, "Release plan:") != 7 || strings.Contains(text, "steam-deck") {
 					t.Fatal(text)
+				}
+				if !strings.Contains(text, "android-arm64 | android | ActRaiserRecompBuilder-"+version+"-android-arm64.apk") {
+					t.Fatal("missing Android release", text)
 				}
 				for _, arch := range []string{"arm64", "x86_64"} {
 					platform := "linux-" + arch
@@ -788,7 +791,7 @@ func TestPortableReleaseBundlesWrapExistingArtifacts(t *testing.T) {
 	}
 }
 
-func TestAndroidBuilderIsAnOptInSignedAPK(t *testing.T) {
+func TestAndroidBuilderIsADefaultSignedAPK(t *testing.T) {
 	cmake := releaseCMake(t)
 	for _, legacy := range []bool{false, true} {
 		output, err := exec.Command(cmake, "-DBUILDER_PRINT_PLAN=ON", "-DSNESBUILD_VERSION=v0900",
@@ -803,15 +806,15 @@ func TestAndroidBuilderIsAnOptInSignedAPK(t *testing.T) {
 		}
 	}
 	output, err := exec.Command(cmake, "-DBUILDER_PRINT_PLAN=ON", "-DSNESBUILD_VERSION=v0900", "-P", "release.cmake").CombinedOutput()
-	if err != nil || strings.Contains(string(output), "android") {
-		t.Fatal("the default release must not need the Android SDK", err, string(output))
+	if err != nil || !strings.Contains(string(output), "Release plan: android-arm64 | android | ActRaiserRecompBuilder-v0900-android-arm64.apk\n") {
+		t.Fatal("the default release must include the Android Builder APK", err, string(output))
 	}
 	makefile, err := os.ReadFile("../../Makefile")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(string(makefile), "PLATFORMS := macos-arm64 macos-x86_64 linux-x86_64 linux-arm64 windows-x86_64 windows-arm64\n") {
-		t.Fatal("Make's default PLATFORMS changed; keep android-arm64 opt-in")
+	if !strings.Contains(string(makefile), "PLATFORMS := macos-arm64 macos-x86_64 linux-x86_64 linux-arm64 windows-x86_64 windows-arm64 android-arm64\n") {
+		t.Fatal("Make's default PLATFORMS must include all desktop targets and android-arm64")
 	}
 }
 

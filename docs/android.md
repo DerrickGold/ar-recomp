@@ -112,7 +112,7 @@ dialogue playback are not available on Android yet.
 
 ## Installing a released Android Builder
 
-Each release can include `ActRaiserRecompBuilder-<version>-android-arm64.apk`
+Each release includes `ActRaiserRecompBuilder-<version>-android-arm64.apk`
 with a `.sha256` checksum beside it. The app is not on Google Play, so you
 install it yourself ("sideloading"):
 
@@ -152,13 +152,13 @@ corresponds to the provider's `{files}/game/saves` entry.
 
 ## Releasing the Android Builder
 
-For maintainers. The release APK is an opt-in release target, never part of
-the default `make release` matrix:
+For maintainers. The release APK is part of the default `make release` and
+`make release-remote` matrix. Build the full release or just the APK:
 
 ```sh
+make release
+make release-remote build-host
 make release-android-arm64
-make release PLATFORMS="macos-arm64 android-arm64"
-make release-remote build-host PLATFORMS="macos-arm64 android-arm64"
 ```
 
 It writes `release/ActRaiserRecompBuilder-<version>-android-arm64.apk` and its
@@ -212,9 +212,9 @@ non-interactive SSH. You can set the same variables in the environment instead:
    replaced: players would have to uninstall, losing their data, to move to a
    new one. A compromised key can be rotated to a new one with
    `apksigner rotate`, thanks to the v3 signature.
-3. Keep the key on one signing host. With `release-remote`, send
-   `android-arm64` to that host alone, since any host may take any queued
-   target.
+3. Keep the key on the coordinating machine. With `release-remote`,
+   `android-arm64` always builds locally; remote workers only build desktop
+   targets and do not receive the key.
 4. For Android's developer verification, register the package name
    `io.github.derrickgold.arrecomp.builder` and this key in the Android
    Developer Console before it applies to your players' regions.
