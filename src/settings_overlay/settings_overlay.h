@@ -93,6 +93,14 @@ void SettingsOverlay_SetLayerPaletteProvider(
  * about a third state: the ~18 places that ask whether the menu has the game
  * suspended keep getting one answer. Unhooked, every call below is inert and the
  * overlay behaves exactly as it did before the manual existed. */
+/* A touch pointer's phase: the touch menu's, and the manual reader's. */
+typedef enum SettingsOverlayPointerPhase {
+  kOverlayPointer_Down,
+  kOverlayPointer_Move,
+  kOverlayPointer_Up,
+  kOverlayPointer_Cancel,
+} SettingsOverlayPointerPhase;
+
 typedef struct SettingsOverlayManualHooks {
   /* Whether this build has a readable manual input. The entire Manual section
    * is omitted when false; a dead action row is not a useful fallback. */
@@ -104,8 +112,46 @@ typedef struct SettingsOverlayManualHooks {
    * menu outright, so a reader that fails to draw can never trap the player. */
   bool (*handle_key)(SDL_Keycode key, bool pressed, bool repeat);
   bool (*handle_pad)(const SDL_Event *event);
+  /* Touch (the touch menu): one finger in the pixels of the viewport last
+   * given to render, and the zoom buttons (+1 in, -1 out). */
+  bool (*handle_pointer)(SettingsOverlayPointerPhase phase, int x, int y);
+  void (*zoom)(int direction);
+  /* A second finger joined the first (pinch to zoom): both positions, Down when
+   * it lands, Move as either moves, Up or Cancel when either lifts. */
+  void (*pinch)(SettingsOverlayPointerPhase phase, int x0, int y0, int x1, int y1);
 } SettingsOverlayManualHooks;
 void SettingsOverlay_SetManualHooks(const SettingsOverlayManualHooks *hooks);
+
+/* ── Touch interface ─────────────────────────────────────────────────────
+ * A phone-settings-style menu driven by the touch screen, used by the Android
+ * build. Off, every path is the classic menu's. Screens without a touch
+ * version (the developer editors) keep the classic menu and the on-screen
+ * controls. */
+void SettingsOverlay_SetTouchMode(bool enabled);
+bool SettingsOverlay_TouchMode(void);
+
+/* An opaque window-sized layer drawn over everything, game and controls
+ * included. Without one (tests, headless) the menu draws into the output. */
+typedef struct SettingsOverlayWindowLayer {
+  bool (*begin)(ArRenderExtentI *size);
+  void (*end)(void);
+} SettingsOverlayWindowLayer;
+void SettingsOverlay_SetWindowLayer(const SettingsOverlayWindowLayer *layer);
+
+/* One pointer, in coordinates normalized to the window (0..1). */
+void SettingsOverlay_TouchPointer(SettingsOverlayPointerPhase phase, float x, float y);
+/* A second finger down with the first. Only the manual uses one (pinch to
+ * zoom); elsewhere it is ignored. */
+void SettingsOverlay_TouchSecondPointer(SettingsOverlayPointerPhase phase, float x, float y);
+/* The open touch menu takes touches. While it wants the on-screen controls
+ * (a gamepad rebind, or a classic screen) a touch on a control goes to them. */
+bool SettingsOverlay_TouchOwnsScreen(void);
+bool SettingsOverlay_TouchWantsControls(void);
+/* Android Back: steps out of a sheet, page or the menu. False when the
+ * classic menu should handle it as Escape. */
+bool SettingsOverlay_TouchBack(void);
+/* Test seam: window pixels per density-independent pixel (0 = from SDL). */
+void SettingsOverlay_SetTouchDensityForTest(float pixels_per_dp);
 
 bool SettingsOverlay_IsOpen(void);
 void SettingsOverlay_ReportSaveFailure(void);

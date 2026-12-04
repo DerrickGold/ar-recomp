@@ -1222,3 +1222,365 @@ void SaveSlotMenu_Draw(const MenuLayout *layout) {
     AddMenuHint(&hints, details, Ui("overlay.hint.details"));
   DrawMenuHints(layout, 20, bottom + 37, width - 40, &hints, kSteelBlue, kMutedText);
 }
+
+/* ── Touch interface ──────────────────────────────────────────────────────
+ *
+ * The touch menu reads these screens and acts through the same helpers as
+ * HandleNav. Back, Close and the Advanced hand-off still go through the
+ * shell's navigation, which owns what happens around this menu. */
+
+SaveSlotTouchPage SaveSlotMenu_TouchPage(void) {
+  switch (s_slots.screen) {
+    case kSlotScreen_List: return s_slots.detail_focus ? kSaveSlotTouch_Slot : kSaveSlotTouch_List;
+    case kSlotScreen_Setup: return kSaveSlotTouch_Setup;
+    case kSlotScreen_Seed: return kSaveSlotTouch_Seed;
+    case kSlotScreen_Randomizer: return kSaveSlotTouch_Options;
+    case kSlotScreen_Regions: return kSaveSlotTouch_Regions;
+    case kSlotScreen_Closed: break;
+  }
+  return kSaveSlotTouch_None;
+}
+
+/* A row label such as "Starting regions..." leads to a page; the touch row
+ * shows that with a chevron, so the dots go. */
+static void SlotTouchLabel(char *out, size_t capacity, const char *text) {
+  snprintf(out, capacity, "%s", text);
+  size_t length = strlen(out);
+  while (length && (out[length - 1] == '.' || out[length - 1] == ' ')) out[--length] = 0;
+  if (length >= 3 && !strcmp(out + length - 3, "\xE2\x80\xA6")) out[length - 3] = 0;
+}
+
+static const char *SlotName(const SaveSlotDetails *slot) {
+  if (slot->state == kSaveSlot_Ready)
+    return slot->summary.name[0] ? slot->summary.name : Ui("slots.unknown");
+  return Ui(slot->state == kSaveSlot_Unavailable ? "slots.unavailable"
+            : slot->prepared                     ? "slots.prepared"
+                                                 : "slots.empty");
+}
+
+const char *SaveSlotMenu_TouchTitle(void) {
+  static char title[192];
+  const SaveSlotDetails *slot = &s_slots.collection.slots[s_slots.selected];
+  switch (SaveSlotMenu_TouchPage()) {
+    case kSaveSlotTouch_List: return Ui("slots.manager");
+    case kSaveSlotTouch_Slot:
+      snprintf(title, sizeof(title), "%02u  %s", s_slots.selected + 1, SlotName(slot));
+      return title;
+    case kSaveSlotTouch_Setup:
+      snprintf(title, sizeof(title), "%02u  %s", s_slots.selected + 1, Ui("slots.new_game"));
+      return title;
+    case kSaveSlotTouch_Seed: return Ui("slots.seed");
+    case kSaveSlotTouch_Options:
+      SlotTouchLabel(title, sizeof(title), Ui("slots.options"));
+      return title;
+    case kSaveSlotTouch_Regions:
+      SlotTouchLabel(title, sizeof(title), Ui("slots.starting_regions"));
+      return title;
+    case kSaveSlotTouch_None: break;
+  }
+  return "";
+}
+
+int SaveSlotMenu_TouchTabCount(void) {
+  switch (SaveSlotMenu_TouchPage()) {
+    case kSaveSlotTouch_Slot: return SlotPageCount();
+    case kSaveSlotTouch_Options: return kSlotRandomPageCount;
+    case kSaveSlotTouch_Regions: return kOverlayRegionPage_Count;
+    default: return 0;
+  }
+}
+
+const char *SaveSlotMenu_TouchTabLabel(int tab) {
+  static const char *const kSlot[] = {"slots.summary", "slots.regions_tab", "slots.randomizer"};
+  static const char *const kRandom[] = {"overlay.tab.seed", "overlay.tab.enemies",
+                                        "overlay.tab.items", "overlay.tab.simulation"};
+  static const char *const kRegion[] = {
+      "overlay.region.tabs.presets", "overlay.region.tabs.action", "overlay.region.tabs.towns",
+      "overlay.region.tabs.controls", "overlay.region.tabs.presentation"};
+  if (tab < 0 || tab >= SaveSlotMenu_TouchTabCount()) return "";
+  switch (SaveSlotMenu_TouchPage()) {
+    case kSaveSlotTouch_Slot: return Ui(kSlot[tab]);
+    case kSaveSlotTouch_Options: return Ui(kRandom[tab]);
+    case kSaveSlotTouch_Regions: return Ui(kRegion[tab]);
+    default: return "";
+  }
+}
+
+int SaveSlotMenu_TouchActiveTab(void) {
+  return SaveSlotMenu_TouchTabCount() > 0 ? s_slots.tab : 0;
+}
+
+void SaveSlotMenu_TouchSelectTab(int tab) {
+  if (tab < 0 || tab >= SaveSlotMenu_TouchTabCount() || tab == s_slots.tab) return;
+  s_slots.tab = tab;
+  s_slots.row = s_slots.scroll = 0;
+}
+
+bool SaveSlotMenu_TouchCard(int index, SaveSlotTouchCard *out) {
+  if (!out || index < 0 || index >= kSaveSlotCount || !SaveSlotMenu_Active()) return false;
+  memset(out, 0, sizeof(*out));
+  const SaveSlotDetails *slot = &s_slots.collection.slots[index];
+  snprintf(out->name, sizeof(out->name), "%s", SlotName(slot));
+  if (slot->state == kSaveSlot_Ready)
+    SlotRelativeTime(slot->saved_at, out->note, sizeof(out->note));
+  else
+    snprintf(out->note, sizeof(out->note), "%s",
+             Ui(slot->state == kSaveSlot_Empty ? "slots.not_saved" : "slots.recovery"));
+  out->active = index == (int)s_slots.collection.active;
+  out->selected = index == s_slots.selected && !s_slots.advanced_focus;
+  return true;
+}
+
+void SaveSlotMenu_TouchChooseSlot(int index) {
+  if (s_slots.screen != kSlotScreen_List || index < 0 || index >= kSaveSlotCount) return;
+  s_slots.selected = index;
+  s_slots.advanced_focus = false;
+  s_slots.scroll = 0;
+  s_slots.error[0] = 0;
+  if (s_slots.collection.slots[index].state == kSaveSlot_Empty) SlotDraftOpen();
+  else s_slots.detail_focus = true;
+}
+
+SaveSlotMenuNavResult SaveSlotMenu_TouchAdvanced(void) {
+  if (s_slots.screen != kSlotScreen_List) return kSaveSlotMenuNav_Unhandled;
+  s_slots.detail_focus = false;
+  return SlotOpenAdvanced();
+}
+
+int SaveSlotMenu_TouchLines(SaveSlotTouchLine *out, int capacity) {
+  if (SaveSlotMenu_TouchPage() != kSaveSlotTouch_Slot || !out || capacity <= 0) return 0;
+  SlotDetailLine lines[kSlotDetailCapacity];
+  const int count = SlotDetails(lines, true);
+  int n = 0;
+  for (; n < count && n < capacity; n++) {
+    snprintf(out[n].label, sizeof(out[n].label), "%s", lines[n].label);
+    snprintf(out[n].value, sizeof(out[n].value), "%s", lines[n].value);
+  }
+  return n;
+}
+
+const char *SaveSlotMenu_TouchMessage(void) {
+  const SaveSlotDetails *slot = &s_slots.collection.slots[s_slots.selected];
+  if (slot->state == kSaveSlot_Unavailable)
+    return slot->error.message[0] ? slot->error.message : Ui("slots.recovery");
+  if (slot->state == kSaveSlot_Empty && !slot->prepared) return Ui("slots.empty.help");
+  return NULL;
+}
+
+const char *SaveSlotMenu_TouchNote(void) {
+  static char note[96];
+  if (s_slots.tab != kSlotPage_Regions || s_slots.selected == (int)s_slots.collection.active ||
+      s_slots.collection.slots[s_slots.collection.active].state != kSaveSlot_Ready)
+    return NULL;
+  char number[16];
+  snprintf(number, sizeof(number), "%u", s_slots.collection.active + 1);
+  ArUiTextArgument arg = {"slot", number};
+  ArUiCatalog_Format(note, sizeof(note), Ui("slots.compared"), &arg, 1);
+  return note;
+}
+
+const char *SaveSlotMenu_TouchAction(bool *enabled) {
+  const SaveSlotDetails *slot = &s_slots.collection.slots[s_slots.selected];
+  const char *action = "slots.switch";
+  bool usable = s_slots.collection.writable;
+  if (slot->state == kSaveSlot_Unavailable) {
+    action = "slots.unavailable";
+    usable = false;
+  } else if (slot->state == kSaveSlot_Empty) {
+    action = slot->prepared ? "slots.review_setup" : "slots.new_game";
+  } else if (s_slots.selected == (int)s_slots.collection.active) {
+    action = "slots.already_active";
+    usable = false;
+  }
+  if (enabled) *enabled = usable;
+  return Ui(action);
+}
+
+void SaveSlotMenu_TouchPrimary(void) {
+  if (SaveSlotMenu_TouchPage() != kSaveSlotTouch_Slot) return;
+  if (s_slots.collection.slots[s_slots.selected].state == kSaveSlot_Empty) SlotDraftOpen();
+  else SlotConfirm();
+}
+
+const char *SaveSlotMenu_TouchError(void) {
+  if (s_slots.error[0]) return s_slots.error;
+  if (s_slots.collection.error.message[0]) return s_slots.collection.error.message;
+  return NULL;
+}
+
+int SaveSlotMenu_TouchRowCount(void) {
+  switch (SaveSlotMenu_TouchPage()) {
+    case kSaveSlotTouch_Setup:
+    case kSaveSlotTouch_Options:
+    case kSaveSlotTouch_Regions: return SlotRowCount();
+    default: return 0;
+  }
+}
+
+bool SaveSlotMenu_TouchRow(int index, SaveSlotTouchRow *out) {
+  if (!out || index < 0 || index >= SaveSlotMenu_TouchRowCount()) return false;
+  memset(out, 0, sizeof(*out));
+  out->focused = index == s_slots.row;
+  const ArUiLocale locale = SettingsOverlay_InterfaceLocale();
+  switch (SaveSlotMenu_TouchPage()) {
+    case kSaveSlotTouch_Setup: {
+      static const char *const kLabels[] = {"slots.type",    "slots.seed",
+                                            "slots.new_seed", "slots.options",
+                                            "slots.starting_regions", "slots.start"};
+      const int code = SlotSetupCode(index);
+      if (code < 0 || code > 5) return false;
+      SlotTouchLabel(out->label, sizeof(out->label), Ui(kLabels[code]));
+      out->kind = code == 5 ? kSaveSlotTouchRow_Start
+                  : code == 1 || code == 3 || code == 4 ? kSaveSlotTouchRow_Link
+                                                        : kSaveSlotTouchRow_Action;
+      if (code == 0)
+        snprintf(out->value, sizeof(out->value), "%s",
+                 Ui(s_slots.draft.randomizer.enabled ? "slots.randomized" : "slots.standard"));
+      else if (code == 1)
+        snprintf(out->value, sizeof(out->value), "%u", s_slots.draft.randomizer.seed);
+      return true;
+    }
+    case kSaveSlotTouch_Options: {
+      const SlotRandomRow *row = SlotRandomAt(index);
+      const SettingDesc *desc = row ? Settings_Find(row->key) : NULL;
+      if (!desc) return false;
+      out->kind = kSaveSlotTouchRow_Choice;
+      snprintf(out->label, sizeof(out->label), "%s",
+               SettingsOverlay_LocalizedLabel(locale, desc));
+      SlotRandomText(&s_slots.draft.randomizer, row, out->value, sizeof(out->value));
+      snprintf(out->help, sizeof(out->help), "%s", SettingsOverlay_LocalizedHelp(locale, desc));
+      return true;
+    }
+    case kSaveSlotTouch_Regions: {
+      const OverlayRegionRow *row = OverlayRegionMenu_Row(s_slots.tab, (unsigned)index);
+      if (!row) return false;
+      out->kind = kSaveSlotTouchRow_Choice;
+      SlotTouchLabel(out->label, sizeof(out->label), OverlayRegionMenu_Label(locale, row));
+      if (s_slot_hooks.view && s_slot_hooks.view(&s_slots.draft, &s_slots.draft_view))
+        SlotRegionValue(&s_slots.draft_view, row, false, out->value, sizeof(out->value));
+      else
+        snprintf(out->value, sizeof(out->value), "%s", Ui("slots.unknown"));
+      return true;
+    }
+    default: return false;
+  }
+}
+
+bool SaveSlotMenu_TouchFocusRow(int index) {
+  if (index < 0 || index >= SaveSlotMenu_TouchRowCount()) return false;
+  s_slots.row = index;
+  return true;
+}
+
+void SaveSlotMenu_TouchActivateRow(int index) {
+  if (SaveSlotMenu_TouchPage() != kSaveSlotTouch_Setup || !SaveSlotMenu_TouchFocusRow(index))
+    return;
+  s_slots.error[0] = 0;
+  switch (SlotSetupCode(index)) {
+    case 0:
+      if (SlotRandomizerVisible())
+        s_slots.draft.randomizer.enabled = !s_slots.draft.randomizer.enabled;
+      break;
+    case 1: SlotEnterSetupPage(kSlotScreen_Seed); break;
+    case 2: s_slots.draft.randomizer.seed = Randomizer_NewSeed(); break;
+    case 3: SlotEnterSetupPage(kSlotScreen_Randomizer); break;
+    case 4: SlotEnterSetupPage(kSlotScreen_Regions); break;
+    case 5: SlotConfirm(); break;
+    default: break;
+  }
+}
+
+int SaveSlotMenu_TouchOptions(int index, int *values, const char **labels, int capacity,
+                              int *current) {
+  static char s_labels[64][96];
+  if (current) *current = -1;
+  if (!values || !labels || capacity <= 0) return 0;
+  if (capacity > 64) capacity = 64;
+  int count = 0;
+  const ArUiLocale locale = SettingsOverlay_InterfaceLocale();
+  if (SaveSlotMenu_TouchPage() == kSaveSlotTouch_Options) {
+    const SlotRandomRow *row = SlotRandomAt(index);
+    const SettingDesc *desc = row ? Settings_Find(row->key) : NULL;
+    if (!desc) return 0;
+    const int step = desc->step > 0 ? (int)desc->step : 1;
+    for (long value = desc->minval; value <= desc->maxval && count < capacity; value += step) {
+      RandomizerConfig candidate = s_slots.draft.randomizer;
+      SlotRecipeSet(&candidate, row->option, (int)value);
+      if (!RandomizerConfig_Valid(&candidate)) continue;
+      SlotRandomText(&candidate, row, s_labels[count], sizeof(s_labels[count]));
+      values[count] = (int)value;
+      labels[count] = s_labels[count];
+      count++;
+    }
+    if (current) *current = SlotRecipeValue(&s_slots.draft.randomizer, row->option);
+    return count;
+  }
+  if (SaveSlotMenu_TouchPage() != kSaveSlotTouch_Regions) return 0;
+  const OverlayRegionRow *row = OverlayRegionMenu_Row(s_slots.tab, (unsigned)index);
+  if (!row || !s_slot_hooks.view || !s_slot_hooks.view(&s_slots.draft, &s_slots.draft_view))
+    return 0;
+  if (row->kind == kOverlayRegionRow_Difficulty) {
+    for (int choice = 0; choice < kArRegionalDifficultyChoice_Count && count < capacity;
+         choice++) {
+      values[count] = choice;
+      labels[count++] =
+          OverlayRegionMenu_DifficultyLabel(locale, (ArRegionalDifficultyChoice)choice);
+    }
+    if (current)
+      *current = (int)ActRaiserRegionalSettings_DifficultyChoice(&s_slots.draft_view, false);
+    return count;
+  }
+  static const SettingsOverlayRegionBadge kBadges[] = {
+      kOverlayRegionBadge_US, kOverlayRegionBadge_Japan, kOverlayRegionBadge_Europe};
+  for (int source = 0; source < (row->binary ? 2 : 3) && count < capacity; source++) {
+    values[count] = source;
+    labels[count++] = SettingsOverlayRegions_BadgeLabel(locale, kBadges[source]);
+  }
+  if (current) *current = (int)OverlayRegionMenu_RowSource(&s_slots.draft_view, row, false);
+  return count;
+}
+
+void SaveSlotMenu_TouchChoose(int index, int value) {
+  if (!SaveSlotMenu_TouchFocusRow(index)) return;
+  if (SaveSlotMenu_TouchPage() == kSaveSlotTouch_Options) {
+    const SlotRandomRow *row = SlotRandomAt(index);
+    if (!row) return;
+    RandomizerConfig candidate = s_slots.draft.randomizer;
+    SlotRecipeSet(&candidate, row->option, value);
+    if (RandomizerConfig_Valid(&candidate)) s_slots.draft.randomizer = candidate;
+    return;
+  }
+  if (SaveSlotMenu_TouchPage() != kSaveSlotTouch_Regions || !s_slot_hooks.edit) return;
+  const OverlayRegionRow *row = OverlayRegionMenu_Row(s_slots.tab, (unsigned)index);
+  if (!row) return;
+  if (!s_slot_hooks.edit(&s_slots.draft, row, value))
+    snprintf(s_slots.error, sizeof(s_slots.error), "%s", Ui("slots.incompatible"));
+  else
+    s_slots.error[0] = 0;
+}
+
+void SaveSlotMenu_TouchRowDetails(int index) {
+  if (SaveSlotMenu_TouchFocusRow(index)) SlotOpenDetails();
+}
+
+unsigned SaveSlotMenu_TouchSeed(void) { return s_slots.draft.randomizer.seed; }
+
+void SaveSlotMenu_TouchSetSeed(unsigned seed) {
+  if (s_slots.screen != kSlotScreen_Seed) return;
+  s_slots.draft.randomizer.seed = seed;
+  SlotReturnToSetup();
+}
+
+bool SaveSlotMenu_TouchDecision(const char **title, const char **body, const char **accept,
+                                bool *notice) {
+  if (s_slots.decision.result != kOverlayDecision_Pending) return false;
+  if (title) *title = s_slots.decision.title;
+  if (body) *body = s_slots.decision.body;
+  if (accept) *accept = Ui(s_slots.decision.accept);
+  if (notice) *notice = s_slots.decision.notice;
+  return true;
+}
+
+void SaveSlotMenu_TouchSelectAnswer(bool accept) {
+  s_slots.decision.accept_selected = s_slots.decision.notice || accept;
+}

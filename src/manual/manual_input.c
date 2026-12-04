@@ -91,6 +91,11 @@ const char *ManualInput_HintText(ManualHintDevice device, bool zoomed) {
     return zoomed ? "L/R PAGE   STICK OR D-PAD PANS   A/X ZOOM   B BACK"
                   : "L/R OR D-PAD PAGE   A/X ZOOM   B BACK";
   }
+  if (device == kManualHintDevice_Touch) {
+    /* The zoom buttons sit in the corner; Back is the system's. */
+    return zoomed ? "DRAG PANS   PINCH TO ZOOM"
+                  : "TAP OR SWIPE TO TURN   PINCH TO ZOOM";
+  }
   return zoomed ? "ARROWS PAN   PGUP/PGDN PAGE   +/- ZOOM   DRAG PANS   ESC BACK"
                 : "ARROWS PAGE   +/- ZOOM   CLICK A PAGE TO TURN   ESC BACK";
 }

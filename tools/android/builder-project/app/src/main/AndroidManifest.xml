@@ -39,7 +39,8 @@
             android:foregroundServiceType="dataSync" />
         <!-- Its own process: the game library is loaded once per process, so a
              rebuilt game needs a fresh one, and a game crash never takes the
-             Builder with it. -->
+             Builder with it. A backgrounded game stays in Recents to resume;
+             once the game exits its task leaves Recents with it. -->
         <activity android:name=".GameActivity"
             android:process=":game"
             android:exported="false"
@@ -47,7 +48,8 @@
             android:taskAffinity=".game"
             android:launchMode="singleTask"
             android:excludeFromRecents="false"
-            android:screenOrientation="sensorLandscape"
+            android:autoRemoveFromRecents="true"
+            android:screenOrientation="fullUser"
             android:theme="@android:style/Theme.NoTitleBar.Fullscreen"
             android:configChanges="layoutDirection|locale|grammaticalGender|fontScale|fontWeightAdjustment|orientation|uiMode|screenLayout|screenSize|smallestScreenSize|keyboard|keyboardHidden|navigation"
             android:preferMinimalPostProcessing="true" />

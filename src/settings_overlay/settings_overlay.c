@@ -3,6 +3,7 @@
 
 #include "localization/interface_text.h"
 #include "settings_overlay/settings_overlay_internal.h"
+#include "settings_overlay/touch/touch_menu.h"
 #include "settings_overlay/save_slots/save_slot_menu.h"
 #include "settings_overlay/settings_overlay_artwork.h"
 #include "settings_overlay/layers/layer_palette.h"
@@ -1277,6 +1278,7 @@ void SettingsOverlay_Open(void) {
   s_capture_desc = NULL;
   s_submenu_open = false;
   s_open = true;
+  TouchMenu_Reset();
   SettingsOverlay_Refresh();
   s_status[0] = 0;
   RuntimeLog_Printf("[settings-menu] opened\n");
@@ -1300,6 +1302,7 @@ void SettingsOverlay_Close(void) {
   s_capture_desc = NULL;
   s_submenu_open = false;
   SettingsOverlayPalette_Close();
+  TouchMenu_Reset();
   s_open = false;
   RuntimeLog_Printf("[settings-menu] closed\n");
 }
@@ -1424,6 +1427,37 @@ long SettingsOverlay_HoldStepForTest(const struct SettingDesc *desc,
  * through these so the two never drift apart, and so a rebound pad drives the
  * menu with the player's own buttons. */
 
+/* What the save-slot menu asked of the shell. False: it did not take the
+ * input, and the shell's own navigation handles it. */
+static bool ApplySaveSlotNavResult(SaveSlotMenuNavResult result) {
+  switch (result) {
+    case kSaveSlotMenuNav_Unhandled: return false;
+    case kSaveSlotMenuNav_Handled: return true;
+    case kSaveSlotMenuNav_CloseOverlay:
+      SettingsOverlay_Close();
+      return true;
+    case kSaveSlotMenuNav_OpenEditor:
+      for (int section = 0; section < kSectionCount; section++)
+        if (kSections[section].icon == kOverlayIcon_Save) s_section = section;
+      s_submenu_open = true;
+      s_row = s_top_row = 0;
+      s_tab[s_section] = kSaveEditorPage_Actions;
+      s_status[0] = 0;
+      SettingsOverlay_Refresh();
+      return true;
+    case kSaveSlotMenuNav_ReturnToParent:
+      s_submenu_open = s_slot_parent.submenu;
+      s_section = s_slot_parent.section;
+      s_row = s_slot_parent.row;
+      s_top_row = s_slot_parent.top;
+      s_tab[s_section] = s_slot_parent.tab;
+      s_status[0] = 0;
+      SettingsOverlay_Refresh();
+      return true;
+  }
+  return false;
+}
+
 static void ApplyMenuNav(MenuNav nav, bool repeat) {
   if (s_details.open) {
     const int page = s_details.visible_lines > 1 ? s_details.visible_lines - 1 : 1;
@@ -1453,31 +1487,7 @@ static void ApplyMenuNav(MenuNav nav, bool repeat) {
     return;
   }
   if (SettingsOverlayPalette_ApplyNav(nav, repeat)) return;
-  switch (SaveSlotMenu_HandleNav(nav, repeat)) {
-    case kSaveSlotMenuNav_Unhandled: break;
-    case kSaveSlotMenuNav_Handled: return;
-    case kSaveSlotMenuNav_CloseOverlay:
-      SettingsOverlay_Close();
-      return;
-    case kSaveSlotMenuNav_OpenEditor:
-      for (int section = 0; section < kSectionCount; section++)
-        if (kSections[section].icon == kOverlayIcon_Save) s_section = section;
-      s_submenu_open = true;
-      s_row = s_top_row = 0;
-      s_tab[s_section] = kSaveEditorPage_Actions;
-      s_status[0] = 0;
-      SettingsOverlay_Refresh();
-      return;
-    case kSaveSlotMenuNav_ReturnToParent:
-      s_submenu_open = s_slot_parent.submenu;
-      s_section = s_slot_parent.section;
-      s_row = s_slot_parent.row;
-      s_top_row = s_slot_parent.top;
-      s_tab[s_section] = s_slot_parent.tab;
-      s_status[0] = 0;
-      SettingsOverlay_Refresh();
-      return;
-  }
+  if (ApplySaveSlotNavResult(SaveSlotMenu_HandleNav(nav, repeat))) return;
   if (!s_submenu_open) {
     switch (nav) {
       case kMenuNav_Up:      MoveSection(-1); break;
@@ -1606,6 +1616,7 @@ bool SettingsOverlay_HandleGamepadEvent(const SDL_Event *event) {
   }
 
   s_menu_input_device = kInputClass_Gamepad;
+  TouchMenu_NoteNavInput();
 
   /* A text-entry field cannot be typed into with a pad; the two edge cases
    * that still make sense there are commit and cancel. */
@@ -1640,6 +1651,7 @@ bool SettingsOverlay_HandleKey(SDL_Keycode key, bool pressed, bool repeat) {
    * same key coming up. */
   s_input_key = key;
   s_menu_input_device = kInputClass_Keyboard;
+  if (!s_editing) TouchMenu_NoteNavInput();
   /* Capture is fed raw events by HostInput_HandleEvent (SettingsOverlay_HandleCaptureEvent)
    * because a scancode, not a keycode, is what gets bound. */
   if (s_capture_desc) return true;
@@ -1680,6 +1692,42 @@ bool SettingsOverlay_HandleText(const char *text) {
   ArInterfaceText_Append(s_edit_buffer, sizeof(s_edit_buffer), text, strlen(text));
   return true;
 }
+
+/* A row's displayed value: the armed-capture prompt, the text being typed,
+ * or the localized current value. Shared by the classic and touch menus. */
+static void FormatRowValue(const SettingDesc *desc, bool selected, char *value,
+                           size_t capacity) {
+  if (selected && desc == s_capture_desc) {
+    /* Blink so an armed row is unmistakable — on a Deck the status line at
+     * the bottom of the panel is easy to miss mid-rebind. */
+    snprintf(value, capacity, "%s",
+             (HostClock_Milliseconds() / 300) & 1 ? Ui("overlay.value.press") : "");
+  } else if (selected && s_editing) {
+    snprintf(value, capacity, "%s", s_edit_buffer);
+  } else {
+    SettingsOverlay_LocalizedValue(SettingsOverlay_InterfaceLocale(), desc, value, (int)capacity);
+    if (desc->field == &g_settings.interface_language &&
+        !SettingsOverlayWidgets_HasTextBackend())
+      Settings_FormatValue(desc, value, (int)capacity);
+  }
+  if (!value[0] && desc != s_capture_desc)
+    snprintf(value, capacity, "%s", Ui("overlay.value.custom"));
+}
+
+/* A row's explanation, including why it cannot be changed right now. */
+static const char *RowHelp(const SettingDesc *desc) {
+  const char *help = SettingsOverlay_LocalizedHelp(SettingsOverlay_InterfaceLocale(), desc);
+  if (Settings_IsRandomizer(desc) && Randomizer_CampaignBound())
+    help = Ui("overlay.randomizer.campaign_locked");
+  const char *hardware_help = Settings_HardwareUnavailableReason(desc);
+  if (hardware_help) help = ArUiCatalog_Text(SettingsOverlay_InterfaceLocale(),
+      "overlay.hardware_unavailable", hardware_help);
+  if (desc->field == &g_settings.interface_language &&
+      !SettingsOverlayWidgets_HasTextBackend()) help = Ui("overlay.font_unavailable");
+  return help;
+}
+
+#include "settings_overlay_touch_model.inc"
 
 static void DrawSectionIcon(const MenuLayout *layout, int x, int y, int size,
                             int section, bool selected, int alpha) {
@@ -2100,21 +2148,7 @@ static void DrawMenuRows(const MenuLayout *layout, const MenuChrome *c,
         ? kText_Normal : kText_Dim;
 
     char value[512];
-    if (selected && desc == s_capture_desc) {
-      /* Blink so an armed row is unmistakable — on a Deck the status line at
-       * the bottom of the panel is easy to miss mid-rebind. */
-      snprintf(value, sizeof(value), "%s",
-               (HostClock_Milliseconds() / 300) & 1 ? Ui("overlay.value.press") : "");
-    } else if (selected && s_editing) {
-      snprintf(value, sizeof(value), "%s", s_edit_buffer);
-    } else {
-      SettingsOverlay_LocalizedValue(SettingsOverlay_InterfaceLocale(), desc, value, sizeof(value));
-      if (desc->field == &g_settings.interface_language &&
-          !SettingsOverlayWidgets_HasTextBackend())
-        Settings_FormatValue(desc, value, sizeof(value));
-    }
-    if (!value[0] && desc != s_capture_desc)
-      snprintf(value, sizeof(value), "%s", Ui("overlay.value.custom"));
+    FormatRowValue(desc, selected, value, sizeof(value));
     int shown_value_chars = CappedTextLength(value, value_chars);
     int row_value_left = value_right - shown_value_chars * kGlyphSize;
     int restart_x = row_value_left - 12;
@@ -2261,14 +2295,7 @@ static void DrawMenuFooter(const MenuLayout *layout, const MenuChrome *c,
                    apply, description_chars, apply_color);
     FillLogicalRect(layout, description_x, header_y + 10,
                     bottom_width - 24, 1, structure_dim);
-    const char *help = SettingsOverlay_LocalizedHelp(SettingsOverlay_InterfaceLocale(), selected);
-    if (Settings_IsRandomizer(selected) && Randomizer_CampaignBound())
-      help = Ui("overlay.randomizer.campaign_locked");
-    const char *hardware_help = Settings_HardwareUnavailableReason(selected);
-    if (hardware_help) help = ArUiCatalog_Text(SettingsOverlay_InterfaceLocale(),
-        "overlay.hardware_unavailable", hardware_help);
-    if (selected->field == &g_settings.interface_language &&
-        !SettingsOverlayWidgets_HasTextBackend()) help = Ui("overlay.font_unavailable");
+    const char *help = RowHelp(selected);
     DrawWrappedSmallText(layout, description_x, header_y + 14,
                          help, description_chars, 4,
                          ARGB(255, 208, 220, 232));
@@ -2401,6 +2428,8 @@ static void RenderMenu(ArRenderRectI game_viewport, bool preparing_voxel) {
    * suspended keeps getting one answer. Full output, not game_viewport: a page
    * of text wants the window, not the letterboxed 4:3 area the game sits in. */
   if (ManualIsOpen() && s_manual_hooks.render) {
+    /* The touch menu draws it full-window, with its own buttons. */
+    if (s_touch_mode && TouchMenu_Render(s_window, output_width, output_height)) return;
     s_manual_hooks.render(
         (ArRenderRectI){ 0, 0, output_width, output_height });
     return;
@@ -2415,6 +2444,8 @@ static void RenderMenu(ArRenderRectI game_viewport, bool preparing_voxel) {
     s_match_game_scale_percent = kMinimumScalePercent;
   if (s_match_game_scale_percent > kMatchGameMaximumScalePercent)
     s_match_game_scale_percent = kMatchGameMaximumScalePercent;
+
+  if (s_touch_mode && TouchMenu_Render(s_window, output_width, output_height)) return;
 
   MenuLayout layout = BuildLayout(output_width, output_height);
   if (s_decision.result == kOverlayDecision_Pending) {

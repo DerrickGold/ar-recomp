@@ -5,6 +5,7 @@
 #include <android/log.h>
 #include <errno.h>
 #include <fcntl.h>
+#include <jni.h>
 #include <pthread.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -72,7 +73,11 @@ bool AndroidPlatform_PrepareStorage(char *rom_path, size_t rom_path_size) {
   /* Touches drive the on-screen controls; do not also synthesize mouse
    * clicks, which the desktop path uses for camera drags. */
   SDL_SetHint(SDL_HINT_TOUCH_MOUSE_EVENTS, "0");
-  SDL_SetHint(SDL_HINT_ORIENTATIONS, "LandscapeLeft LandscapeRight");
+  /* Follow the phone's rotation, honouring the system rotation lock. Upright
+   * play splits the screen between the game and the touch controls. */
+  SDL_SetHint(SDL_HINT_ORIENTATIONS, "LandscapeLeft LandscapeRight Portrait");
+  /* Back opens the in-game menu (host_input.c); never let it end the game. */
+  SDL_SetHint(SDL_HINT_ANDROID_TRAP_BACK_BUTTON, "1");
   StartConsoleLogcat();
 
   /* The Android Builder app builds the game on the phone and loads it from
@@ -150,6 +155,30 @@ typedef struct StackedEntry {
   char **argv;
   int result;
 } StackedEntry;
+
+void AndroidPlatform_TouchFeedback(void) {
+  static jmethodID s_feedback;
+  static bool s_unavailable;
+  if (s_unavailable) return;
+  JNIEnv *env = (JNIEnv *)SDL_GetAndroidJNIEnv();
+  jobject activity = (jobject)SDL_GetAndroidActivity();
+  if (env && activity) {
+    if (!s_feedback) {
+      jclass type = (*env)->GetObjectClass(env, activity);
+      s_feedback = (*env)->GetMethodID(env, type, "touchFeedback", "()V");
+      (*env)->DeleteLocalRef(env, type);
+      if (!s_feedback) {
+        (*env)->ExceptionClear(env);
+        s_unavailable = true;
+      }
+    }
+    if (s_feedback) {
+      (*env)->CallVoidMethod(env, activity, s_feedback);
+      if ((*env)->ExceptionCheck(env)) (*env)->ExceptionClear(env);
+    }
+  }
+  if (env && activity) (*env)->DeleteLocalRef(env, activity);
+}
 
 static void *RunStackedEntry(void *argument) {
   StackedEntry *call = argument;

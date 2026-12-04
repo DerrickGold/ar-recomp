@@ -25,6 +25,7 @@ static const char *Ui(const char *key) {
 }
 
 void SettingsOverlayPalette_Close(void) { s_layer_palette_open = false; }
+bool SettingsOverlayPalette_IsOpen(void) { return s_layer_palette_open; }
 
 void SettingsOverlayPalette_ReleaseTexture(void) {
   ArRenderDevice_DestroyTexture(SettingsOverlayWidgets_RenderDevice(), s_layer_palette_texture);

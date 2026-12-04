@@ -19,6 +19,17 @@ typedef struct ArSdlRenderBackend {
   SDL_Window *output_window;
   SDL_Texture *output_target;
   int output_width, output_height;
+  /* Portrait split: the game output covers the window's top part and a
+   * separate chrome strip (touch controls) the rest. */
+  bool portrait_split;
+  SDL_Texture *chrome_target;
+  int chrome_height;
+  SDL_Texture *chrome_parent;
+  /* Window overlay: an opaque window-sized layer that replaces the whole
+   * presented image on frames that drew it (the touch menu). */
+  SDL_Texture *window_overlay;
+  SDL_Texture *window_overlay_parent;
+  bool window_overlay_drawn;
   SDL_GPUPresentMode output_present_mode;
   uint32_t applied_frames_in_flight;
   bool frames_in_flight_applied;

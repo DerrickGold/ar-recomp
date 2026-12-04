@@ -3186,6 +3186,7 @@ if(BUILD_TESTING)
         src/settings_overlay/layers/layer_menu.c
         src/settings_overlay/regional/regional_panel.c
         src/settings_overlay/settings_overlay_widgets.c
+        src/settings_overlay/touch/touch_menu.c
         src/settings_overlay/save_slots/save_slot_menu.c
         src/settings_overlay/menu_input.c
         src/settings_overlay/settings_overlay_artwork.c

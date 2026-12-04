@@ -82,6 +82,7 @@ static void PrepareSubsystems(const GameSessionConfig *config) {
                             config->rom_data, config->rom_size))
     Die("font atlas creation for settings overlay failed");
   HostLocalization_InstallInterfaceFonts();
+  HostVideo_InstallTouchMenu();
   /* The world-map image and pure development-builder tables are immutable ROM
    * data. Failure is not fatal: consumers retain the authentic presentation. */
   (void)ChurchArt_Init(config->rom_data, config->rom_size);
@@ -119,6 +120,9 @@ static void PrepareSubsystems(const GameSessionConfig *config) {
     .render = ManualReader_Render,
     .handle_key = ManualReader_HandleKey,
     .handle_pad = ManualReader_HandleGamepadEvent,
+    .handle_pointer = ManualReader_HandlePointer,
+    .pinch = ManualReader_HandlePinch,
+    .zoom = ManualReader_Zoom,
   };
   SettingsOverlay_SetManualHooks(&kManualHooks);
 

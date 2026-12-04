@@ -14,5 +14,6 @@ void SettingsOverlayPalette_Open(const DioramaEditorRow *row,
 bool SettingsOverlayPalette_ApplyNav(MenuNav nav, bool repeat);
 void SettingsOverlayPalette_Draw(const MenuLayout *layout);
 void SettingsOverlayPalette_Close(void);
+bool SettingsOverlayPalette_IsOpen(void);
 void SettingsOverlayPalette_ReleaseTexture(void);
 #endif

@@ -183,6 +183,7 @@
   {"key":"slots.confirm.random","text":["Seed {seed}. The game will restart with this setup. Progress since your last in-game save will be lost.","Graine {seed}. Le jeu redémarrera avec ces réglages. La progression non sauvegardée sera perdue.","Startwert {seed}. Das Spiel startet mit diesen Einstellungen neu. Ungespeicherter Fortschritt geht verloren.","シード{seed}。この設定で再起動します。ゲーム内で最後に保存してからの進行状況は失われます。"]},
   {"key":"slots.incompatible","text":["Those regional choices are incompatible. Choose a matching population/goal preset.","Ces choix sont incompatibles. Choisissez un préréglage cohérent.","Diese Regionen sind inkompatibel. Passende Bevölkerungs- und Zielvorlage wählen.","地域設定が両立しません。人口と目標の組み合わせを確認してください。"]},
   {"key":"slots.seed.help","text":["Choose a digit with Left/Right. Change it with Up/Down. Confirm keeps this exact seed.","Choisissez un chiffre avec gauche/droite, modifiez avec haut/bas, puis validez.","Ziffer mit Links/Rechts wählen, mit Oben/Unten ändern und bestätigen.","左右で桁を選び、上下で数字を変え、決定してください。"]},
+  {"key":"slots.seed.help.touch","text":["Type a seed of up to nine digits. Done keeps this exact seed.","Saisissez une graine de neuf chiffres au plus. OK conserve cette graine exacte.","Seed mit bis zu neun Ziffern eingeben. Fertig übernimmt genau diesen Seed.","9桁までのシードを入力します。完了でこのシードをそのまま使います。"]},
   {"key":"slots.select","text":["Select a slot to review it. Browsing does not change your active save.","Choisissez un emplacement à consulter. La sauvegarde active reste inchangée.","Platz zur Ansicht wählen. Beim Blättern bleibt der aktive Spielstand unverändert.","スロットを選んで確認します。閲覧だけでは使用中のセーブは変わりません。"]},
   {"key":"slots.use","text":["Confirm to use this slot and restart. Up/Down scrolls its details.","Validez pour utiliser cet emplacement et redémarrer. Haut/bas fait défiler les détails.","Bestätigen zum Laden und Neustarten. Oben/Unten scrollt Details.","決定でこのスロットを使って再起動します。上下で詳細をスクロールします。"]},
   {"key":"slots.draft.help","text":["Set up a new campaign here. Your current campaign keeps its own settings.","Préparation d’une nouvelle partie. Ces réglages ne modifient pas la partie actuelle.","Ein neues Spiel wird vorbereitet. Diese Änderungen betreffen nicht das laufende Spiel.","新しいゲームの準備中です。現在のゲームの設定は変わりません。"]},
@@ -553,6 +554,24 @@
       "L/R PAGE   STICK OU CROIX DÉPLACER   A/X ZOOM   B RETOUR",
       "L/R BLÄTTERN   STICK ODER STEUERKREUZ VERSCHIEBEN   A/X ZOOM   B ZURÜCK",
       "L/R ページ   スティックまたは方向キー 移動   A/X ズーム   B 戻る"
+    ]
+  },
+  {
+    "key": "overlay.manual.controls.2.0",
+    "text": [
+      "TAP OR SWIPE TO TURN   PINCH TO ZOOM",
+      "TOUCHER OU GLISSER POUR TOURNER   PINCER POUR ZOOMER",
+      "TIPPEN ODER WISCHEN ZUM BLÄTTERN   ZWEI FINGER ZOOMEN",
+      "タップかスワイプでめくる   ピンチでズーム"
+    ]
+  },
+  {
+    "key": "overlay.manual.controls.2.1",
+    "text": [
+      "DRAG PANS   PINCH TO ZOOM",
+      "GLISSER DÉPLACE   PINCER POUR ZOOMER",
+      "ZIEHEN VERSCHIEBT   ZWEI FINGER ZOOMEN",
+      "ドラッグで移動   ピンチでズーム"
     ]
   },
   {
@@ -4079,6 +4098,15 @@
     ]
   },
   {
+    "key": "setting.manual_open.help.touch",
+    "text": [
+      "Read the scanned manual. Tap a side or swipe to turn pages, pinch or use + and - to zoom, and press Back to return.",
+      "Ouvre le manuel numérisé. Touchez un côté ou glissez pour tourner les pages, pincez ou + et - pour zoomer, Retour pour revenir.",
+      "Gescanntes Handbuch öffnen. Seite antippen oder wischen zum Blättern, mit zwei Fingern oder + und - zoomen, Zurück kehrt zurück.",
+      "スキャン済み説明書を開きます。左右をタップかスワイプでページ移動、ピンチか+と-でズーム、戻るで戻ります。"
+    ]
+  },
+  {
     "key": "setting.manual_spreads.help",
     "text": [
       "Show facing pages together so artwork across the center stays whole. Turn this off to read one page at a time.",
@@ -6682,5 +6710,15 @@
   {"key": "builder.imports.ar2_master.next", "text": ["Restart the game, then open System → Game → ActRaiser 2 Master to switch characters during a level. Build first if you have not built the game yet. The import also adds new choices under Scenery in the Workshop sidebar.", "Redémarrez le jeu, puis ouvrez Système → Jeu → Maître d’ActRaiser 2 pour changer de personnage pendant un niveau. Compilez d’abord le jeu si nécessaire. L’importation ajoute aussi des choix sous Décor dans la barre latérale de l’Atelier.", "Starte das Spiel neu und öffne System → Spiel → Meister aus ActRaiser 2, um im Level umzuschalten. Erstelle das Spiel zuerst, falls nötig. Der Import ergänzt außerdem die Auswahl unter Kulisse in der Workshop-Seitenleiste.", "ゲームを再起動し、システム → ゲーム → アクトレイザー2のマスターでステージ中に切り替えられます。未ビルドの場合は先にゲームをビルドしてください。ワークショップのサイドバーの背景にも新しい選択肢が追加されます。"]},
   {"key": "builder.imports.ar2_world.label", "text": ["ActRaiser 2 / World and levels (prototype)", "ActRaiser 2 / Monde et niveaux (prototype)", "ActRaiser 2 / Welt und Level (Prototyp)", "アクトレイザー2 / ワールドとステージ（試作版）"]},
   {"key": "builder.imports.ar2_world.help", "text": ["Import the continent and native level data from your ActRaiser 2 (USA) ROM. This pack retains the complete ROM data. Industen and Benefic are the supported prototype entrances.", "Importez le continent et les niveaux depuis votre ROM ActRaiser 2 (USA). Ce pack conserve toutes les données de la ROM. Le prototype prend en charge Industen et Benefic.", "Importiere Kontinent und Level aus deiner ActRaiser-2-ROM (USA). Dieses Paket enthält sämtliche ROM-Daten. Der Prototyp unterstützt Industen und Benefic.", "USA版ROMから大陸とステージを取り込みます。ROM全体のデータが保存されます。試作版はIndustenとBeneficに対応しています。"]},
-  {"key": "builder.imports.ar2_world.next", "text": ["Build the game, then press C on the world map to visit the other continent. Choose Industen or Benefic and press Enter. M returns to the globe; Escape returns to ActRaiser.", "Compilez le jeu, puis appuyez sur C sur la carte. Choisissez Industen ou Benefic et appuyez sur Entrée. M revient au globe, Échap à ActRaiser.", "Erstelle das Spiel und drücke C auf der Weltkarte. Wähle Industen oder Benefic und drücke Enter. M führt zum Globus zurück, Escape zu ActRaiser.", "ビルド後、ワールドマップでCを押し、IndustenかBeneficを選んでEnterを押します。Mで地球へ、Escapeでアクトレイザーへ戻ります。"]}
+  {"key": "builder.imports.ar2_world.next", "text": ["Build the game, then press C on the world map to visit the other continent. Choose Industen or Benefic and press Enter. M returns to the globe; Escape returns to ActRaiser.", "Compilez le jeu, puis appuyez sur C sur la carte. Choisissez Industen ou Benefic et appuyez sur Entrée. M revient au globe, Échap à ActRaiser.", "Erstelle das Spiel und drücke C auf der Weltkarte. Wähle Industen oder Benefic und drücke Enter. M führt zum Globus zurück, Escape zu ActRaiser.", "ビルド後、ワールドマップでCを押し、IndustenかBeneficを選んでEnterを押します。Mで地球へ、Escapeでアクトレイザーへ戻ります。"]},
+  {"key": "overlay.touch.title", "text": ["Settings", "Réglages", "Einstellungen", "設定"]},
+  {"key": "overlay.touch.default", "text": ["Default", "Par défaut", "Standard", "初期設定"]},
+  {"key": "overlay.touch.clear", "text": ["Clear", "Effacer", "Löschen", "クリア"]},
+  {"key": "overlay.touch.done", "text": ["Done", "OK", "Fertig", "完了"]},
+  {"key": "overlay.touch.more", "text": ["More", "Plus", "Mehr", "詳細"]},
+  {"key": "overlay.touch.reset", "text": ["Reset", "Rétablir", "Zurücksetzen", "初期化"]},
+  {"key": "overlay.touch.press_button", "text": ["Press the button to use", "Appuyez sur le bouton à utiliser", "Drücke den gewünschten Knopf", "使うボタンを押してください"]},
+  {"key": "overlay.touch.press_key", "text": ["Press the key to use", "Appuyez sur la touche à utiliser", "Drücke die gewünschte Taste", "使うキーを押してください"]},
+  {"key": "overlay.touch.restart", "text": ["Restart required", "Redémarrage requis", "Neustart erforderlich", "再起動が必要"]},
+  {"key": "overlay.touch.reset_section", "text": ["Restore the defaults on every {section} tab, including hidden settings.", "Rétablissez les réglages par défaut de tous les onglets de {section}, y compris les options masquées.", "Setzt alle Register unter {section} samt ausgeblendeten Einstellungen zurück.", "非表示の項目を含む、{section}のすべてのタブを初期設定に戻します。"]}
 ]

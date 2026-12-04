@@ -116,6 +116,7 @@ static bool AcquireRun(ArUiTextRenderer *renderer, const ArUiTextRun *run,
     ArTextSurfaceCache_SetByteBudget(&state->cache, kUiTextCacheBytes);
   }
   const int height = run->bounds.h;
+  const bool fixed = run->font_pixels > 0;
   const ArTextRasterRequest request = {
     .struct_size = sizeof(request), .abi_version = AR_TEXT_RASTER_REQUEST_ABI_VERSION,
     .utf8 = run->utf8, .utf8_bytes = run->utf8_bytes,
@@ -124,11 +125,14 @@ static bool AcquireRun(ArUiTextRenderer *renderer, const ArUiTextRun *run,
     .style_id = run->style_id, .band_rgb = run->band_rgb,
     .body_rgb = run->body_rgb, .shadow_rgb = run->shadow_rgb,
     .shadow_enabled = run->shadow_enabled,
-    .flags = kArTextRasterFlag_CropHorizontalWhitespace | kArTextRasterFlag_CropVerticalWhitespace,
+    .flags = fixed ? kArTextRasterFlag_CropHorizontalWhitespace
+                   : kArTextRasterFlag_CropHorizontalWhitespace |
+                         kArTextRasterFlag_CropVerticalWhitespace,
     .direction = kArTextDirection_Auto,
-    .font_pixels = height + height / 2,
-    .minimum_font_pixels = height > 1 ? height / 2 : 1,
-    .maximum_width = run->bounds.w, .maximum_height = height,
+    .font_pixels = fixed ? run->font_pixels : height + height / 2,
+    .minimum_font_pixels = fixed ? run->font_pixels : height > 1 ? height / 2 : 1,
+    .maximum_width = fixed ? kUiTextMaximumWidth : run->bounds.w,
+    .maximum_height = fixed ? kUiTextMaximumHeight : height,
     .filter = kArRenderFilter_Linear,
     .language_bcp47 = run->language_bcp47,
     .language_bcp47_bytes = run->language_bcp47 ? strlen(run->language_bcp47) : 0,

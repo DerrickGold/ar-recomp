@@ -25,4 +25,10 @@ bool AndroidPlatform_PrepareStorage(char *rom_path, size_t rom_path_size);
 int AndroidPlatform_RunWithDesktopStack(int (*entry)(int, char **), int argc,
                                         char **argv);
 
+/* A short system tap for an on-screen button press. The activity's
+ * touchFeedback() uses Android's own keypress feedback, so the phone's touch
+ * feedback setting turns it off. Called from the input thread; a no-op when
+ * the activity has no such method. */
+void AndroidPlatform_TouchFeedback(void);
+
 #endif /* AR_ANDROID_PLATFORM_H */

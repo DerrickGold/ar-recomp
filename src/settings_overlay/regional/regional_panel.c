@@ -73,6 +73,8 @@ static ArRegionalSource RegionalPresetChoice(const OverlayRegionRow *row) {
   return source == kArRegionalSource_Count ? kArRegionalSource_US : source;
 }
 
+static void RegionalApply(const OverlayRegionRow *row, ArRegionalSource source);
+
 static void RegionalReportResult(ActRaiserRegionalEditResult result) {
   /* Successful cycling should show the newly selected behavior immediately,
    * not cover its explanation with the generic save reminder. */
@@ -123,6 +125,12 @@ void RegionalMenu_Change(OverlayRegionPage page, int selected, int direction, bo
     if (row->binary)
       source = current == kArRegionalSource_Japan ? kArRegionalSource_US : kArRegionalSource_Japan;
   }
+  RegionalApply(row, source);
+}
+
+/* Preview a source for a row, then apply it, or hold it behind the advisory
+ * when it touches towns or history. Shared by stepping and direct choice. */
+static void RegionalApply(const OverlayRegionRow *row, ArRegionalSource source) {
   const bool narrow = row->kind == kOverlayRegionRow_Setting;
   if (narrow ? (!s_regional_hooks.preview_setting || !s_regional_hooks.setting)
              : !s_regional_hooks.preview) {
@@ -169,7 +177,6 @@ void RegionalMenu_Change(OverlayRegionPage page, int selected, int direction, bo
              : s_regional_hooks.request(&s_regional_view, row->group, source);
   RegionalReportResult(result);
   RegionalMenu_Refresh();
-  return;
 }
 
 void RegionalMenu_OpenDetails(OverlayRegionPage page, int selected) {
@@ -341,4 +348,105 @@ void RegionalMenu_AddHints(MenuHints *hints, OverlayRegionPage page, const char 
     AddMenuHint(hints, reset, Ui("overlay.hint.reset"));
   }
   if (s_regional_valid) AddMenuHint(hints, details, Ui("overlay.hint.details"));
+}
+
+/* ── Touch interface ─────────────────────────────────────────────────── */
+
+bool RegionalMenu_ConfirmationActive(void) {
+  return s_regional_confirmation.dialog.result == kOverlayDecision_Pending;
+}
+
+const OverlayDecision *RegionalMenu_Confirmation(void) {
+  return RegionalMenu_ConfirmationActive() ? &s_regional_confirmation.dialog : NULL;
+}
+
+void RegionalMenu_AnswerConfirmation(bool accept) {
+  if (!RegionalMenu_ConfirmationActive()) return;
+  if (!accept) {
+    (void)RegionalMenu_HandleConfirmation(kMenuNav_Back, false);
+    return;
+  }
+  s_regional_confirmation.dialog.accept_selected = true;
+  (void)RegionalMenu_HandleConfirmation(kMenuNav_Confirm, false);
+}
+
+bool RegionalMenu_RowText(OverlayRegionPage page, int selected, char *label, size_t label_size,
+                          char *value, size_t value_size, char *help, size_t help_size) {
+  const ArUiLocale locale = SettingsOverlay_InterfaceLocale();
+  const OverlayRegionRow *row = OverlayRegionMenu_Row(page, (unsigned)selected);
+  if (!s_regional_valid || !row) {
+    snprintf(label, label_size, "%s", Ui("overlay.region.enter_campaign"));
+    value[0] = 0;
+    snprintf(help, help_size, "%s", RegionalNotice());
+    return false;
+  }
+  snprintf(label, label_size, "%s", OverlayRegionMenu_Label(locale, row));
+  SettingsOverlayRegionBadge badge;
+  if (!OverlayRegionMenu_Value(locale, &s_regional_view, row, false, value, value_size, &badge))
+    value[0] = 0;
+  if (row->kind == kOverlayRegionRow_Preset) {
+    const ArRegionalSource source = RegionalPresetChoice(row);
+    badge = source == kArRegionalSource_US      ? kOverlayRegionBadge_US
+            : source == kArRegionalSource_Japan ? kOverlayRegionBadge_Japan
+                                                : kOverlayRegionBadge_Europe;
+    snprintf(value, value_size, "%s", SettingsOverlayRegions_BadgeLabel(locale, badge));
+  }
+  if (!OverlayRegionMenu_Preview(locale, &s_regional_view, row, help, help_size))
+    snprintf(help, help_size, "%s", RegionalNotice());
+  return s_regional_view.editable;
+}
+
+int RegionalMenu_Options(OverlayRegionPage page, int selected, int *values, const char **labels,
+                         int capacity, int *current) {
+  const ArUiLocale locale = SettingsOverlay_InterfaceLocale();
+  const OverlayRegionRow *row = OverlayRegionMenu_Row(page, (unsigned)selected);
+  if (current) *current = -1;
+  if (!s_regional_valid || !row || capacity <= 0) return 0;
+  int count = 0;
+  if (row->kind == kOverlayRegionRow_Difficulty) {
+    const unsigned chosen = ActRaiserRegionalSettings_DifficultyChoice(&s_regional_view, false);
+    for (int choice = 0; choice < kArRegionalDifficultyChoice_Count && count < capacity;
+         choice++) {
+      values[count] = choice;
+      labels[count] = OverlayRegionMenu_DifficultyLabel(locale, (ArRegionalDifficultyChoice)choice);
+      if (current && (unsigned)choice == chosen) *current = count;
+      count++;
+    }
+    return count;
+  }
+  const ArRegionalSource chosen = row->kind == kOverlayRegionRow_Preset
+                                      ? RegionalPresetChoice(row)
+                                      : OverlayRegionMenu_RowSource(&s_regional_view, row, false);
+  static const SettingsOverlayRegionBadge kBadges[] = {
+      kOverlayRegionBadge_US, kOverlayRegionBadge_Japan, kOverlayRegionBadge_Europe};
+  const int sources = row->binary ? 2 : 3;
+  for (int source = 0; source < sources && count < capacity; source++) {
+    values[count] = source;
+    labels[count] = SettingsOverlayRegions_BadgeLabel(locale, kBadges[source]);
+    if (current && (ArRegionalSource)source == chosen) *current = count;
+    count++;
+  }
+  return count;
+}
+
+void RegionalMenu_Choose(OverlayRegionPage page, int selected, int value) {
+  const OverlayRegionRow *row = OverlayRegionMenu_Row(page, (unsigned)selected);
+  if (!s_regional_valid || !s_regional_hooks.request || !s_regional_view.editable) {
+    SettingsOverlay_SetStatus(RegionalNotice());
+    return;
+  }
+  if (!row) return;
+  if (row->kind == kOverlayRegionRow_Difficulty) {
+    if (!s_regional_hooks.difficulty || value < 0 ||
+        value >= kArRegionalDifficultyChoice_Count)
+      return;
+    RegionalReportResult(
+        s_regional_hooks.difficulty(&s_regional_view, (ArRegionalDifficultyChoice)value));
+    RegionalMenu_Refresh();
+    return;
+  }
+  if (value < 0 || value >= (row->binary ? 2 : 3)) return;
+  /* No pending preset choice: a picker that is cancelled leaves the row
+   * showing the rules in force, not the preset that was turned down. */
+  RegionalApply(row, (ArRegionalSource)value);
 }

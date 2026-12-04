@@ -3,6 +3,7 @@
 
 #include "manual_reader.h"
 
+#include <math.h>
 #include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -99,6 +100,17 @@ static float s_stick_x, s_stick_y;
  * after the reader has closed and HostInput_HandleEvent can route it elsewhere. */
 static bool s_dragging;
 static int s_drag_x, s_drag_y;
+/* One finger (ManualReader_HandlePointer), reset with the mouse drag. */
+typedef struct ManualTouch {
+  bool down, moved;
+  /* A second finger joined (ManualReader_HandlePinch). `pinched` keeps the
+   * finger that is left from turning the page when it lifts; `rebase` keeps its
+   * next move from panning by the distance it travelled during the pinch. */
+  bool pinching, pinched, rebase;
+  int x0, y0, x, y;
+  float pinch_distance, pinch_x, pinch_y;
+} ManualTouch;
+static ManualTouch s_touch;
 
 /* ── Loading ───────────────────────────────────────────────────────────────── */
 
@@ -224,7 +236,11 @@ const char *ManualReader_Status(void) {
 
 /* ── Open / close ──────────────────────────────────────────────────────────── */
 
-static bool SpreadMode(void) { return g_settings.manual_spreads; }
+/* Upright on a touch screen, a two-page opening leaves each page a third of
+ * the screen: the reader shows single pages there, whatever the setting. */
+static bool s_upright;
+
+static bool SpreadMode(void) { return g_settings.manual_spreads && !s_upright; }
 
 static int ItemCount(void) {
   return SpreadMode() ? ManualPages_SpreadCount(s_reader.index.count)
@@ -246,12 +262,14 @@ bool ManualReader_Open(void) {
    * input event of its own. A connected pad is not enough: Keyboard mode disables
    * it, and in Auto the control that invoked the action is the useful answer. On
    * a handheld Gamepad mode still gives the only-present controls immediately. */
-  s_hint_device = InputMap_GameInputClass() == kInputClass_Gamepad
+  s_hint_device = SettingsOverlay_TouchMode() ? kManualHintDevice_Touch
+      : InputMap_GameInputClass() == kInputClass_Gamepad
       ? kManualHintDevice_Gamepad : kManualHintDevice_Keyboard;
   /* Cleared, or a stick held as the reader opened would pan on the first frame
    * from a position nobody has touched since. */
   s_stick_x = s_stick_y = 0.0f;
   s_dragging = false;
+  memset(&s_touch, 0, sizeof s_touch);
   BumpHint();
   RuntimeLog_Printf("[manual] opened (%s)\n", ManualReader_Status());
   return true;
@@ -261,6 +279,7 @@ void ManualReader_Close(void) {
   if (!s_reader.open) return;
   s_reader.open = false;
   s_dragging = false;
+  memset(&s_touch, 0, sizeof s_touch);
   RuntimeLog_Printf("[manual] closed\n");
 }
 
@@ -475,6 +494,109 @@ bool ManualReader_HandleMouse(const SDL_Event *event) {
   }
 }
 
+bool ManualReader_HandlePointer(SettingsOverlayPointerPhase phase, int x, int y) {
+  if (!s_reader.open) return false;
+  s_hint_device = kManualHintDevice_Touch;
+  const ArRenderRectI viewport = s_last_viewport;
+  const int shorter = viewport.w < viewport.h ? viewport.w : viewport.h;
+  /* Fractions of the view rather than pixels: the reader is not told the
+   * display density, and a phone's view is a few hundred dp either way. */
+  const int slop = shorter / 40 > 8 ? shorter / 40 : 8;
+  switch (phase) {
+    case kOverlayPointer_Down:
+      s_touch = (ManualTouch){.down = true, .x0 = x, .y0 = y, .x = x, .y = y};
+      BumpHint();
+      return true;
+    case kOverlayPointer_Move: {
+      if (!s_touch.down || s_touch.pinching) return true;
+      if (s_touch.rebase) {
+        s_touch.rebase = false;
+        s_touch.x = x;
+        s_touch.y = y;
+        return true;
+      }
+      const int dx = x - s_touch.x0, dy = y - s_touch.y0;
+      if (!s_touch.moved && dx * dx + dy * dy >= slop * slop) s_touch.moved = true;
+      if (s_touch.moved && Zoomed()) {
+        int pw = 0, ph = 0;
+        LayoutDimensions(&pw, &ph);
+        ManualView_Pan(&s_reader.view, (float)(s_touch.x - x), (float)(s_touch.y - y), pw, ph,
+                       viewport.w > 0 ? viewport.w : 1, viewport.h > 0 ? viewport.h : 1);
+      }
+      s_touch.x = x;
+      s_touch.y = y;
+      return true;
+    }
+    case kOverlayPointer_Up: {
+      if (!s_touch.down) return true;
+      s_touch.down = false;
+      if (Zoomed() || s_touch.pinched) return true;
+      const int dx = x - s_touch.x0, dy = y - s_touch.y0;
+      if (!s_touch.moved) {
+        ApplyIntent(x < viewport.x + viewport.w / 2 ? kManualIntent_PageBack
+                                                    : kManualIntent_PageForward,
+                    viewport);
+      } else if (abs(dx) > abs(dy) && abs(dx) >= viewport.w / 12) {
+        /* Pushing the page left reveals the next one, as with paper. */
+        ApplyIntent(dx < 0 ? kManualIntent_PageForward : kManualIntent_PageBack, viewport);
+      }
+      return true;
+    }
+    case kOverlayPointer_Cancel:
+      s_touch.down = false;
+      return true;
+  }
+  return true;
+}
+
+void ManualReader_HandlePinch(SettingsOverlayPointerPhase phase, int x0, int y0, int x1, int y1) {
+  if (!s_reader.open) return;
+  s_hint_device = kManualHintDevice_Touch;
+  const float cx = (float)(x0 + x1) * 0.5f, cy = (float)(y0 + y1) * 0.5f;
+  const float distance = hypotf((float)(x1 - x0), (float)(y1 - y0));
+  switch (phase) {
+    case kOverlayPointer_Down:
+      s_touch.pinching = s_touch.pinched = s_touch.moved = true;
+      s_touch.pinch_distance = distance;
+      s_touch.pinch_x = cx;
+      s_touch.pinch_y = cy;
+      BumpHint();
+      return;
+    case kOverlayPointer_Move: {
+      if (!s_touch.pinching) return;
+      const ArRenderRectI viewport = s_last_viewport;
+      const int vw = viewport.w > 0 ? viewport.w : 1, vh = viewport.h > 0 ? viewport.h : 1;
+      int pw = 0, ph = 0;
+      LayoutDimensions(&pw, &ph);
+      /* Fingers that almost touch give a wild ratio; hold the zoom until they
+       * part again. */
+      if (s_touch.pinch_distance >= 8.0f && distance >= 8.0f)
+        ManualView_ZoomAt(&s_reader.view, distance / s_touch.pinch_distance,
+                          cx - ((float)viewport.x + (float)vw * 0.5f),
+                          cy - ((float)viewport.y + (float)vh * 0.5f), pw, ph, vw, vh);
+      /* The page follows the fingers' midpoint as well, as a drag would. */
+      ManualView_Pan(&s_reader.view, s_touch.pinch_x - cx, s_touch.pinch_y - cy, pw, ph, vw, vh);
+      s_touch.pinch_distance = distance;
+      s_touch.pinch_x = cx;
+      s_touch.pinch_y = cy;
+      BumpHint();
+      return;
+    }
+    case kOverlayPointer_Up:
+    case kOverlayPointer_Cancel:
+      if (!s_touch.pinching) return;
+      s_touch.pinching = false;
+      s_touch.rebase = true;
+      return;
+  }
+}
+
+void ManualReader_Zoom(int direction) {
+  if (!s_reader.open || !direction) return;
+  s_hint_device = kManualHintDevice_Touch;
+  ApplyIntent(direction > 0 ? kManualIntent_ZoomIn : kManualIntent_ZoomOut, s_last_viewport);
+}
+
 /* ── Textures ──────────────────────────────────────────────────────────────
  *
  * Main renderer thread only.
@@ -608,6 +730,11 @@ static void BuildIndices(const ManualMesh *density, int *out_verts,
   *out_verts = stride * (density->rows + 1);
 }
 
+/* Where the viewport sits in the target: the projection works in
+ * viewport-relative pixels, and the touch menu draws the reader inside the
+ * screen's safe area rather than at the origin. */
+static float s_origin_x, s_origin_y;
+
 static bool BuildFlatPage(const ManualMesh *density, const float matrix[16],
                           int view_w, int view_h, float x0, float x1,
                           float half_y, float pan_x, float pan_y,
@@ -622,8 +749,8 @@ static bool BuildFlatPage(const ManualMesh *density, const float matrix[16],
                                      (0.5f - t) * 2.0f * half_y + pan_y, 0.0f,
                                      view_w, view_h, &screen))
         return false;
-      s_reader.verts[v].position.x = screen.x;
-      s_reader.verts[v].position.y = screen.y;
+      s_reader.verts[v].position.x = screen.x + s_origin_x;
+      s_reader.verts[v].position.y = screen.y + s_origin_y;
       s_reader.verts[v].tex_coord.x = u;
       s_reader.verts[v].tex_coord.y = t;
       s_reader.verts[v].color =
@@ -657,8 +784,8 @@ static bool BuildLeaf(const ManualMesh *density, float turn,
               view_w, view_h, &screen))
         return false;
       const float shade = ManualTurn_LeafShade(turn, u);
-      s_reader.verts[v].position.x = screen.x;
-      s_reader.verts[v].position.y = screen.y;
+      s_reader.verts[v].position.x = screen.x + s_origin_x;
+      s_reader.verts[v].position.y = screen.y + s_origin_y;
       s_reader.verts[v].tex_coord.x = mirrored ? 1.0f - u : u;
       s_reader.verts[v].tex_coord.y = t;
       s_reader.verts[v].color =
@@ -758,9 +885,31 @@ static void DrawSheet(int page, const ManualMesh *density,
       s_reader.indices, indices, &state);
 }
 
+/* A rotation can switch between spreads and single pages; the reader stays
+ * on the page it was showing (the left one of an opening). */
+static void UpdateLayout(ArRenderRectI viewport) {
+  const bool before = SpreadMode();
+  s_upright = SettingsOverlay_TouchMode() && viewport.h > viewport.w;
+  if (SpreadMode() == before) return;
+  const int count = s_reader.index.count;
+  int item = 0;
+  if (before) {
+    ManualSpread spread;
+    if (ManualPages_SpreadAt(count, s_reader.view.item, &spread))
+      item = spread.left >= 0 ? spread.left : spread.right;
+  } else {
+    item = ManualPages_SpreadForPage(count, s_reader.view.item);
+  }
+  ManualView_Init(&s_reader.view);
+  ManualView_GoTo(&s_reader.view, item < 0 ? 0 : item, ItemCount());
+}
+
 void ManualReader_Render(ArRenderRectI viewport) {
   if (!s_reader.open) return;
+  UpdateLayout(viewport);
   s_last_viewport = viewport;
+  s_origin_x = (float)viewport.x;
+  s_origin_y = (float)viewport.y;
 
   const int view_w = viewport.w > 0 ? viewport.w : 1;
   const int view_h = viewport.h > 0 ? viewport.h : 1;

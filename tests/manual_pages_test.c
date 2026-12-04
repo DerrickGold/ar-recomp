@@ -508,6 +508,32 @@ static void TestZoomIsClampedBothWays(void) {
   CHECK(view.zoom == before);
 }
 
+/* A pinch keeps the page spot under the fingers there: the page's centre is at
+ * -pan from the view's, so a point's screen offset is (its page offset)*zoom
+ * - pan, and that must be the same before and after. */
+static void TestZoomAtKeepsTheFocusStill(void) {
+  ManualView view;
+  ManualView_Init(&view);
+  ManualView_Zoom(&view, 2.0f, 739, 1080, 540, 1000);
+  const float fx = 120.0f, fy = -300.0f;
+  const float page_x = (fx + view.pan_x) / view.zoom, page_y = (fy + view.pan_y) / view.zoom;
+  ManualView_ZoomAt(&view, 1.5f, fx, fy, 739, 1080, 540, 1000);
+  CHECK(fabsf(view.zoom - 3.0f) < 0.001f);
+  CHECK(fabsf(page_x * view.zoom - view.pan_x - fx) < 0.5f);
+  CHECK(fabsf(page_y * view.zoom - view.pan_y - fy) < 0.5f);
+  /* Back to fit centres the page however far off the focus was. */
+  ManualView_ZoomAt(&view, 0.01f, 500.0f, 900.0f, 739, 1080, 540, 1000);
+  CHECK(view.zoom == 1.0f);
+  CHECK(view.pan_x == 0.0f && view.pan_y == 0.0f);
+  /* At the ceiling a pinch neither zooms nor slides the page. */
+  for (int i = 0; i < 40; i++) ManualView_Zoom(&view, 2.0f, 739, 1080, 540, 1000);
+  const float pan_x = view.pan_x, pan_y = view.pan_y;
+  ManualView_ZoomAt(&view, 2.0f, 200.0f, 200.0f, 739, 1080, 540, 1000);
+  CHECK(view.pan_x == pan_x && view.pan_y == pan_y);
+  ManualView_ZoomAt(&view, NAN, 0.0f, 0.0f, 739, 1080, 540, 1000);
+  CHECK(isfinite(view.zoom));
+}
+
 /* ── Paging ───────────────────────────────────────────────────────────────── */
 
 static void TestTurnsStopAtBothEndsOfTheBooklet(void) {
@@ -1755,6 +1781,7 @@ static void TestShadeIsBoundedAndDimmestEdgeOn(void) {
 }
 
 int main(void) {
+  TestZoomAtKeepsTheFocusStill();
   TestCarvesEveryPageOfAnAlbum();
   TestLetterheadDocumentIsNotAnAlbum();
   TestASingleDominantImageIsNotAnAlbum();

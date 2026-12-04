@@ -351,6 +351,23 @@ void ManualView_Zoom(ManualView *view, float factor,
   ManualView_Pan(view, 0.0f, 0.0f, page_w, page_h, view_w, view_h);
 }
 
+void ManualView_ZoomAt(ManualView *view, float factor, float focus_x, float focus_y,
+                       int page_w, int page_h, int view_w, int view_h) {
+  if (!view || !(factor > 0.0f) || !isfinite(factor) || !(view->zoom > 0.0f)) return;
+  float lo = 0.0f, hi = 0.0f;
+  ManualView_ZoomLimit(page_w, page_h, view_w, view_h, &lo, &hi);
+  const float before = view->zoom;
+  view->zoom = ClampF(before * factor, lo, hi);
+  /* The page's centre sits at -pan from the view's, so a page point under the
+   * focus is (focus + pan) from it. Scaling that by k and solving for the pan
+   * that puts it back under the focus gives pan*k + focus*(k - 1). Uses the
+   * clamped zoom, so the limits leave the page still rather than sliding it. */
+  const float k = view->zoom / before;
+  view->pan_x = view->pan_x * k + focus_x * (k - 1.0f);
+  view->pan_y = view->pan_y * k + focus_y * (k - 1.0f);
+  ManualView_Pan(view, 0.0f, 0.0f, page_w, page_h, view_w, view_h);
+}
+
 bool ManualView_BeginTurn(ManualView *view, int direction, int count) {
   if (!view || count <= 0 || direction == 0) return false;
   if (view->turn != 0.0f) return false;   /* already in flight */

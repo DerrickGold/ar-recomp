@@ -4,6 +4,7 @@ import android.content.Intent;
 import android.os.Bundle;
 import android.system.ErrnoException;
 import android.system.Os;
+import android.view.HapticFeedbackConstants;
 import java.io.File;
 import java.io.IOException;
 import org.libsdl.app.SDLActivity;
@@ -71,6 +72,13 @@ public class GameActivity extends SDLActivity {
     @Override
     protected String getMainSharedObject() {
         return library;
+    }
+
+    /** Called by the game for each on-screen button press. Android's own
+     *  keypress feedback, so the phone's touch feedback setting governs it. */
+    public void touchFeedback() {
+        runOnUiThread(() -> getWindow().getDecorView()
+                .performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY));
     }
 
     @Override

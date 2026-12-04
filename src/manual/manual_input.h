@@ -78,6 +78,10 @@ typedef enum ManualHintDevice {
    * and both are usually present together. */
   kManualHintDevice_Keyboard = 0,
   kManualHintDevice_Gamepad,
+  /* The touch screen (Android): taps, drags and the reader's on-screen
+   * buttons. */
+  kManualHintDevice_Touch,
+  kManualHintDevice_Count,
 } ManualHintDevice;
 
 /* The controls half of the hint line -- no page counter, which is the caller's.

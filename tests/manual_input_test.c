@@ -195,7 +195,7 @@ static void TestTheHintNamesTheDeviceInHand(void) {
   /* The ROM's dialog font has no lower case, and the overlay draws '?' for any
    * glyph it lacks -- so a lower-case caption renders as a row of question
    * marks. Cheap to assert, and invisible until someone looks at a screen. */
-  for (int device = 0; device <= 1; device++) {
+  for (int device = 0; device < kManualHintDevice_Count; device++) {
     for (int zoomed = 0; zoomed <= 1; zoomed++) {
       const char *text = ManualInput_HintText((ManualHintDevice)device, zoomed != 0);
       for (int i = 0; text[i]; i++)
@@ -206,7 +206,7 @@ static void TestTheHintNamesTheDeviceInHand(void) {
 
 static void TestLocalizedCaptionLayout(void) {
   const int views[][2] = {{320, 224}, {464, 208}, {1280, 720}, {3840, 2160}, {720, 1280}};
-  for (int device = 0; device <= 1; ++device) {
+  for (int device = 0; device < kManualHintDevice_Count; ++device) {
     for (int zoomed = 0; zoomed <= 1; ++zoomed) {
       char key[64];
       snprintf(key, sizeof(key), "overlay.manual.controls.%d.%d", device, zoomed);

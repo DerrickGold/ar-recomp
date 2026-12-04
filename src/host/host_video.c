@@ -11,6 +11,7 @@
 #include "platform/sdl/dev_tools_readback_sdl.h"
 #include "present/preparation_indicator.h"
 #include "present/render_preparation.h"
+#include "settings_overlay/settings_overlay.h"
 #include "snesrecomp/game/types.h"
 
 SDL_Window *g_window;
@@ -160,11 +161,29 @@ void HostVideo_Create(const char *title, bool hidden_capture) {
 #endif
   /* SDL3 SDL_CreateWindow no longer takes an x,y position; it is created at
    * a default (centered) position. */
+#ifdef __ANDROID__
+  /* The SDL GPU device owns this window's Vulkan swapchain. Without the
+   * external-context mark, SDL's Android resume path tries to restore an EGL
+   * context the window never had, fails, and posts a false
+   * SDL_EVENT_RENDER_DEVICE_RESET: every return from the background then
+   * rebuilt all GPU programs (about 10 s on an Adreno 730). */
+  {
+    SDL_PropertiesID props = SDL_CreateProperties();
+    SDL_SetStringProperty(props, SDL_PROP_WINDOW_CREATE_TITLE_STRING, title);
+    SDL_SetNumberProperty(props, SDL_PROP_WINDOW_CREATE_WIDTH_NUMBER, win_w);
+    SDL_SetNumberProperty(props, SDL_PROP_WINDOW_CREATE_HEIGHT_NUMBER, win_h);
+    SDL_SetNumberProperty(props, SDL_PROP_WINDOW_CREATE_FLAGS_NUMBER, (Sint64)window_flags);
+    SDL_SetBooleanProperty(props, SDL_PROP_WINDOW_CREATE_EXTERNAL_GRAPHICS_CONTEXT_BOOLEAN, true);
+    g_window = SDL_CreateWindowWithProperties(props);
+    SDL_DestroyProperties(props);
+  }
+#else
   g_window = SDL_CreateWindow(
     title,
     win_w, win_h,
     window_flags
   );
+#endif
   if (!g_window) Die("SDL_CreateWindow failed");
 
   /* SIM3D now relies on per-pixel depth testing, so SDL's cross-platform
@@ -177,6 +196,11 @@ void HostVideo_Create(const char *title, bool hidden_capture) {
   if (!ArSdlRenderBackend_CreateForWindow(
           &g_render_device, g_window, SelectGpuDriver()))
     Die("SDL GPU render backend creation failed");
+#ifdef __ANDROID__
+  /* Held upright, a phone gives the game the top half of the screen and the
+   * touch controls the bottom half. */
+  ArSdlRenderBackend_SetPortraitSplit(&g_render_device, true);
+#endif
   PublishActiveGpuBackend();
   const char *indicator_capture = SDL_getenv("AR_PREPARATION_INDICATOR_CAPTURE");
   if (indicator_capture && indicator_capture[0])
@@ -220,6 +244,28 @@ void HostVideo_Create(const char *title, bool hidden_capture) {
    * can never disagree (4:3-PAR encodes the 7:6 stretch in the logical size;
    * Screen ratio > Stretch opts out of aspect fitting). */
   HostDisplay_RecomputeLogicalPresentation();
+}
+
+static bool BeginTouchMenuLayer(ArRenderExtentI *size) {
+  return ArSdlRenderBackend_BeginWindowOverlay(&g_render_device, size);
+}
+
+static void EndTouchMenuLayer(void) {
+  (void)ArSdlRenderBackend_EndWindowOverlay(&g_render_device);
+}
+
+void HostVideo_InstallTouchMenu(void) {
+#ifdef __ANDROID__
+  const bool enabled = true;
+#else
+  /* Development only: try the phone menu on a desktop with the mouse. */
+  const char *requested = SDL_getenv("AR_TOUCH_MENU");
+  const bool enabled = requested && requested[0] == '1';
+#endif
+  if (!enabled || !g_window) return;
+  static const SettingsOverlayWindowLayer kLayer = {BeginTouchMenuLayer, EndTouchMenuLayer};
+  SettingsOverlay_SetWindowLayer(&kLayer);
+  SettingsOverlay_SetTouchMode(true);
 }
 
 void HostVideo_TakeFocus(void) {

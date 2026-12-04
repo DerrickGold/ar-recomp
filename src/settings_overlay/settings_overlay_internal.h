@@ -80,6 +80,14 @@ void DrawDebugTextN(const MenuLayout *layout, int x, int y,
 void DrawDebugHighlightedLine(const MenuLayout *layout,
                               int x, int y, const char *text, int length);
 
+/* Interface text at an exact size in physical pixels, one line, never shrunk;
+ * `bytes` lets a caller draw a prefix. For the touch menu, which lays out in
+ * window pixels rather than on the logical menu grid. */
+int SettingsOverlay_MeasureUiText(int font_pixels, const char *text, size_t bytes);
+void SettingsOverlay_DrawUiText(ArRenderRectI bounds, int font_pixels, uint32_t color,
+                                ArUiTextAlignment alignment, const char *text, size_t bytes);
+void SettingsOverlay_FillPixelRect(ArRenderRectI rect, uint32_t color);
+
 /* Shared menu/modal drawing vocabulary. */
 extern const uint32_t kSteelBlue, kSelectYellow, kGameGold, kMutedText;
 ArRenderRectF ToRenderRect(ArRenderRectI rect);

@@ -8,6 +8,7 @@
 
 /* Input policy and the decode budget: pure, and tested on their own. */
 #include "manual_input.h"
+#include "settings_overlay/settings_overlay.h"
 
 /* The in-game manual, as the game hosts it.
  *
@@ -70,6 +71,16 @@ bool ManualReader_HandleGamepadEvent(const SDL_Event *event);
  * inside, against the rectangle the last frame was actually drawn into, so a
  * click lands on the half of the spread it looks like it landed on. */
 bool ManualReader_HandleMouse(const SDL_Event *event);
+/* Touch, in the pixels of the viewport last passed to ManualReader_Render. A
+ * tap turns toward the half it lands on and a sideways swipe turns the page it
+ * pushes; zoomed in, a drag pans and taps turn nothing. */
+bool ManualReader_HandlePointer(SettingsOverlayPointerPhase phase, int x, int y);
+/* The touch zoom buttons: +1 in, -1 out. */
+void ManualReader_Zoom(int direction);
+/* Two fingers on the page (the touch menu): Down when the second lands, Move
+ * as either moves, Up or Cancel when one lifts. Zooms around their midpoint;
+ * the finger left behind neither pans by the pinch's travel nor turns. */
+void ManualReader_HandlePinch(SettingsOverlayPointerPhase phase, int x0, int y0, int x1, int y1);
 
 /* ── Draw ──────────────────────────────────────────────────────────────────
  *

@@ -126,7 +126,7 @@ static void CheckTouchControls(void) {
       {915, 47.5f, SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER},
       {447.5f, 458.75f, SDL_GAMEPAD_BUTTON_BACK},
       {552.5f, 458.75f, SDL_GAMEPAD_BUTTON_START},
-      {500, 28.75f, SDL_GAMEPAD_BUTTON_MISC1},
+      {500, 408.75f, SDL_GAMEPAD_BUTTON_MISC1},  /* above Select and Start */
   };
   for (size_t i = 0; i < SDL_arraysize(controls); ++i) {
     TouchFinger(SDL_EVENT_FINGER_DOWN, 1, controls[i].x, controls[i].y);

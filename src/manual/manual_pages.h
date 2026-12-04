@@ -244,6 +244,12 @@ void ManualView_ZoomLimit(int page_w, int page_h, int view_w, int view_h,
 void ManualView_Zoom(ManualView *view, float factor,
                      int page_w, int page_h, int view_w, int view_h);
 
+/* ManualView_Zoom about a point instead of the centre: the spot of the page
+ * under (focus_x, focus_y), in pixels from the view's centre, stays there.
+ * What a pinch does. */
+void ManualView_ZoomAt(ManualView *view, float factor, float focus_x, float focus_y,
+                       int page_w, int page_h, int view_w, int view_h);
+
 /* Pan by a fit-relative delta, clamped to the overhang at the current zoom.
  * At zoom 1 there is no overhang, so this is a no-op -- which is why panning a
  * fitted page correctly does nothing at all. */

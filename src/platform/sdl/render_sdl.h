@@ -50,4 +50,20 @@ bool ArSdlRenderBackend_SetAllowedFramesInFlight(ArRenderDevice *device,
                                                  uint32_t requested,
                                                  bool *changed);
 
+/* Portrait split for touch devices: while the window is taller than wide the
+ * game output covers its top half and a chrome strip the bottom half. Output
+ * size queries then describe only the game area. */
+void ArSdlRenderBackend_SetPortraitSplit(ArRenderDevice *device, bool enabled);
+/* The chrome strip in window pixels; false when no split is in effect. */
+bool ArSdlRenderBackend_ChromeRect(const ArRenderDevice *device, ArRenderRectI *rect);
+/* Bind the chrome strip, cleared black, in its own pixel coordinates; End
+ * restores the previous target. Each presented frame redraws the strip. */
+bool ArSdlRenderBackend_BeginChrome(ArRenderDevice *device, ArRenderExtentI *size);
+bool ArSdlRenderBackend_EndChrome(ArRenderDevice *device);
+/* Bind an opaque window-sized layer, cleared black, in window pixels; End
+ * restores the previous target. A frame that drew it presents only this
+ * layer, over the game and the chrome strip alike. False without a window. */
+bool ArSdlRenderBackend_BeginWindowOverlay(ArRenderDevice *device, ArRenderExtentI *size);
+bool ArSdlRenderBackend_EndWindowOverlay(ArRenderDevice *device);
+
 #endif /* AR_RENDER_SDL_H */

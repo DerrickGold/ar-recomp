@@ -31,6 +31,11 @@ typedef struct ArUiTextRun {
   uint32_t shadow_rgb;
   bool shadow_enabled;
   const char *language_bcp47;
+  /* 0 fits the text to `bounds` (the historical behaviour). A positive size
+   * draws one line at exactly that many font pixels, never shrunk, with the
+   * font's full line height so every run shares one baseline; text wider than
+   * `bounds` overflows, so callers truncate first using Measure. */
+  int font_pixels;
 } ArUiTextRun;
 
 /* Zero-initialize. Owns its font instance/cache, borrows the render device and

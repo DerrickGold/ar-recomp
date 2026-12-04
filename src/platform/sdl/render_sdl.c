@@ -353,26 +353,69 @@ static bool UpdateTexture(void *context, ArRenderTexture texture,
 
 #include "render_texture_regions_sdl.inc"
 
-static bool EnsureOutputTarget(ArSdlRenderBackend *backend) {
-  if (!backend->output_window) return true;
-  int width = 0, height = 0;
-  if (!SDL_GetWindowSizeInPixels(backend->output_window, &width, &height)) return false;
-  /* Minimized windows can have no drawable extent. Keep their last complete
-   * target; swapchain acquisition can skip the final blit until restored. */
-  if (width <= 0 || height <= 0) return backend->output_target != NULL;
-  if (backend->output_target && width == backend->output_width && height == backend->output_height)
-    return true;
-  if (!FlushExternal(backend)) return false;
+/* Rows of a WIDTH x HEIGHT window left to the game. A portrait split gives
+ * the game the top half and the chrome strip the bottom half. */
+static int GameOutputHeight(const ArSdlRenderBackend *backend, int width, int height) {
+  return backend->portrait_split && height > width ? height / 2 : height;
+}
+
+static SDL_Texture *CreateOutputTexture(ArSdlRenderBackend *backend, int width, int height) {
   const SDL_GPUTextureFormat format = SDL_GetGPUSwapchainTextureFormat(
       backend->gpu_device, backend->output_window);
   SDL_Texture *target = SDL_CreateTexture(backend->renderer,
       SDL_GetPixelFormatFromGPUTextureFormat(format), SDL_TEXTUREACCESS_TARGET, width, height);
-  if (!target) return false;
+  if (!target) return NULL;
   if (!SDL_SetTextureBlendMode(target, SDL_BLENDMODE_NONE) ||
       !SDL_SetTextureScaleMode(target, SDL_SCALEMODE_LINEAR)) {
     SDL_DestroyTexture(target);
+    return NULL;
+  }
+  return target;
+}
+
+/* The chrome strip starts black so a frame that draws no chrome presents
+ * nothing stale. Called with the output target bound. */
+static bool EnsureChromeTarget(ArSdlRenderBackend *backend, int width, int height) {
+  if (height <= 0) {
+    if (backend->chrome_target) SDL_DestroyTexture(backend->chrome_target);
+    backend->chrome_target = NULL;
+    backend->chrome_height = 0;
+    return true;
+  }
+  float current_width = 0.0f, current_height = 0.0f;
+  if (backend->chrome_target &&
+      SDL_GetTextureSize(backend->chrome_target, &current_width, &current_height) &&
+      (int)current_width == width && (int)current_height == height)
+    return true;
+  SDL_Texture *chrome = CreateOutputTexture(backend, width, height);
+  if (!chrome) return false;
+  SDL_Texture *bound = SDL_GetRenderTarget(backend->renderer);
+  const bool cleared = SDL_SetRenderTarget(backend->renderer, chrome) &&
+      SDL_SetRenderDrawColor(backend->renderer, 0, 0, 0, 255) &&
+      SDL_RenderClear(backend->renderer);
+  if (!SDL_SetRenderTarget(backend->renderer, bound) || !cleared) {
+    SDL_DestroyTexture(chrome);
     return false;
   }
+  if (backend->chrome_target) SDL_DestroyTexture(backend->chrome_target);
+  backend->chrome_target = chrome;
+  backend->chrome_height = height;
+  return true;
+}
+
+static bool EnsureOutputTarget(ArSdlRenderBackend *backend) {
+  if (!backend->output_window) return true;
+  int width = 0, window_height = 0;
+  if (!SDL_GetWindowSizeInPixels(backend->output_window, &width, &window_height)) return false;
+  /* Minimized windows can have no drawable extent. Keep their last complete
+   * target; swapchain acquisition can skip the final blit until restored. */
+  if (width <= 0 || window_height <= 0) return backend->output_target != NULL;
+  const int height = GameOutputHeight(backend, width, window_height);
+  if (backend->output_target && width == backend->output_width && height == backend->output_height)
+    return EnsureChromeTarget(backend, width, window_height - height);
+  if (!FlushExternal(backend)) return false;
+  SDL_Texture *target = CreateOutputTexture(backend, width, height);
+  if (!target) return false;
   /* Resize only when selecting/querying the logical default output. Its old
    * handle is never exported through a portable saved-target state. */
   SDL_Texture *old = backend->output_target;
@@ -385,7 +428,7 @@ static bool EnsureOutputTarget(ArSdlRenderBackend *backend) {
   backend->output_width = width;
   backend->output_height = height;
   if (old) SDL_DestroyTexture(old);
-  return true;
+  return EnsureChromeTarget(backend, width, window_height - height);
 }
 
 static bool SetRenderTarget(void *context, ArRenderTexture target) {
@@ -803,14 +846,45 @@ static bool PresentWindow(ArSdlRenderBackend *backend) {
    * to retire preceding offscreen work and recycle its resources. Cancelling
    * it indefinitely leaves completed work retained and forces buffer growth.
    * This adds neither a blit nor a fence/readback wait when no image exists. */
-  if (swapchain) {
-    const SDL_GPUBlitInfo blit = {
-      .source = {.texture = source, .w = (Uint32)backend->output_width,
-          .h = (Uint32)backend->output_height},
+  SDL_GPUTexture *overlay = backend->window_overlay_drawn && backend->window_overlay
+      ? SDL_GetPointerProperty(SDL_GetTextureProperties(backend->window_overlay),
+                               SDL_PROP_TEXTURE_GPU_TEXTURE_POINTER, NULL) : NULL;
+  backend->window_overlay_drawn = false;
+  if (swapchain && overlay) {
+    float overlay_width = 0.0f, overlay_height = 0.0f;
+    SDL_GetTextureSize(backend->window_overlay, &overlay_width, &overlay_height);
+    const SDL_GPUBlitInfo overlay_blit = {
+      .source = {.texture = overlay, .w = (Uint32)overlay_width, .h = (Uint32)overlay_height},
       .destination = {.texture = swapchain, .w = width, .h = height},
       .load_op = SDL_GPU_LOADOP_DONT_CARE, .filter = SDL_GPU_FILTER_LINEAR,
     };
+    SDL_BlitGPUTexture(commands, &overlay_blit);
+  } else if (swapchain) {
+    /* A portrait split stacks the game over the chrome strip; together they
+     * cover the whole swapchain image. */
+    SDL_GPUTexture *chrome = backend->chrome_target ? SDL_GetPointerProperty(
+        SDL_GetTextureProperties(backend->chrome_target),
+        SDL_PROP_TEXTURE_GPU_TEXTURE_POINTER, NULL) : NULL;
+    const Uint32 total = (Uint32)(backend->output_height + backend->chrome_height);
+    const Uint32 game_height = chrome && total
+        ? (Uint32)((uint64_t)height * (Uint32)backend->output_height / total) : height;
+    const SDL_GPUBlitInfo blit = {
+      .source = {.texture = source, .w = (Uint32)backend->output_width,
+          .h = (Uint32)backend->output_height},
+      .destination = {.texture = swapchain, .w = width, .h = game_height},
+      .load_op = SDL_GPU_LOADOP_DONT_CARE, .filter = SDL_GPU_FILTER_LINEAR,
+    };
     SDL_BlitGPUTexture(commands, &blit);
+    if (chrome && game_height < height) {
+      const SDL_GPUBlitInfo chrome_blit = {
+        .source = {.texture = chrome, .w = (Uint32)backend->output_width,
+            .h = (Uint32)backend->chrome_height},
+        .destination = {.texture = swapchain, .y = game_height, .w = width,
+            .h = height - game_height},
+        .load_op = SDL_GPU_LOADOP_LOAD, .filter = SDL_GPU_FILTER_LINEAR,
+      };
+      SDL_BlitGPUTexture(commands, &chrome_blit);
+    }
   }
   /* Submission consumes the command buffer even on failure. Keep acquisition,
    * blit recording and terminal submission inside this owner-thread call. */
@@ -924,8 +998,102 @@ bool ArSdlRenderBackend_WindowOutputSize(const ArRenderDevice *device,
   SDL_Renderer *renderer = ArSdlRenderBackend_Renderer(device);
   if (!renderer || !width || !height) return false;
   const ArSdlRenderBackend *backend = device->context;
-  return backend->output_window ? SDL_GetWindowSizeInPixels(backend->output_window, width, height)
-      : SDL_GetRenderOutputSize(renderer, width, height);
+  if (!backend->output_window) return SDL_GetRenderOutputSize(renderer, width, height);
+  if (!SDL_GetWindowSizeInPixels(backend->output_window, width, height)) return false;
+  *height = GameOutputHeight(backend, *width, *height);
+  return true;
+}
+
+void ArSdlRenderBackend_SetPortraitSplit(ArRenderDevice *device, bool enabled) {
+  if (!device || device->ops != &kSdlRenderOps || !device->context) return;
+  ArSdlRenderBackend *backend = device->context;
+  backend->portrait_split = enabled;
+}
+
+bool ArSdlRenderBackend_ChromeRect(const ArRenderDevice *device, ArRenderRectI *rect) {
+  if (!device || device->ops != &kSdlRenderOps || !device->context || !rect) return false;
+  const ArSdlRenderBackend *backend = device->context;
+  if (!backend->output_window || !backend->portrait_split) return false;
+  int width = 0, height = 0;
+  if (!SDL_GetWindowSizeInPixels(backend->output_window, &width, &height)) return false;
+  const int game_height = GameOutputHeight(backend, width, height);
+  if (game_height >= height) return false;
+  *rect = (ArRenderRectI){0, game_height, width, height - game_height};
+  return true;
+}
+
+bool ArSdlRenderBackend_BeginChrome(ArRenderDevice *device, ArRenderExtentI *size) {
+  if (!device || device->ops != &kSdlRenderOps || !device->context || !size) return false;
+  ArSdlRenderBackend *backend = device->context;
+  if (!backend->output_window || backend->chrome_parent || !FlushExternal(backend) ||
+      !EnsureOutputTarget(backend) || !backend->chrome_target)
+    return false;
+  SDL_Texture *parent = SDL_GetRenderTarget(backend->renderer);
+  if (!SDL_SetRenderTarget(backend->renderer, backend->chrome_target) ||
+      !SDL_SetRenderLogicalPresentation(backend->renderer, 0, 0,
+          SDL_LOGICAL_PRESENTATION_DISABLED) ||
+      !SDL_SetRenderViewport(backend->renderer, NULL) ||
+      !SDL_SetRenderClipRect(backend->renderer, NULL) ||
+      !SDL_SetRenderDrawColor(backend->renderer, 0, 0, 0, 255) ||
+      !SDL_RenderClear(backend->renderer)) {
+    (void)SDL_SetRenderTarget(backend->renderer, parent);
+    return false;
+  }
+  backend->chrome_parent = parent ? parent : backend->output_target;
+  *size = (ArRenderExtentI){backend->output_width, backend->chrome_height};
+  return true;
+}
+
+bool ArSdlRenderBackend_EndChrome(ArRenderDevice *device) {
+  if (!device || device->ops != &kSdlRenderOps || !device->context) return false;
+  ArSdlRenderBackend *backend = device->context;
+  SDL_Texture *parent = backend->chrome_parent;
+  backend->chrome_parent = NULL;
+  return parent && FlushExternal(backend) && SDL_SetRenderTarget(backend->renderer, parent);
+}
+
+bool ArSdlRenderBackend_BeginWindowOverlay(ArRenderDevice *device, ArRenderExtentI *size) {
+  if (!device || device->ops != &kSdlRenderOps || !device->context || !size) return false;
+  ArSdlRenderBackend *backend = device->context;
+  int width = 0, height = 0;
+  if (!backend->output_window || backend->window_overlay_parent || backend->chrome_parent ||
+      !FlushExternal(backend) || !EnsureOutputTarget(backend) ||
+      !SDL_GetWindowSizeInPixels(backend->output_window, &width, &height) ||
+      width <= 0 || height <= 0)
+    return false;
+  float current_width = 0.0f, current_height = 0.0f;
+  if (!backend->window_overlay ||
+      !SDL_GetTextureSize(backend->window_overlay, &current_width, &current_height) ||
+      (int)current_width != width || (int)current_height != height) {
+    SDL_Texture *layer = CreateOutputTexture(backend, width, height);
+    if (!layer) return false;
+    if (backend->window_overlay) SDL_DestroyTexture(backend->window_overlay);
+    backend->window_overlay = layer;
+  }
+  SDL_Texture *parent = SDL_GetRenderTarget(backend->renderer);
+  if (!SDL_SetRenderTarget(backend->renderer, backend->window_overlay) ||
+      !SDL_SetRenderLogicalPresentation(backend->renderer, 0, 0,
+          SDL_LOGICAL_PRESENTATION_DISABLED) ||
+      !SDL_SetRenderViewport(backend->renderer, NULL) ||
+      !SDL_SetRenderClipRect(backend->renderer, NULL) ||
+      !SDL_SetRenderDrawColor(backend->renderer, 0, 0, 0, 255) ||
+      !SDL_RenderClear(backend->renderer)) {
+    (void)SDL_SetRenderTarget(backend->renderer, parent);
+    return false;
+  }
+  backend->window_overlay_parent = parent ? parent : backend->output_target;
+  *size = (ArRenderExtentI){width, height};
+  return true;
+}
+
+bool ArSdlRenderBackend_EndWindowOverlay(ArRenderDevice *device) {
+  if (!device || device->ops != &kSdlRenderOps || !device->context) return false;
+  ArSdlRenderBackend *backend = device->context;
+  SDL_Texture *parent = backend->window_overlay_parent;
+  backend->window_overlay_parent = NULL;
+  if (!parent) return false;
+  backend->window_overlay_drawn = true;
+  return FlushExternal(backend) && SDL_SetRenderTarget(backend->renderer, parent);
 }
 
 SDL_GPUShader *ArSdlRenderBackend_FragmentShader(ArRenderDevice *device,
@@ -1276,6 +1444,8 @@ void ArSdlRenderBackend_Destroy(ArRenderDevice *device) {
   SDL_GPUDevice *gpu = backend->owns_gpu_device ? backend->gpu_device : NULL;
   SDL_Window *window = backend->output_window;
   if (backend->output_target) SDL_DestroyTexture(backend->output_target);
+  if (backend->chrome_target) SDL_DestroyTexture(backend->chrome_target);
+  if (backend->window_overlay) SDL_DestroyTexture(backend->window_overlay);
   if (backend->scene_resolve) SDL_DestroyGPURenderState(backend->scene_resolve);
   ReleaseRegionStaging(backend);
   ArSdlSmaa_Reset(backend);

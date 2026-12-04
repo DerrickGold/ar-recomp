@@ -64,6 +64,26 @@ bool Sim3DTextures_Ready(void) { return false; }
 bool TouchControls_HandleEvent(const SDL_Event *event) { (void)event; return false; }
 void TouchControls_Init(void) {}
 void TouchControls_Shutdown(void) {}
+bool TouchControls_HitTest(float x, float y) {
+  (void)x;
+  (void)y;
+  return false;
+}
+bool SettingsOverlay_TouchMode(void) { return false; }
+bool SettingsOverlay_IsEditing(void) { return false; }
+bool SettingsOverlay_TouchOwnsScreen(void) { return false; }
+bool SettingsOverlay_TouchWantsControls(void) { return false; }
+bool SettingsOverlay_TouchBack(void) { return false; }
+void SettingsOverlay_TouchPointer(SettingsOverlayPointerPhase phase, float x, float y) {
+  (void)phase;
+  (void)x;
+  (void)y;
+}
+void SettingsOverlay_TouchSecondPointer(SettingsOverlayPointerPhase phase, float x, float y) {
+  (void)phase;
+  (void)x;
+  (void)y;
+}
 bool TouchControls_IsMenuEvent(const SDL_Event *event) {
   return event && (event->type == SDL_EVENT_GAMEPAD_BUTTON_DOWN ||
                    event->type == SDL_EVENT_GAMEPAD_BUTTON_UP) &&

@@ -415,6 +415,12 @@ static bool IsHostHotkey(SDL_Keycode key) {
 static void HandleKeyDown(const SDL_Event *event, bool imported) {
   if (SettingsOverlay_HandleCaptureEvent(event))
     return;
+  /* A soft keyboard's Backspace and Enter arrive as keys. While the touch
+   * menu edits text they belong to the field, whatever device is active. */
+  if (SettingsOverlay_TouchMode() && SettingsOverlay_IsEditing()) {
+    (void)SettingsOverlay_HandleKey(event->key.key, true, event->key.repeat != 0);
+    return;
+  }
   if (HostInput_KeyboardIsSuppressed()) {
     if (!s_logged_suppressed_key) {
       s_logged_suppressed_key = true;
@@ -632,13 +638,121 @@ static void HandleMouse(const SDL_Event *event, InputScene scene) {
   }
 }
 
+/* The touch menu and the on-screen controls share the touch screen. Each
+ * finger's owner is decided when it lands and kept until it lifts, so a
+ * finger that opened the menu on its Menu button still releases that button,
+ * and one that lands on the menu never presses a control. The menu takes two
+ * fingers at most (a pinch on the manual): `pointer` says which of its two a
+ * finger is, and is -1 for a third, which nothing receives. */
+enum { kTouchRouteFingers = 10 };
+static struct {
+  SDL_FingerID id;
+  bool active, menu;
+  int pointer;
+} s_touch_route[kTouchRouteFingers];
+
+static int FreeMenuPointer(void) {
+  bool used[2] = {false, false};
+  for (int i = 0; i < kTouchRouteFingers; i++)
+    if (s_touch_route[i].active && s_touch_route[i].menu && s_touch_route[i].pointer >= 0)
+      used[s_touch_route[i].pointer] = true;
+  return !used[0] ? 0 : !used[1] ? 1 : -1;
+}
+
+static bool RouteFingerToMenu(const SDL_Event *event) {
+  if (!event || (event->type != SDL_EVENT_FINGER_DOWN && event->type != SDL_EVENT_FINGER_MOTION &&
+                 event->type != SDL_EVENT_FINGER_UP && event->type != SDL_EVENT_FINGER_CANCELED))
+    return false;
+  if (SDL_GetTouchDeviceType(event->tfinger.touchID) != SDL_TOUCH_DEVICE_DIRECT) return false;
+  const SDL_FingerID id = event->tfinger.fingerID;
+  int slot = -1;
+  for (int i = 0; i < kTouchRouteFingers; i++)
+    if (s_touch_route[i].active && s_touch_route[i].id == id) slot = i;
+  if (event->type == SDL_EVENT_FINGER_DOWN) {
+    if (slot < 0)
+      for (int i = 0; i < kTouchRouteFingers && slot < 0; i++)
+        if (!s_touch_route[i].active) slot = i;
+    if (slot < 0) return false;
+    const bool menu = SettingsOverlay_TouchMode() && SettingsOverlay_IsOpen() &&
+        !(SettingsOverlay_TouchWantsControls() &&
+          TouchControls_HitTest(event->tfinger.x, event->tfinger.y));
+    s_touch_route[slot].pointer = menu ? FreeMenuPointer() : -1;
+    s_touch_route[slot].id = id;
+    s_touch_route[slot].active = true;
+    s_touch_route[slot].menu = menu;
+  }
+  if (slot < 0 || !s_touch_route[slot].menu) {
+    if (slot >= 0 && (event->type == SDL_EVENT_FINGER_UP ||
+                      event->type == SDL_EVENT_FINGER_CANCELED))
+      s_touch_route[slot].active = false;
+    return false;
+  }
+  SettingsOverlayPointerPhase phase = kOverlayPointer_Move;
+  if (event->type == SDL_EVENT_FINGER_DOWN) phase = kOverlayPointer_Down;
+  else if (event->type == SDL_EVENT_FINGER_UP) phase = kOverlayPointer_Up;
+  else if (event->type == SDL_EVENT_FINGER_CANCELED) phase = kOverlayPointer_Cancel;
+  if (phase == kOverlayPointer_Up || phase == kOverlayPointer_Cancel)
+    s_touch_route[slot].active = false;
+  if (s_touch_route[slot].pointer == 0)
+    SettingsOverlay_TouchPointer(phase, event->tfinger.x, event->tfinger.y);
+  else if (s_touch_route[slot].pointer == 1)
+    SettingsOverlay_TouchSecondPointer(phase, event->tfinger.x, event->tfinger.y);
+  return true;
+}
+
+/* AR_TOUCH_MENU on a desktop: the left mouse button stands in for a finger. */
+static bool RouteMouseToMenu(const SDL_Event *event) {
+  static bool s_mouse_down;
+  if (!SettingsOverlay_TouchMode() || !event || !g_window) return false;
+  if (event->type == SDL_EVENT_MOUSE_BUTTON_DOWN || event->type == SDL_EVENT_MOUSE_BUTTON_UP) {
+    if (event->button.which == SDL_TOUCH_MOUSEID || event->button.button != SDL_BUTTON_LEFT)
+      return false;
+  } else if (event->type == SDL_EVENT_MOUSE_MOTION) {
+    if (event->motion.which == SDL_TOUCH_MOUSEID || !s_mouse_down) return false;
+  } else {
+    return false;
+  }
+  if (event->type == SDL_EVENT_MOUSE_BUTTON_DOWN && !SettingsOverlay_TouchOwnsScreen())
+    return false;
+  int w = 0, h = 0;
+  if (!SDL_GetWindowSize(g_window, &w, &h) || w <= 0 || h <= 0) return false;
+  const float x = (event->type == SDL_EVENT_MOUSE_MOTION ? event->motion.x : event->button.x) / w;
+  const float y = (event->type == SDL_EVENT_MOUSE_MOTION ? event->motion.y : event->button.y) / h;
+  if (event->type == SDL_EVENT_MOUSE_BUTTON_DOWN) {
+    s_mouse_down = true;
+    SettingsOverlay_TouchPointer(kOverlayPointer_Down, x, y);
+  } else if (event->type == SDL_EVENT_MOUSE_MOTION) {
+    SettingsOverlay_TouchPointer(kOverlayPointer_Move, x, y);
+  } else {
+    if (!s_mouse_down) return false;
+    s_mouse_down = false;
+    SettingsOverlay_TouchPointer(kOverlayPointer_Up, x, y);
+  }
+  return true;
+}
+
+/* The touch Menu button and Android's Back button both open the menu, or
+ * step back out of it. Back is the system key on every Android phone. */
+static bool IsMenuRequest(const SDL_Event *event) {
+  if (TouchControls_IsMenuEvent(event)) return true;
+  return event && (event->type == SDL_EVENT_KEY_DOWN || event->type == SDL_EVENT_KEY_UP) &&
+      event->key.key == SDLK_AC_BACK;
+}
+
 static bool HandleEvent(const SDL_Event *event, InputScene scene) {
+  if (RouteFingerToMenu(event) || RouteMouseToMenu(event)) return true;
   if (TouchControls_HandleEvent(event)) return true;
-  if (TouchControls_IsMenuEvent(event)) {
-    if (event->type == SDL_EVENT_GAMEPAD_BUTTON_DOWN) {
-      /* The touch Menu button is always available, even if its gamepad
-       * bindings or the selected input mode have changed. Escape cancels a
-       * pending capture before the ordinary close/open behavior. */
+  if (IsMenuRequest(event)) {
+    if (event->type == SDL_EVENT_GAMEPAD_BUTTON_DOWN ||
+        (event->type == SDL_EVENT_KEY_DOWN && !event->key.repeat)) {
+      /* The touch menu steps back through its own sheets and pages. */
+      if (event->type == SDL_EVENT_KEY_DOWN && SettingsOverlay_TouchBack()) {
+        HostInput_ClearHeld();
+        return true;
+      }
+      /* Always available, even if gamepad bindings or the selected input
+       * mode have changed. Escape cancels a pending capture before the
+       * ordinary close/open behavior. */
       SDL_Event escape = {.type = SDL_EVENT_KEY_DOWN};
       escape.key.scancode = SDL_SCANCODE_ESCAPE;
       escape.key.key = SDLK_ESCAPE;
@@ -723,8 +837,9 @@ bool HostInput_TryHandleStreamEvent(const SDL_Event *event, bool sim_town) {
                  event->key.scancode == SDL_SCANCODE_C) ||
                 (event->type == SDL_EVENT_GAMEPAD_BUTTON_DOWN &&
                  event->gbutton.button == SDL_GAMEPAD_BUTTON_BACK))) return false;
+  if (event && RouteFingerToMenu(event)) return true;
   if (event && TouchControls_HandleEvent(event)) return true;
-  if (TouchControls_IsMenuEvent(event)) return false;
+  if (IsMenuRequest(event)) return false;
   if (!event || s_paused || ManualReader_IsOpen() || SettingsOverlay_IsOpen() ||
       SettingsOverlay_IsCapturing() || g_settings.scene_inspector ||
       RenderComparison_FreezesGameplay()) return false;

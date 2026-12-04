@@ -12,7 +12,7 @@ bool ManualCaption_Build(ArUiLocale locale, ManualHintDevice device, bool zoomed
   ManualCaption result = {0};
   char key[64], page_text[16], total_text[16];
   snprintf(key, sizeof(key), "overlay.manual.controls.%d.%d",
-           device == kManualHintDevice_Gamepad, zoomed);
+           (int)device, zoomed);
   snprintf(page_text, sizeof(page_text), "%d", page);
   snprintf(total_text, sizeof(total_text), "%d", total);
   const ArUiTextArgument args[] = {

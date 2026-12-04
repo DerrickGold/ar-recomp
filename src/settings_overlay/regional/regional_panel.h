@@ -25,4 +25,16 @@ void RegionalMenu_AddHints(MenuHints *hints, OverlayRegionPage page, const char 
                            const char *confirm, const char *tabs, const char *reset,
                            const char *details);
 
+/* Touch interface. Choose applies one listed value through the same preview
+ * and advisory path as stepping; Options lists them with their labels. */
+bool RegionalMenu_ConfirmationActive(void);
+const OverlayDecision *RegionalMenu_Confirmation(void);
+void RegionalMenu_AnswerConfirmation(bool accept);
+/* False when the row cannot be edited (no campaign, replay...). */
+bool RegionalMenu_RowText(OverlayRegionPage page, int selected, char *label, size_t label_size,
+                          char *value, size_t value_size, char *help, size_t help_size);
+int RegionalMenu_Options(OverlayRegionPage page, int selected, int *values, const char **labels,
+                         int capacity, int *current);
+void RegionalMenu_Choose(OverlayRegionPage page, int selected, int value);
+
 #endif

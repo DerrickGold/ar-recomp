@@ -229,15 +229,44 @@ a different computer requires uninstalling first, which **deletes your saves**
 
 - **Touch controls** appear over the game: a D-pad on the left, the SNES
   **A/B/X/Y** buttons on the right, **L/R** at the top corners, and
-  **Select/Start** at the bottom. **MENU** opens the settings overlay. The
+  **Select/Start** at the bottom with **MENU** just above them. **MENU** opens
+  the settings overlay. The
   pad appears as **Touch controls** under Controls → Devices. Rebind its
   buttons under **Controls → Gamepad**: select an action, then tap the touch
   button you want to use. Touch and physical controllers share these saved
   bindings; use **Auto** or **Gamepad** as the input device. **MENU** always
-  opens settings or cancels an active rebind.
+  opens settings or cancels an active rebind, and the phone's **Back** button
+  or gesture does the same, stepping back out of the menu. Each press of a
+  touch button gives a short tap of vibration; turn it off with the phone's
+  own touch feedback setting.
+- **The settings menu** is laid out for touch, like a phone's own settings,
+  in either orientation. Tap a section, then tap a setting: switches flip on
+  a tap, and other settings open a list or a slider at the bottom of the
+  screen. Long-press a setting to get **Default**. Drag to scroll. A
+  connected controller or keyboard can drive it too. **Back**
+  closes a list first, then the page, then the menu. While the menu is open the
+  touch controls hide. The exception is rebinding a gamepad button with no
+  controller connected: the controls come back so you can tap the button to
+  use.
+- **Saves** lists your ten slots as cards. Tap one to see its summary and
+  regions, with a button to switch to it or start a new game there. A new
+  game's setup opens as its own page: the starting regions and, when debug
+  settings are on, the randomizer options and a number pad for the seed.
+  **Advanced** holds the save settings for the slot you're playing.
+- **The manual** opens full screen: two-page spreads in landscape (when the
+  Two-page spreads setting is on), one page at a time in portrait. Tap the left or
+  right side, or swipe, to turn the page. Pinch, or use **+** and **−**, to
+  zoom, and drag a zoomed page to move around it. **Back** or **✕** closes it.
 - **Gamepads** work as on desktop. The touch controls hide while one is
-  connected.
-- The game runs full screen in landscape.
+  connected. Over the game they also fade out after eight seconds without a
+  touch, or as soon as you press a key or a controller button; the next touch
+  brings them back and still counts as a press.
+- The game follows the phone's rotation and the system rotation lock. In
+  landscape it runs full screen with the controls over it. Held upright, the
+  game takes the top half of the screen and the controls the bottom half.
+- **Leaving the game:** switching apps or locking the phone pauses it, and it
+  resumes where you left it. **Exit to desktop** saves and closes the game, and
+  removes it from the recent-apps list.
 
 ## Your data
 

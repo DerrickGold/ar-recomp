@@ -12,7 +12,9 @@
  * Menu remains a reserved host control so rebinding cannot strand the player.
  *
  * Shown on Android always, and on any other platform after the first direct
- * touch. Hidden while a gamepad is connected. */
+ * touch. Hidden while a gamepad is connected. Over the game they fade out
+ * after a while untouched or on keyboard/controller input, and return on the
+ * next touch; in a portrait split they keep their own strip below the game. */
 
 /* Main-thread session lifetime, around InputMap's lifetime. */
 void TouchControls_Init(void);
@@ -24,7 +26,14 @@ bool TouchControls_HandleEvent(const SDL_Event *event);
 /* Reserved Menu button events bypass device gating and binding capture. */
 bool TouchControls_IsMenuEvent(const SDL_Event *event);
 
-/* Draws in physical output pixels; call from the host UI pass. */
+/* Whether a touch at this normalized window point would land on a control
+ * (or in their own strip below a portrait game). */
+bool TouchControls_HitTest(float x, float y);
+/* Let go of every held control, as if all fingers lifted. */
+void TouchControls_ReleaseAll(void);
+
+/* Draws in physical output pixels; call from the host UI pass. Hidden while
+ * the touch menu owns the screen, unless it asks for the controls. */
 void TouchControls_Draw(ArRenderExtentI output_size);
 
 #endif /* AR_TOUCH_CONTROLS_H */

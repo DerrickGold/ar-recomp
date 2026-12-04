@@ -2910,6 +2910,7 @@ static void TestSaveSlotLocales(SDL_Renderer *renderer, SDL_Surface *surface) {
 
 #include "save_slots_release_capture.inc"
 #include "touch_controls_test.inc"
+#include "settings_overlay_touch_test.inc"
 
 #ifdef AR_OVERLAY_UI_FONT
 static void CheckEnhancedComparisonLabels(SDL_Renderer *renderer, SDL_Surface *surface) {
@@ -4071,6 +4072,7 @@ int main(int argc, char **argv) {
   SettingsOverlay_Close();
   SettingsOverlay_SetManualHooks(NULL);
   SettingsOverlay_Destroy();
+  CheckTouchMenu();
 #ifdef AR_OVERLAY_UI_FONT
   CHECK(ArHostFontResources_Destroy(&s_font_store));
 #endif

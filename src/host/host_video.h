@@ -29,6 +29,10 @@ void HostVideo_Create(const char *title, bool hidden_capture);
  * the immediate state. The window manager may still grant focus asynchronously
  * or refuse the request. Call only for the visible startup window. */
 void HostVideo_TakeFocus(void);
+/* The touch-driven settings menu, in a window-sized layer. Android always;
+ * elsewhere only with AR_TOUCH_MENU=1, for development. After the overlay's
+ * Init. */
+void HostVideo_InstallTouchMenu(void);
 void HostVideo_Destroy(void);
 
 #endif  /* AR_HOST_VIDEO_H */

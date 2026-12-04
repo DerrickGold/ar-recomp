@@ -403,6 +403,77 @@ bool SettingsOverlay_DrawEnhancedLabelAligned(ArRenderRectI bounds, uint8_t alph
   return ArUiTextRenderer_Draw(&s_ui_text, &run);
 }
 
+/* ── Interface text at a fixed size (the touch menu) ───────────────────────
+ *
+ * Physical pixels, one line, never shrunk: a phone-style list keeps every row
+ * at the same type size and truncates instead. Without the Unicode backend the
+ * ROM font stands in at the nearest whole scale, untinted. */
+
+static int UiFallbackScale(int font_pixels) {
+  const int scale = (font_pixels * 2 / 3 + kGlyphSize / 2) / kGlyphSize;
+  return scale < 1 ? 1 : scale;
+}
+
+static ArUiTextRun UiTextRun(ArRenderRectI bounds, int font_pixels, uint32_t color,
+                             ArUiTextAlignment alignment, const char *text, size_t bytes) {
+  return (ArUiTextRun){
+      .struct_size = sizeof(ArUiTextRun),
+      .abi_version = AR_UI_TEXT_RUN_ABI_VERSION,
+      .utf8 = text, .utf8_bytes = bytes,
+      .bounds = bounds, .alignment = alignment,
+      .tint = RenderColor(color),
+      .style_id = kArTextStyle_PlainWhite,
+      .language_bcp47 = ArUiCatalog_LocaleTag(InterfaceLocale()),
+      .font_pixels = font_pixels,
+  };
+}
+
+int SettingsOverlay_MeasureUiText(int font_pixels, const char *text, size_t bytes) {
+  if (!text || !bytes || font_pixels <= 0) return 0;
+  if (ArUiTextRenderer_IsReady(&s_ui_text)) {
+    const ArUiTextRun run = UiTextRun((ArRenderRectI){0, 0, 1, font_pixels * 2}, font_pixels,
+                                      UINT32_C(0xffffffff), kArUiTextAlignment_Left, text,
+                                      bytes);
+    int width = 0;
+    if (ArUiTextRenderer_Measure(&s_ui_text, &run, &width, NULL)) return width;
+  }
+  char copy[kArInterfaceTextMaximumBytes + 1];
+  if (bytes > kArInterfaceTextMaximumBytes) bytes = kArInterfaceTextMaximumBytes;
+  memcpy(copy, text, bytes);
+  copy[bytes] = 0;
+  return OverlayCellCount(copy, INT32_MAX) * kGlyphSize * UiFallbackScale(font_pixels);
+}
+
+void SettingsOverlay_DrawUiText(ArRenderRectI bounds, int font_pixels, uint32_t color,
+                                ArUiTextAlignment alignment, const char *text, size_t bytes) {
+  if (!text || !bytes || font_pixels <= 0 || bounds.h <= 0 || !(color >> 24)) return;
+  if (ArUiTextRenderer_IsReady(&s_ui_text)) {
+    ArRenderRectI run_bounds = bounds;
+    if (run_bounds.w <= 0) run_bounds.w = 1;
+    if (run_bounds.h > 256) {
+      run_bounds.y += (run_bounds.h - 256) / 2;
+      run_bounds.h = 256;
+    }
+    const ArUiTextRun run = UiTextRun(run_bounds, font_pixels, color, alignment, text, bytes);
+    if (ArUiTextRenderer_Draw(&s_ui_text, &run)) return;
+  }
+  char copy[kArInterfaceTextMaximumBytes + 1];
+  if (bytes > kArInterfaceTextMaximumBytes) bytes = kArInterfaceTextMaximumBytes;
+  memcpy(copy, text, bytes);
+  copy[bytes] = 0;
+  const int scale = UiFallbackScale(font_pixels);
+  const int width = OverlayCellCount(copy, INT32_MAX) * kGlyphSize * scale;
+  int x = bounds.x;
+  if (alignment == kArUiTextAlignment_Center) x += (bounds.w - width) / 2;
+  else if (alignment == kArUiTextAlignment_Right) x += bounds.w - width;
+  SettingsOverlay_DrawGameText(x, bounds.y + (bounds.h - kGlyphSize * scale) / 2, scale,
+                               (uint8_t)(color >> 24), copy);
+}
+
+void SettingsOverlay_FillPixelRect(ArRenderRectI rect, uint32_t color) {
+  FillPixelRect(rect.x, rect.y, rect.w, rect.h, color);
+}
+
 void SettingsOverlay_DrawGameText(int x, int y, int scale, uint8_t alpha, const char *text) {
   enum {
     kFontAtlasCellsPerAxis = 16,
