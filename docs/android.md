@@ -39,6 +39,9 @@ sdkmanager --sdk_root="$ANDROID_HOME" "platform-tools" "platforms;android-35" "b
 On Linux, install a JDK 17 package and Google's command-line tools, set
 `JAVA_HOME`, and set `ANDROID_HOME` to your SDK folder. The build finds the
 SDK at `$ANDROID_HOME`, or at `~/Library/Android/sdk` when that is unset.
+Gradle needs a JDK 17–23: the build keeps `JAVA_HOME` only when it is one, and
+otherwise uses an installed one and prints which (for example when a shell
+profile still sets `JAVA_HOME` to an old JDK 8).
 
 ## Build the APK
 

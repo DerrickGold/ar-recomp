@@ -43,9 +43,9 @@ case "$(uname -s)" in
 esac
 SYSROOT=$NDK/toolchains/llvm/prebuilt/$NDK_HOST/sysroot
 [[ -d "$SYSROOT" ]] || { echo "NDK $NDK_VERSION not found under $ANDROID_HOME" >&2; exit 2; }
-if [[ -z "${JAVA_HOME:-}" && -d /opt/homebrew/opt/openjdk@17 ]]; then
-  export JAVA_HOME=/opt/homebrew/opt/openjdk@17/libexec/openjdk.jdk/Contents/Home
-fi
+# shellcheck source=java-env.sh
+source "$ROOT/tools/android/java-env.sh"
+ar_select_jdk build-apk || exit 2
 export ANDROID_HOME
 
 WORK=$ROOT/build/android

@@ -96,9 +96,9 @@ SYSROOT=$NDK/toolchains/llvm/prebuilt/$NDK_HOST/sysroot
 if [[ $RELEASE -eq 1 ]]; then
   [[ -x "$BUILD_TOOLS/apksigner" ]] || die "build-tools $BUILD_TOOLS_VERSION not found under $ANDROID_HOME"
 fi
-if [[ -z "${JAVA_HOME:-}" && -d /opt/homebrew/opt/openjdk@17 ]]; then
-  export JAVA_HOME=/opt/homebrew/opt/openjdk@17/libexec/openjdk.jdk/Contents/Home
-fi
+# shellcheck source=java-env.sh
+source "$ROOT/tools/android/java-env.sh"
+ar_select_jdk build-builder-apk || exit 2
 export ANDROID_HOME
 for tool in go cmake zip unzip curl; do
   command -v "$tool" >/dev/null || die "missing $tool"

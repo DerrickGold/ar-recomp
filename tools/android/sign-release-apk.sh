@@ -40,9 +40,9 @@ case "$(uname -s)" in
 esac
 ANDROID_HOME=${ANDROID_HOME:-${ANDROID_SDK_ROOT:-$DEFAULT_SDK}}
 BUILD_TOOLS=$ANDROID_HOME/build-tools/$BUILD_TOOLS_VERSION
-if [[ -z "${JAVA_HOME:-}" && -d /opt/homebrew/opt/openjdk@17 ]]; then
-  export JAVA_HOME=/opt/homebrew/opt/openjdk@17/libexec/openjdk.jdk/Contents/Home
-fi
+# shellcheck source=java-env.sh
+source "$HERE/java-env.sh"
+ar_select_jdk sign-release-apk || exit 2
 for tool in apksigner zipalign aapt2; do
   [[ -x "$BUILD_TOOLS/$tool" ]] || die "build-tools $BUILD_TOOLS_VERSION ($tool) not found under $ANDROID_HOME"
 done
