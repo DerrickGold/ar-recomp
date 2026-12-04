@@ -105,6 +105,7 @@ install(FILES
     ${GAME_ROOT}/docs/android.md
     ${GAME_ROOT}/docs/language-pack-format.md
     ${GAME_ROOT}/docs/language-packs.md
+    ${GAME_ROOT}/docs/instrument-packs.md
     ${GAME_ROOT}/docs/language-authoring-reference.json
     ${GAME_ROOT}/docs/language-archive.schema.json
     ${GAME_ROOT}/docs/text-template-core.md

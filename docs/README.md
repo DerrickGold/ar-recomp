@@ -16,6 +16,8 @@ Read the notes for each version on [GitHub Releases](https://github.com/DerrickG
   controls, and data locations.
 - [Language packs](language-packs.md) and [pack format](language-pack-format.md)
   — translation authoring, validation, installation, and sharing.
+- [Instrument packs](instrument-packs.md) — preparing samples, tuning and
+  looping them, and packaging a custom soundtrack instrument set.
 - [Text templates and standalone sample](text-template-core.md) — typography,
   playback controls, and a reusable host example.
 - [Performance overlay](performance-overlay.md) — interpreting measurements

@@ -22,6 +22,7 @@ set(_bundled_game_docs
     android.md
     language-pack-format.md
     language-packs.md
+    instrument-packs.md
     language-authoring-reference.json
     language-archive.schema.json
     text-template-core.md

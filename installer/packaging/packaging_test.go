@@ -32,7 +32,7 @@ func TestLocalizationPackageGate(t *testing.T) {
 		"utils/docs/performance-overlay.md", "utils/docs/GAME-LICENSE.txt",
 		"utils/snesrecomp-go/runtime/docs/README.md", "utils/snesrecomp-go/runtime/docs/API_REFERENCE.md",
 		"utils/snesrecomp-go/runtime/docs/GAME_ENHANCEMENT_INTEGRATION.md", "utils/snesrecomp-go/runtime/docs/INPUT_AND_BOOT.md",
-		"utils/docs/language-packs.md", "utils/docs/language-pack-format.md",
+		"utils/docs/language-packs.md", "utils/docs/language-pack-format.md", "utils/docs/instrument-packs.md",
 		"utils/docs/language-authoring-reference.json", "utils/docs/language-archive.schema.json",
 		"utils/examples/language-pack/pack.ini", "utils/examples/language-pack/text/example.artext",
 		"utils/examples/example.fr-ca.arlang",

@@ -287,6 +287,15 @@ enabled. Messages that use different controls or layouts fall back to US text.
 The complete regional reference remains available in Workshop for comparison.
 Keep ROM-derived archives local.
 
+## Instrument packs
+
+Install an instrument `.o2r` through **Manage Mods** and enable **Enhanced
+music** in the game. Only one instrument pack can be active at a time.
+The [instrument pack guide](instrument-packs.md) walks through creating a
+pack from your own WAVs, setting pitch and loops, and testing the result.
+Instrument packs are authored as files rather than in a dedicated Workshop
+editor.
+
 ## Install and share manuals
 
 In **Manage Mods**, choose a manual `.o2r` or PDF, or drop it onto the
