@@ -288,10 +288,10 @@ before uninstalling or switching computers.
 
 ## Known limitations
 
-- The game prepares its shaders at launch, behind a loading indicator. On some
-  phones this takes several seconds. With **Action 3D** set to **Voxel 3D
-  (WIP)**, a second loading screen prepares that mode's shaders once per
-  session.
+- The game prepares its shaders at launch, behind the angel loading screen. On
+  some phones this takes several seconds. With **Action 3D** set to **Voxel 3D
+  (WIP)**, the same loading screen returns once per session while that mode
+  prepares.
 - Android may close the game while it is in the background. Save in-game before
   switching away for long.
 - Only arm64 devices are supported. x86_64 emulators and Chromebooks are not.

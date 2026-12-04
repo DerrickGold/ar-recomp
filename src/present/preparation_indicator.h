@@ -67,4 +67,11 @@ void PreparationIndicator_Begin(ArRenderDevice *device);
 void PreparationIndicator_Tick(ArRenderDevice *device);
 void PreparationIndicator_End(ArRenderDevice *device);
 
+/* For a caller that presents its own loading frames (Voxel 3D activation):
+ * draws the same bar and angel over the full output without clearing or
+ * presenting. Its atlas lives until ReleaseTextures, End or a graphics reset. */
+void PreparationIndicator_DrawFrame(ArRenderDevice *device, ArRenderExtentI output,
+                                    uint64_t elapsed_ms);
+void PreparationIndicator_ReleaseTextures(ArRenderDevice *device);
+
 #endif /* AR_PREPARATION_INDICATOR_H */

@@ -31,14 +31,8 @@ layout(std430,set=1,binding=0) writeonly buffer Vertices { vec4 values[]; } vert
 #undef RAINBOW_EXP
 #undef RAINBOW_SQRT
 #undef RAINBOW_MAX
-bool local_volume_point(Primitive p, vec4 bounds, vec2 point, out vec2 screen);
-vec4 rainbow_color(Primitive p,int corner) {
-    vec2 pixel;
-    bool visible=(uint(p.origin.z)&64u)!=0u?
-        local_volume_point(p,p.clip,p.points[corner].xy,pixel):
-        project_effect(int(p.meta.y),p.origin.xy+p.points[corner].xy,p.origin.y,
-            (uint(p.origin.z)&2u)!=0u,pixel);
-    if(!visible)return vec4(0);
+// Colour for a rainbow corner already projected to pixel.
+vec4 rainbow_color(Primitive p,int corner,vec2 pixel) {
     vec2 ndc=(pixel-settings.viewport.xy)/settings.viewport.zw*2-1;
     vec3 ray=RainbowViewDirection(ndc.x,-ndc.y,
         vec3(settings.matrix[0][0],settings.matrix[1][0],settings.matrix[2][0]),
@@ -91,12 +85,15 @@ float shadow_visibility(vec2 light,vec2 point,float strength) {
     float blocked=coverage(light+(point-light)*.74)+coverage(light+(point-light)*.85)+coverage(light+(point-light)*.96);
     return 1-.86*strength*blocked/3;
 }
+// The destination strip depends only on the uniforms, so main() resolves it
+// once instead of every emitted vertex resolving it again.
+SkyBand destination_band;
 vec2 destination_point(vec2 point) {
     if(settings.clock.w!=0) {
         // Weather is projected in output space first, then rasterized into
         // the destination sky strip before its shared blur. Apply this to
         // clipped triangles as well as particles and fixed-size primitives.
-        SkyBand band=sky_band(int(settings.sky_meta.y));
+        SkyBand band=destination_band;
         if(any(greaterThanEqual(band.bounds.xy,band.bounds.zw)) || band.rows.y<=band.rows.x)
             return vec2(0);
         vec2 q=(point-settings.viewport.xy)/settings.viewport.zw;
@@ -131,15 +128,18 @@ bool local_source_visible(Primitive p, vec4 bounds, vec2 point) {
     }
     return true;
 }
-bool local_point(Primitive p, vec4 bounds, vec2 point, out vec2 screen) {
-    return local_source_visible(p,bounds,point) &&
-        project_effect(int(p.meta.y),p.origin.xy+point,p.origin.y,(uint(p.origin.z)&2u)!=0u,screen);
-}
-bool local_volume_point(Primitive p, vec4 bounds, vec2 point, out vec2 screen) {
-    if((uint(p.origin.z)&64u)==0u)return local_point(p,bounds,point,screen);
-    if(!local_source_visible(p,bounds,point))return false;
-    // Interpolate physical mappings before perspective division, matching
-    // the CPU reference. Packet depth is stable across camera movement.
+// Every projection in this stage goes through project_request, and main()
+// calls it from only two loops. Mali drivers (G72, r14p0) inline each call of
+// project_effect together with its sky-band loops: with one call per primitive
+// kind and point, compiling this stage took ~1.8 GB and 23 s on a 2.8 GB
+// tablet, and Android killed the game. Keep new projections on these loops.
+const uint kProjectSource=0u; // absolute source point, no visibility test
+const uint kProjectLocal=1u;  // primitive-local point, visible in its clip and plane
+const uint kProjectVolume=2u; // local, interpolating physical depth when flag 64 is set
+
+// Interpolate physical mappings before perspective division, matching
+// the CPU reference. Packet depth is stable across camera movement.
+bool project_volume(Primitive p, vec2 point, out vec2 screen) {
     if(settings.planes[1].offset.w==0 || settings.planes[3].offset.w==0)return false;
     float depth=p.meta.x==10u?p.extra.y:p.points[5].w;
     precise vec4 uv=settings.planes[1].uv+(settings.planes[3].uv-settings.planes[1].uv)*depth;
@@ -157,13 +157,19 @@ bool local_volume_point(Primitive p, vec4 bounds, vec2 point, out vec2 screen) {
     screen=settings.viewport.xy+vec2(clip.x/clip.w*.5+.5,1-(clip.y/clip.w*.5+.5))*settings.viewport.zw;
     return true;
 }
-bool local_scale(Primitive p, vec4 bounds, vec2 local, out vec2 point, out float scale) {
-    vec2 x,y;
-    if(!local_point(p,bounds,local,point) || !local_point(p,bounds,local+vec2(1,0),x) ||
-       !local_point(p,bounds,local+vec2(0,1),y))return false;
-    vec2 sizes=vec2(length(x-point),length(y-point));
-    scale=max(.5,(sizes.x+sizes.y)*.5);
-    return all(greaterThan(sizes,vec2(0)));
+bool project_request(Primitive p, vec4 bounds, uint mode, vec2 point, out vec2 screen) {
+    if(mode!=kProjectSource) {
+        if(!local_source_visible(p,bounds,point))return false;
+        if(mode==kProjectVolume && (uint(p.origin.z)&64u)!=0u)return project_volume(p,point,screen);
+        point=p.origin.xy+point;
+    }
+    return project_effect(int(p.meta.y),point,p.origin.y,(uint(p.origin.z)&2u)!=0u,screen);
+}
+// Local point, then one pixel right and one pixel down: the samples a
+// fixed-size primitive measures its on-screen scale from.
+vec2 scale_sample(vec2 local, uint step) {
+    if(step==0u)return local;
+    return local+(step==1u?vec2(1,0):vec2(0,1));
 }
 void main() {
     uint id=gl_GlobalInvocationID.x;
@@ -175,6 +181,7 @@ void main() {
     bool packed=(p.meta.z&0x80000000u)!=0u;
     uint base=packed?(p.meta.z&0x7fffffffu)>>4:id*15;
     uint count=packed?p.meta.z&15u:15u;
+    if(settings.clock.w!=0)destination_band=sky_band(int(settings.sky_meta.y));
     for(uint i=0;i<count;i++)emit_vertex(base+i,vec2(0),vec4(0));
     int plane=int(p.meta.y);
     // Terrain-bound weather follows its source cloud's depth. Preserve the
@@ -189,15 +196,28 @@ void main() {
         float first=(floor((bounds.x+world)/step)-1)*step;
         if(cell<first || cell>=ceil(bounds.z+world))return;
     }
-    if((p.meta.x==0u || p.meta.x==8u || p.meta.x==10u)) {
-        ClipVertex a[8],b[8];int n=3;
+    uint kind=p.meta.x;
+    bool triangle=kind==0u || kind==8u || kind==10u;
+    // Triangles and rainbow corners project their source directly unless
+    // they carry physical depth.
+    bool depth=(uint(p.origin.z)&64u)!=0u;
+    uint direct=depth?kProjectVolume:kProjectSource;
+    bool shaded=p.meta.w!=0u && settings.clock.z>0;
+    ClipVertex a[8];int n=0;
+    if(triangle) {
+        ClipVertex b[8];n=3;
         for(int j=0;j<3;j++) {
-            a[j]=ClipVertex(p.points[j].xy,p.colors[j],p.meta.x==0u?p.points[j].zw:vec2(0));
-            if(p.meta.x==10u)a[j].color=rainbow_color(p,j);
-            if(p.meta.x==8u) {
+            a[j]=ClipVertex(p.points[j].xy,p.colors[j],kind==0u?p.points[j].zw:vec2(0));
+            if(kind==8u) {
                 float light=p.points[j].z>0?lighting.values[uint(p.points[j].z)-1]:0;
                 a[j].color.a=min(p.extra.x,p.points[j].w+p.colors[j].a*light);
             }
+        }
+        int corners=kind==10u?3:0;
+        for(int j=0;j<corners;j++) {
+            vec2 local=p.points[j].xy,pixel;
+            a[j].color=project_request(p,p.clip,direct,depth?local:p.origin.xy+local,pixel)?
+                rainbow_color(p,j,pixel):vec4(0);
         }
         bool clipping=false;
         for(int j=0;j<3;j++)clipping=clipping||any(lessThan(a[j].point,bounds.xy))||any(greaterThan(a[j].point,bounds.zw));
@@ -213,92 +233,143 @@ void main() {
             n=next;for(int j=0;j<n;j++)a[j]=b[j];
         }
         if(n<3||n>7)return;
-        vec2 screen[8];
-        for(int j=0;j<n;j++) {
-            bool projected=(uint(p.origin.z)&64u)!=0u?
-                local_volume_point(p,bounds,a[j].point,screen[j]):
-                project_effect(plane,p.origin.xy+a[j].point,p.origin.y,(uint(p.origin.z)&2u)!=0u,screen[j]);
-            if(!projected)return;
+    }
+    // Ribbons check every joint of their path (capped at 64, contiguous) and
+    // then their own two ends, three scale samples each.
+    uint path_first=uint(p.extra.z),path_end=uint(p.extra.z+p.extra.w);
+    uint joints=kind==7u && path_end>path_first?path_end-path_first:0u;
+    uint groups=(joints>0u?joints+1u:0u)+2u;
+    uint requests=0u;
+    if(triangle)requests=uint(n)+(shaded?1u:0u);
+    else if(kind==1u || kind==3u || kind==6u)requests=4u;
+    else if(kind==2u)requests=6u;
+    else if(kind==4u || kind==9u)requests=3u;
+    else if(kind==5u)requests=shaded?4u:3u;
+    else if(kind==7u)requests=3u*groups;
+    vec2 screen[8],light=vec2(0),samples[3],ends[2];
+    float end_scale[2];
+    bool lit=false;
+    for(uint k=0u;k<requests;++k) {
+        Primitive source=p;
+        uint mode=kProjectLocal;
+        vec2 point;
+        bool required=true;
+        vec4 color=vec4(0);
+        if(triangle) {
+            // n clipped corners, then the optional shadow light.
+            required=k<uint(n);
+            vec2 local=required?a[k].point:p.extra.xy;
+            mode=direct;
+            point=depth?local:p.origin.xy+local;
+        } else if(kind==1u || kind==6u) {
+            mode=kProjectVolume;
+            point=k<3u?scale_sample(p.points[0].xy,k):p.points[1].xy;
+        } else if(kind==2u || kind==3u) {
+            point=p.points[k].xy;
+        } else if(kind==4u) {
+            point=scale_sample(p.points[0].xy,k);
+        } else if(kind==5u) {
+            // Centre and scale samples, then the optional shadow light.
+            mode=kProjectSource;
+            required=k<3u;
+            point=required?scale_sample(p.origin.xy+p.points[0].xy,k):p.origin.xy+p.extra.xy;
+        } else if(kind==7u) {
+            uint group=k/3u;
+            vec2 local;
+            if(group<joints) {
+                source=primitives.values[path_first+group];
+                local=source.points[0].xy;
+            } else if(group==joints && joints>0u) {
+                source=primitives.values[path_end-1u];
+                local=source.points[1].xy;
+            } else local=p.points[group+2u-groups].xy;
+            point=scale_sample(local,k%3u);
+        } else {
+            float x=clamp(p.points[k].x,bounds.x,bounds.z),wx=x+p.points[4].y;
+            float phase=p.points[3].z,seed=p.points[3].w,slice=p.points[4].x;
+            float billow=.73+.16*sin(wx*.053+phase+seed+slice)+.11*cos(wx*.097-phase+slice);
+            float top=p.points[3].y*(.9-.15*slice)*billow;
+            float y=clamp(p.points[3].x-top*(1-p.points[k].y*.5),bounds.y,bounds.w);
+            float rise=clamp((p.points[3].x-y)/top,0,1);
+            float edge=clamp(min(x-p.points[5].x,p.points[5].y-x)/12,0,1);
+            color=p.colors[0];
+            color.a=min(1,p.points[4].z*(.14+.08*billow)*(1-rise)*(1-rise)*edge);
+            mode=kProjectSource;
+            point=p.origin.xy+vec2(x,y);
         }
-        if(p.meta.w!=0u&&settings.clock.z>0) {
-            vec2 light;
-            bool projected=(uint(p.origin.z)&64u)!=0u?
-                local_volume_point(p,bounds,p.extra.xy,light):
-                project_effect(plane,p.origin.xy+p.extra.xy,p.origin.y,(uint(p.origin.z)&2u)!=0u,light);
-            if(projected)for(int j=0;j<n;j++) {
-                float visibility=shadow_visibility(light,screen[j],p.extra.z);
-                if(p.meta.w==1u)a[j].color.rgb*=visibility;
-                else a[j].color.a*=visibility;
+        vec2 projected;
+        if(!project_request(source,bounds,mode,point,projected)) {
+            if(required)return;
+            continue;
+        }
+        if(!required) {
+            light=projected;lit=true;
+        } else if(kind==7u) {
+            samples[k%3u]=projected;
+            if(k%3u==2u) {
+                vec2 sizes=vec2(length(samples[1]-samples[0]),length(samples[2]-samples[0]));
+                if(!all(greaterThan(sizes,vec2(0))))return;
+                uint group=k/3u;
+                if(group+2u>=groups) {
+                    ends[group+2u-groups]=samples[0];
+                    end_scale[group+2u-groups]=max(.5,(sizes.x+sizes.y)*.5);
+                }
             }
+        } else if(kind==9u) {
+            emit_vertex(base+k,projected,color);
+        } else screen[k]=projected;
+    }
+    if(triangle) {
+        if(lit)for(int j=0;j<n;j++) {
+            float visibility=shadow_visibility(light,screen[j],p.extra.z);
+            if(p.meta.w==1u)a[j].color.rgb*=visibility;
+            else a[j].color.a*=visibility;
         }
         for(int j=1;j<n-1;j++) {
             emit_mask_vertex(base+uint((j-1)*3),screen[0],a[0].color,a[0].uv);
             emit_mask_vertex(base+uint((j-1)*3+1),screen[j],a[j].color,a[j].uv);
             emit_mask_vertex(base+uint((j-1)*3+2),screen[j+1],a[j+1].color,a[j+1].uv);
         }
-    } else if(p.meta.x==1u || p.meta.x==6u) {
-        vec2 local[4]=vec2[4](p.points[0].xy,p.points[0].xy+vec2(1,0),p.points[0].xy+vec2(0,1),p.points[1].xy);
-        vec2 screen[4];
-        for(int j=0;j<4;j++) {
-            if(!local_volume_point(p,bounds,local[j],screen[j]))return;
-        }
+    } else if(kind==1u || kind==6u) {
         vec2 sizes=vec2(length(screen[1]-screen[0]),length(screen[2]-screen[0]));
         if(any(lessThanEqual(sizes,vec2(0))))return;
         float scale=max(.5,(sizes.x+sizes.y)*.5);
         vec2 heading=screen[0]-screen[3];float len=length(heading);
         heading=len<.001?vec2(0,-1):heading/len;
-        float width=p.meta.x==6u?max(.4,p.extra.x*scale):p.extra.x*scale;
-        float reach=p.meta.x==6u?width*p.extra.y:p.extra.y*scale;
+        float width=kind==6u?max(.4,p.extra.x*scale):p.extra.x*scale;
+        float reach=kind==6u?width*p.extra.y:p.extra.y*scale;
         vec2 wide=vec2(-heading.y,heading.x)*width,longer=heading*reach;
         vec2 points[4]=vec2[4](screen[0]+longer,screen[0]+wide,screen[0]-longer,screen[0]-wide);
         const int ix[6]=int[6](0,1,2,0,2,3);
         for(uint j=0;j<6;j++)emit_vertex(base+j,points[ix[j]],p.colors[0]);
-    } else if(p.meta.x==2u) {
-        vec2 points[6];
-        for(int j=0;j<6;j++) {
-            if(!local_point(p,bounds,p.points[j].xy,points[j]))return;
-        }
+    } else if(kind==2u) {
         for(int j=1;j<5;j++) {
-            emit_vertex(base+uint((j-1)*3),points[0],p.colors[0]);
-            emit_vertex(base+uint((j-1)*3+1),points[j],p.colors[0]);
-            emit_vertex(base+uint((j-1)*3+2),points[j+1],p.colors[0]);
+            emit_vertex(base+uint((j-1)*3),screen[0],p.colors[0]);
+            emit_vertex(base+uint((j-1)*3+1),screen[j],p.colors[0]);
+            emit_vertex(base+uint((j-1)*3+2),screen[j+1],p.colors[0]);
         }
-        emit_vertex(base+12,points[1],p.colors[1]);emit_vertex(base+13,points[2],p.colors[1]);
-        emit_vertex(base+14,points[1]*.72+points[5]*.28,p.colors[1]);
-    } else if(p.meta.x==3u) {
-        vec2 points[4];
-        for(int j=0;j<4;j++)if(!local_point(p,bounds,p.points[j].xy,points[j]))return;
+        emit_vertex(base+12,screen[1],p.colors[1]);emit_vertex(base+13,screen[2],p.colors[1]);
+        emit_vertex(base+14,screen[1]*.72+screen[5]*.28,p.colors[1]);
+    } else if(kind==3u) {
         const int ix[6]=int[6](0,1,2,0,2,3);
         for(uint j=0;j<6;j++) {
             int at=ix[j];
-            emit_vertex(base+j,points[at],at<3?p.colors[at]:p.extra);
+            emit_vertex(base+j,screen[at],at<3?p.colors[at]:p.extra);
         }
-    } else if(p.meta.x==4u || p.meta.x==5u) {
-        vec2 centre,sx,sy;
-        if(p.meta.x==5u) {
-            bool anchored=(uint(p.origin.z)&2u)!=0u;
-            vec2 source=p.origin.xy+p.points[0].xy;
-            if(!project_effect(plane,source,p.origin.y,anchored,centre) ||
-               !project_effect(plane,source+vec2(1,0),p.origin.y,anchored,sx) ||
-               !project_effect(plane,source+vec2(0,1),p.origin.y,anchored,sy))return;
-        } else if(!local_point(p,bounds,p.points[0].xy,centre) ||
-                  !local_point(p,bounds,p.points[0].xy+vec2(1,0),sx) ||
-                  !local_point(p,bounds,p.points[0].xy+vec2(0,1),sy))return;
+    } else if(kind==4u || kind==5u) {
+        vec2 centre=screen[0],sx=screen[1],sy=screen[2];
         vec2 lengths=vec2(length(sx-centre),length(sy-centre));
         if(any(lessThanEqual(lengths,vec2(0))))return;
-        if(p.meta.x==5u) {
+        if(kind==5u) {
             vec2 radius=max(p.points[1].zw,p.points[1].xy*lengths);
             vec2 extent=vec2(dot(p.points[5].xy,radius),dot(p.points[5].zw,radius))/lengths;
             if(any(lessThan(p.points[0].xy+extent,bounds.xy)) ||
                any(greaterThan(p.points[0].xy-extent,bounds.zw)))return;
-            vec2 light;
-            bool shadowed=p.meta.w!=0u && settings.clock.z>0 &&
-                project_effect(plane,p.origin.xy+p.extra.xy,p.origin.y,(uint(p.origin.z)&2u)!=0u,light);
             for(uint j=0;j<3;j++) {
                 vec4 c=p.points[2+j];
                 vec2 point=centre+vec2(dot(c.xy,radius),dot(c.zw,radius));
                 vec4 color=p.colors[j];
-                if(shadowed) {
+                if(lit) {
                     float visibility=shadow_visibility(light,point,p.extra.z);
                     if(p.meta.w==1u)color.rgb*=visibility;
                     else color.a*=visibility;
@@ -316,36 +387,12 @@ void main() {
             const int ix[12]=int[12](0,1,2,0,2,3,4,5,6,4,6,7);
             for(uint j=0;j<12;j++)emit_vertex(base+j,points[ix[j]],p.colors[0]);
         }
-    } else if(p.meta.x==7u) {
-        // Reference ribbons reject the whole path if a joint cannot be projected.
-        // Paths are capped at 64 joints and all packets for a path are contiguous.
-        vec2 a,b; float sa,sb;
-        for(uint j=uint(p.extra.z);j<uint(p.extra.z+p.extra.w);++j) {
-            Primitive joint=primitives.values[j]; vec2 q; float scale;
-            if(!local_scale(joint,bounds,joint.points[0].xy,q,scale))return;
-            if(j+1==uint(p.extra.z+p.extra.w) && !local_scale(joint,bounds,joint.points[1].xy,q,scale))return;
-        }
-        if(!local_scale(p,bounds,p.points[0].xy,a,sa) || !local_scale(p,bounds,p.points[1].xy,b,sb))return;
-        vec2 direction=b-a;float len=length(direction);if(len<.001)return;
+    } else if(kind==7u) {
+        vec2 direction=ends[1]-ends[0];float len=length(direction);if(len<.001)return;
         vec2 normal=vec2(-direction.y,direction.x)/len;
-        vec2 points[4]=vec2[4](a+normal*(p.extra.x*sa),a-normal*(p.extra.x*sa),
-            b-normal*(p.extra.y*sb),b+normal*(p.extra.y*sb));
+        vec2 points[4]=vec2[4](ends[0]+normal*(p.extra.x*end_scale[0]),ends[0]-normal*(p.extra.x*end_scale[0]),
+            ends[1]-normal*(p.extra.y*end_scale[1]),ends[1]+normal*(p.extra.y*end_scale[1]));
         const int ix[6]=int[6](0,1,2,0,2,3);
         for(uint j=0;j<6;j++)emit_vertex(base+j,points[ix[j]],p.colors[0]);
-    } else if(p.meta.x==9u) {
-        for(uint j=0;j<3;j++) {
-            float x=clamp(p.points[j].x,bounds.x,bounds.z),wx=x+p.points[4].y;
-            float phase=p.points[3].z,seed=p.points[3].w,slice=p.points[4].x;
-            float billow=.73+.16*sin(wx*.053+phase+seed+slice)+.11*cos(wx*.097-phase+slice);
-            float top=p.points[3].y*(.9-.15*slice)*billow;
-            float y=clamp(p.points[3].x-top*(1-p.points[j].y*.5),bounds.y,bounds.w);
-            float rise=clamp((p.points[3].x-y)/top,0,1);
-            float edge=clamp(min(x-p.points[5].x,p.points[5].y-x)/12,0,1);
-            vec4 color=p.colors[0];
-            color.a=min(1,p.points[4].z*(.14+.08*billow)*(1-rise)*(1-rise)*edge);
-            vec2 point;
-            if(!project_effect(plane,p.origin.xy+vec2(x,y),p.origin.y,(uint(p.origin.z)&2u)!=0u,point))return;
-            emit_vertex(base+j,point,color);
-        }
     }
 }

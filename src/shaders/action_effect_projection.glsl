@@ -108,8 +108,10 @@ bool project_effect(int plane, vec2 source, float anchor, bool anchored, out vec
         precise vec4 window;precise float width;
         prepare_effect_sky_window(window,width);
         source += p.sky.xy;
-        int selected=anchored?sky_band_at(anchor+motion.y+p.sky.y,window,width):
-            (settings.sky_meta.y<0?sky_band_at(source.y,window,width):int(settings.sky_meta.y));
+        // One sky_band_at call site: drivers inline each one with its loop.
+        float band_y=anchored?anchor+motion.y+p.sky.y:source.y;
+        int selected=anchored || settings.sky_meta.y<0?sky_band_at(band_y,window,width):
+            int(settings.sky_meta.y);
         SkyBand band=sky_band_with_window(selected,window,width);
         if(band.rows.y<=band.rows.x)return false;
         vec2 q=(source-band.bounds.xy)/(band.bounds.zw-band.bounds.xy);

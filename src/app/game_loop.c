@@ -52,6 +52,7 @@
 #include "platform/sdl/render_sdl.h"
 #include "present/display_geometry.h"
 #include "present/present.h"
+#include "present/preparation_indicator.h"
 #include "present/presentation_frame_generation.h"
 #include "present/presentation_textures.h"
 #include "present/render_comparison.h"
@@ -416,7 +417,13 @@ static void PresentVoxelActivation(VoxelActivation *activation) {
   if (!ArRenderOutput_UseFull(&g_render_device, NULL, NULL) ||
       !ArRenderDevice_Clear(&g_render_device, (ArRenderColorF){0, 0, 0, 1}))
     return;
-  SettingsOverlay_RenderVoxelPreparation(viewport, output);
+  /* The settings menu keeps its own status line; otherwise this is the same
+   * loading screen as boot preparation. */
+  if (SettingsOverlay_IsOpen())
+    SettingsOverlay_RenderVoxelPreparation(viewport, output);
+  else
+    PreparationIndicator_DrawFrame(&g_render_device, output,
+                                   (now - activation->started_ns) / 1000000u);
   if (HostDisplay_PresentCompositedFrame(kHostDisplayPresent_Loading)) {
     activation->last_feedback_ns = SDL_GetTicksNS();
     if (!activation->feedback_frames) {
@@ -545,6 +552,7 @@ static void AppLoop_HandleGraphicsReset(const GameSessionConfig *config, Uint32 
     PresentationTextures_HandleDeviceReset();
   }
   ManualReader_DestroyTextures();
+  PreparationIndicator_ReleaseTextures(&g_render_device);
   HdReplacementHost_ReloadTextures();
   if (!SettingsOverlay_ReloadTextures(config->rom_data, config->rom_size)) {
     SessionFatal_RequestKind(

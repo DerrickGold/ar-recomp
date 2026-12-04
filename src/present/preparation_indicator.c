@@ -227,6 +227,30 @@ static void DrawPlainBar(ArRenderDevice *device, int width, int height, uint64_t
                                kArRenderBlendMode_Alpha);
 }
 
+static void DrawSprites(ArRenderDevice *device, int width, int height, uint64_t elapsed_ms) {
+  if (EnsureAtlasTexture(device)) {
+    PreparationSprite sprites[kPreparationSpriteCapacity];
+    const int count = PreparationIndicator_Layout(width, height, elapsed_ms, sprites);
+    for (int i = 0; i < count; i++)
+      ArRenderDevice_DrawTexture(device, s_indicator.atlas, &sprites[i].source,
+                                 &sprites[i].destination);
+  } else {
+    DrawPlainBar(device, width, height, elapsed_ms);
+  }
+}
+
+void PreparationIndicator_DrawFrame(ArRenderDevice *device, ArRenderExtentI output,
+                                    uint64_t elapsed_ms) {
+  if (!device || output.width <= 0 || output.height <= 0) return;
+  DrawSprites(device, output.width, output.height, elapsed_ms);
+}
+
+void PreparationIndicator_ReleaseTextures(ArRenderDevice *device) {
+  if (device) ArRenderDevice_DestroyTexture(device, s_indicator.atlas);
+  s_indicator.atlas = ArRenderTexture_Invalid();
+  s_indicator.atlas_failed = false;
+}
+
 static void Draw(ArRenderDevice *device, uint64_t elapsed_ms) {
   ArRenderTargetState state;
   if (!ArRenderDevice_CaptureTargetState(device, &state)) return;
@@ -235,15 +259,7 @@ static void Draw(ArRenderDevice *device, uint64_t elapsed_ms) {
   if (!ArRenderTexture_IsValid(state.target) && ArRenderDevice_UseOutputCoordinates(device) &&
       ArRenderDevice_GetOutputSize(device, &width, &height) && width > 0 && height > 0 &&
       ArRenderDevice_Clear(device, (ArRenderColorF){0, 0, 0, 1})) {
-    if (EnsureAtlasTexture(device)) {
-      PreparationSprite sprites[kPreparationSpriteCapacity];
-      const int count = PreparationIndicator_Layout(width, height, elapsed_ms, sprites);
-      for (int i = 0; i < count; i++)
-        ArRenderDevice_DrawTexture(device, s_indicator.atlas, &sprites[i].source,
-                                   &sprites[i].destination);
-    } else {
-      DrawPlainBar(device, width, height, elapsed_ms);
-    }
+    DrawSprites(device, width, height, elapsed_ms);
     CaptureFrame(elapsed_ms);
     ArRenderDevice_Present(device);
   }
@@ -284,7 +300,5 @@ void PreparationIndicator_End(ArRenderDevice *device) {
       PreparationIndicator_Tick(device);
     }
   }
-  if (device) ArRenderDevice_DestroyTexture(device, s_indicator.atlas);
-  s_indicator.atlas = ArRenderTexture_Invalid();
-  s_indicator.atlas_failed = false;
+  PreparationIndicator_ReleaseTextures(device);
 }

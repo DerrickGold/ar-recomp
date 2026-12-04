@@ -4498,7 +4498,7 @@ if(BUILD_TESTING)
         src/platform/sdl/action_scene_pass_sdl.c
         src/render/gpu_compile_log.c
         src/platform/sdl/diorama_frame_generation_sdl.c
-        src/app/frame_trace.c src/platform/sdl/diagnostic_writer_sdl.c
+        src/app/frame_trace.c src/host/atomic_replace.c src/platform/sdl/diagnostic_writer_sdl.c
         src/platform/sdl/action_effect_source_sdl.c
         src/platform/sdl/gpu_block_motion_sdl.c
         src/platform/sdl/gpu_global_motion_sdl.c

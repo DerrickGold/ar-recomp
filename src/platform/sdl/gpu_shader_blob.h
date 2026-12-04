@@ -28,6 +28,67 @@ typedef struct {
   unsigned int dxil_size;
 } GpuShaderBlobs;
 
+/* One driver build. During an observed preparation (the loading screen) it
+ * runs on a worker thread while this render-owner thread keeps the observer
+ * going: a driver can spend seconds on one pipeline, and the loading screen
+ * would otherwise freeze for all of it. SDL GPU shader and pipeline creation
+ * lock the device caches they share; the Voxel depth preparation already
+ * builds on its own worker. A failed build's SDL error is carried back. */
+typedef struct GpuShaderBlobBuild {
+  void *(*create)(const struct GpuShaderBlobBuild *build);
+  SDL_GPUDevice *device;
+  const void *info;
+  void *result;
+  Uint64 elapsed_ns; /* the build alone, without the observer's frames */
+  SDL_AtomicInt done;
+  char error[256];
+} GpuShaderBlobBuild;
+
+static inline void GpuShaderBlob_TimedBuild(GpuShaderBlobBuild *build) {
+  const Uint64 started = SDL_GetTicksNS();
+  build->result = build->create(build);
+  build->elapsed_ns = SDL_GetTicksNS() - started;
+}
+
+static inline int SDLCALL GpuShaderBlob_BuildWorker(void *data) {
+  GpuShaderBlobBuild *build = data;
+  GpuShaderBlob_TimedBuild(build);
+  if (!build->result) SDL_strlcpy(build->error, SDL_GetError(), sizeof build->error);
+  SDL_SetAtomicInt(&build->done, 1);
+  return 0;
+}
+
+static inline void *GpuShaderBlob_RunBuild(GpuShaderBlobBuild *build) {
+  SDL_Thread *thread = NULL;
+  if (GpuCompileLog_HasObserver()) {
+    SDL_SetAtomicInt(&build->done, 0);
+    thread = SDL_CreateThread(GpuShaderBlob_BuildWorker, "gpu-build", build);
+  }
+  if (!thread) {
+    GpuShaderBlob_TimedBuild(build);
+    return build->result;
+  }
+  while (!SDL_GetAtomicInt(&build->done)) {
+    GpuCompileLog_Heartbeat();
+    SDL_Delay(4);
+  }
+  SDL_WaitThread(thread, NULL);
+  if (!build->result) SDL_SetError("%s", build->error);
+  return build->result;
+}
+
+static inline void *GpuShaderBlob_CreateShaderBuild(const GpuShaderBlobBuild *build) {
+  return SDL_CreateGPUShader(build->device, build->info);
+}
+
+static inline void *GpuShaderBlob_CreateComputeBuild(const GpuShaderBlobBuild *build) {
+  return SDL_CreateGPUComputePipeline(build->device, build->info);
+}
+
+static inline void *GpuShaderBlob_CreateGraphicsBuild(const GpuShaderBlobBuild *build) {
+  return SDL_CreateGPUGraphicsPipeline(build->device, build->info);
+}
+
 static inline const char *GpuShaderBlob_FormatName(
     SDL_GPUShaderFormat format) {
   switch (format) {
@@ -83,9 +144,10 @@ static inline SDL_GPUShader *GpuShaderBlob_CreateWithStorage(
   info.num_uniform_buffers = num_uniform_buffers;
   info.num_storage_buffers = num_storage_buffers;
 
-  const Uint64 started = SDL_GetTicksNS();
-  SDL_GPUShader *shader = SDL_CreateGPUShader(device, &info);
-  GpuCompileLog_Record(label, "shader", SDL_GetTicksNS() - started, shader != NULL);
+  GpuShaderBlobBuild build = {
+      .create = GpuShaderBlob_CreateShaderBuild, .device = device, .info = &info};
+  SDL_GPUShader *shader = GpuShaderBlob_RunBuild(&build);
+  GpuCompileLog_Record(label, "shader", build.elapsed_ns, shader != NULL);
   if (!shader)
     RuntimeLog_Printf("[gpu-fx] %s shader compile failed (%s): %s\n", label,
             GpuShaderBlob_FormatName(info.format), SDL_GetError());
@@ -127,9 +189,10 @@ static inline SDL_GPUComputePipeline *GpuShaderBlob_CreateCompute(SDL_GPUDevice 
     info.code = blobs->msl; info.code_size = blobs->msl_size;
     info.format = SDL_GPU_SHADERFORMAT_MSL; info.entrypoint = "main0";
   } else return NULL;
-  const Uint64 started = SDL_GetTicksNS();
-  SDL_GPUComputePipeline *pipeline = SDL_CreateGPUComputePipeline(device, &info);
-  GpuCompileLog_Record(label, "compute", SDL_GetTicksNS() - started, pipeline != NULL);
+  GpuShaderBlobBuild build = {
+      .create = GpuShaderBlob_CreateComputeBuild, .device = device, .info = &info};
+  SDL_GPUComputePipeline *pipeline = GpuShaderBlob_RunBuild(&build);
+  GpuCompileLog_Record(label, "compute", build.elapsed_ns, pipeline != NULL);
   return pipeline;
 }
 
@@ -138,9 +201,10 @@ static inline SDL_GPUComputePipeline *GpuShaderBlob_CreateCompute(SDL_GPUDevice 
 static inline SDL_GPUGraphicsPipeline *GpuShaderBlob_CreateGraphicsPipeline(
     SDL_GPUDevice *device, const SDL_GPUGraphicsPipelineCreateInfo *info,
     const char *label) {
-  const Uint64 started = SDL_GetTicksNS();
-  SDL_GPUGraphicsPipeline *pipeline = SDL_CreateGPUGraphicsPipeline(device, info);
-  GpuCompileLog_Record(label, "graphics", SDL_GetTicksNS() - started, pipeline != NULL);
+  GpuShaderBlobBuild build = {
+      .create = GpuShaderBlob_CreateGraphicsBuild, .device = device, .info = info};
+  SDL_GPUGraphicsPipeline *pipeline = GpuShaderBlob_RunBuild(&build);
+  GpuCompileLog_Record(label, "graphics", build.elapsed_ns, pipeline != NULL);
   return pipeline;
 }
 

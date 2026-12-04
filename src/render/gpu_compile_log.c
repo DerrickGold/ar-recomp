@@ -75,6 +75,14 @@ void GpuCompileLog_BeginPreparation(GpuCompileLogObserver observer, void *contex
       .preparing = true, .observer = observer, .observer_context = context};
 }
 
+bool GpuCompileLog_HasObserver(void) {
+  return s_log.preparing && s_log.observer;
+}
+
+void GpuCompileLog_Heartbeat(void) {
+  if (s_log.preparing && s_log.observer) s_log.observer(s_log.observer_context);
+}
+
 void GpuCompileLog_EndPreparation(void) {
   if (s_log.builds) {
     RuntimeLog_Printf("[gpu-compile] preparation: %u builds, %.1f ms total, %u failed, "

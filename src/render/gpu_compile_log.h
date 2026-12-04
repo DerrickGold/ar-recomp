@@ -24,6 +24,11 @@ void GpuCompileLog_Record(const char *label, const char *stage, uint64_t elapsed
 typedef void (*GpuCompileLogObserver)(void *context);
 void GpuCompileLog_BeginPreparation(GpuCompileLogObserver observer, void *context);
 void GpuCompileLog_EndPreparation(void);
+/* Whether this thread's preparation has an observer that should keep running
+ * while one build blocks, and a call to run it. A driver can spend seconds on
+ * one pipeline; the builder runs it on a worker and beats meanwhile. */
+bool GpuCompileLog_HasObserver(void);
+void GpuCompileLog_Heartbeat(void);
 /* Count all late builds, including successes too fast to log individually. */
 unsigned GpuCompileLog_LateBuildCount(void);
 /* Report and reset the late-build totals at session shutdown. */
