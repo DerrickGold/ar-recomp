@@ -67,8 +67,12 @@ content while retaining the original.
 
 Use the Windows portable ZIP, Linux AppImage (including Steam Deck), or the
 macOS ARM64 portable ZIP on Apple Silicon. The Windows and macOS ZIPs ship
-`recomplauncher.json` beside the Builder, and Linux AppImages embed it. Play
-opens the Builder, where you can build from your ROM, rebuild after an update,
+`recomplauncher.json` beside the Builder, Linux AppImages embed it, and Linux
+browser Builder archives include it beside `run-build.sh`. Every copy uses the
+same list of Windows, macOS, and Linux entry points. The browser archive starts
+through `run-build.sh`, which forwards the launcher's ROMs, launch options, and
+play-session lifetime to the Builder. Play opens the Builder, where you can
+build from your ROM, rebuild after an update,
 or run the existing game. The Builder waits while the game runs and returns
 its exit status when it closes. RecompLauncher uses the generated
 `ActRaiserRecomp` folder for saves and game logs.

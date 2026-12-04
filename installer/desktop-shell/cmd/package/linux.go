@@ -146,21 +146,15 @@ func stageLinuxProfile(app, source string) error {
 	if err != nil {
 		return err
 	}
-	var profile, start map[string]json.RawMessage
+	var profile map[string]json.RawMessage
 	if err := json.Unmarshal(data, &profile); err != nil {
 		return fmt.Errorf("read RecompLauncher profile: %w", err)
 	}
-	if err := json.Unmarshal(profile["start"], &start); err != nil || start == nil {
+	var start struct {
+		Program []string `json:"program"`
+	}
+	if err := json.Unmarshal(profile["start"], &start); err != nil || len(start.Program) == 0 {
 		return fmt.Errorf("RecompLauncher profile needs a start object")
 	}
-	start["program"] = json.RawMessage(`["ActRaiserRecompBuilder.AppImage"]`)
-	profile["start"], err = json.Marshal(start)
-	if err != nil {
-		return err
-	}
-	data, err = json.MarshalIndent(profile, "", "  ")
-	if err != nil {
-		return err
-	}
-	return os.WriteFile(filepath.Join(app, "recomplauncher.json"), append(data, '\n'), 0644)
+	return os.WriteFile(filepath.Join(app, "recomplauncher.json"), data, 0644)
 }

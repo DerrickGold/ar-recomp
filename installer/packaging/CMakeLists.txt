@@ -391,12 +391,15 @@ endif()
 configure_file(README.txt.in ${CMAKE_BINARY_DIR}/README.txt @ONLY)
 
 # ── Install layout: minimal root, everything else under utils/ ───────────────
-# The root a user sees holds only the instructions and the one build script.
+# The root holds the instructions, build script, and launcher profile on Linux.
 # The whole buildable project, the toolchain, and SDL live under utils/ so the
 # folder is not intimidating. `snesbuild` finds its bundled zig/SDL beside its
 # own executable (utils/tools/), and the build script points `--root` at utils/.
 install(PROGRAMS ${CMAKE_CURRENT_SOURCE_DIR}/${_run_script} DESTINATION .)
 install(FILES ${CMAKE_BINARY_DIR}/README.txt DESTINATION .)
+if(SNESBUILD_GOOS STREQUAL "linux")
+    install(FILES "${INSTALLER_MODULE_DIR}/desktop-shell/recomplauncher.json" DESTINATION .)
+endif()
 
 # The authored part of utils/ is shared with the Android Builder's payload.
 include(${CMAKE_CURRENT_SOURCE_DIR}/utils-content.cmake)
@@ -424,11 +427,13 @@ if(SNESBUILD_SDL3_BUNDLED)
 endif()
 
 # ── Post-package leak gate ───────────────────────────────────────────────────
-# Reviewed top-level entries only (root holds just the script + README + the
-# utils/ tree); no first-party file may contain a build-machine path.
+# Reviewed top-level entries only; no first-party file may contain a build-machine path.
 # Third-party payloads (bundled toolchain/SDL, upstream stb) are exempt from
 # the string scan.
 set(SNESBUILD_ALLOWED_TOPLEVEL "${_run_script_name}" README.txt utils)
+if(SNESBUILD_GOOS STREQUAL "linux")
+    list(APPEND SNESBUILD_ALLOWED_TOPLEVEL recomplauncher.json)
+endif()
 set(SNESBUILD_SCAN_EXEMPT_DIRS utils/tools/toolchain utils/tools/sdl3 utils/third_party)
 set(SNESBUILD_RUNTIME_ARCHIVE_RELATIVE
     "utils/snesrecomp-go/runtime/lib/${_runtime_zig_target}/${_runtime_archive_name}")

@@ -1,6 +1,7 @@
 {
   "$schema": "https://recomplauncher.com/schema/recomplauncher.json",
   "format": 1,
+  "repo": "DerrickGold/ar-recomp",
   "name": "ActRaiser Recomp",
   "inputs": [
     {
@@ -47,7 +48,12 @@
     }
   ],
   "start": {
-    "program": ["ActRaiserRecompBuilder.exe"],
+    "program": [
+      "ActRaiserRecompBuilder.exe",
+      "ActRaiserRecompBuilder.app/Contents/MacOS/ActRaiserRecompBuilder",
+      "run-build.sh",
+      "ActRaiserRecompBuilder.AppImage"
+    ],
     "args": ["--play-session", "--output-dir={install}/ActRaiserRecomp", "--mods-dir={install}/mods", "--build-on-first-run",
       "--rom={input:rom}", "--rom={input:rom-jp}", "--rom={input:rom-eu-en}",
       "--rom={input:rom-de}", "--rom={input:rom-fr}", "--rom={input:rom-ar2-us}"]

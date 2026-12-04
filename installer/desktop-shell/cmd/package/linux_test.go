@@ -27,7 +27,6 @@ func TestLinuxAppImageProfileUsesSharedLauncherOptions(t *testing.T) {
 		return profile
 	}
 	want := readProfile(source)
-	want["start"].(map[string]any)["program"] = []any{"ActRaiserRecompBuilder.AppImage"}
 	if got := readProfile(filepath.Join(app, "recomplauncher.json")); !reflect.DeepEqual(got, want) {
 		t.Fatalf("Linux launcher profile differs from the shared profile: %v", got)
 	}

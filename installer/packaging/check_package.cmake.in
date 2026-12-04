@@ -124,6 +124,9 @@ foreach(_package IN LISTS CPACK_PACKAGE_FILES)
         endif()
     endforeach()
     if("@SNESBUILD_GOOS@" STREQUAL "linux")
+        if(NOT EXISTS "${_root}/recomplauncher.json")
+            message(FATAL_ERROR "RecompLauncher check: ${_package} is missing recomplauncher.json")
+        endif()
         foreach(_sdl_file IN ITEMS
                 "include/SDL3/SDL.h" "include/SDL3_ttf/SDL_ttf.h"
                 "lib/libSDL3.so" "lib/libSDL3.so.0"

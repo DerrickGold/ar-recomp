@@ -29,9 +29,20 @@ echo "Opening the local ActRaiser Recomp builder..."
 echo "If the browser does not open, use the private URL shown below."
 echo
 
+if [ "${RECOMPLAUNCHER:-}" = 1 ]; then
+    if [ "${RECOMPLAUNCHER_MODE:-}" = bigpicture ]; then
+        set -- --big-screen "$@"
+    fi
+    exec "$UTILS/tools/actraiser-builder" gui \
+        --root "$UTILS" \
+        --output-dir "$ROOT/ActRaiserRecomp" \
+        --snesbuild "$UTILS/tools/snesbuild" \
+        --allow-stubs --standalone-output "$@"
+fi
+
 "$UTILS/tools/actraiser-builder" gui \
     --root "$UTILS" \
     --output-dir "$ROOT" \
     --snesbuild "$UTILS/tools/snesbuild" \
-    --allow-stubs \
+    --allow-stubs "$@" \
     || fail "The builder stopped unexpectedly. Share the messages above when asking for help."

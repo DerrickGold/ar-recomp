@@ -22,6 +22,7 @@ func TestLocalizationPackageGate(t *testing.T) {
 		t.Fatal(err)
 	}
 	files := []string{
+		"recomplauncher.json",
 		"utils/build-inputs.sha256",
 		"utils/docs/README.md", "utils/docs/manual.md", "utils/docs/builder-workshop.md",
 		"utils/docs/android.md", "utils/docs/actraiser-1/README.md", "utils/docs/actraiser-1/action-environments.md",
@@ -54,7 +55,7 @@ func TestLocalizationPackageGate(t *testing.T) {
 	}
 	configured := strings.NewReplacer(
 		"@SNESBUILD_LEAK_PATTERNS@", "/invented/build/machine",
-		"@SNESBUILD_ALLOWED_TOPLEVEL@", "utils",
+		"@SNESBUILD_ALLOWED_TOPLEVEL@", "utils;recomplauncher.json",
 		"@SNESBUILD_SCAN_EXEMPT_DIRS@", "utils/tools",
 		"@SNESBUILD_RUNTIME_ARCHIVE_RELATIVE@", "utils/runtime.a",
 		"@SNESBUILD_RUNTIME_SOURCE_PATHS@", "utils/snesrecomp-go/runtime/src",
@@ -69,6 +70,7 @@ func TestLocalizationPackageGate(t *testing.T) {
 	}{
 		{name: "valid"},
 		{name: "valid Linux", goos: "linux"},
+		{name: "missing Linux launcher profile", goos: "linux", omit: "recomplauncher.json"},
 		{name: "missing private runtime", omit: "utils/runtime_module.a"},
 		{name: "missing build identity", omit: "utils/build-inputs.sha256"},
 		{name: "invalid build identity", corruptIdentity: true},
@@ -168,6 +170,10 @@ func TestLocalizationPackageGate(t *testing.T) {
 			} else if tc.omit == "utils/build-inputs.sha256" || tc.corruptIdentity {
 				if !strings.Contains(string(output), "builder identity check") {
 					t.Fatalf("wrong identity rejection: %s", output)
+				}
+			} else if tc.omit == "recomplauncher.json" {
+				if !strings.Contains(string(output), "RecompLauncher check:") {
+					t.Fatalf("wrong launcher profile rejection: %s", output)
 				}
 			} else if tc.omit == "utils/runtime_module.a" {
 				if !strings.Contains(string(output), "runner SDK check: missing isolated module archive") {

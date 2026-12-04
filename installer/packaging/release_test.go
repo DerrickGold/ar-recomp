@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"runtime"
+	"slices"
 	"strings"
 	"testing"
 
@@ -22,6 +23,9 @@ func TestLauncherROMRequirementsAndChecksums(t *testing.T) {
 		t.Fatal(err)
 	}
 	var manifest struct {
+		Format int
+		Repo   string
+		Start  struct{ Program []string }
 		Inputs []struct {
 			ID, SHA256 string
 			Optional   bool
@@ -33,6 +37,19 @@ func TestLauncherROMRequirementsAndChecksums(t *testing.T) {
 	}
 	if err := json.Unmarshal(profile, &manifest); err != nil {
 		t.Fatal(err)
+	}
+	if manifest.Format != 1 || manifest.Repo != "DerrickGold/ar-recomp" {
+		t.Fatalf("launcher profile has the wrong format or project: %d, %q", manifest.Format, manifest.Repo)
+	}
+	for _, program := range []string{"ActRaiserRecompBuilder.exe", macOSBuilderProgram, "run-build.sh", "ActRaiserRecompBuilder.AppImage"} {
+		if !slices.Contains(manifest.Start.Program, program) {
+			t.Errorf("launcher profile is missing the desktop entry point %s", program)
+		}
+	}
+	// A browser archive may contain the generated game's AppImage after a build.
+	// Keep its Builder script ahead of AppImage filename rebinding.
+	if slices.Index(manifest.Start.Program, "run-build.sh") > slices.Index(manifest.Start.Program, "ActRaiserRecompBuilder.AppImage") {
+		t.Error("the browser archive must continue to start its Builder after building the game")
 	}
 	files := map[string]string{
 		"rom": "ar.sfc", "rom-jp": "ar-jp.sfc", "rom-eu-en": "ar-eu.sfc",
@@ -472,6 +489,97 @@ func TestDesktopReleaseUsesFinalPayloadVersion(t *testing.T) {
 
 const macOSBuilderProgram = "ActRaiserRecompBuilder.app/Contents/MacOS/ActRaiserRecompBuilder"
 
+func TestLinuxBrowserLauncherForwardsSharedProfile(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("POSIX launcher script")
+	}
+	root := filepath.Join(t.TempDir(), "browser Builder")
+	tools := filepath.Join(root, "utils", "tools")
+	for _, relative := range []string{
+		"sdl3/include/SDL3/SDL.h", "sdl3/include/SDL3_ttf/SDL_ttf.h",
+		"sdl3/lib/libSDL3.so", "sdl3/lib/libSDL3.so.0",
+		"sdl3/lib/libSDL3_ttf.so", "sdl3/lib/libSDL3_ttf.so.0",
+	} {
+		name := filepath.Join(tools, relative)
+		if err := os.MkdirAll(filepath.Dir(name), 0700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(name, []byte("SDK fixture"), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	stub := "#!/bin/sh\nprintf '%s\\n' \"$@\" > \"$ARGUMENTS_FILE\"\nexit \"$BUILDER_EXIT_CODE\"\n"
+	if err := os.WriteFile(filepath.Join(tools, "actraiser-builder"), []byte(stub), 0700); err != nil {
+		t.Fatal(err)
+	}
+	script, err := os.ReadFile(filepath.Join("scripts", "run-build.sh"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(root, "run-build.sh"), script, 0700); err != nil {
+		t.Fatal(err)
+	}
+	profile, err := os.ReadFile(filepath.Join("..", "desktop-shell", "recomplauncher.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var manifest struct{ Start struct{ Args []string } }
+	if err := json.Unmarshal(profile, &manifest); err != nil {
+		t.Fatal(err)
+	}
+	var launchArgs []string
+	for _, argument := range manifest.Start.Args {
+		argument = strings.ReplaceAll(argument, "{install}", root)
+		argument = strings.ReplaceAll(argument, "{input:rom}", filepath.Join(root, "My USA ROM.sfc"))
+		if !strings.Contains(argument, "{input:") {
+			launchArgs = append(launchArgs, argument)
+		}
+	}
+	for _, test := range []struct {
+		name, mode string
+		launcher   bool
+		exitCode   int
+	}{
+		{name: "standalone"},
+		{name: "launcher-desktop", launcher: true, mode: "desktop"},
+		{name: "launcher-bigpicture", launcher: true, mode: "bigpicture"},
+		{name: "launcher-game-failure", launcher: true, mode: "desktop", exitCode: 23},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			argumentsFile := filepath.Join(root, "arguments.txt")
+			args := []string{filepath.Join(root, "run-build.sh")}
+			launcher := ""
+			if test.launcher {
+				launcher = "1"
+				args = append(args, launchArgs...)
+			}
+			cmd := exec.Command("sh", args...)
+			cmd.Dir = t.TempDir()
+			cmd.Env = append(os.Environ(), "RECOMPLAUNCHER="+launcher, "RECOMPLAUNCHER_MODE="+test.mode,
+				"ARGUMENTS_FILE="+argumentsFile, fmt.Sprintf("BUILDER_EXIT_CODE=%d", test.exitCode))
+			output, err := cmd.CombinedOutput()
+			if cmd.ProcessState == nil || cmd.ProcessState.ExitCode() != test.exitCode {
+				t.Fatalf("expected exit %d: %v\n%s", test.exitCode, err, output)
+			}
+			data, err := os.ReadFile(argumentsFile)
+			if err != nil {
+				t.Fatal(err)
+			}
+			forwarded := strings.Split(strings.TrimSuffix(string(data), "\n"), "\n")
+			if forwarded[0] != "gui" || !slices.Contains(forwarded, filepath.Join(root, "utils")) {
+				t.Fatalf("the script must start the packaged Builder from any working directory: %q", forwarded)
+			}
+			if slices.Contains(forwarded, "--standalone-output") != test.launcher ||
+				slices.Contains(forwarded, "--big-screen") != (test.mode == "bigpicture") {
+				t.Fatalf("wrong data layout or view for %s: %q", test.name, forwarded)
+			}
+			if test.launcher && !slices.Equal(forwarded[len(forwarded)-len(launchArgs):], launchArgs) {
+				t.Fatalf("launcher ROM paths and options were changed: %q", forwarded)
+			}
+		})
+	}
+}
+
 func testDesktopReleaseUsesFinalPayloadVersion(t *testing.T, platform, kind, filename string) {
 	t.Helper()
 	cmake := releaseCMake(t)
@@ -572,10 +680,12 @@ func checkReleaseLauncherProfile(t *testing.T, directory, program string) {
 		return profile
 	}
 	want := readProfile(filepath.Join("..", "desktop-shell", "recomplauncher.json"))
-	want["start"].(map[string]any)["program"] = []any{program}
 	got := readProfile(filepath.Join(directory, "recomplauncher.json"))
 	if !reflect.DeepEqual(got, want) {
-		t.Fatalf("expected the shared launcher profile with start.program %q, got %v", program, got)
+		t.Fatalf("expected the shared cross-platform launcher profile, got %v", got)
+	}
+	if !slices.Contains(got["start"].(map[string]any)["program"].([]any), any(program)) {
+		t.Fatalf("launcher profile does not list the packaged entry point %s", program)
 	}
 	if info, err := os.Stat(filepath.Join(directory, filepath.FromSlash(program))); err != nil || !info.Mode().IsRegular() {
 		t.Fatalf("launcher program %s is missing from the archive: %v", program, err)
@@ -654,7 +764,7 @@ func TestPortableReleaseBundlesWrapExistingArtifacts(t *testing.T) {
 			}
 			bundledArtifact := filepath.Join(bundle, test.artifact)
 			bundledPayload := bundledArtifact
-			if test.kind == "windows" {
+			if test.kind != "macos" {
 				checkReleaseLauncherProfile(t, bundle, test.artifact)
 			} else if test.kind == "macos" {
 				checkReleaseLauncherProfile(t, bundle, macOSBuilderProgram)
