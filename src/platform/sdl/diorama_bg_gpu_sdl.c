@@ -14,6 +14,7 @@
 enum { kTextureWidth = 256,
     kTextureHeight = (SR_PPU_BG_PACKET_WORDS + kTextureWidth - 1) / kTextureWidth };
 _Static_assert(SR_PPU_BG_PACKET_ARENA_BASE == 8456, "Update ppu_bg_capture shader layout");
+_Static_assert(SR_PPU_BG_PACKET_WORDS == 1266152, "Update kPacketWords in ppu_bg_capture shaders");
 
 static struct {
   SDL_Renderer *renderer;
@@ -104,12 +105,25 @@ static void ReleaseNative(void) {
   memset(s_bg.native_planes, 0, sizeof(s_bg.native_planes));
 }
 
-static bool EnsureNative(ArRenderDevice *device) {
+/* Which decoder runs unless AR_GPU_BG_DECODE (native|fragment) says otherwise.
+ * Android GPUs are tile-based and favour fragment work, as Qualcomm's and Arm's
+ * guides advise; the compute decoder intermittently hung an Adreno 730 with
+ * VK_ERROR_DEVICE_LOST while the fragment one ran clean. Desktop keeps compute,
+ * which is stable there and cheaper on the CPU. */
+static bool NativeDecodeWanted(void) {
   const char *mode = getenv("AR_GPU_BG_DECODE");
+  if (mode && mode[0]) return strcmp(mode, "native") == 0;
+#ifdef __ANDROID__
+  return false;
+#else
+  return true;
+#endif
+}
+
+static bool EnsureNative(ArRenderDevice *device) {
   const ArSdlRenderBackend *backend = device->context;
   // Native submissions must be ordered with all prior Renderer consumers.
-  if ((mode && strcmp(mode, "native")) || !backend->output_window || !backend->gpu_device)
-    return false;
+  if (!NativeDecodeWanted() || !backend->output_window || !backend->gpu_device) return false;
   s_bg.gpu = backend->gpu_device;
   const SDL_GPUTextureUsageFlags usage = SDL_GPU_TEXTUREUSAGE_SAMPLER |
       SDL_GPU_TEXTUREUSAGE_COLOR_TARGET | SDL_GPU_TEXTUREUSAGE_COMPUTE_STORAGE_WRITE;
@@ -268,9 +282,28 @@ bool DioramaBgGpu_Prepare(ArRenderDevice *device) {
   return Ensure(device);
 }
 
+/* Header and row metadata hold every offset the decoder follows. */
+static uint64_t HashPacketOffsets(const SrPpuBgPacket *p) {
+  uint64_t hash = 1469598103934665603ull;
+  for (unsigned i = 0; i < SR_PPU_BG_PACKET_ARENA_BASE; ++i)
+    hash = (hash ^ p->words[i]) * 1099511628211ull;
+  return hash;
+}
+
+/* The GPU decodes the uploaded copy, but validation read the source packet.
+ * If the source changes in between, the GPU may follow unvalidated offsets
+ * (ppu_bg_capture bounds every read, so this cannot fault). Say so. */
+static void ReportPacketChanged(void) {
+  static unsigned reports;
+  if (reports < 3 || reports % 600 == 0)
+    SDL_Log("[gpu-bg-decode] packet offsets changed between validation and upload (%u)",
+            reports + 1);
+  ++reports;
+}
+
 static uint32_t ResolveNative(ArRenderDevice *device, const SrPpuBgPacket *p,
-    uint32_t requested, ArRenderTexture textures[kDioramaPlane_Count],
-    ArRenderTexture *skybox, uint32_t *changed) {
+    uint64_t validated_hash, uint32_t requested,
+    ArRenderTexture textures[kDioramaPlane_Count], ArRenderTexture *skybox, uint32_t *changed) {
   unsigned widths[3], heights[3], bands[3] = {0};
   for (unsigned bg = 0; bg < 3; ++bg) {
     if (!(requested & SourceMask(bg))) continue;
@@ -303,6 +336,7 @@ static uint32_t ResolveNative(ArRenderDevice *device, const SrPpuBgPacket *p,
     for (unsigned i = 0; i < words; ++i) data[i] = SDL_Swap32LE(p->words[i]);
 #endif
     SDL_UnmapGPUTransferBuffer(s_bg.gpu, s_bg.upload);
+    if (HashPacketOffsets(p) != validated_hash) ReportPacketChanged();
     PerformanceMetrics_End(transfer);
     const PerformanceScope pending = PerformanceMetrics_Begin(kPerformance_BgSubmitPending);
     const bool submitted = ArSdlRenderBackend_SubmitPending(device);
@@ -352,6 +386,7 @@ static uint32_t Resolve(ArRenderDevice *device, const SrPpuBgPacket *p, OwnedBgP
   if (retained) *retained = NULL;
   if (!p || !textures || !p->words[2]) return 0;
   const PerformanceScope validation = PerformanceMetrics_Begin(kPerformance_BgValidate);
+  const uint64_t validated_hash = HashPacketOffsets(p);
   const bool valid = p->words[0] && p->words[1] && SrPpuBgPacket_Valid(p);
   PerformanceMetrics_End(validation);
   if (!valid) return 0;
@@ -383,7 +418,8 @@ static uint32_t Resolve(ArRenderDevice *device, const SrPpuBgPacket *p, OwnedBgP
   const bool dirty = (dirty_mask & requested) != 0 || (requested & ~s_bg.valid_mask) != 0;
   if (s_bg.gpu) {
     s_bg.valid_mask &= ~dirty_mask;
-    const uint32_t resolved = ResolveNative(device, p, requested, textures, skybox, changed);
+    const uint32_t resolved = ResolveNative(device, p, validated_hash, requested, textures,
+        skybox, changed);
     if (!resolved) {
       SDL_Log("[gpu-bg-decode] native resolve failed: %s", SDL_GetError());
       s_bg.valid_mask = 0;

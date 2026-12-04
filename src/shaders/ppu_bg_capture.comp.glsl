@@ -8,7 +8,9 @@ layout(rgba8, set = 1, binding = 0) writeonly uniform image2D lowBand;
 layout(rgba8, set = 1, binding = 1) writeonly uniform image2D highBand;
 layout(rgba8, set = 1, binding = 2) writeonly uniform image2D farBand;
 layout(std140, set = 2, binding = 0) uniform Context { uvec4 plane; } settings;
-uint word(uint index) { return packet.words[index]; }
+// Matches SR_PPU_BG_PACKET_WORDS; reads past the packet return 0.
+const uint kPacketWords = 1266152u;
+uint word(uint index) { return index < kPacketWords ? packet.words[index] : 0u; }
 #include "ppu_bg_capture_common.glsl"
 void main() {
     uvec2 p = gl_GlobalInvocationID.xy;
