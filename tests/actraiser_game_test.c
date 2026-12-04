@@ -31,27 +31,41 @@ static void TestActionMapDomain(void) {
 }
 
 static void TestSimSpriteRangePolicy(void) {
+  int top, bottom;
+  ActRaiser_TownAxisMargins(7, kActRaiserTownCameraMaximumY, 54, &top, &bottom);
+  CHECK(top == 7 && bottom == 54);
+  ActRaiser_TownAxisMargins(kActRaiserTownCameraMaximumY - 3,
+      kActRaiserTownCameraMaximumY, 54, &top, &bottom);
+  CHECK(top == 54 && bottom == 3);
+  ActRaiser_TownAxisMargins(0xffff, kActRaiserTownCameraMaximumY, 54, &top, &bottom);
+  CHECK(top == 54 && bottom == 0);
+
   ActRaiserSimSpriteRangePolicy policy =
-      ActRaiser_ResolveSimSpriteRangePolicy(true, 256, false, 0);
+      ActRaiser_ResolveSimSpriteRangePolicy(true, 256, false, 0, 0);
   CHECK(policy.real_oam_horizontal == 0);
   CHECK(policy.extended_horizontal == 256);
   CHECK(policy.extended_vertical == 256);
   CHECK(policy.lifetime_horizontal == 256);
   CHECK(policy.lifetime_vertical == 256);
 
-  policy = ActRaiser_ResolveSimSpriteRangePolicy(true, 64, true, 120);
+  policy = ActRaiser_ResolveSimSpriteRangePolicy(true, 64, true, 120, 54);
+  CHECK(policy.real_oam_vertical == 0);
   CHECK(policy.real_oam_horizontal == 120);
   CHECK(policy.extended_horizontal == 120);
   CHECK(policy.extended_vertical == 64);
   CHECK(policy.lifetime_horizontal == 64);
   CHECK(policy.lifetime_vertical == 64);
 
-  policy = ActRaiser_ResolveSimSpriteRangePolicy(false, 256, true, 72);
+  policy = ActRaiser_ResolveSimSpriteRangePolicy(false, 256, true, 72, 0);
   CHECK(policy.real_oam_horizontal == 72);
   CHECK(policy.extended_horizontal == 72);
   CHECK(policy.extended_vertical == 0);
   CHECK(policy.lifetime_horizontal == 72);
   CHECK(policy.lifetime_vertical == 0);
+
+  policy = ActRaiser_ResolveSimSpriteRangePolicy(false, 256, true, 0, 54);
+  CHECK(policy.real_oam_vertical == 54 && policy.extended_vertical == 54);
+  CHECK(policy.lifetime_vertical == 54 && policy.lifetime_horizontal == 0);
 }
 
 static void TestSimulationTownScope(void) {

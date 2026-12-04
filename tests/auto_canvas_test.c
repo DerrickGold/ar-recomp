@@ -14,6 +14,7 @@ static void TestGeometry(void) {
     bool crt;
     int columns, rows;
   } cases[] = {
+    {1080,1200,false,0,30}, {1080,1200,true,0,54},
     {1080,1080,true,0,37}, {1240,1080,true,0,18},
     {1080,1080,false,0,16}, {1240,1080,false,1,0},
     {1920,1080,true,43,0}, {1920,1080,false,72,0},
@@ -30,6 +31,13 @@ static void TestGeometry(void) {
     assert(canvas.extra_rows == cases[i].rows);
     assert(!canvas.extra_columns || !canvas.extra_rows);
   }
+  /* A vertical-only resize can enter and leave extended scanout without
+   * changing the horizontal budget. */
+  DisplayGeometry_SetHorizontal(0, 0);
+  DisplayGeometry_SetAutoVerticalBudget(30);
+  assert(g_ws_active);
+  DisplayGeometry_SetAutoVerticalBudget(0);
+  assert(!g_ws_active);
   ActRaiserAutoCanvas kept = {43,0};
   assert(!DisplayGeometry_ResolveAutoCanvas(0,1080,true,&kept));
   assert(!DisplayGeometry_ResolveAutoCanvas(1240,-1,true,&kept));
@@ -37,8 +45,15 @@ static void TestGeometry(void) {
   assert(!DisplayGeometry_ResolveAutoCanvas(1,1,true,NULL));
   /* Minimized/unavailable drawables must not replace the producer's last
    * usable projection dimensions with a zero-sized viewport. */
-  DisplayGeometry_SetOutputSize(1920,1080);
-  DisplayGeometry_SetOutputSize(0,0);
+  DisplayGeometry_SetOutputSize(1080, 1200, false);
+  assert(DisplayGeometry_UsesAutoCanvas(kScreenAspect_Stretch));
+  assert(!DisplayGeometry_UsesAutoCanvas(kScreenAspect_169));
+  DisplayGeometry_SetOutputSize(1080, 960, true);
+  assert(DisplayGeometry_UsesAutoCanvas(kScreenAspect_Stretch));
+  DisplayGeometry_SetOutputSize(1920, 1080, false);
+  assert(!DisplayGeometry_UsesAutoCanvas(kScreenAspect_Stretch));
+  assert(DisplayGeometry_UsesAutoCanvas(kScreenAspect_Auto));
+  DisplayGeometry_SetOutputSize(0,0, false);
   assert(g_actraiser_display_geometry->output_width==1920);
   assert(g_actraiser_display_geometry->output_height==1080);
 }
@@ -57,6 +72,10 @@ static void TestSceneCanvasLimits(void) {
     }
     for (int map=kActRaiserNonActionMap_Title;
          map<=kActRaiserNonActionMap_WorldMap+1; ++map) {
+      const ActRaiserAutoCanvas flat = DisplayGeometry_ConstrainAutoCanvas(
+          requested,kActRaiserMapGroup_NonAction,map,1,false);
+      assert(flat.extra_rows == (ActRaiser_IsSimulationTown(kActRaiserMapGroup_NonAction, map)
+          ? requested.extra_rows : 0));
       for (int projected=0; projected<=1; ++projected) {
         const ActRaiserAutoCanvas result = DisplayGeometry_ConstrainAutoCanvas(
             requested,kActRaiserMapGroup_NonAction,map,7,projected);

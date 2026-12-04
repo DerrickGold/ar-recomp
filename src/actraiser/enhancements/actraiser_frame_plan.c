@@ -279,7 +279,7 @@ void ActRaiser_ClearWidescreenMarginGaps(
  * below. At the top of a level both the camera and the available margin are 0,
  * which is what stops the band from showing the void the level ends at.
  *
- * Action stages only. Simulation towns get their 3D treatment from sim3d.c and
+ * Flat towns have a complete BG1 map. Projected towns use sim3d.c and
  * the world map is Mode 7, whose per-scanline matrix cannot be extrapolated
  * past the visible band (see PpuDrawBackground_mode7). */
 static void ActRaiser_ResolveVerticalMarginPolicy(
@@ -307,7 +307,7 @@ static void ActRaiser_ResolveVerticalMarginPolicy(
   /* Auto chooses the flat presentation canvas. Diorama still captures the
    * configured extra world rows, just as it does with an explicit ratio. */
   const bool automatic =
-      g_settings.extended_aspect == kScreenAspect_Auto && !diorama;
+      DisplayGeometry_UsesAutoCanvas(g_settings.extended_aspect) && !diorama;
   int budget = automatic
       ? g_actraiser_display_geometry->auto_vertical_budget
       : g_settings.diorama_vertical_extend;
@@ -322,6 +322,20 @@ static void ActRaiser_ResolveVerticalMarginPolicy(
           &s_pending_diorama_world_x0, &s_pending_diorama_world_width);
   }
   const uint32_t ppu_display = RtlGamePpuDisplayState();
+  if (automatic && budget > 0 && !g_settings.sim3d_mode &&
+      ActRaiser_IsSimulationTown(map_group, map_number) &&
+      (RTL_GAME_PPU_BG_MODE_CONTROL(ppu_display) & 7u) == 1u) {
+    /* Town BG1 is a complete 512x512 map. Keep dialogue and status layers
+     * inside the native band and bound transitional frames to real rows. */
+    ActRaiser_TownAxisMargins(ActRaiser_ReadWram16(kActRaiserWram_Bg1CameraY),
+        kActRaiserTownCameraMaximumY, budget, &extra_top, &extra_bottom);
+    DisplayGeometry_SetVertical(extra_top, extra_bottom);
+    frame_policy->margin_top_pixels = (uint32_t)extra_top;
+    frame_policy->margin_bottom_pixels = (uint32_t)extra_bottom;
+    frame_policy->vertical_clip_layer_mask =
+        (1u << SR_PPU_OVERLAY_BG2) | (1u << SR_PPU_OVERLAY_BG3);
+    return;
+  }
   if (budget > 0 && (automatic || diorama) &&
       (RTL_GAME_PPU_BG_MODE_CONTROL(ppu_display) & 7u) != 7u &&
       ActRaiser_IsActionMapGroup(map_group) &&
@@ -491,6 +505,7 @@ static bool ActRaiser_CommitPpuFramePolicy(
 }
 
 void ActRaiser_ApplyWidescreenPolicy(void) {
+  const bool automatic = DisplayGeometry_UsesAutoCanvas(g_settings.extended_aspect);
   SrPpuFramePolicyBand frame_bands[kActionBgPresentationBandMax];
   SrPpuFramePolicy frame_policy = {
     .struct_size = sizeof(frame_policy),
@@ -529,8 +544,7 @@ void ActRaiser_ApplyWidescreenPolicy(void) {
    * Keeping this policy ahead of the no-widescreen-budget return is what makes
    * HUD scale work in authentic 4:3 as well as 16:x. With a fixed aspect ratio,
    * Wide Raw remains the unsplit comparison mode. Auto always splits the HUD. */
-  if (!survey && (g_settings.extended_aspect == kScreenAspect_Auto ||
-                  g_settings.display_mode != kDisplayMode_WideRaw)) {
+  if (!survey && (automatic || g_settings.display_mode != kDisplayMode_WideRaw)) {
     if (ActRaiser_IsActionMapGroup(map_group)) {
       /* y=0-19 ACT/TIME/SCORE; y=20-27 player; y=28-39 enemy. */
       hud_split_height = kActRaiserActionHudHeight;
@@ -566,8 +580,7 @@ void ActRaiser_ApplyWidescreenPolicy(void) {
                    ActRaiserLocalizationRoute_FixedTextInScope(map_group, map_number)));
   const bool flat_diorama = !survey &&
       ((Diorama_IsActiveThisFrame() && g_settings.diorama_hud_flat) ||
-       (g_settings.extended_aspect == kScreenAspect_Auto &&
-        ActRaiser_IsActionMapGroup(map_group)));
+       (automatic && ActRaiser_IsActionMapGroup(map_group)));
   const int bg3_capture_height = ArBg3Composite_CaptureHeight(
       &(ArBg3CompositeCaptureInputs){
         .scoped_text_scene = scoped_text_scene,
@@ -675,8 +688,7 @@ void ActRaiser_ApplyWidescreenPolicy(void) {
          * same-binary authentic baseline for town regression captures. BG2 is
          * the bounded dialog/overlay plane and remains center-clamped. The
          * separate ADAD/AE6F and B473 ports use this same $01-$06 range. */
-        wide = g_settings.extended_aspect == kScreenAspect_Auto ||
-            g_settings.ws_sim;
+        wide = automatic || g_settings.ws_sim;
         bounded_world_margins = wide;
         canvas_layer = kActRaiserPpuLayer_Bg1;
         clamp = kActRaiserBgLayerMask_Bg2;
@@ -689,8 +701,7 @@ void ActRaiser_ApplyWidescreenPolicy(void) {
          * authentic 256 columns: BG1 (floor and pillars) still holds the
          * previous town's tiles beyond them and BG2 repeats the menu panels,
          * so both are center-clamped and the margins stay black. */
-        wide = g_settings.extended_aspect == kScreenAspect_Auto ||
-            g_settings.ws_sim;
+        wide = automatic || g_settings.ws_sim;
         clamp = kActRaiserBgLayerMask_Bg1AndBg2;
         break;
 
@@ -704,8 +715,7 @@ void ActRaiser_ApplyWidescreenPolicy(void) {
      * oracle; the bounded HLE provider supplies eligible world coordinates,
      * while the audited $8C98/$8D68 seams widen drawing and activation.
      * AR_WS_ACTION=0 restores the pillarboxed action baseline. */
-    wide = g_settings.extended_aspect == kScreenAspect_Auto ||
-        g_settings.ws_action;
+    wide = automatic || g_settings.ws_action;
     ActionBgPresentationPolicy bg_policy;
     if (ActRaiser_ResolveActionBgPlan(
             map_group, map_number, true, &bg_plan, &bg_policy)) {
@@ -764,8 +774,7 @@ void ActRaiser_ApplyWidescreenPolicy(void) {
    * and sprite/activation seams are disabled by the RAW preset's ws_* flags. */
   /* Auto must keep finite-world and per-layer safety even if a previous
    * manual ratio used the debug RAW/43 profile. Do not rewrite that profile. */
-  if (g_settings.extended_aspect != kScreenAspect_Auto &&
-      g_settings.display_mode == kDisplayMode_43) {
+  if (!automatic && g_settings.display_mode == kDisplayMode_43) {
     wide = 0;
     clamp = 0;
     mirror = 0;
@@ -774,8 +783,7 @@ void ActRaiser_ApplyWidescreenPolicy(void) {
     bg_presentation = (ActionBgPresentationPolicy){ 0 };
     bg_hle_allowed = 0;
     project_final_bg_policy = true;
-  } else if (g_settings.extended_aspect != kScreenAspect_Auto &&
-             g_settings.display_mode == kDisplayMode_WideRaw) {
+  } else if (!automatic && g_settings.display_mode == kDisplayMode_WideRaw) {
     wide = 1;
     clamp = 0;
     mirror = 0;

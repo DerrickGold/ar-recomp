@@ -99,13 +99,19 @@ static DevToolsContext CurrentContext(void) {
       context.ppu_frame.lifetime_generation == generation &&
       context.oam.lifetime_generation == generation &&
       context.high_oam.lifetime_generation == generation;
-  if (g_settings.extended_aspect == kScreenAspect_Auto) {
+  if (DisplayGeometry_UsesAutoCanvas(g_settings.extended_aspect)) {
     const bool action = context.ppu_snapshot_valid &&
         ActRaiser_IsActionMapGroup(g_ram[kActRaiserWram_MapGroup]) &&
         context.ppu_state.bg_mode != 7;
     if (action) {
       context.visible_top = g_actraiser_display_geometry->auto_vertical_budget;
       context.visible_height += 2 * context.visible_top;
+    } else if (context.ppu_snapshot_valid && !g_settings.sim3d_mode &&
+               ActRaiser_IsSimulationTown(g_ram[kActRaiserWram_MapGroup],
+                                           g_ram[kActRaiserWram_CurrentMap])) {
+      /* Match the actual flat town capture, including an asymmetric edge. */
+      context.visible_top = context.ppu_state.margin_top;
+      context.visible_height += context.visible_top + context.ppu_state.margin_bottom;
     } else {
       context.visible_width = kFrameSlotAuthenticWidth;
       context.visible_x0 = context.widescreen_extra;

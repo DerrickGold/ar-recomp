@@ -11,7 +11,7 @@ bool DisplayGeometry_ResolveAutoCanvas(
   ArPresentationCanvas resolved;
   const ArPresentationCanvasLimits limits = {
     kActRaiserAuthenticWidth, kActRaiserAuthenticHeight,
-    kActRaiserWidescreenExtraMax, 64,
+    kActRaiserWidescreenExtraMax, kActRaiserAutoRowsMax,
   };
   if (!ArPresentationLayout_ResolveCanvas(
           drawable_width, drawable_height, crt_pixel_aspect, limits, &resolved))
@@ -25,15 +25,13 @@ ActRaiserAutoCanvas DisplayGeometry_ConstrainAutoCanvas(
     bool projected_sim) {
   if (ActRaiser_IsActionMapGroup(map_group) && bg_mode >= 0 && bg_mode != 7)
     return requested;
-  if (ActRaiser_IsSimulationTown(map_group, map_number) ||
-      (map_group == kActRaiserMapGroup_NonAction &&
-       map_number == kActRaiserNonActionMap_WorldMap)) {
-    if (!projected_sim) requested.extra_rows = 0;
+  if (map_group != kActRaiserMapGroup_NonAction) return (ActRaiserAutoCanvas){0};
+  const bool town = ActRaiser_IsSimulationTown(map_group, map_number);
+  const bool world = map_number == kActRaiserNonActionMap_WorldMap;
+  if ((town && (bg_mode == 1 || projected_sim)) || (world && projected_sim))
     return requested;
-  }
-  if (map_group == kActRaiserMapGroup_NonAction &&
-      (map_number == kActRaiserNonActionMap_SkyPalace ||
-       map_number == kActRaiserNonActionMap_Temple))
+  if (town || world || map_number == kActRaiserNonActionMap_SkyPalace ||
+      map_number == kActRaiserNonActionMap_Temple)
     return (ActRaiserAutoCanvas){.extra_columns = requested.extra_columns};
   return (ActRaiserAutoCanvas){0};
 }
@@ -66,19 +64,25 @@ ActRaiserDisplayGeometry DisplayGeometry_CalculateHorizontal(
   };
 }
 
+static void UpdateCanvasActivity(void) {
+  s_geometry.widescreen_active =
+      s_geometry.render_extra > 0 || s_geometry.auto_vertical_budget > 0;
+}
+
 void DisplayGeometry_SetHorizontal(int render_extra, int display_extra) {
   s_geometry.render_extra = render_extra;
   s_geometry.display_extra = display_extra;
-  s_geometry.widescreen_active =
-      render_extra > 0 || s_geometry.auto_vertical_budget > 0;
+  UpdateCanvasActivity();
 }
 
 void DisplayGeometry_SetAutoVerticalBudget(int budget) {
   s_geometry.auto_vertical_budget = budget;
+  UpdateCanvasActivity();
 }
 
-void DisplayGeometry_SetOutputSize(int width, int height) {
+void DisplayGeometry_SetOutputSize(int width, int height, bool portrait_split) {
   if (width <= 0 || height <= 0) return;
+  s_geometry.portrait_split = portrait_split;
   s_geometry.output_width = width;
   s_geometry.output_height = height;
 }

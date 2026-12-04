@@ -393,7 +393,7 @@ typedef struct VoxelActivation {
 
 static ArRenderRectI VoxelActivationViewport(ArRenderExtentI *output) {
   return ComputePresentationViewportWithOutput(
-      &g_render_device, g_settings.ignore_aspect_ratio, g_settings.pixel_aspect,
+      &g_render_device, Settings_IgnoreAspectRatio(), g_settings.pixel_aspect,
       g_snes_width - 2 * (g_ws_extra - g_ws_display_extra), g_snes_height, output);
 }
 

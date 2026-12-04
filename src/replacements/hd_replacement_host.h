@@ -14,7 +14,12 @@ enum { kHdMode7Scale = 4 };
 
 /* Present-time Mode-7 resources. They are host-created and synchronously
  * consumed by present_hd_replacements.c; emulated state never owns these allocations. */
-ArRenderTexture HdReplacementHost_Mode7Texture(void);
+typedef struct HdMode7Texture {
+  ArRenderTexture handle;
+  ArRenderRectI uploaded; /* Empty after a resize or failed upload. */
+} HdMode7Texture;
+
+HdMode7Texture *HdReplacementHost_Mode7Texture(void);
 
 void HdReplacementHost_LoadTextures(void);
 void HdReplacementHost_BindSurfaces(void);

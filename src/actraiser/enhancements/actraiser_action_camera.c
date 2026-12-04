@@ -63,7 +63,7 @@ static inline void ActionCamera_Write16(
 
 static bool ActionCamera_ResolvePlayfield(ActionBgPlan *plan) {
   if (plan) *plan = (ActionBgPlan){ 0 };
-  const bool automatic = g_settings.extended_aspect == kScreenAspect_Auto;
+  const bool automatic = DisplayGeometry_UsesAutoCanvas(g_settings.extended_aspect);
   if (!g_ws_active || (!automatic && (!g_settings.ws_action ||
       g_settings.display_mode == kDisplayMode_43 ||
       g_settings.display_mode == kDisplayMode_WideRaw)) ||
@@ -186,10 +186,10 @@ static bool ActionCamera_DioramaMargins(const ActionBgPlan *plan,
   const bool crt = g_settings.pixel_aspect == kPixelAspect_Crt43;
   int visible_width = Settings_VisibleWidth();
   ActRaiserAutoCanvas canvas = {g_ws_display_extra, 0};
-  const bool pillarbox = g_settings.extended_aspect == kScreenAspect_Auto &&
+  const bool pillarbox = DisplayGeometry_UsesAutoCanvas(g_settings.extended_aspect) &&
       DisplayGeometry_CapActionAutoCanvas(&canvas, crt);
   if (pillarbox) visible_width = kActRaiserAuthenticWidth + 2 * canvas.extra_columns;
-  const int visible_height = 224 + (g_settings.extended_aspect == kScreenAspect_Auto
+  const int visible_height = 224 + (DisplayGeometry_UsesAutoCanvas(g_settings.extended_aspect)
       ? 2 * g_actraiser_display_geometry->auto_vertical_budget : 0);
   int output_width = g_actraiser_display_geometry->output_width;
   int output_height = g_actraiser_display_geometry->output_height;
@@ -241,7 +241,7 @@ RecompReturn ActRaiser_UpdateActionCamera(CpuState *cpu) {
   const DioramaRoomOverride *room = g_settings.diorama_mode ? ActRaiser_CurrentVirtualLayerRoom() : NULL;
   int horizontal_before, horizontal_after;
   int margin_budget = wide ? g_ws_extra : 0;
-  if (wide && g_settings.extended_aspect == kScreenAspect_Auto) {
+  if (wide && DisplayGeometry_UsesAutoCanvas(g_settings.extended_aspect)) {
     ActRaiserAutoCanvas canvas = {g_ws_display_extra, 0};
     if (DisplayGeometry_CapActionAutoCanvas(&canvas, g_settings.pixel_aspect == kPixelAspect_Crt43))
       margin_budget = canvas.extra_columns;

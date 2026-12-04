@@ -2378,6 +2378,11 @@ static void TestVideoSettingAudit(void) {
   Settings_InitWithFile(legacy_path);
   CHECK(g_settings.extended_aspect == kScreenAspect_Stretch);
   CHECK(Settings_IgnoreAspectRatio());
+  DisplayGeometry_SetOutputSize(720, 800, false);
+  CHECK(!Settings_IgnoreAspectRatio() && g_settings.extended_aspect == kScreenAspect_Stretch);
+  CHECK(!Settings_ExtendedAspectX() && !Settings_ExtendedAspectY());
+  DisplayGeometry_SetOutputSize(2560, 1080, false);
+  CHECK(Settings_IgnoreAspectRatio());
   CHECK(g_settings.refresh_mode == kRefreshMode_Uncapped);
   g_settings.show_fps = true;
   g_settings.performance_overlay = 2;

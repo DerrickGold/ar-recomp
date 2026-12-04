@@ -12,6 +12,7 @@
 #include "app/input_map.h"
 #include "app/session_fatal.h"
 #include "app/settings.h"
+#include "present/display_geometry.h"
 #include "app/settings_session.h"
 #include "audio/audio_session.h"
 #include "host/host_display.h"
@@ -157,7 +158,7 @@ static void LevelAction(InputAction action) {
 static ArImportedGameView CaptureView(void) {
   int width = 256, height = 224;
   ArRenderDevice_GetOutputSize(&g_render_device, &width, &height);
-  const bool automatic = g_settings.extended_aspect == kScreenAspect_Auto;
+  const bool automatic = DisplayGeometry_UsesAutoCanvas(g_settings.extended_aspect);
   ArImportedGameView view = {.diorama = g_settings.diorama_mode};
   const bool crt = g_settings.pixel_aspect == kPixelAspect_Crt43;
   if (automatic) {

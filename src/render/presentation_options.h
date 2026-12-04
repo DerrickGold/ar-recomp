@@ -21,8 +21,7 @@ typedef enum {
   kScreenAspect_43 = 0,
   kScreenAspect_169,
   kScreenAspect_1610,
-  kScreenAspect_Stretch,   /* fill the window, ignore aspect (was a separate
-                            * "Stretch to window" toggle) */
+  kScreenAspect_Stretch,   /* fill landscape, adapt to portrait */
   kScreenAspect_Auto,      /* appended: saved manual indices stay stable */
   kScreenAspect_Count,
 } ScreenAspect;

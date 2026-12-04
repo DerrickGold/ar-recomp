@@ -477,13 +477,14 @@ bool HostDisplay_ResolvePresetWindowSize(uint32_t display, float pixel_density,
                                          int *width, int *height) {
   const int pixels = ArPresentationLayout_RenderHeight(g_settings.render_resolution);
   if (!pixels || g_settings.window_mode != kWindowMode_Windowed) return false;
+  const bool automatic = DisplayGeometry_UsesAutoCanvas(g_settings.extended_aspect);
   int aspect_x = Settings_ExtendedAspectX(), aspect_y = Settings_ExtendedAspectY();
-  if (g_settings.extended_aspect == kScreenAspect_Auto && g_window) {
+  if (automatic && g_window) {
     SDL_GetWindowSize(g_window, &aspect_x, &aspect_y);
   }
   if (aspect_x <= 0 || aspect_y <= 0) {
-    aspect_x = g_settings.extended_aspect == kScreenAspect_Auto ? 16 : 4;
-    aspect_y = g_settings.extended_aspect == kScreenAspect_Auto ? 9 : 3;
+    aspect_x = automatic ? 16 : 4;
+    aspect_y = automatic ? 9 : 3;
   }
   const float density = pixel_density > 0.0f ? pixel_density : 1.0f;
   const int pixel_width = (int)(((int64_t)pixels * aspect_x + aspect_y / 2) / aspect_y);
@@ -504,7 +505,8 @@ void HostDisplay_RecomputeLogicalPresentation(void) {
   if (!g_window || !ArRenderDevice_IsReady(&g_render_device)) return;
   /* Drawable pixels, not window points or the desktop mode. The apply path
    * never changes the window size. It runs at boot and on both resize events. */
-  if (g_settings.extended_aspect == kScreenAspect_Auto)
+  if (g_settings.extended_aspect == kScreenAspect_Auto ||
+      g_settings.extended_aspect == kScreenAspect_Stretch)
     ResolveVideoGeometry(true, false);
   ArSdlPresentationDevice_ApplyLogical(
       &g_render_device, Settings_IgnoreAspectRatio(),
@@ -527,7 +529,7 @@ void HostDisplay_ApplyWindowScale(void) {
       &window_width, &window_height);
   HostDisplay_RecomputeLogicalPresentation();
   if (preset || (g_settings.window_mode == kWindowMode_Windowed &&
-                 g_settings.extended_aspect != kScreenAspect_Auto))
+                 !DisplayGeometry_UsesAutoCanvas(g_settings.extended_aspect)))
     SDL_SetWindowSize(g_window, window_width, window_height);
 }
 
@@ -543,14 +545,18 @@ static void ResolveVideoGeometry(bool apply_runtime_changes,
   const int previous_rows =
       g_actraiser_display_geometry->auto_vertical_budget;
   const int previous_par = g_active_pixel_aspect;
-  s_active_aspect_x = Settings_ExtendedAspectX();
-  s_active_aspect_y = Settings_ExtendedAspectY();
   g_active_pixel_aspect = g_settings.pixel_aspect;
 
-  const bool automatic = g_settings.extended_aspect == kScreenAspect_Auto;
   int width = 0, height = 0;
   const bool have_output = ArRenderDevice_GetOutputSize(&g_render_device, &width, &height);
-  if (have_output) DisplayGeometry_SetOutputSize(width, height);
+  if (have_output) {
+    ArRenderRectI chrome;
+    DisplayGeometry_SetOutputSize(width, height,
+        ArSdlRenderBackend_ChromeRect(&g_render_device, &chrome));
+  }
+  s_active_aspect_x = Settings_ExtendedAspectX();
+  s_active_aspect_y = Settings_ExtendedAspectY();
+  const bool automatic = DisplayGeometry_UsesAutoCanvas(g_settings.extended_aspect);
   int extra_rows = 0;
   int extra_columns = 0;
   if (automatic && s_widescreen_runtime_allowed) {

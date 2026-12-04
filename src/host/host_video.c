@@ -242,7 +242,7 @@ void HostVideo_Create(const char *title, bool hidden_capture) {
   /* Aspect-correct letterboxing via SDL's logical presentation — one
    * implementation shared with the resize/settings paths so boot and runtime
    * can never disagree (4:3-PAR encodes the 7:6 stretch in the logical size;
-   * Screen ratio > Stretch opts out of aspect fitting). */
+   * landscape Stretch opts out of aspect fitting). */
   HostDisplay_RecomputeLogicalPresentation();
 }
 

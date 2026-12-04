@@ -85,7 +85,7 @@ static void Reset(void) {
   DisplayGeometry_SetAutoVerticalBudget(0);
   DisplayGeometry_SetHorizontal(120, 120);
   DisplayGeometry_SetVertical(0, 0);
-  DisplayGeometry_SetOutputSize(960, 600);
+  DisplayGeometry_SetOutputSize(960, 600, false);
 }
 static void Step(int x, int dx, int dy) {
   Write(kActRaiserWram_Bg1CameraX, x); Write(0x7c, dx); Write(0x7e, dy);
@@ -193,7 +193,7 @@ static void NearlyScreenSizedRoom(void) {
       assert(DioramaLayerOrder_ParseLine(room,
           "bg1-stamp:us+jp+eu = cell:31,18 metatile:02 words:3466,3466,3466,3466 bands:2,2,2,2", NULL));
       assert(DioramaLayerOrder_ParseLine(room, "bg1hi = z:0.5", NULL));
-      DisplayGeometry_SetOutputSize(outputs[output][0], outputs[output][1]);
+      DisplayGeometry_SetOutputSize(outputs[output][0], outputs[output][1], false);
       const ActRaiserDisplayGeometry geometry =
           DisplayGeometry_CalculateHorizontal(224, 16, aspect, false, true);
       DisplayGeometry_SetHorizontal(geometry.render_extra, geometry.display_extra);

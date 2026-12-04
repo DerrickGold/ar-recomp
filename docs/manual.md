@@ -613,16 +613,21 @@ Screen ratio offers 4:3, 16:9, 16:10, Stretch, and Auto. Ratio, pixel aspect, re
 renderer path, render resolution, window mode, stretching, HUD/menu scale, and
 widescreen policy changes apply live.
 
+**Stretch** fills landscape displays. In portrait and square windows it uses
+the same framing as **Auto**, preserving sprite and background proportions.
+On an upright Android device, the game adapts to the upper half of the display
+and touch controls use the lower half. Rotating back restores landscape Stretch.
+
 **Auto** fits action stages, world navigation and simulation towns to the
 window's drawable aspect ratio, respecting the selected CRT or square pixel
 aspect. Wider windows reveal extra columns; taller windows reveal extra rows,
 up to 120 columns or 64 rows per side.
 Resizing recalculates the view, including while paused. The status HUD stays
 at the top; title and pause cards stay aligned with the original game frame.
-Unavailable room rows remain blank instead of stretching the level. Enhanced
-3D towns and world navigation project extra rows from their host-owned worlds;
-classic flat towns, Mode 7 and the Sky Palace extend horizontally while keeping
-their native height. Title screens and cutscenes retain their original framing.
+Unavailable action room rows remain blank. Classic towns show extra terrain
+above and below the original view, keeping the camera within the map bounds.
+Projected 3D towns and 3D world navigation draw extra rows from their 3D scenes.
+The classic Mode 7 world map and Sky Palace keep their native height. Title screens and cutscenes retain their original framing.
 In flat and 3D action stages, Auto caps the game view at 16:9 and adds side
 bars on wider displays. Manual 3D camera controls still adjust zoom and pose.
 Returning to a fixed ratio restores its saved render-profile settings.

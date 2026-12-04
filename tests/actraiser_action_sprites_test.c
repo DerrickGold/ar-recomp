@@ -664,6 +664,62 @@ static bool ArrowVisible(int anchor_x, int y) {
   return !cpu._flag_C;
 }
 
+static void CheckTownCameraY(int target, int shake, int expected) {
+  Write(kActRaiserWram_SimCameraTargetX, 256);
+  Write(kActRaiserWram_SimCameraTargetY, target);
+  Write(0x19f67, (uint16_t)shake);
+  CpuState cpu = {.S = 0x1ff, .ram = g_ram};
+  assert(ActRaiser_UpdateSimCamera(&cpu) == RECOMP_RETURN_NORMAL);
+  assert(Read(kActRaiserWram_Bg1CameraY) == expected);
+  assert(!Read(0x19f67));
+}
+
+static void TestPortraitTown(void) {
+  Reset(64);
+  g_ram[kActRaiserWram_MapGroup] = kActRaiserMapGroup_NonAction;
+  s_geometry = (ActRaiserDisplayGeometry){.widescreen_active = true,
+      .output_width = 600, .output_height = 1040, .auto_vertical_budget = 64};
+  g_settings.extended_aspect = kScreenAspect_Stretch;
+  for (int town = kActRaiserSimulationTown_First; town <= kActRaiserSimulationTown_Last; ++town) {
+    g_ram[kActRaiserWram_CurrentMap] = town;
+    CheckTownCameraY(8, -1, 64);
+    CheckTownCameraY(504, 1, kActRaiserTownCameraMaximumY - 64);
+    CheckTownCameraY(240, 2, 130);
+    assert(ArrowVisible(200, 66) && !ArrowVisible(200, 65));
+    assert(ArrowVisible(200, 417) && !ArrowVisible(200, 418));
+  }
+  /* Both parts would wrap into the native viewport with only an 8-bit Y.
+   * Exercise each emitter with a world position above or below it. */
+  s_sim_test = true;
+  const unsigned record = kActRaiserWram_SimWorldRecords;
+  const unsigned composition = 0xD4FA;
+  Write(record + 8, composition);
+  Write(record + 0x0a, 120);
+  Write(0x96, 130);
+  g_ram[composition] = 1;
+  g_ram[composition + 1] = 1;
+  Write(composition + 4, 0x2001);
+  const int sprite_y[] = {-41, 270};
+  for (unsigned i = 0; i < 2; ++i) {
+    Write(record + 0x0c, 130 + sprite_y[i] + 17);
+    Write(0x98, 0);
+    Write(0x9a, kActRaiserOamHighTable);
+    Write(0x9c, 1);
+    s_sim_part_count = s_sim_native_count = 0;
+    CpuState cpu = {.X = record, .S = 0x1ff};
+    assert((i ? ActRaiser_BuildSimSpritesAlt(&cpu) : ActRaiser_BuildSimSprites(&cpu))
+           == RECOMP_RETURN_NORMAL);
+    assert(s_position_count == 1 && s_positions[0].y == sprite_y[i]);
+  }
+  g_settings.sim3d_mode = true;
+  CheckTownCameraY(8, 0, 0);
+  CheckTownCameraY(504, 0, kActRaiserTownCameraMaximumY);
+  g_settings.sim3d_mode = false;
+  g_settings.extended_aspect = kScreenAspect_Auto;
+  CheckTownCameraY(8, 0, 64);
+  s_geometry = (ActRaiserDisplayGeometry){0};
+}
+
 static void TestClassicTownCamera(void) {
   Reset(0);
   g_ram[kActRaiserWram_MapGroup] = kActRaiserMapGroup_NonAction;
@@ -821,6 +877,7 @@ static void TestAutoDrawIgnoresManualProfile(void) {
 int main(int argc, char **argv) {
   if (argc == 2 && !strcmp(argv[1], "sim-camera")) {
     TestClassicTownCamera();
+    TestPortraitTown();
     puts("classic SIM camera edge regression passed");
     return 0;
   }

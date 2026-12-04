@@ -806,7 +806,7 @@ static void OnScreenRatioChanged(const SettingDesc *desc) {
 static void OnLegacyStretchChanged(const SettingDesc *desc) {
   if (*(const bool *)desc->field)
     g_settings.extended_aspect = kScreenAspect_Stretch;
-  g_settings.ignore_aspect_ratio = Settings_IgnoreAspectRatio();
+  OnScreenRatioChanged(desc);
 }
 
 /* Refresh rate superseded the old uncapped bool. Preserve its historical
@@ -1405,9 +1405,9 @@ const SettingDesc g_setting_descs[] = {
                "Smooth diagonal edges in classic town scenery while keeping sprites and text sharp. Applies when Simulation town 3D is off.",
                kSettingCat_Display, 0, false, NULL, NULL),
   { "extended_aspect", "AR_EXTENDED_ASPECT_RATIO", "Screen ratio",
-    "Auto fits action stages, world navigation, and towns to the window without stretching. "
-    "Extra height needs an action scene or a 3D world or town view. Scene limits can leave "
-    "borders. Action stages go up to 16:9.",
+    "Auto preserves proportions and caps action stages at 16:9. "
+    "Stretch fills landscape screens and uses Auto in portrait. "
+    "Action stages, towns and the 3D world can show extra rows.",
     kSettingType_Enum, kApply_Callback, kSettingCat_Display,
     &g_settings.extended_aspect, kScreenAspect_43,
     kScreenAspect_43, kScreenAspect_Auto, 1, false,
@@ -3550,7 +3550,7 @@ static bool ApplyLegacyEnvironmentValue(const SettingDesc *desc,
 }
 
 static int InferDisplayMode(void) {
-  if (!g_ws_active && g_settings.extended_aspect != kScreenAspect_Auto)
+  if (!g_ws_active && !DisplayGeometry_UsesAutoCanvas(g_settings.extended_aspect))
     return kDisplayMode_43;
 
   const bool raw = g_settings.ws_action && g_settings.ws_sim &&
@@ -3890,7 +3890,7 @@ void Settings_SetDisplayMode(int mode) {
   if (mode < 0 || mode >= kDisplayMode_PresetCount) return;
   /* Auto has no drawable budget before renderer creation. Its saved profile
    * is a preference, not a statement about the current capture dimensions. */
-  if (!g_ws_active && g_settings.extended_aspect != kScreenAspect_Auto &&
+  if (!g_ws_active && !DisplayGeometry_UsesAutoCanvas(g_settings.extended_aspect) &&
       mode != kDisplayMode_43)
     mode = kDisplayMode_43;
   g_settings.display_mode = mode;
@@ -3913,7 +3913,7 @@ void Settings_SetDisplayMode(int mode) {
 
 void Settings_ReconcileDisplayModeAfterGeometryChange(int previous_mode) {
   /* Auto changes effective scene drawing, never the retained manual profile. */
-  if (g_settings.extended_aspect == kScreenAspect_Auto) return;
+  if (DisplayGeometry_UsesAutoCanvas(g_settings.extended_aspect)) return;
   if (!g_ws_active) {
     Settings_SetDisplayMode(kDisplayMode_43);
   } else if (previous_mode == kDisplayMode_43 ||
@@ -3960,7 +3960,7 @@ const char *Settings_DisplayModeName(int mode) {
  * render margin exceeds the display margin (diorama mode), the visible
  * window is the centre 256+2*display_extra columns. */
 int Settings_VisibleX0(void) {
-  if (g_settings.extended_aspect == kScreenAspect_Auto)
+  if (DisplayGeometry_UsesAutoCanvas(g_settings.extended_aspect))
     return g_ws_extra - g_ws_display_extra;
   if (g_settings.display_mode == kDisplayMode_43) return g_ws_extra;
   return g_ws_extra - g_ws_display_extra;
@@ -3968,7 +3968,7 @@ int Settings_VisibleX0(void) {
 
 int Settings_VisibleWidth(void) {
   return (g_settings.display_mode == kDisplayMode_43 &&
-          g_settings.extended_aspect != kScreenAspect_Auto)
+          !DisplayGeometry_UsesAutoCanvas(g_settings.extended_aspect))
              ? kActRaiserAuthenticWidth
              : kActRaiserAuthenticWidth + 2 * g_ws_display_extra;
 }
@@ -3977,8 +3977,8 @@ int Settings_ExtendedAspectX(void) {
   switch (g_settings.extended_aspect) {
     case kScreenAspect_169:
     case kScreenAspect_1610:
-    case kScreenAspect_Stretch:  /* wide content, then filled to the window */
       return 16;
+    case kScreenAspect_Stretch: return Settings_IgnoreAspectRatio() ? 16 : 0;
     default:
       return 0;
   }
@@ -3988,13 +3988,14 @@ int Settings_ExtendedAspectY(void) {
   switch (g_settings.extended_aspect) {
     case kScreenAspect_169: return 9;
     case kScreenAspect_1610: return 10;
-    case kScreenAspect_Stretch: return 9;
+    case kScreenAspect_Stretch: return Settings_IgnoreAspectRatio() ? 9 : 0;
     default: return 0;
   }
 }
 
 bool Settings_IgnoreAspectRatio(void) {
-  return g_settings.extended_aspect == kScreenAspect_Stretch;
+  return g_settings.extended_aspect == kScreenAspect_Stretch &&
+      !DisplayGeometry_UsesAutoCanvas(g_settings.extended_aspect);
 }
 
 void Settings_SetHdReplacementsAvailable(bool available) {

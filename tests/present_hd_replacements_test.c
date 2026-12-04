@@ -82,7 +82,8 @@ static void TestScreenReplacement(void) {
 }
 
 static void TestMode7Replacement(void) {
-  const ArRenderTexture texture = {99};
+  HdMode7Texture texture = {.handle = {99}};
+  HdMode7Texture invalid = {0};
   const ArRenderRectI viewport = {24, 13, 544, 448};
   s_slot.m7_active = true;
   enum { kWidth = 1280, kHeight = 896, kPitch = kWidth * sizeof(uint32_t) };
@@ -92,12 +93,12 @@ static void TestMode7Replacement(void) {
   *surface = (SrPpuSurfaceView){.data = pixels, .byte_size = kHeight * kPitch,
       .pitch_bytes = kPitch, .width_pixels = kWidth, .height_pixels = kHeight,
       .flags = SR_PPU_SURFACE_BOUND, .pixel_format = SR_PPU_PIXEL_FORMAT_ARGB8888_U32};
-  assert(PresentHdReplacements_UploadMode7(&s_device, texture, &s_slot) == 1088 * 896 * 4);
+  assert(PresentHdReplacements_UploadMode7(&s_device, &texture, &s_slot) == 1088 * 896 * 4);
   assert(s_backend.uploads == 1 && s_backend.texture.value == 99);
   assert(s_backend.upload.x == 96 && s_backend.upload.y == 0);
   assert(s_backend.upload.w == 1088 && s_backend.upload.h == 896);
   assert(s_backend.pixels == pixels + 96 * 4 && s_backend.pitch == kPitch);
-  PresentHdReplacements_DrawMode7(&s_device, texture, &s_slot, viewport);
+  PresentHdReplacements_DrawMode7(&s_device, &texture, &s_slot, viewport);
   assert(s_backend.draws == 3 && s_backend.texture.value == 99);
   assert(s_backend.has_source && !s_backend.tinted);
   assert(s_backend.source.x == 96 && s_backend.source.y == 0);
@@ -106,25 +107,44 @@ static void TestMode7Replacement(void) {
   assert(s_backend.destination.w == 544 && s_backend.destination.h == 448);
 
   s_backend.fail_upload = true;
-  assert(!PresentHdReplacements_UploadMode7(&s_device, texture, &s_slot));
+  assert(!PresentHdReplacements_UploadMode7(&s_device, &texture, &s_slot));
+  /* A failed transfer must not draw the previous frame at the new size. */
+  PresentHdReplacements_DrawMode7(&s_device, &texture, &s_slot, viewport);
+  assert(s_backend.draws == 3);
   s_backend.fail_upload = false;
   assert(s_backend.uploads == 2); /* Failed transfers report no successful bytes. */
   --surface->byte_size;
-  assert(!PresentHdReplacements_UploadMode7(&s_device, texture, &s_slot));
+  assert(!PresentHdReplacements_UploadMode7(&s_device, &texture, &s_slot));
   ++surface->byte_size;
   surface->flags = 0;
-  assert(!PresentHdReplacements_UploadMode7(&s_device, texture, &s_slot));
+  assert(!PresentHdReplacements_UploadMode7(&s_device, &texture, &s_slot));
   surface->flags = SR_PPU_SURFACE_BOUND;
   ++s_slot.snes_height;
-  assert(!PresentHdReplacements_UploadMode7(&s_device, texture, &s_slot));
+  assert(!PresentHdReplacements_UploadMode7(&s_device, &texture, &s_slot));
   --s_slot.snes_height;
   s_slot.m7_active = false;
-  assert(!PresentHdReplacements_UploadMode7(&s_device, texture, &s_slot));
-  PresentHdReplacements_DrawMode7(&s_device, texture, &s_slot, viewport);
+  assert(!PresentHdReplacements_UploadMode7(&s_device, &texture, &s_slot));
+  PresentHdReplacements_DrawMode7(&s_device, &texture, &s_slot, viewport);
   s_slot.m7_active = true;
-  assert(!PresentHdReplacements_UploadMode7(&s_device, ArRenderTexture_Invalid(), &s_slot));
-  PresentHdReplacements_DrawMode7(&s_device, ArRenderTexture_Invalid(), &s_slot, viewport);
+  assert(!PresentHdReplacements_UploadMode7(&s_device, &invalid, &s_slot));
+  PresentHdReplacements_DrawMode7(&s_device, &invalid, &s_slot, viewport);
   assert(s_backend.uploads == 2 && s_backend.draws == 3);
+  free(pixels);
+  /* Filtered portrait towns share this surface and include both margins. */
+  s_slot.ws_extra_top = s_slot.ws_extra_bottom = 64;
+  surface->height_pixels = 352 * 4;
+  surface->byte_size = surface->height_pixels * kPitch;
+  pixels = calloc(1, surface->byte_size);
+  assert(pixels);
+  surface->data = pixels;
+  assert(PresentHdReplacements_UploadMode7(&s_device, &texture, &s_slot) == 1088 * 1408 * 4);
+  PresentHdReplacements_DrawMode7(&s_device, &texture, &s_slot, viewport);
+  assert(s_backend.upload.h == 1408 && s_backend.source.h == 1408);
+  assert(s_backend.draws == 4);
+  --surface->height_pixels;
+  assert(!PresentHdReplacements_UploadMode7(&s_device, &texture, &s_slot));
+  PresentHdReplacements_DrawMode7(&s_device, &texture, &s_slot, viewport);
+  assert(s_backend.draws == 4);
   free(pixels);
 }
 

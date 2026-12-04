@@ -53,7 +53,7 @@ static int ws_bg_debug_enabled(void) {
 }
 
 static int ws_sky_palace_bg_enabled(void) {
-  return g_settings.extended_aspect == kScreenAspect_Auto ||
+  return DisplayGeometry_UsesAutoCanvas(g_settings.extended_aspect) ||
       g_settings.ws_skypalace_bg;
 }
 

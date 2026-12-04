@@ -11,6 +11,7 @@
 
 #include "replacements/hd_replacements.h"
 #include "host/host_display.h"
+#include "present/display_geometry.h"
 #include "render/render_device.h"
 #include "snesrecomp/runner.h"
 #include "app/settings.h"
@@ -29,10 +30,22 @@ enum {
  * bindings exist because RemoveFromGame only engages for a bound source;
  * BG3 and OBJ reuse the dedicated HUD surfaces. */
 static uint8_t *s_overlay_pixels[SR_PPU_OVERLAY_SOURCE_COUNT];
-static uint8_t *s_m7_overlay_pixels;
-static ArRenderTexture s_m7_texture;
 
-ArRenderTexture HdReplacementHost_Mode7Texture(void) { return s_m7_texture; }
+typedef struct ScaledSurface {
+  uint8_t *pixels;
+  int height;
+  HdMode7Texture texture;
+} ScaledSurface;
+
+static ScaledSurface s_scaled;
+
+HdMode7Texture *HdReplacementHost_Mode7Texture(void) { return &s_scaled.texture; }
+
+static void DestroyScaledSurface(ScaledSurface *surface) {
+  ArRenderDevice_DestroyTexture(&g_render_device, surface->texture.handle);
+  free(surface->pixels);
+  *surface = (ScaledSurface){0};
+}
 
 static bool LoadReplacementArt(HdReplacement *entry) {
   if (entry->plane == kHdPlane_Tiles) return false;
@@ -161,39 +174,46 @@ void HdReplacementHost_LoadTextures(void) {
 /* Native map enhancement shares the title art surface. Allocate only
  * when requested, including on a live settings change without an art pack. */
 static void BindScaledSurface(const HostPpuOutputControl *output) {
-  if (s_m7_overlay_pixels || !output || !ArRenderDevice_IsReady(&g_render_device)) return;
-  const size_t capacity_pitch =
-      (size_t)SR_PPU_SURFACE_MAX_WIDTH * kHdMode7Scale *
-      kArgbBytesPerPixel;
-  const size_t active_pitch =
-      (size_t)g_snes_width * kHdMode7Scale * kArgbBytesPerPixel;
-  const size_t capacity_bytes =
-      capacity_pitch * kActRaiserAuthenticHeight * kHdMode7Scale;
-  s_m7_overlay_pixels = calloc(
-      1, capacity_bytes);
-  const ArRenderTextureDesc texture_desc = {
-    .width = SR_PPU_SURFACE_MAX_WIDTH * kHdMode7Scale,
-    .height = g_snes_height * kHdMode7Scale,
-    .format = kArRenderPixelFormat_Argb8888,
-    .usage = kArRenderTextureUsage_Streaming,
-    .filter = kArRenderFilter_Nearest,
-    .blend = kArRenderBlendMode_Alpha,
-  };
-  (void)ArRenderDevice_CreateTexture(
-      &g_render_device, &texture_desc, &s_m7_texture);
-  if (s_m7_overlay_pixels && ArRenderTexture_IsValid(s_m7_texture)) {
-    (void)HostPpuOutputControl_Bind(
-          output, SR_PPU_OUTPUT_MODE7, 0u, 0u, kHdMode7Scale,
-          s_m7_overlay_pixels, capacity_bytes, active_pitch,
-          kActRaiserAuthenticHeight * kHdMode7Scale, 0u);
-  } else {
-    ArRenderDevice_DestroyTexture(&g_render_device, s_m7_texture);
-    s_m7_texture = ArRenderTexture_Invalid();
-    free(s_m7_overlay_pixels);
-    s_m7_overlay_pixels = NULL;
-    RuntimeLog_Printf("[hd-manifest] mode7 host-surface allocation failed: %s\n",
-            ArRenderDevice_LastError(&g_render_device));
+  if (!output || !ArRenderDevice_IsReady(&g_render_device)) return;
+  /* Reserve tall storage only for filtered towns with vertical coverage.
+   * Keep the normal texture dimensions (and nearest sampling) otherwise. */
+  const int height = (g_settings.hd_town_filter &&
+      g_actraiser_display_geometry->auto_vertical_budget > 0
+      ? kHostDisplayFramebufferHeight : kActRaiserAuthenticHeight) * kHdMode7Scale;
+  const size_t bytes = (size_t)SR_PPU_SURFACE_MAX_WIDTH * kHdMode7Scale *
+      kArgbBytesPerPixel * height;
+  const size_t pitch = (size_t)g_snes_width * kHdMode7Scale * kArgbBytesPerPixel;
+  const bool resize = height != s_scaled.height;
+  s_scaled.texture.uploaded = (ArRenderRectI){0};
+  ScaledSurface next = s_scaled;
+  if (resize) {
+    const ArRenderTextureDesc desc = {
+      .width = SR_PPU_SURFACE_MAX_WIDTH * kHdMode7Scale,
+      .height = height,
+      .format = kArRenderPixelFormat_Argb8888,
+      .usage = kArRenderTextureUsage_Streaming,
+      .filter = kArRenderFilter_Nearest,
+      .blend = kArRenderBlendMode_Alpha,
+    };
+    next = (ScaledSurface){.pixels = calloc(1, bytes), .height = height};
+    if (!next.pixels || !ArRenderDevice_CreateTexture(
+            &g_render_device, &desc, &next.texture.handle)) {
+      DestroyScaledSurface(&next);
+      RuntimeLog_Printf("[hd-manifest] mode7 host-surface allocation failed: %s\n",
+                        ArRenderDevice_LastError(&g_render_device));
+      return;
+    }
   }
+  const SrResult result = HostPpuOutputControl_Bind(output, SR_PPU_OUTPUT_MODE7,
+      0u, 0u, kHdMode7Scale, next.pixels, bytes, pitch, height, 0u);
+  if (result != SR_RESULT_OK) {
+    if (resize) DestroyScaledSurface(&next);
+    RuntimeLog_Printf("[hd-manifest] mode7 surface bind failed (error %u)\n", (unsigned)result);
+    return;
+  }
+  /* Only retire the old storage once the runner has accepted its replacement. */
+  if (resize) DestroyScaledSurface(&s_scaled);
+  s_scaled = next;
 }
 
 void HdReplacementHost_BindSurfaces(void) {
@@ -242,14 +262,7 @@ void HdReplacementHost_RebindSurfaces(const HostPpuOutputControl *output) {
             kHostDisplayFramebufferHeight,
         pitch, kHostDisplayFramebufferHeight, 0u);
   }
-  if (s_m7_overlay_pixels)
-    (void)HostPpuOutputControl_Bind(
-        output, SR_PPU_OUTPUT_MODE7, 0u, 0u, kHdMode7Scale,
-        s_m7_overlay_pixels,
-        (uint64_t)SR_PPU_SURFACE_MAX_WIDTH * kHdMode7Scale *
-            kArgbBytesPerPixel * kActRaiserAuthenticHeight * kHdMode7Scale,
-        (size_t)g_snes_width * kHdMode7Scale * kArgbBytesPerPixel,
-        kActRaiserAuthenticHeight * kHdMode7Scale, 0u);
+  if (s_scaled.pixels) BindScaledSurface(output);
 }
 
 void HdReplacementHost_ReloadTextures(void) {
@@ -263,10 +276,7 @@ void HdReplacementHost_Shutdown(void) {
   Settings_SetHdReplacementsAvailable(false);
   for (int i = 0; i < g_hd_replacement_count; i++)
     FreeReplacementArt(&g_hd_replacements[i]);
-  ArRenderDevice_DestroyTexture(&g_render_device, s_m7_texture);
-  s_m7_texture = ArRenderTexture_Invalid();
-  free(s_m7_overlay_pixels);
-  s_m7_overlay_pixels = NULL;
+  DestroyScaledSurface(&s_scaled);
   for (int source = 0; source < SR_PPU_OVERLAY_SOURCE_COUNT; source++) {
     free(s_overlay_pixels[source]);
     s_overlay_pixels[source] = NULL;

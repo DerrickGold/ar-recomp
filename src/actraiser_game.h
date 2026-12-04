@@ -459,13 +459,22 @@ static inline int ActRaiser_IsActionMap(uint8 map_group, uint8 map_number) {
   return map_number > 0 && map_number <= last;
 }
 
-/* Live sprite-drawable margins either side of the authentic 256-pixel window,
- * in authentic pixels. This is the OAM emitter's own horizontal predicate, so
- * a presentation layer asking "where can a sprite actually appear?" gets the
- * same answer the emitter gives rather than re-deriving it. Zero outside a
- * simulation town or when widescreen sprite widening is off. */
+/* The camera is the origin of the native view. Limit each extra band to
+ * the world remaining on that side, including during map transitions. */
+static inline void ActRaiser_TownAxisMargins(int camera, int maximum, int requested,
+                                            int *before, int *after) {
+  if (camera < 0) camera = 0;
+  if (camera > maximum) camera = maximum;
+  if (requested < 0) requested = 0;
+  *before = camera < requested ? camera : requested;
+  *after = maximum - camera < requested ? maximum - camera : requested;
+}
+
+/* Real OAM covers the classic view. Projected towns can request additional
+ * host-only parts without spending native OAM slots. */
 typedef struct ActRaiserSimSpriteRangePolicy {
   int real_oam_horizontal;
+  int real_oam_vertical;
   int extended_horizontal;
   int extended_vertical;
   int lifetime_horizontal;
@@ -480,18 +489,21 @@ typedef struct ActRaiserSimSpriteRangePolicy {
 static inline ActRaiserSimSpriteRangePolicy
 ActRaiser_ResolveSimSpriteRangePolicy(bool sim3d_enabled, int view_range,
                                      bool wide_real_oam_enabled,
-                                     int widescreen_extra) {
+                                     int widescreen_extra, int extra_rows) {
   if (view_range < 0) view_range = 0;
   if (widescreen_extra < 0) widescreen_extra = 0;
   int real_oam = wide_real_oam_enabled ? widescreen_extra : 0;
+  const int real_rows = wide_real_oam_enabled && !sim3d_enabled && extra_rows > 0
+      ? extra_rows : 0;
   int gameplay_range = sim3d_enabled ? view_range : 0;
   return (ActRaiserSimSpriteRangePolicy){
     .real_oam_horizontal = real_oam,
+    .real_oam_vertical = real_rows,
     .extended_horizontal = gameplay_range > real_oam
         ? gameplay_range : real_oam,
-    .extended_vertical = gameplay_range,
+    .extended_vertical = sim3d_enabled ? gameplay_range : real_rows,
     .lifetime_horizontal = sim3d_enabled ? gameplay_range : real_oam,
-    .lifetime_vertical = gameplay_range,
+    .lifetime_vertical = sim3d_enabled ? gameplay_range : real_rows,
   };
 }
 

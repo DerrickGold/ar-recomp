@@ -187,8 +187,12 @@ void FrameSlot_Capture(FrameSlot *dst, const SimFrameData *annotated_sim) {
   dst->ignore_aspect_ratio = Settings_IgnoreAspectRatio();
   dst->visible_x0 = Settings_VisibleX0();
   dst->visible_width = Settings_VisibleWidth();
+  /* Latched, not read from g_ppu, for the same reason extra_left_cur is. */
+  ActRaiser_LiveVerticalMargins(
+      &dst->ws_extra_top, &dst->ws_extra_bottom);
+  dst->visible_height = dst->snes_height;
   dst->action_auto_pillarbox = false;
-  if (dst->extended_aspect == kScreenAspect_Auto) {
+  if (DisplayGeometry_UsesAutoCanvas(dst->extended_aspect)) {
     const SimViewKind sim_view = Sim3D_PresentationDecision(&dst->sim).view;
     const bool projected_sim = sim_view == kSimView_WorldNavigation ||
         (sim_view == kSimView_Enhanced &&
@@ -204,11 +208,15 @@ void FrameSlot_Capture(FrameSlot *dst, const SimFrameData *annotated_sim) {
     dst->visible_x0 = dst->ws_extra - canvas.extra_columns;
     dst->visible_width = kFrameSlotAuthenticWidth + 2 * canvas.extra_columns;
     dst->visible_top = canvas.extra_rows;
+    dst->visible_height += 2 * canvas.extra_rows;
+    /* Flat towns can enter with the native camera still at a map edge, or
+     * fall back from a projected view. Show only the rows actually captured. */
+    if (!projected_sim && ActRaiser_IsSimulationTown(
+            g_ram[kActRaiserWram_MapGroup], g_ram[kActRaiserWram_CurrentMap])) {
+      dst->visible_top = dst->ws_extra_top;
+      dst->visible_height = FrameSlot_CaptureHeight(dst);
+    }
   }
-  dst->visible_height = dst->snes_height + 2 * dst->visible_top;
-  /* Latched, not read from g_ppu, for the same reason extra_left_cur is. */
-  ActRaiser_LiveVerticalMargins(
-      &dst->ws_extra_top, &dst->ws_extra_bottom);
   ActRaiser_LiveDioramaVerticalExtent(
       &dst->diorama_world_y0, &dst->diorama_world_height);
   ActRaiser_LiveDioramaHorizontalExtent(

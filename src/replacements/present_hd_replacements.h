@@ -6,13 +6,14 @@
  * The frame sequencer chooses when each layer is drawn. */
 
 #include "render/render_device.h"
+#include "replacements/hd_replacement_host.h"
 struct FrameSlot;
 
 /* Reports successful transfer bytes; invalid or failed uploads report zero. */
 uint64_t PresentHdReplacements_UploadMode7(
-    ArRenderDevice *device, ArRenderTexture texture, const struct FrameSlot *slot);
+    ArRenderDevice *device, HdMode7Texture *texture, const struct FrameSlot *slot);
 void PresentHdReplacements_DrawMode7(
-    ArRenderDevice *device, ArRenderTexture texture, const struct FrameSlot *slot,
+    ArRenderDevice *device, const HdMode7Texture *texture, const struct FrameSlot *slot,
     ArRenderRectI viewport);
 void PresentHdReplacements_DrawScreen(
     ArRenderDevice *device, const struct FrameSlot *slot, ArRenderRectI viewport);

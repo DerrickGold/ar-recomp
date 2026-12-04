@@ -2,47 +2,36 @@
 
 #include "present/present.h"
 #include "present/presentation_surface.h"
-#include "replacements/hd_replacement_host.h"
 
 static ArRenderRectF ToRenderRectF(ArRenderRectI rect) {
   return (ArRenderRectF){(float)rect.x, (float)rect.y, (float)rect.w, (float)rect.h};
 }
 
 uint64_t PresentHdReplacements_UploadMode7(
-    ArRenderDevice *device, ArRenderTexture texture, const FrameSlot *slot) {
-  if (ArRenderTexture_IsValid(texture) && slot->m7_active) {
-    const ArRenderRectI src = {
-      slot->visible_x0 * kHdMode7Scale, 0,
-      slot->visible_width * kHdMode7Scale,
-      slot->snes_height * kHdMode7Scale,
-    };
-    const SrPpuSurfaceView *surface =
-        PresentationSurface_Bound(&slot->ppu_surfaces.mode7);
-    const uint8_t *pixels =
-        PresentationSurface_Region(surface, src.x, src.y, src.w, src.h);
-    const ArRenderRectI destination = {src.x, src.y, src.w, src.h};
-    if (pixels && ArRenderDevice_UpdateTexture(
-            device, texture, &destination, pixels,
-            (int)surface->pitch_bytes)) {
-      return (uint64_t)src.w * (uint64_t)src.h * sizeof(uint32_t);
-    }
-  }
-  return 0;
-}
-
-void PresentHdReplacements_DrawMode7(
-    ArRenderDevice *device, ArRenderTexture texture, const FrameSlot *slot,
-    ArRenderRectI viewport) {
-  if (!ArRenderTexture_IsValid(texture) || !slot->m7_active) return;
+    ArRenderDevice *device, HdMode7Texture *texture, const FrameSlot *slot) {
+  texture->uploaded = (ArRenderRectI){0};
+  if (!ArRenderTexture_IsValid(texture->handle) || !slot->m7_active) return 0;
   const ArRenderRectI src = {
     slot->visible_x0 * kHdMode7Scale, 0,
     slot->visible_width * kHdMode7Scale,
-    slot->snes_height * kHdMode7Scale,
+    FrameSlot_CaptureHeight(slot) * kHdMode7Scale,
   };
-  const ArRenderRectF source = ToRenderRectF(src);
+  const SrPpuSurfaceView *surface = &slot->ppu_surfaces.mode7;
+  const uint8_t *pixels = PresentationSurface_Region(surface, src.x, src.y, src.w, src.h);
+  if (!pixels || !ArRenderDevice_UpdateTexture(
+          device, texture->handle, &src, pixels, (int)surface->pitch_bytes))
+    return 0;
+  texture->uploaded = src;
+  return (uint64_t)src.w * (uint64_t)src.h * sizeof(uint32_t);
+}
+
+void PresentHdReplacements_DrawMode7(
+    ArRenderDevice *device, const HdMode7Texture *texture, const FrameSlot *slot,
+    ArRenderRectI viewport) {
+  if (!slot->m7_active || !texture->uploaded.w) return;
+  const ArRenderRectF source = ToRenderRectF(texture->uploaded);
   const ArRenderRectF destination = ToRenderRectF(viewport);
-  (void)ArRenderDevice_DrawTexture(
-      device, texture, &source, &destination);
+  (void)ArRenderDevice_DrawTexture(device, texture->handle, &source, &destination);
 }
 
 /* Draw every active HD replacement over the region its capture removed this

@@ -259,7 +259,7 @@ static inline int ws_biased_in_window(uint16 biased, int margin_neg,
 /* Auto's action DRAW gates are independent of the retained manual profile.
  * The activation gate below deliberately keeps its saved gameplay preference. */
 static int ws_auto_action_draw_enabled(void) {
-  return g_settings.extended_aspect == kScreenAspect_Auto &&
+  return DisplayGeometry_UsesAutoCanvas(g_settings.extended_aspect) &&
       ActRaiser_IsActionMapGroup(g_ram[kActRaiserWram_MapGroup]);
 }
 
@@ -1248,27 +1248,28 @@ static RecompReturn ws_build_action_object_sprites(CpuState *cpu, ActionSpritePa
  * The original $01:ADAD/$01:AE6F bodies differ only in their attribute-word
  * transform. Keep every other ROM behavior—including the unusual $80 offset
  * rule, vertical clipping, rejected-slot parking, OAM high-table packing, and
- * shared $98 cursor—inside one faithful port. Widescreen changes only the
- * horizontal predicate, only for the world array, and only in town mode.
+ * shared $98 cursor—inside one faithful port. Only town world records can
+ * use the extra rows and columns. Fixed UI stays in the native frame.
  *
- * AR_WS_SIM_SPRITES=0 restores the authentic predicate in the same generated
- * binary. AR_WS_SIM_SPRDBG=1 logs only components newly admitted into a live
- * side margin; it never changes OAM or game state. */
+ * AR_WS_SIM_SPRITES=0 restores native clipping for fixed ratios.
+ * AR_WS_SIM_SPRDBG=1 logs parts newly admitted into a side margin. */
 
 static int ws_sim_sprite_widen_enabled(void) {
   /* Auto enables the safe town emitter without rewriting manual presets. */
-  return g_settings.extended_aspect == kScreenAspect_Auto ||
+  return DisplayGeometry_UsesAutoCanvas(g_settings.extended_aspect) ||
       (g_settings.ws_sim_sprites && g_settings.ws_sim);
 }
 
 _Static_assert(2 * kActRaiserWidescreenExtraMax <= kActRaiserTownCameraMaximumX,
                "The widest classic viewport must fit inside a town");
+_Static_assert(2 * kActRaiserAutoRowsMax <= kActRaiserTownCameraMaximumY,
+               "The tallest classic viewport must fit inside a town");
 
 static bool ws_sim_wide_town(void) {
   return g_ws_active &&
       ActRaiser_IsSimulationTown(g_ram[kActRaiserWram_MapGroup],
                                  g_ram[kActRaiserWram_CurrentMap]) &&
-      (g_settings.extended_aspect == kScreenAspect_Auto ||
+      (DisplayGeometry_UsesAutoCanvas(g_settings.extended_aspect) ||
        (g_settings.ws_sim && g_settings.display_mode != kDisplayMode_43 &&
         g_settings.display_mode != kDisplayMode_WideRaw));
 }
@@ -1276,10 +1277,14 @@ static bool ws_sim_wide_town(void) {
 /* A diorama capture can be wider than the visible 2D town, even at 4:3.
  * Only stop following the angel early if sprites can draw in the margins.
  * Otherwise the angel would disappear before reaching the map edge. */
-static int ws_sim_classic_margin(void) {
+static ActRaiserAutoCanvas ws_sim_classic_canvas(void) {
   if (g_settings.sim3d_mode || !ws_sim_wide_town() || !ws_sim_sprite_widen_enabled())
-    return 0;
-  return g_ws_display_extra;
+    return (ActRaiserAutoCanvas){0};
+  return (ActRaiserAutoCanvas){
+    .extra_columns = g_ws_display_extra,
+    .extra_rows = DisplayGeometry_UsesAutoCanvas(g_settings.extended_aspect)
+        ? g_actraiser_display_geometry->auto_vertical_budget : 0,
+  };
 }
 
 static int ws_sim_sprite_debug_enabled(void) {
@@ -1309,61 +1314,25 @@ static void ws_sim_margins_for_range(int horizontal_range, int vertical_range,
                                   g_ram[kActRaiserWram_CurrentMap]))
     return;
 
-  if (horizontal_range < 0) horizontal_range = 0;
-  if (horizontal_range > kActRaiserTownCameraMaximumX)
-    horizontal_range = kActRaiserTownCameraMaximumX;
-  if (vertical_range < 0) vertical_range = 0;
-  if (vertical_range > kActRaiserTownCameraMaximumY)
-    vertical_range = kActRaiserTownCameraMaximumY;
-
-  int camera_x = (int)ActRaiser_ReadWram16(kActRaiserWram_Bg1CameraX);
-  if (camera_x < 0) camera_x = 0;
-  if (camera_x > kActRaiserTownCameraMaximumX)
-    camera_x = kActRaiserTownCameraMaximumX;
-  *left = camera_x < horizontal_range ? camera_x : horizontal_range;
-  int available_right = kActRaiserTownCameraMaximumX - camera_x;
-  *right = available_right < horizontal_range
-      ? available_right : horizontal_range;
-
-  int camera_y = (int)ActRaiser_ReadWram16(kActRaiserWram_Bg1CameraY);
-  if (camera_y < 0) camera_y = 0;
-  if (camera_y > kActRaiserTownCameraMaximumY)
-    camera_y = kActRaiserTownCameraMaximumY;
-  *top = camera_y < vertical_range ? camera_y : vertical_range;
-  int available_bottom = kActRaiserTownCameraMaximumY - camera_y;
-  *bottom = available_bottom < vertical_range
-      ? available_bottom : vertical_range;
-}
-
-static void ws_sim_emit_margins(int range, int *left, int *right,
-                                int *top, int *bottom) {
-  if (!g_ws_active || !ws_sim_sprite_widen_enabled()) {
-    *left = *right = *top = *bottom = 0;
-    return;
-  }
-  ws_sim_margins_for_range(range, 0, left, right, top, bottom);
-}
-
-static void ws_sim_extended_margins(int horizontal_range, int vertical_range,
-                                    int *left, int *right,
-                                    int *top, int *bottom) {
-  ws_sim_margins_for_range(horizontal_range, vertical_range,
-                           left, right, top, bottom);
+  ActRaiser_TownAxisMargins(ActRaiser_ReadWram16(kActRaiserWram_Bg1CameraX),
+      kActRaiserTownCameraMaximumX, horizontal_range, left, right);
+  ActRaiser_TownAxisMargins(ActRaiser_ReadWram16(kActRaiserWram_Bg1CameraY),
+      kActRaiserTownCameraMaximumY, vertical_range, top, bottom);
 }
 
 static ActRaiserSimSpriteRangePolicy ws_sim_range_policy(void) {
+  const ActRaiserAutoCanvas classic = ws_sim_classic_canvas();
   return ActRaiser_ResolveSimSpriteRangePolicy(
       g_settings.sim3d_mode, g_settings.sim_view_range,
       g_ws_active && ws_sim_sprite_widen_enabled(),
-      g_settings.sim3d_mode ? g_ws_extra : ws_sim_classic_margin());
+      g_settings.sim3d_mode ? g_ws_extra : classic.extra_columns, classic.extra_rows);
 }
 
 void ActRaiser_SimSpriteMargins(int *left, int *right,
                                 int *top, int *bottom) {
   ActRaiserSimSpriteRangePolicy policy = ws_sim_range_policy();
-  ws_sim_extended_margins(policy.extended_horizontal,
-                          policy.extended_vertical,
-                          left, right, top, bottom);
+  ws_sim_margins_for_range(policy.extended_horizontal, policy.extended_vertical,
+                           left, right, top, bottom);
 }
 
 /* Directly widening REAL OAM to the whole finite town was prototyped and
@@ -1374,7 +1343,7 @@ void ActRaiser_SimSpriteMargins(int *left, int *right,
  * still consume hardware OAM and change the authentic sprite set.
  *
  * The policies above preserve that boundary explicitly: real OAM reaches only
- * the displayed horizontal margins and keeps the authentic vertical window;
+ * the displayed classic margins and keeps the native vertical window in 3D;
  * the extended channel carries every additional part at an exact signed
  * position without touching OAM. `sim_view_range` raises that channel together
  * with the lifetime predicate as an overt gameplay setting, because the latter
@@ -1524,8 +1493,8 @@ static uint16 ws_sim_authentic_camera(uint16 target, uint16 center,
 }
 
 /* $01:B4C6 writes the shared camera before the behavior/OAM pass. $22
- * locates the original 256px center, so reserve one visible margin at each
- * end of its native 0..256 range. Apply the same limits to transient shake.
+ * and $24 locate the original 256x224 view. Reserve the visible margins
+ * on both axes and apply the same limits to transient shake.
  * The follow target itself can still travel all the way to either edge. */
 RecompReturn ActRaiser_UpdateSimCamera(CpuState *cpu) {
   const uint8 saved_p = cpu->P;
@@ -1541,8 +1510,13 @@ RecompReturn ActRaiser_UpdateSimCamera(CpuState *cpu) {
   uint16 camera_y = ws_sim_authentic_camera(
       target_y, kSimCameraCenterY, kActRaiserTownCameraMaximumY);
 
-  const uint16 left = (uint16)ws_sim_classic_margin();
+  const ActRaiserAutoCanvas classic = ws_sim_classic_canvas();
+  const uint16 left = (uint16)classic.extra_columns;
   const uint16 right = kActRaiserTownCameraMaximumX - left;
+  const uint16 top = (uint16)classic.extra_rows;
+  const uint16 bottom = kActRaiserTownCameraMaximumY - top;
+  if (camera_y < top) camera_y = top;
+  if (camera_y > bottom) camera_y = bottom;
   if (camera_x < left) camera_x = left;
   if (camera_x > right) camera_x = right;
 
@@ -1553,7 +1527,7 @@ RecompReturn ActRaiser_UpdateSimCamera(CpuState *cpu) {
   const int accept_x = !(shaken_x & 0x8000) &&
                        shaken_x >= left && shaken_x <= right;
   const int accept_y = !(shaken_y & 0x8000) &&
-                       shaken_y <= kActRaiserTownCameraMaximumY;
+                       shaken_y >= top && shaken_y <= bottom;
   if (accept_x) camera_x = shaken_x;
   if (accept_y) camera_y = shaken_y;
 
@@ -1633,9 +1607,8 @@ static void ws_sim_cmp16(CpuState *cpu, uint16 lhs, uint16 rhs) {
  * and immediately destroys the record when carry returns set. That made the
  * arrow disappear at x=0/256 before the widened ADAD emitter could draw it.
  *
- * Keep the ROM's x+4 anchor, 512x512 hard bounds, 224px vertical viewport,
- * DP-$00 scratch writes, and carry contract. Only the horizontal camera
- * comparisons gain the finite live town margins. */
+ * Keep the ROM's x+4 anchor, 512x512 hard bounds, DP-$00 scratch writes,
+ * and carry contract. Extend comparisons to the finite live town margins. */
 RecompReturn ActRaiser_SimProjectileVisible(CpuState *cpu) {
   const uint16 record = cpu->X;
   const uint16 camera_x = ws_dp16(cpu, kActRaiserWram_Bg1CameraX);
@@ -1757,13 +1730,10 @@ static RecompReturn ws_sim_build_sprites(CpuState *cpu, int alternate_attr) {
   int extended_top = 0, extended_bottom = 0;
   if (world_record) {
     ActRaiserSimSpriteRangePolicy policy = ws_sim_range_policy();
-    ws_sim_emit_margins(policy.real_oam_horizontal,
-                        &margin_left, &margin_right,
-                        &margin_top, &margin_bottom);
-    ws_sim_extended_margins(policy.extended_horizontal,
-                            policy.extended_vertical,
-                            &extended_left, &extended_right,
-                            &extended_top, &extended_bottom);
+    ws_sim_margins_for_range(policy.real_oam_horizontal, policy.real_oam_vertical,
+                             &margin_left, &margin_right, &margin_top, &margin_bottom);
+    ws_sim_margins_for_range(policy.extended_horizontal, policy.extended_vertical,
+                             &extended_left, &extended_right, &extended_top, &extended_bottom);
   }
 
   const uint16 base_x = (uint16)(
@@ -1811,6 +1781,9 @@ static RecompReturn ws_sim_build_sprites(CpuState *cpu, int alternate_attr) {
   } else if (!s_sim_ppu_state_valid) {
     s_sim_ppu_state_valid = ws_query_ppu_state(&s_sim_ppu_state);
   }
+  /* Outside the native band the packed Y byte wraps. Only admit those
+   * parts when the exact signed OBJ coordinates can accompany them. */
+  if (!s_sim_ppu_state_valid) margin_top = margin_bottom = 0;
   ws_sim_catalog_record(
       cpu, record, world_record, part, oam_before,
       s_sim_ppu_state_valid ? &s_sim_ppu_state : NULL);
@@ -1877,9 +1850,6 @@ static RecompReturn ws_sim_build_sprites(CpuState *cpu, int alternate_attr) {
         high &= (uint8)~(mask << 1);
       cpu_write8(cpu, cpu->DB, highp, high);
 
-      /* margin 0,0 is a DECISION, not an omission: the sim vertical window
-       * stays authentic. Ledger §25 measured what widening it does — parts
-       * above the screen draw rows INSIDE the authentic 224-line viewport. */
       if (ws_biased_in_window(y_biased, margin_top, margin_bottom,
                               kSimOamBiasedHeight)) {
         const uint8 screen_y = (uint8)(y_biased - 0x0011);

@@ -2296,10 +2296,10 @@
   {
     "key": "setting.extended_aspect.help",
     "text": [
-      "Auto fits action stages, world navigation, and towns to the window without stretching. Extra height needs an action scene or a 3D world or town view. Scene limits can leave borders. Action stages go up to 16:9.",
-      "Auto adapte l’action, la navigation et les villes à la fenêtre sans étirer l’image. L’action est limitée au 16:9. Pour agrandir en hauteur, il faut un niveau d’action ou une vue 3D du monde ou d’une ville. Des bordures peuvent subsister.",
-      "Auto passt Action, Weltnavigation und Städte ohne Strecken ans Fenster an. Actionlevel reichen bis 16:9. Mehr Höhe gibt es in Actionleveln oder in der 3D-Welt- oder Stadtansicht. Je nach Szene können Ränder bleiben.",
-      "4:3、16:9、16:10、引き伸ばし、または自動。自動はアクション、ワールド移動、街の表示を引き伸ばさずにウィンドウに合わせます。上下の拡張にはアクション、またはワールド・街の3D描画が必要です。シーンや描画範囲の制限により余白が残る場合があります。 アクションステージは16:9までです。"
+      "Auto preserves proportions and caps action stages at 16:9. Stretch fills landscape screens and uses Auto in portrait. Action stages, towns and the 3D world can show extra rows.",
+      "Auto conserve les proportions et limite les niveaux d’action au 16:9. Étirement remplit l’écran en paysage et utilise Auto en portrait. Les niveaux, les villes et le monde en 3D peuvent afficher plus de lignes.",
+      "Auto behält die Proportionen bei und begrenzt Actionlevel auf 16:9. Strecken füllt das Querformat aus und nutzt im Hochformat Auto. Actionlevel, Städte und die 3D-Welt können zusätzliche Zeilen zeigen.",
+      "自動は縦横比を保ち、アクションステージの横幅を最大16:9に制限します。引き伸ばしは横画面では全画面に広げ、縦画面では自動と同じ動作になります。アクションステージ、町、3Dの世界地図では上下の表示範囲が広がります。"
     ]
   },
   {
