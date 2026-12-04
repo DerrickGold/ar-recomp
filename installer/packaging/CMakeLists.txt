@@ -358,7 +358,7 @@ if(SNESBUILD_GOOS STREQUAL "darwin")
 elseif(SNESBUILD_GOOS STREQUAL "windows")
     set(_run_script scripts/run-build.bat)
 else()
-    set(_run_script scripts/run-build.sh)
+    set(_run_script scripts/ActRaiserRecompBuilder.sh)
 endif()
 get_filename_component(_run_script_name ${_run_script} NAME)
 

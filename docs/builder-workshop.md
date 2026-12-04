@@ -9,8 +9,8 @@ The installed-package checklist manages directly copied archives too.
 
 Open `ActRaiserRecompBuilder.app` on macOS, `ActRaiserRecompBuilder.AppImage`
 on Linux, or `ActRaiserRecompBuilder.exe` on Windows to enter the Workshop.
-The generic Linux builder's `run-build` launcher opens the same interface in
-your browser.
+The generic Linux builder's `ActRaiserRecompBuilder.sh` launcher opens the same
+interface in your browser.
 
 **Check for updates** in **Builder Settings** opens the project's GitHub Releases page
 in your system browser. Download a newer Builder there, then rebuild your game

@@ -51,7 +51,7 @@
     "program": [
       "ActRaiserRecompBuilder.exe",
       "ActRaiserRecompBuilder.app/Contents/MacOS/ActRaiserRecompBuilder",
-      "run-build.sh",
+      "ActRaiserRecompBuilder.sh",
       "ActRaiserRecompBuilder.AppImage"
     ],
     "args": ["--play-session", "--output-dir={install}/ActRaiserRecomp", "--mods-dir={install}/mods", "--build-on-first-run",
@@ -59,6 +59,7 @@
       "--rom={input:rom-de}", "--rom={input:rom-fr}", "--rom={input:rom-ar2-us}"]
   },
   "saves": ["{install}/ActRaiserRecomp/saves"],
+  "android_saves_shared": true,
   "folders": {
     "saves": [{"path": "{install}/ActRaiserRecomp/saves"}],
     "logs": [{"path": "{install}/ActRaiserRecomp/logs"}]

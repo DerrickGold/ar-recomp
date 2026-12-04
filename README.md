@@ -86,7 +86,7 @@ below, `<tag>` stands for the release tag shown on the download page.
 | Windows (x64 or ARM64) | `ActRaiserRecompBuilder-<tag>-windows-x64-portable.zip` or `-windows-arm64-portable.zip` | `ActRaiserRecompBuilder.exe` |
 | Linux x64, including Steam Deck | `ActRaiserRecompBuilder-<tag>-linux-x64.AppImage` | Open the AppImage. On Steam Deck, use Desktop Mode for a manual install. |
 | Linux ARM64 | `ActRaiserRecompBuilder-<tag>-linux-arm64.AppImage` | Open the AppImage on Ubuntu 26.04 LTS or a system that meets the [Linux AppImage requirements](docs/desktop-packaging.md#linux-appimage-requirements). |
-| Linux browser Builder fallback (x64 or ARM64) | `ActRaiserRecompBuilder-<tag>-linux-x64.tar.xz` or `-linux-arm64.tar.xz` | Run `./run-build.sh` in the extracted folder. It opens the Workshop in your browser. |
+| Linux browser Builder fallback (x64 or ARM64) | `ActRaiserRecompBuilder-<tag>-linux-x64.tar.xz` or `-linux-arm64.tar.xz` | Run `./ActRaiserRecompBuilder.sh` in the extracted folder. It opens the Workshop in your browser. |
 
 Older releases label the Linux x64 AppImage `steam-deck`. Keep the portable
 Builder beside its `.portable` file. On first launch, the Builder may take a

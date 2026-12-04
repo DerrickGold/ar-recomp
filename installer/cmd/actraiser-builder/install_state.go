@@ -22,7 +22,7 @@ const manifestFileName = "snesbuild.ini"
 // deliberately free of filesystem layout knowledge so it stays unit-testable.
 //
 // THE BUNDLE LAYOUT, which the two file sets below follow from
-// (packaging/CMakeLists.txt and packaging/scripts/run-build.sh):
+// (packaging/CMakeLists.txt and packaging/scripts/ActRaiserRecompBuilder.sh):
 //
 //	<root>/                     the playable game -- KEEP
 //	  ActRaiserRecomp[.exe]     the binary

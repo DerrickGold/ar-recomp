@@ -41,14 +41,14 @@ func TestLauncherROMRequirementsAndChecksums(t *testing.T) {
 	if manifest.Format != 1 || manifest.Repo != "DerrickGold/ar-recomp" {
 		t.Fatalf("launcher profile has the wrong format or project: %d, %q", manifest.Format, manifest.Repo)
 	}
-	for _, program := range []string{"ActRaiserRecompBuilder.exe", macOSBuilderProgram, "run-build.sh", "ActRaiserRecompBuilder.AppImage"} {
+	for _, program := range []string{"ActRaiserRecompBuilder.exe", macOSBuilderProgram, "ActRaiserRecompBuilder.sh", "ActRaiserRecompBuilder.AppImage"} {
 		if !slices.Contains(manifest.Start.Program, program) {
 			t.Errorf("launcher profile is missing the desktop entry point %s", program)
 		}
 	}
 	// A browser archive may contain the generated game's AppImage after a build.
 	// Keep its Builder script ahead of AppImage filename rebinding.
-	if slices.Index(manifest.Start.Program, "run-build.sh") > slices.Index(manifest.Start.Program, "ActRaiserRecompBuilder.AppImage") {
+	if slices.Index(manifest.Start.Program, "ActRaiserRecompBuilder.sh") > slices.Index(manifest.Start.Program, "ActRaiserRecompBuilder.AppImage") {
 		t.Error("the browser archive must continue to start its Builder after building the game")
 	}
 	files := map[string]string{
@@ -512,11 +512,11 @@ func TestLinuxBrowserLauncherForwardsSharedProfile(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(tools, "actraiser-builder"), []byte(stub), 0700); err != nil {
 		t.Fatal(err)
 	}
-	script, err := os.ReadFile(filepath.Join("scripts", "run-build.sh"))
+	script, err := os.ReadFile(filepath.Join("scripts", "ActRaiserRecompBuilder.sh"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(root, "run-build.sh"), script, 0700); err != nil {
+	if err := os.WriteFile(filepath.Join(root, "ActRaiserRecompBuilder.sh"), script, 0700); err != nil {
 		t.Fatal(err)
 	}
 	profile, err := os.ReadFile(filepath.Join("..", "desktop-shell", "recomplauncher.json"))
@@ -547,7 +547,7 @@ func TestLinuxBrowserLauncherForwardsSharedProfile(t *testing.T) {
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			argumentsFile := filepath.Join(root, "arguments.txt")
-			args := []string{filepath.Join(root, "run-build.sh")}
+			args := []string{filepath.Join(root, "ActRaiserRecompBuilder.sh")}
 			launcher := ""
 			if test.launcher {
 				launcher = "1"

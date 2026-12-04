@@ -137,6 +137,19 @@ Where it applies, Android may show an extra confirmation, or a delay, before
 installing an app from an unregistered developer. Installing over USB with
 `adb install` is not affected.
 
+## RecompLauncher cloud saves
+
+The Android Builder integrates [RecompLauncher's SaveDoor provider](https://github.com/elripalda/RecompLauncher/blob/main/docs/android/RecompSaveDoor.java)
+to let the signed RecompLauncher app back up and restore `game/saves` in the
+Builder's private files. The provider checks the launcher's package name and
+signing certificate before granting access.
+
+Android and desktop builds use interchangeable saves, exercised by testing
+Android builds with seeded PC saves. The shared `recomplauncher.json` shipped
+with desktop releases declares `android_saves_shared: true`, so RecompLauncher
+can use the same cloud saves on both. Its single desktop save-folder entry
+corresponds to the provider's `{files}/game/saves` entry.
+
 ## Releasing the Android Builder
 
 For maintainers. The release APK is an opt-in release target, never part of

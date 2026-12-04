@@ -1,6 +1,6 @@
 #!/bin/sh
 # One-click graphical build for Linux. Run from a file manager or terminal:
-#   ./run-build.sh
+#   ./ActRaiserRecompBuilder.sh
 
 ROOT="$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd)"
 UTILS="$ROOT/utils"

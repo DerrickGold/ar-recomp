@@ -6,7 +6,7 @@ own. The compiler and build tools are included. Platform-specific library and
 runtime requirements are listed below.
 
 This README describes the generic/legacy script-based archive layout with
-run-build and utils/. Current desktop Builder releases open directly as an
+@SNESBUILD_RUN_SCRIPT@ and utils/. Current desktop Builder releases open directly as an
 .app, .AppImage or .exe. Their Windows game output also opens directly as
 ActRaiserRecomp.exe with its supporting files; no batch launcher is required.
 See utils/docs/desktop-packaging.md for the desktop Builder's output layout.
@@ -24,7 +24,7 @@ HOW TO PLAY
 1. Start "@SNESBUILD_RUN_SCRIPT@":
       macOS    - double-click  run-build.command
       Windows  - double-click  run-build.bat
-      Linux    - run           ./run-build.sh
+      Linux    - run           ./ActRaiserRecompBuilder.sh
 
 2. Your browser opens the private local workshop. Choose "Build your game" on
    Home, select your ROM, then press "Build game". This takes a few minutes
@@ -35,8 +35,8 @@ HOW TO PLAY
    macOS or ActRaiserRecomp.AppImage on Linux. This legacy Windows archive uses
    run-game.bat to select its utils/ data and ROM; the desktop Builder's new
    Windows game-folder output does not need it. The older run-game scripts
-   are also kept for compatibility. Starting run-build again detects the game
-   and opens as a launcher without rebuilding.
+   are also kept for compatibility. Starting @SNESBUILD_RUN_SCRIPT@ again
+   detects the game and opens as a launcher without rebuilding.
 
    The generated app is private: it contains your ROM. Do not distribute it.
    The Mac app is automatically signed locally; no Apple account is needed.
@@ -93,8 +93,9 @@ Non-portable installation (per-user data)
 
 Do not put writable data inside the application. Exact data locations,
 command-line overrides and launch diagnostics are documented in
-utils/docs/desktop-packaging.md. The Workshop opened through run-build still
-edits the original bundle's utils/ data, not a separate non-portable install.
+utils/docs/desktop-packaging.md. The Workshop opened through
+@SNESBUILD_RUN_SCRIPT@ still edits the original bundle's utils/ data, not a
+separate non-portable install.
 
 
 UPGRADING TO A NEWER VERSION
@@ -156,14 +157,15 @@ keep just the game - it will tell you how much space that frees.
 
 Nothing you need to play is touched: the game, your settings, your saves and any
 music or graphics you added, and the bundled manual all stay. Afterwards
-run-build still works as a launcher, it simply no longer offers to build - so
-the builder itself is kept (it is small), and only the toolchain it needs goes.
+@SNESBUILD_RUN_SCRIPT@ still works as a launcher, it simply no longer offers
+to build - so the builder itself is kept (it is small), and only the toolchain
+it needs goes.
 If you ever do want to rebuild, download this package again.
 
 You can also do it by hand. These folders inside "utils" are only for building
 and are safe to delete. Note it is "utils/tools/toolchain", not all of
-"utils/tools": that folder also holds the builder program itself, and run-build
-will not start without it.
+"utils/tools": that folder also holds the builder program itself, and
+@SNESBUILD_RUN_SCRIPT@ will not start without it.
 
       utils/tools/toolchain  the compiler toolchain (by far the largest)
       utils/tools/sdl3       build copy of a support library
@@ -183,7 +185,7 @@ keep or back up the original data before discarding an old installation.
 IF SOMETHING GOES WRONG
 -----------------------
 - The browser does not open: copy the private http://127.0.0.1 URL printed in
-  the run-build window and paste it into any browser on this computer.
+  the Builder's terminal window and paste it into any browser on this computer.
 
 - macOS says the file is from an unidentified developer: hold Control, click
   run-build.command, choose Open, then Open again. (You only do this once.)
@@ -265,7 +267,7 @@ See utils/docs/builder-workshop.md for navigation and the optional Home scene.
 
 WHAT THE FOLDERS ARE
 --------------------
-- run-build.*     opens the graphical builder. After the game is built this
+- @SNESBUILD_RUN_SCRIPT@ opens the graphical builder. After the game is built this
                   opens as a launcher instead.
 - run-game.*      compatibility launcher using this bundle's utils/ data.
 - ActRaiserRecomp.app / .AppImage  native game application (macOS / Linux).

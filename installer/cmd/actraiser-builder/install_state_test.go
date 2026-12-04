@@ -627,7 +627,7 @@ func TestCleanupDoesNotFollowSymlinksOutOfTheBundle(t *testing.T) {
 
 // A FRESH bundle -- extracted, never built -- must report itself unlaunchable and
 // must not offer the cleanup. Found by an audit probe, and it was severe: the
-// bundle root ships run-build.command/.sh as executables (install(PROGRAMS) => 0755)
+// bundle root ships executable launcher scripts (install(PROGRAMS) => 0755)
 // and the old exclusion-based heuristic only skipped run-game.*, so
 // findGameBinary returned run-build.command as "the game". That made CanLaunch and
 // CanSlim both true on a bundle with no game -- Play would fail, and accepting the
@@ -639,8 +639,8 @@ func TestFreshNeverBuiltBundleIsNotLaunchable(t *testing.T) {
 	root, utils := bundleFixture(t)
 	// Remove the built game, leaving a bundle as it ships.
 	removeBuiltGame(t, root)
-	// Re-create exactly what the packaging puts in the root.
-	for _, name := range []string{"run-build.command", "run-build.sh", "run-build.bat"} {
+	// Cover current launcher scripts and names used by older archives.
+	for _, name := range []string{"run-build.command", "ActRaiserRecompBuilder.sh", "run-build.sh", "run-build.bat"} {
 		if err := os.WriteFile(filepath.Join(root, name),
 			[]byte("#!/bin/sh\n"), 0o755); err != nil {
 			t.Fatal(err)
@@ -677,7 +677,7 @@ func TestFreshNeverBuiltBundleIsNotLaunchable(t *testing.T) {
 // bundle scripts -- the fix must not have thrown out the detection it exists for.
 func TestGameBinaryFoundAlongsideBundleScripts(t *testing.T) {
 	root, utils := bundleFixture(t)
-	for _, name := range []string{"run-build.command", "run-build.sh"} {
+	for _, name := range []string{"run-build.command", "ActRaiserRecompBuilder.sh", "run-build.sh"} {
 		if err := os.WriteFile(filepath.Join(root, name),
 			[]byte("#!/bin/sh\n"), 0o755); err != nil {
 			t.Fatal(err)
@@ -766,9 +766,9 @@ func TestCleanupStillWorksInARealBundle(t *testing.T) {
 // documented entry point, and telling the user their package was corrupt.
 func TestCleanupLeavesRunBuildAbleToStart(t *testing.T) {
 	guards := map[string]string{
-		"run-build.sh":      "tools/actraiser-builder",
-		"run-build.command": "tools/actraiser-builder",
-		"run-build.bat":     `tools\actraiser-builder.exe`,
+		"ActRaiserRecompBuilder.sh": "tools/actraiser-builder",
+		"run-build.command":         "tools/actraiser-builder",
+		"run-build.bat":             `tools\actraiser-builder.exe`,
 	}
 	checked := 0
 	for script, needs := range guards {
