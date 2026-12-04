@@ -48,7 +48,8 @@ float exposure(vec2 point) {
 }
 float coverage(vec2 point) {
     vec2 q=point-.5;
-    if(any(lessThan(q,vec2(0)))||q.x>=799||q.y>=223)return 0;
+    // Written so a NaN point fails too: uvec2(NaN) would index anywhere.
+    if(!(all(greaterThanEqual(q,vec2(0)))&&q.x<799&&q.y<223))return 0;
     uvec2 ij=uvec2(q);vec2 f=q-vec2(ij);uint at=ij.y*800+ij.x;
     vec4 p=vec4(min(mask.values[at],255u),min(mask.values[at+1],255u),
                 min(mask.values[at+800],255u),min(mask.values[at+801],255u));

@@ -75,7 +75,8 @@ float coverage(vec2 point) {
     vec3 frame=vec3(uintBitsToFloat(shadows.values[0]),uintBitsToFloat(shadows.values[1]),uintBitsToFloat(shadows.values[2]));
     if(frame.z<=0)return 0;
     vec2 q=(point-frame.xy)/frame.z-.5;
-    if(any(lessThan(q,vec2(0)))||q.x>=399||q.y>=175)return 0;
+    // Written so a NaN point fails too: uvec2(NaN) would index anywhere.
+    if(!(all(greaterThanEqual(q,vec2(0)))&&q.x<399&&q.y<175))return 0;
     uvec2 ij=uvec2(q);vec2 f=q-vec2(ij);uint at=4+ij.y*400+ij.x;
     vec4 p=vec4(min(shadows.values[at],255u),min(shadows.values[at+1],255u),
                 min(shadows.values[at+400],255u),min(shadows.values[at+401],255u));
@@ -128,11 +129,13 @@ bool local_source_visible(Primitive p, vec4 bounds, vec2 point) {
     }
     return true;
 }
-// Every projection in this stage goes through project_request, and main()
-// calls it from only two loops. Mali drivers (G72, r14p0) inline each call of
+// Every projection in this stage goes through the one project_request call
+// in main()'s request loop. Mali drivers (G72, r14p0) inline each call of
 // project_effect together with its sky-band loops: with one call per primitive
 // kind and point, compiling this stage took ~1.8 GB and 23 s on a 2.8 GB
-// tablet, and Android killed the game. Keep new projections on these loops.
+// tablet, and Android killed the game. Adreno 730 (S22) also projected a
+// second call site differently from the first, discolouring rainbows. Add new
+// projections as requests of that loop, never as another call.
 const uint kProjectSource=0u; // absolute source point, no visibility test
 const uint kProjectLocal=1u;  // primitive-local point, visible in its clip and plane
 const uint kProjectVolume=2u; // local, interpolating physical depth when flag 64 is set
@@ -208,16 +211,13 @@ void main() {
         ClipVertex b[8];n=3;
         for(int j=0;j<3;j++) {
             a[j]=ClipVertex(p.points[j].xy,p.colors[j],kind==0u?p.points[j].zw:vec2(0));
+            // Rainbow corners are coloured once projected: clip their
+            // barycentric weights now and blend those colours afterwards.
+            if(kind==10u)a[j].color=vec4(j==0?1:0,j==1?1:0,j==2?1:0,0);
             if(kind==8u) {
                 float light=p.points[j].z>0?lighting.values[uint(p.points[j].z)-1]:0;
                 a[j].color.a=min(p.extra.x,p.points[j].w+p.colors[j].a*light);
             }
-        }
-        int corners=kind==10u?3:0;
-        for(int j=0;j<corners;j++) {
-            vec2 local=p.points[j].xy,pixel;
-            a[j].color=project_request(p,p.clip,direct,depth?local:p.origin.xy+local,pixel)?
-                rainbow_color(p,j,pixel):vec4(0);
         }
         bool clipping=false;
         for(int j=0;j<3;j++)clipping=clipping||any(lessThan(a[j].point,bounds.xy))||any(greaterThan(a[j].point,bounds.zw));
@@ -238,27 +238,41 @@ void main() {
     // then their own two ends, three scale samples each.
     uint path_first=uint(p.extra.z),path_end=uint(p.extra.z+p.extra.w);
     uint joints=kind==7u && path_end>path_first?path_end-path_first:0u;
+    // The CPU caps paths at 64 joints within this batch. Never trust a corrupt
+    // range: the GPU has no bounds checking, and a bad read loses the device.
+    if(joints>64u || (joints>0u && path_end>uint(settings.geometry.w)))return;
     uint groups=(joints>0u?joints+1u:0u)+2u;
+    uint rainbow=kind==10u?3u:0u;
     uint requests=0u;
-    if(triangle)requests=uint(n)+(shaded?1u:0u);
+    if(triangle)requests=rainbow+uint(n)+(shaded?1u:0u);
     else if(kind==1u || kind==3u || kind==6u)requests=4u;
     else if(kind==2u)requests=6u;
     else if(kind==4u || kind==9u)requests=3u;
     else if(kind==5u)requests=shaded?4u:3u;
     else if(kind==7u)requests=3u*groups;
     vec2 screen[8],light=vec2(0),samples[3],ends[2];
+    vec4 corner_color[3]=vec4[3](vec4(0),vec4(0),vec4(0));
     float end_scale[2];
     bool lit=false;
     for(uint k=0u;k<requests;++k) {
         Primitive source=p;
+        vec4 request_bounds=bounds;
         uint mode=kProjectLocal;
         vec2 point;
         bool required=true;
         vec4 color=vec4(0);
         if(triangle) {
-            // n clipped corners, then the optional shadow light.
-            required=k<uint(n);
-            vec2 local=required?a[k].point:p.extra.xy;
+            // Rainbow source corners (visible in the primitive clip only),
+            // then n clipped corners, then the optional shadow light.
+            vec2 local;
+            if(k<rainbow) {
+                required=false;
+                request_bounds=p.clip;
+                local=p.points[k].xy;
+            } else {
+                required=k-rainbow<uint(n);
+                local=required?a[k-rainbow].point:p.extra.xy;
+            }
             mode=direct;
             point=depth?local:p.origin.xy+local;
         } else if(kind==1u || kind==6u) {
@@ -298,11 +312,13 @@ void main() {
             point=p.origin.xy+vec2(x,y);
         }
         vec2 projected;
-        if(!project_request(source,bounds,mode,point,projected)) {
+        if(!project_request(source,request_bounds,mode,point,projected)) {
             if(required)return;
             continue;
         }
-        if(!required) {
+        if(k<rainbow) {
+            corner_color[k]=rainbow_color(p,int(k),projected);
+        } else if(!required) {
             light=projected;lit=true;
         } else if(kind==7u) {
             samples[k%3u]=projected;
@@ -317,9 +333,11 @@ void main() {
             }
         } else if(kind==9u) {
             emit_vertex(base+k,projected,color);
-        } else screen[k]=projected;
+        } else screen[k-rainbow]=projected;
     }
     if(triangle) {
+        if(kind==10u)for(int j=0;j<n;j++)
+            a[j].color=corner_color[0]*a[j].color.x+corner_color[1]*a[j].color.y+corner_color[2]*a[j].color.z;
         if(lit)for(int j=0;j<n;j++) {
             float visibility=shadow_visibility(light,screen[j],p.extra.z);
             if(p.meta.w==1u)a[j].color.rgb*=visibility;
