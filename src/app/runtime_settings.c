@@ -147,9 +147,11 @@ static void OnRuntimeSettingChanged(const SettingDesc *desc,
   Diorama_ApplySetting(desc);
   if (!Sim3DTextures_ValidateSetting(desc))
     return;
-  if (desc->field == &g_settings.hd_mode7 || desc->field == &g_settings.hd_town_filter)
-    HdReplacementHost_BindSurfaces();
   HostDisplay_ApplySetting(desc);
+  if (desc->field == &g_settings.hd_mode7 || desc->field == &g_settings.hd_town_filter ||
+      desc->field == &g_settings.low_end || desc->field == &g_settings.display_mode ||
+      desc->field == &g_settings.extended_aspect || desc->category == kSettingCat_Widescreen)
+    HdReplacementHost_BindSurfaces();
 }
 
 void RuntimeSettings_BeginSession(void) {

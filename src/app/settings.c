@@ -85,6 +85,9 @@ static int s_boot_widescreen_rank;
 static int s_boot_display_mode;
 static bool s_boot_display_from_environment;
 static int s_saved_window_mode = kWindowMode_Count;
+static bool s_low_end_detected;
+static bool s_hd_mode7_explicit;
+static bool s_render_resolution_explicit;
 
 /* The framebuffer width is derived from the canonical ActRaiser display
  * geometry, so this module does not need host_display's g_snes_width. */
@@ -95,6 +98,10 @@ static const char *const kLocalizationContentLabels[] = {
   "Native US", "Configured pack",
 };
 static const char *const kInterfaceLanguageLabels[] = {"en", "fr", "de", "ja"};
+static const char *const kCrtResolutionLabels[kCrtResolution_Count] = {
+  "Match game", "Native", "480p", "540p", "720p", "800p", "900p",
+  "1080p", "1440p", "2160p",
+};
 _Static_assert(sizeof(kInterfaceLanguageLabels) / sizeof(*kInterfaceLanguageLabels) ==
                    kArUiLocale_Count, "interface locale settings/catalog agreement");
 static SettingsLocalizationPack s_localization_packs[kSettingsLocalizationMaximumPacks];
@@ -279,13 +286,40 @@ static int FormatPins(char *buffer, int buffer_size, const void *field) {
   return used;
 }
 
-static void WidescreenSettingChanged(const SettingDesc *desc) {
+static bool LowEndDefaultsActive(void) {
+  return g_settings.low_end == kLowEnd_On ||
+      (g_settings.low_end == kLowEnd_Auto && s_low_end_detected);
+}
+
+static void MarkExplicitDisplaySetting(const SettingDesc *desc) {
+  if (desc->field == &g_settings.hd_mode7) s_hd_mode7_explicit = true;
+  if (desc->field == &g_settings.render_resolution) s_render_resolution_explicit = true;
+}
+
+static void ApplyDisplayDefaults(const SettingDesc *desc) {
   (void)desc;
+  const bool low_end = LowEndDefaultsActive();
+  if (!s_hd_mode7_explicit)
+    g_settings.hd_mode7 = g_settings.display_mode != kDisplayMode_43 && !low_end;
+  if (!s_render_resolution_explicit)
+    g_settings.render_resolution = low_end ? kRenderResolution_720p : kRenderResolution_Native;
+}
+
+static void WidescreenSettingChanged(const SettingDesc *desc) {
   g_settings.display_mode = InferDisplayMode();
+  ApplyDisplayDefaults(desc);
 }
 
 static void DisplayModeChanged(const SettingDesc *desc) {
   Settings_SetDisplayMode(*(const int *)desc->field);
+}
+
+void Settings_ApplyLowEndGpu(bool detected, const char *gpu) {
+  s_low_end_detected = detected;
+  ApplyDisplayDefaults(NULL);
+  RuntimeLog_Printf("[low-end] auto=%d gpu=\"%s\" applied=%d\n",
+                    (int)detected, gpu ? gpu : "unreported",
+                    (int)LowEndDefaultsActive());
 }
 
 /* Defined by the host: re-resolves video geometry for the widened
@@ -1419,9 +1453,15 @@ const SettingDesc g_setting_descs[] = {
     kSettingType_Enum, kApply_Callback, kSettingCat_Display,
     &g_settings.render_resolution, kRenderResolution_Native,
     kRenderResolution_Native, kRenderResolution_Count - 1, 1, false,
-    (const char *const[]){"Native", "480p", "540p", "720p", "800p", "900p",
-                         "1080p", "1440p", "2160p"},
+    kCrtResolutionLabels + kCrtResolution_Native,
     kRenderResolution_Count, NULL, NULL, NULL, NULL, .modern_env = true },
+  { "low_end", "AR_LOW_END", "Low-end profile",
+    "Use 720p and original Mode 7 as defaults. Auto selects these defaults on "
+    "some Android GPUs. Render resolution and HD Mode 7 can be set independently.",
+    kSettingType_Enum, kApply_Callback, kSettingCat_Display,
+    &g_settings.low_end, kLowEnd_Auto, kLowEnd_Auto, kLowEnd_Off, 1, false,
+    (const char *const[]){"Auto", "On", "Off"}, 3, NULL, ApplyDisplayDefaults,
+    NULL, NULL, .modern_env = true },
   BOOL_SETTING_MODERN(scene_supersampling, "AR_SCENE_SUPERSAMPLING", "3D supersampling",
     "Smooth 3D edges by drawing at a higher resolution and shrinking the image. Choose a "
     "fixed Render resolution above the view size. This uses more GPU time.",
@@ -2260,6 +2300,15 @@ const SettingDesc g_setting_descs[] = {
                "Give every scene curved glass, scanlines, a phosphor mask, and darker "
                "corners like a colour CRT.",
                kSettingCat_Crt, 0, false, GpuShadersActive, NULL),
+  { "crt_resolution", "AR_CRT_RESOLUTION", "CRT resolution",
+    "Set the resolution of the CRT effect. Match game follows Render resolution. "
+    "Native uses the window's pixel size. The phosphor mask follows the window's "
+    "pixel grid at every setting.",
+    kSettingType_Enum, kApply_Passive, kSettingCat_Crt,
+    &g_settings.crt_resolution, kCrtResolution_MatchGame,
+    kCrtResolution_MatchGame, kCrtResolution_Count - 1, 1, false,
+    kCrtResolutionLabels, kCrtResolution_Count,
+    GpuShadersActive, NULL, NULL, NULL, .modern_env = true },
   INT_SETTING(crt_curvature_x100, "AR_CRT_CURVE", "Glass curvature",
               "Curve the image like CRT glass. Higher values pull in the image and darken "
               "the corners. 0 keeps the image flat.",
@@ -3219,7 +3268,10 @@ SettingChangeResult Settings_SetLong(const SettingDesc *desc, long value) {
     hardware->requested = false;
   }
   const bool replaces_voxel_fallback = desc->field == &g_settings.diorama_mode && s_voxel_fallback;
-  if (old_value == value && !replaces_voxel_fallback) return kSettingChange_Unchanged;
+  if (old_value == value && !replaces_voxel_fallback) {
+    MarkExplicitDisplaySetting(desc);
+    return kSettingChange_Unchanged;
+  }
   if (desc->prepare_change && !desc->prepare_change(desc, value))
     return kSettingChange_Rejected;
 
@@ -3233,6 +3285,7 @@ SettingChangeResult Settings_SetLong(const SettingDesc *desc, long value) {
     case kSettingType_Action:
       return kSettingChange_Rejected;
   }
+  MarkExplicitDisplaySetting(desc);
   if (replaces_voxel_fallback) s_voxel_fallback = false;
   return FinishChange(desc, desc->sticky && old_value != 0 && value == 0);
 }
@@ -3610,6 +3663,7 @@ static bool ApplyBootLayerValue(const SettingDesc *desc, const char *text,
   bool ok = legacy_env_syntax
       ? ApplyLegacyEnvironmentValue(desc, text)
       : Settings_SetText(desc, text) != kSettingChange_Rejected;
+  if (ok && legacy_env_syntax) MarkExplicitDisplaySetting(desc);
   if (ok && desc->category == kSettingCat_Widescreen &&
       !Settings_IsLoadOnly(desc) &&
       rank > s_boot_widescreen_rank)
@@ -3716,6 +3770,9 @@ void Settings_InitWithFile(const char *path) {
   s_boot_display_mode = kDisplayMode_WideFull;
   s_boot_display_from_environment = false;
   s_saved_window_mode = kWindowMode_Count;
+  s_low_end_detected = false;
+  s_hd_mode7_explicit = false;
+  s_render_resolution_explicit = false;
 
   for (int i = 0; i < g_setting_desc_count; i++)
     SetSettingDefault(&g_setting_descs[i]);
@@ -3778,6 +3835,7 @@ void Settings_FinalizeDisplayMode(void) {
     Settings_SetDisplayMode(s_boot_display_mode);
   } else {
     g_settings.display_mode = InferDisplayMode();
+    ApplyDisplayDefaults(NULL);
   }
 
   if (s_boot_display_from_environment) {
@@ -3844,6 +3902,8 @@ static bool SaveSettings(const char *path, bool deferred) {
   for (int i = 0; used < capacity && i < g_setting_desc_count; i++) {
     const SettingDesc *desc = &g_setting_descs[i];
     if (desc->type == kSettingType_Action || Settings_IsLoadOnly(desc)) continue;
+    if (desc->field == &g_settings.hd_mode7 && !s_hd_mode7_explicit) continue;
+    if (desc->field == &g_settings.render_resolution && !s_render_resolution_explicit) continue;
     if (desc->field == &g_settings.display_mode &&
         g_settings.display_mode == kDisplayMode_Custom) continue;
     const struct HardwareSetting *hardware = HardwareSettingFor(desc);
@@ -3909,6 +3969,7 @@ void Settings_SetDisplayMode(int mode) {
   g_settings.ws_margin_activation = corrections;
   g_settings.ws_bg2_padding       = corrections;
   g_settings.ws_sim_sprites       = corrections;
+  ApplyDisplayDefaults(NULL);
 }
 
 void Settings_ReconcileDisplayModeAfterGeometryChange(int previous_mode) {

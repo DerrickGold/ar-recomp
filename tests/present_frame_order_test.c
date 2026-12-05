@@ -31,6 +31,7 @@ static uint64_t s_authentic_uploaded_serial;
 static bool s_dialogue_ready;
 static bool s_fail_scene;
 static bool s_scaled_scene;
+static RenderResolution s_expected_crt_resolution = kRenderResolution_Native;
 static int s_menu_draws;
 static bool s_separate_window;
 static int s_separate_draws;
@@ -52,6 +53,13 @@ static bool RectsEqual(ArRenderRectI left, ArRenderRectI right) {
 
 bool ArRenderDevice_IsReady(const ArRenderDevice *device) {
   return device == &g_render_device;
+}
+
+bool ArRenderDevice_GetOutputSize(ArRenderDevice *device, int *width, int *height) {
+  CHECK(device == &g_render_device);
+  *width = 1280;
+  *height = 720;
+  return true;
 }
 
 bool HostComparisonWindow_Prepare(bool active) {
@@ -76,7 +84,7 @@ ArRenderRectI ComputePresentationViewportWithOutput(
     ArRenderDevice *device, bool ignore_aspect_ratio,
     int pixel_aspect, int visible_width, int snes_height,
     ArRenderExtentI *output_size) {
-  CHECK(s_stage++ == 0);
+  CHECK(s_stage++ == 1);
   CHECK(device == &g_render_device);
   CHECK(!ignore_aspect_ratio);
   if (s_expected_view == kRenderComparison_Authentic) {
@@ -88,16 +96,16 @@ ArRenderRectI ComputePresentationViewportWithOutput(
     CHECK(visible_width == 256);
     CHECK(snes_height == FrameSlot_VisibleHeight(s_expected_slot));
   }
-  CHECK(output_size != NULL);
-  *output_size = (ArRenderExtentI){1280, 720};
+  CHECK(output_size == NULL);
   return kFallback;
 }
 
 bool CrtPost_Begin(ArRenderDevice *device, const CrtPostConfig *config) {
-  CHECK(s_stage++ == 1);
+  CHECK(s_stage++ == 0);
   CHECK(device == &g_render_device);
   CHECK(config != NULL);
   CHECK(config->enabled);
+  CHECK(config->resolution == s_expected_crt_resolution);
   CHECK(config->curvature == 0.25f);
   CHECK(config->scanline_depth == 0.5f);
   CHECK(config->mask_strength == 0.75f);
@@ -245,6 +253,7 @@ int main(int argc, char **argv) {
   if (argc == 2 && strcmp(argv[1], "scene-failure") == 0) {
     slot.inidisp = 15;
     g_settings.render_resolution = kRenderResolution_540p;
+    s_expected_crt_resolution = kRenderResolution_540p;
     s_fail_scene = true;
     (void)PresentFrame(&slot, s_expected_alpha, s_expected_presentation_fps);
     CHECK(SessionFatal_Requested());
@@ -263,7 +272,12 @@ int main(int argc, char **argv) {
 
   slot.inidisp = 0x0f;
   g_settings.render_resolution = kRenderResolution_540p;
+  s_expected_crt_resolution = kRenderResolution_540p;
   RunCase(&slot);
+  g_settings.crt_resolution = kCrtResolution_Native;
+  s_expected_crt_resolution = kRenderResolution_Native;
+  RunCase(&slot);
+  g_settings.crt_resolution = kCrtResolution_MatchGame;
   CHECK(!s_scaled_scene);
   g_settings.render_resolution = kRenderResolution_Native;
   slot.localization.dialogue_ticket = 10;

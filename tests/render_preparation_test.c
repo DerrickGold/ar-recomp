@@ -1,6 +1,7 @@
 #include "present/render_preparation.h"
 #include "render/crt_post.h"
 #include "app/settings.h"
+#include "present/present.h"
 #include "present/preparation_indicator.h"
 #include "diorama/diorama_bg_gpu.h"
 #include "diorama/diorama_trunk_gpu.h"
@@ -96,8 +97,10 @@ bool DioramaEffectBackend_IsAvailable(ArRenderDevice *device, DioramaEffectKind 
   ++shader_calls;
   return available;
 }
-bool CrtPost_Prepare(ArRenderDevice *device) {
+CrtPostConfig Present_CaptureCrtConfig(void) { return (CrtPostConfig){0}; }
+bool CrtPost_Prepare(ArRenderDevice *device, const CrtPostConfig *config) {
   (void)device;
+  (void)config;
   ++shader_calls;
   return available;
 }

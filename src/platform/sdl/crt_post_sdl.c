@@ -3,6 +3,7 @@
 #include "gpu_render_preparation.h"
 
 #include <SDL3/SDL.h>
+#include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 
@@ -10,7 +11,9 @@
 #include "gpu_shader_blob.h"
 #include "platform/sdl/render_sdl_internal.h"
 #include "app/session_fatal.h"
+#include "render/presentation_layout.h"
 #include "shaders/crt_frag.h"
+#include "shaders/crt_upscale_frag.h"
 
 /* Mirrors src/shaders/crt.frag.glsl field-for-field. All scalars on purpose:
  * packing a pair into a vec2 would shift every later GLSL member without a
@@ -33,6 +36,10 @@ static const GpuShaderBlobs kCrtBlobs = {
   kCrtFragMSL, kCrtFragMSLSize, kCrtFragSPV, kCrtFragSPVSize,
   kCrtFragDXIL, kCrtFragDXILSize,
 };
+static const GpuShaderBlobs kCrtUpscaleBlobs = {
+  kCrtUpscaleFragMSL, kCrtUpscaleFragMSLSize, kCrtUpscaleFragSPV, kCrtUpscaleFragSPVSize,
+  kCrtUpscaleFragDXIL, kCrtUpscaleFragDXILSize,
+};
 
 /* AR_CRT_PASSTHROUGH is a byte-identity plumbing hook: it exercises the scene
  * target and resolve while deliberately bypassing the shader. Player policy
@@ -50,11 +57,13 @@ static CrtMode s_engaged_mode;
 static CrtPostConfig s_engaged_config;
 static SDL_Renderer *s_renderer;
 static SDL_Texture *s_scene;
+static SDL_Texture *s_processed;
 static int s_scene_w, s_scene_h;
-static SDL_GPUShader *s_shader;
+static int s_output_w, s_output_h;
 static SDL_GPURenderState *s_state;
-static SDL_GPUDevice *s_gpu_device;
 static bool s_shader_attempted;
+static SDL_GPURenderState *s_upscale_state;
+static bool s_upscale_attempted;
 
 static const char *CrtSdlErrorOr(const char *fallback) {
   const char *error = SDL_GetError();
@@ -75,9 +84,10 @@ static CrtMode Mode(const CrtPostConfig *config) {
 }
 
 static void ReleaseScene(void) {
-  if (!s_scene) return;
-  SDL_DestroyTexture(s_scene);
+  if (s_scene) SDL_DestroyTexture(s_scene);
+  if (s_processed) SDL_DestroyTexture(s_processed);
   s_scene = NULL;
+  s_processed = NULL;
   s_scene_w = 0;
   s_scene_h = 0;
 }
@@ -92,28 +102,35 @@ static bool AcceptRenderer(SDL_Renderer *renderer) {
   return true;
 }
 
-static bool EnsureScene(SDL_Renderer *renderer, int width, int height) {
+static SDL_Texture *CreateTarget(SDL_Renderer *renderer, int width, int height) {
+  SDL_Texture *target = SDL_CreateTexture(
+      renderer, ArSdlRenderBackend_PreferredTextureFormat(renderer),
+      SDL_TEXTUREACCESS_TARGET, width, height);
+  if (target && (!SDL_SetTextureScaleMode(target, SDL_SCALEMODE_LINEAR) ||
+                 !SDL_SetTextureBlendMode(target, SDL_BLENDMODE_NONE))) {
+    SDL_DestroyTexture(target);
+    return NULL;
+  }
+  return target;
+}
+
+static bool EnsureScene(SDL_Renderer *renderer, int width, int height, bool scaled) {
   if (!AcceptRenderer(renderer)) return false;
-  if (s_scene && s_scene_w == width && s_scene_h == height) return true;
+  if (s_scene && s_scene_w == width && s_scene_h == height &&
+      (s_processed != NULL) == scaled)
+    return true;
   ReleaseScene();
   if (width <= 0 || height <= 0) return false;
 
-  /* Use the renderer's preferred texture format so the fullscreen resolve does
-   * not introduce a format conversion. This target remains backend-owned and
-   * crosses the public boundary only as an opaque ArRenderTexture handle. */
-  s_scene = SDL_CreateTexture(renderer, ArSdlRenderBackend_PreferredTextureFormat(renderer),
-      SDL_TEXTUREACCESS_TARGET, width, height);
-  if (!s_scene) {
-    RuntimeLog_Printf("[crt] scene target %dx%d failed: %s\n",
-            width, height, SDL_GetError());
-    return false;
-  }
-  if (!SDL_SetTextureScaleMode(s_scene, SDL_SCALEMODE_LINEAR) ||
-      !SDL_SetTextureBlendMode(s_scene, SDL_BLENDMODE_NONE)) {
-    RuntimeLog_Printf("[crt] scene target setup failed: %s\n", SDL_GetError());
+  s_scene = CreateTarget(renderer, width, height);
+  if (s_scene && scaled) s_processed = CreateTarget(renderer, width, height);
+  if (!s_scene || (scaled && !s_processed)) {
     ReleaseScene();
     return false;
   }
+  if (scaled)
+    RuntimeLog_Printf("[crt] processing at %dx%d for %dx%d output\n",
+                      width, height, s_output_w, s_output_h);
   s_scene_w = width;
   s_scene_h = height;
   return true;
@@ -130,22 +147,19 @@ static bool EnsureShader(ArRenderDevice *device, SDL_Renderer *renderer) {
   if (s_shader_attempted) return s_state != NULL;
   s_shader_attempted = true;
 
-  SDL_PropertiesID properties = SDL_GetRendererProperties(renderer);
-  s_gpu_device = (SDL_GPUDevice *)SDL_GetPointerProperty(
-      properties, SDL_PROP_RENDERER_GPU_DEVICE_POINTER, NULL);
-  if (!s_gpu_device) {
+  if (!SDL_GetGPURendererDevice(renderer)) {
     RuntimeLog_Printf("[crt] renderer has no GPU device - CRT disabled "
                     "(enable GPU shader effects in Graphics settings?)\n");
     return false;
   }
 
-  s_shader = ArSdlRenderBackend_FragmentShader(
+  SDL_GPUShader *shader = ArSdlRenderBackend_FragmentShader(
       device, &kCrtBlobs, "CRT", 1, 1);
-  if (!s_shader) return false;
+  if (!shader) return false;
 
   SDL_GPURenderStateCreateInfo info;
   SDL_zero(info);
-  info.fragment_shader = s_shader;
+  info.fragment_shader = shader;
   s_state = SDL_CreateGPURenderState(renderer, &info);
   const CrtUniforms warm_uniforms = {
     .output_w = 8, .output_h = 8, .image_w = 8, .image_h = 8,
@@ -156,19 +170,59 @@ static bool EnsureShader(ArRenderDevice *device, SDL_Renderer *renderer) {
     SDL_DestroyGPURenderState(s_state);
     s_state = NULL;
     RuntimeLog_Printf("[crt] render state creation failed: %s\n", SDL_GetError());
-    s_shader = NULL;
     return false;
   }
   RuntimeLog_Printf("[crt] shader ready\n");
   return true;
 }
 
-bool CrtPost_Prepare(ArRenderDevice *device) {
-  return EnsureShader(device, ArSdlRenderBackend_Renderer(device));
+static void PrepareUpscaleShader(ArRenderDevice *device, SDL_Renderer *renderer) {
+  if (s_upscale_attempted) return;
+  s_upscale_attempted = true;
+  SDL_GPUShader *shader = ArSdlRenderBackend_FragmentShader(
+      device, &kCrtUpscaleBlobs, "CRT upscale mask", 1, 1);
+  if (shader) {
+    const SDL_GPURenderStateCreateInfo info = {.fragment_shader = shader};
+    s_upscale_state = SDL_CreateGPURenderState(renderer, &info);
+  }
+  const float warm[4] = {1.0f};
+  if (!s_upscale_state ||
+      !GpuRenderPreparation_WarmTargetForBlends(device, s_upscale_state,
+          warm, sizeof(warm), false, kArRenderPixelFormat_Argb8888, kArRenderBlendMode_Opaque) ||
+      !GpuRenderPreparation_WarmTargetForBlends(device, s_upscale_state,
+          warm, sizeof(warm), false, kArRenderPixelFormat_Abgr8888, kArRenderBlendMode_Opaque)) {
+    RuntimeLog_Printf("[crt] could not prepare the output-resolution mask: %s\n",
+                      CrtSdlErrorOr("shader preparation failed"));
+    if (s_upscale_state) SDL_DestroyGPURenderState(s_upscale_state);
+    s_upscale_state = NULL;
+  }
+}
+
+bool CrtPost_Prepare(ArRenderDevice *device, const CrtPostConfig *config) {
+  SDL_Renderer *renderer = ArSdlRenderBackend_Renderer(device);
+  if (!EnsureShader(device, renderer)) return false;
+  ArRenderExtentI output;
+  if (config && config->enabled && config->mask_strength > 0.0f &&
+      ArSdlRenderBackend_WindowOutputSize(device, &output.width, &output.height) &&
+      CrtPost_TargetExtent(config, output).height < output.height)
+    PrepareUpscaleShader(device, renderer);
+  return true;
 }
 
 bool CrtPost_RequiresTarget(const CrtPostConfig *config) {
   return Mode(config) != kCrtMode_Off;
+}
+
+ArRenderExtentI CrtPost_TargetExtent(const CrtPostConfig *config,
+                                     ArRenderExtentI output) {
+  if (Mode(config) != kCrtMode_Full || output.width <= 0 || output.height <= 0)
+    return output;
+  const int preset = ArPresentationLayout_RenderHeight(config->resolution);
+  if (preset <= 0 || preset >= output.height) return output;
+  const int height = preset;
+  const int width = (int)(((int64_t)output.width * height + output.height / 2) /
+                          output.height);
+  return (ArRenderExtentI){width > 0 ? width : 1, height};
 }
 
 bool CrtPost_Begin(ArRenderDevice *device, const CrtPostConfig *config) {
@@ -190,16 +244,23 @@ bool CrtPost_Begin(ArRenderDevice *device, const CrtPostConfig *config) {
     return false;
   }
 
-  int width = 0, height = 0;
-  if (!renderer || !ArSdlRenderBackend_WindowOutputSize(device, &width, &height) ||
-      !EnsureScene(renderer, width, height)) {
+  ArRenderExtentI output = {0};
+  const bool have_output = renderer && ArSdlRenderBackend_WindowOutputSize(
+      device, &output.width, &output.height);
+  const ArRenderExtentI target = CrtPost_TargetExtent(config, output);
+  s_output_w = output.width;
+  s_output_h = output.height;
+  const bool scaled = target.width != output.width || target.height != output.height;
+  if (!have_output || !EnsureScene(renderer, target.width, target.height, scaled)) {
     SessionFatal_Request(
         "CRT processing was enabled, but its %dx%d render target could not "
         "be created (%s). Restart the game after checking graphics memory "
         "and driver availability, or disable CRT processing.",
-        width, height, CrtSdlErrorOr("invalid output size"));
+        target.width, target.height, CrtSdlErrorOr("invalid output size"));
     return false;
   }
+  if (scaled && mode == kCrtMode_Full && config->mask_strength > 0.0f)
+    PrepareUpscaleShader(device, renderer);
 
   if (!ArRenderDevice_SetRenderTarget(
           device, ArSdlRenderBackend_BorrowTexture(s_scene))) {
@@ -256,6 +317,31 @@ static ArRenderRectI ResolveImageRect(SDL_Renderer *renderer,
   return fallback;
 }
 
+static int ScaleCoordinate(int value, int input, int output) {
+  return (int)(((int64_t)value * output + input / 2) / input);
+}
+
+static ArRenderRectI WindowImageRect(ArRenderRectI image) {
+  const int x = ScaleCoordinate(image.x, s_scene_w, s_output_w);
+  const int y = ScaleCoordinate(image.y, s_scene_h, s_output_h);
+  return (ArRenderRectI){
+    x, y,
+    ScaleCoordinate(image.x + image.w, s_scene_w, s_output_w) - x,
+    ScaleCoordinate(image.y + image.h, s_scene_h, s_output_h) - y,
+  };
+}
+
+static bool DrawCrtTexture(ArRenderDevice *device, SDL_Renderer *renderer,
+                           SDL_Texture *texture, SDL_GPURenderState *state,
+                           const void *uniforms, Uint32 uniform_bytes) {
+  const bool drawn = SDL_SetGPURenderStateFragmentUniforms(
+          state, 0, uniforms, uniform_bytes) &&
+      SDL_SetGPURenderState(renderer, state) &&
+      ArRenderDevice_DrawTexture(
+          device, ArSdlRenderBackend_BorrowTexture(texture), NULL, NULL);
+  return SDL_SetGPURenderState(renderer, NULL) && drawn;
+}
+
 ArRenderRectI CrtPost_End(ArRenderDevice *device,
                           int scan_columns, int scan_lines,
                           ArRenderRectI image) {
@@ -271,28 +357,40 @@ ArRenderRectI CrtPost_End(ArRenderDevice *device,
   }
 
   image = ResolveImageRect(renderer, image);
-  if (!ArRenderDevice_SetRenderTarget(
-          device, ArRenderTexture_Invalid())) {
-    SessionFatal_Request(
-        "CRT processing could not restore the window render target (%s). "
-        "Restart the game; if this repeats, update your graphics driver or "
-        "disable CRT processing.", ArRenderDevice_LastError(device));
-    return image;
+  const bool scaled = s_processed != NULL;
+  const bool apply_crt = s_engaged_mode == kCrtMode_Full && s_state;
+  const bool mask_on_upscale = scaled && apply_crt && s_upscale_state &&
+      s_engaged_config.mask_strength > 0.0f;
+  if (scaled && (!ArRenderDevice_SetRenderTarget(
+                     device, ArSdlRenderBackend_BorrowTexture(s_processed)) ||
+                 !SDL_SetRenderLogicalPresentation(
+                     renderer, 0, 0, SDL_LOGICAL_PRESENTATION_DISABLED))) {
+    SessionFatal_Request("CRT processing could not bind its scaled resolve target (%s).",
+                         CrtSdlErrorOr("render-target setup failed"));
+    (void)ArRenderDevice_SetRenderTarget(device, ArRenderTexture_Invalid());
+    return WindowImageRect(image);
   }
-
-  /* Resolve over the full default output, then restore its logical state so
-   * screenshots and post-resolve host UI retain their established geometry. */
   int logical_w = 0, logical_h = 0;
   SDL_RendererLogicalPresentation logical_mode =
       SDL_LOGICAL_PRESENTATION_DISABLED;
-  bool resolved = SDL_GetRenderLogicalPresentation(
-      renderer, &logical_w, &logical_h, &logical_mode) &&
-      SDL_SetRenderLogicalPresentation(
-          renderer, 0, 0, SDL_LOGICAL_PRESENTATION_DISABLED) &&
-      SDL_SetRenderDrawColor(renderer, 0, 0, 0, 255) &&
-      SDL_RenderClear(renderer);
+  bool resolved = true;
+  if (!scaled) {
+    if (!ArRenderDevice_SetRenderTarget(device, ArRenderTexture_Invalid())) {
+      SessionFatal_Request(
+          "CRT processing could not restore the window render target (%s). "
+          "Restart the game; if this repeats, update your graphics driver or "
+          "disable CRT processing.", ArRenderDevice_LastError(device));
+      return image;
+    }
+    resolved = SDL_GetRenderLogicalPresentation(
+        renderer, &logical_w, &logical_h, &logical_mode) &&
+        SDL_SetRenderLogicalPresentation(
+            renderer, 0, 0, SDL_LOGICAL_PRESENTATION_DISABLED) &&
+        SDL_SetRenderDrawColor(renderer, 0, 0, 0, 255) &&
+        SDL_RenderClear(renderer);
+  }
 
-  if (s_engaged_mode == kCrtMode_Full && s_state) {
+  if (apply_crt) {
     if (image.w <= 0 || image.h <= 0) {
       image = (ArRenderRectI){0, 0, s_scene_w, s_scene_h};
     }
@@ -309,23 +407,42 @@ ArRenderRectI CrtPost_End(ArRenderDevice *device,
           ? scan_columns : kActRaiserAuthenticWidth),
       .curvature = s_engaged_config.curvature,
       .scanline_depth = s_engaged_config.scanline_depth,
-      .mask_strength = s_engaged_config.mask_strength,
+      .mask_strength = mask_on_upscale ? 0.0f : s_engaged_config.mask_strength,
       .aberration = s_engaged_config.aberration,
       .bandwidth = s_engaged_config.bandwidth,
       .vignette = s_engaged_config.vignette,
       .brightness = s_engaged_config.brightness,
     };
-    resolved = resolved && SDL_SetGPURenderStateFragmentUniforms(
-        s_state, 0, &uniforms, (Uint32)sizeof uniforms);
-    resolved = resolved && SDL_SetGPURenderState(renderer, s_state);
+    resolved = resolved && DrawCrtTexture(
+        device, renderer, s_scene, s_state, &uniforms, sizeof(uniforms));
+  } else {
+    resolved = resolved && ArRenderDevice_DrawTexture(
+        device, ArSdlRenderBackend_BorrowTexture(s_scene), NULL, NULL);
   }
-
-  resolved = resolved && ArRenderDevice_DrawTexture(
-      device, ArSdlRenderBackend_BorrowTexture(s_scene), NULL, NULL);
-  if (s_engaged_mode == kCrtMode_Full && s_state)
-    resolved = SDL_SetGPURenderState(renderer, NULL) && resolved;
-  resolved = SDL_SetRenderLogicalPresentation(
-      renderer, logical_w, logical_h, logical_mode) && resolved;
+  if (scaled) {
+    const bool restored = ArRenderDevice_SetRenderTarget(device, ArRenderTexture_Invalid());
+    const bool have_logical = restored && SDL_GetRenderLogicalPresentation(
+        renderer, &logical_w, &logical_h, &logical_mode);
+    resolved = have_logical && resolved && SDL_SetRenderLogicalPresentation(
+        renderer, 0, 0, SDL_LOGICAL_PRESENTATION_DISABLED);
+    if (mask_on_upscale) {
+      /* The native CRT shader uses 0.4 linear gain on the off-stripe
+       * channels at full strength. Keep the same gain on the output grid. */
+      const float mask[4] = {sqrtf(1.0f - 0.6f * s_engaged_config.mask_strength)};
+      resolved = resolved && DrawCrtTexture(
+          device, renderer, s_processed, s_upscale_state, mask, sizeof(mask));
+    } else {
+      resolved = resolved && ArRenderDevice_DrawTexture(
+          device, ArSdlRenderBackend_BorrowTexture(s_processed), NULL, NULL);
+    }
+    if (have_logical)
+      resolved = SDL_SetRenderLogicalPresentation(
+          renderer, logical_w, logical_h, logical_mode) && resolved;
+    image = WindowImageRect(image);
+  } else {
+    resolved = SDL_SetRenderLogicalPresentation(
+        renderer, logical_w, logical_h, logical_mode) && resolved;
+  }
   if (!resolved) {
     SessionFatal_Request(
         "CRT processing could not resolve the completed frame (%s). Restart "
@@ -348,10 +465,11 @@ void CrtPost_Shutdown(ArRenderDevice *device) {
     SDL_DestroyGPURenderState(s_state);
     s_state = NULL;
   }
-  s_shader = NULL; /* Borrowed from the renderer-lifetime shader cache. */
+  if (s_upscale_state) SDL_DestroyGPURenderState(s_upscale_state);
+  s_upscale_state = NULL;
+  s_upscale_attempted = false;
   ReleaseScene();
   s_renderer = NULL;
-  s_gpu_device = NULL;
   s_engaged = false;
   s_engaged_mode = kCrtMode_Off;
   s_engaged_config = (CrtPostConfig){0};

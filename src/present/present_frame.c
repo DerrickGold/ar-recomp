@@ -20,6 +20,9 @@ CrtPostConfig Present_CaptureCrtConfig(void) {
   const float scale = (float)kPercentScale;
   return (CrtPostConfig){
     .enabled = g_settings.crt_enabled,
+    .resolution = g_settings.crt_resolution == kCrtResolution_MatchGame
+        ? g_settings.render_resolution
+        : g_settings.crt_resolution - kCrtResolution_Native,
     .curvature = (float)g_settings.crt_curvature_x100 / scale,
     .scanline_depth = (float)g_settings.crt_scanline_x100 / scale,
     .mask_strength = (float)g_settings.crt_mask_x100 / scale,
@@ -103,15 +106,15 @@ static ArRenderRectI DrawFrame(const FrameSlot *slot, float alpha,
         "current room and graphics settings.");
     return image;
   }
+  (void)BeginCrtPost();
+  if (SessionFatal_Requested()) return image;
   if (view == kRenderComparison_Authentic) {
     /* Authentic comparison fixes both geometry choices to the native signal:
      * 256x224 content with the SNES 4:3 pixel aspect. User window size and
      * independent output treatments and non-visual host UI remain intact. */
     image = ComputePresentationViewportWithOutput(
         &g_render_device, false, kPixelAspect_Crt43,
-        kFrameSlotAuthenticWidth, kFrameSlotAuthenticHeight, &output_size);
-    (void)BeginCrtPost();
-    if (SessionFatal_Requested()) return image;
+        kFrameSlotAuthenticWidth, kFrameSlotAuthenticHeight, NULL);
     const bool scene_drawn = blank ? PresentBlankScene() :
         BeginSceneResolution(image, false) && PresentAuthenticScene(slot, image);
     EndSceneResolution();
@@ -130,9 +133,7 @@ static ArRenderRectI DrawFrame(const FrameSlot *slot, float alpha,
         &g_render_device, slot->ignore_aspect_ratio,
         aspect.width ? kPixelAspect_Square : slot->pixel_aspect,
         aspect.width ? aspect.width : slot->visible_width,
-        aspect.height ? aspect.height : FrameSlot_VisibleHeight(slot), &output_size);
-    (void)BeginCrtPost();
-    if (SessionFatal_Requested()) return image;
+        aspect.height ? aspect.height : FrameSlot_VisibleHeight(slot), NULL);
     const bool scene_3d = !blank &&
         (g_settings.scene_supersampling || g_settings.scene_antialiasing) &&
         PresentSceneUses3D(slot);
@@ -156,6 +157,8 @@ static ArRenderRectI DrawFrame(const FrameSlot *slot, float alpha,
         slot->visible_width, FrameSlot_VisibleHeight(slot), image);
   }
   if (SessionFatal_Requested()) return image;
+  (void)ArRenderDevice_GetOutputSize(
+      &g_render_device, &output_size.width, &output_size.height);
   if (separate_window && !HostComparisonWindow_Draw(slot, blank)) {
     RequestComparisonDrawFailure("separate window");
     return image;

@@ -7,9 +7,9 @@
 /* Creating an SDL custom fragment state alone need not materialize its draw
  * pipelines. Exercise the ordinary blend variants against scratch targets
  * before publishing the state as usable. No window present or readback. */
-static inline bool GpuRenderPreparation_WarmTarget(ArRenderDevice *device,
+static inline bool GpuRenderPreparation_WarmTargetForBlends(ArRenderDevice *device,
     SDL_GPURenderState *shader, const void *uniforms, Uint32 uniform_bytes,
-    bool geometry, ArRenderPixelFormat format) {
+    bool geometry, ArRenderPixelFormat format, ArRenderBlendMode last_blend) {
   if (SessionFatal_Requested()) return false;
   SDL_Renderer *renderer = ArSdlRenderBackend_Renderer(device);
   ArRenderTexture source = {0}, target = {0};
@@ -33,7 +33,7 @@ static inline bool GpuRenderPreparation_WarmTarget(ArRenderDevice *device,
         SDL_SetGPURenderState(renderer, shader);
     /* SDL keys its cached pipelines by shader, target format and blend mode.
      * Light, mask and premultiplied-add draws must not compile on first use. */
-    for (int blend = kArRenderBlendMode_Opaque; ok && blend <= kArRenderBlendMode_Multiply; ++blend) {
+    for (int blend = kArRenderBlendMode_Opaque; ok && blend <= (int)last_blend; ++blend) {
       const ArRenderDrawState state = {.flags = kArRenderDrawState_Blend, .blend = (ArRenderBlendMode)blend};
       if (geometry) {
         const ArRenderVertex2D vertices[] = {
@@ -63,6 +63,13 @@ static inline bool GpuRenderPreparation_WarmTarget(ArRenderDevice *device,
   ArRenderDevice_DestroyTexture(device, source);
   ArRenderDevice_DestroyTexture(device, target);
   return ok;
+}
+
+static inline bool GpuRenderPreparation_WarmTarget(ArRenderDevice *device,
+    SDL_GPURenderState *shader, const void *uniforms, Uint32 uniform_bytes,
+    bool geometry, ArRenderPixelFormat format) {
+  return GpuRenderPreparation_WarmTargetForBlends(device, shader, uniforms,
+      uniform_bytes, geometry, format, kArRenderBlendMode_Multiply);
 }
 
 static inline bool GpuRenderPreparation_Warm(ArRenderDevice *device,

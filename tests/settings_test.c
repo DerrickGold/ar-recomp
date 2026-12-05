@@ -2880,6 +2880,72 @@ static void TestAutoBootPreservesDisplayPreferences(void) {
   remove(path);
 }
 
+static void TestLowEndDisplayDefaults(void) {
+  const char *path = "actraiser-settings-low-end-test.ini";
+  ClearSettingsEnv();
+  Settings_ClearConfigLayer();
+  const int previous_render_extra = g_ws_extra;
+  const int previous_display_extra = g_ws_display_extra;
+  DisplayGeometry_SetHorizontal(43, 43);
+  CHECK(WriteTextFile(path, "low_end = Auto\n"));
+  Settings_InitWithFile(path);
+  Settings_FinalizeDisplayMode();
+  CHECK(g_settings.render_resolution == kRenderResolution_Native);
+  CHECK(g_settings.hd_mode7);
+  const SettingDesc *display_mode = Settings_Find("display_mode");
+  CHECK(Settings_SetLong(display_mode, kDisplayMode_43) == kSettingChange_Applied);
+  CHECK(!g_settings.hd_mode7);
+  CHECK(Settings_Save(path));
+  CHECK(!FileContains(path, "hd_mode7 ="));
+  CHECK(Settings_SetLong(display_mode, kDisplayMode_WideFull) == kSettingChange_Applied);
+  CHECK(g_settings.hd_mode7);
+  Settings_ApplyLowEndGpu(true, "Mali-G72 MP3");
+  CHECK(g_settings.render_resolution == kRenderResolution_720p);
+  CHECK(g_settings.crt_resolution == kCrtResolution_MatchGame);
+  CHECK(!g_settings.hd_mode7);
+  CHECK(g_settings.refresh_mode == kRefreshMode_Vsync);
+  CHECK(Settings_Save(path));
+  CHECK(!FileContains(path, "render_resolution ="));
+  CHECK(!FileContains(path, "hd_mode7 ="));
+
+  CHECK(WriteTextFile(path, "display_mode = 4:3 authentic\n"
+                            "low_end = Auto\n"
+                            "render_resolution = Native\n"
+                            "crt_resolution = 1080p\n"
+                            "hd_mode7 = On\n"
+                            "refresh_mode = Unlimited\n"));
+  Settings_InitWithFile(path);
+  Settings_FinalizeDisplayMode();
+  Settings_ApplyLowEndGpu(true, "Mali-G72 MP3");
+  CHECK(g_settings.render_resolution == kRenderResolution_Native);
+  CHECK(g_settings.crt_resolution == kCrtResolution_Native + kRenderResolution_1080p);
+  CHECK(g_settings.hd_mode7);
+  CHECK(g_settings.refresh_mode == kRefreshMode_Unlimited);
+  CHECK(Settings_SetLong(display_mode, kDisplayMode_WideFull) == kSettingChange_Applied);
+  CHECK(Settings_SetLong(display_mode, kDisplayMode_43) == kSettingChange_Applied);
+  CHECK(g_settings.hd_mode7);
+  CHECK(Settings_Save(path));
+  CHECK(FileContains(path, "render_resolution = Native"));
+  CHECK(FileContains(path, "crt_resolution = 1080p"));
+  CHECK(FileContains(path, "hd_mode7 = On"));
+
+  CHECK(WriteTextFile(path, "display_mode = 4:3 authentic\nlow_end = Off\n"));
+  Settings_InitWithFile(path);
+  Settings_FinalizeDisplayMode();
+  Settings_ApplyLowEndGpu(true, "Mali-G72 MP3");
+  CHECK(g_settings.render_resolution == kRenderResolution_Native);
+  CHECK(!g_settings.hd_mode7);
+
+  CHECK(WriteTextFile(path, "extended_aspect = Off\nlow_end = Off\n"));
+  DisplayGeometry_SetHorizontal(0, 0);
+  Settings_InitWithFile(path);
+  Settings_FinalizeDisplayMode();
+  CHECK(g_settings.display_mode == kDisplayMode_43);
+  CHECK(!g_settings.hd_mode7);
+  DisplayGeometry_SetHorizontal(previous_render_extra, previous_display_extra);
+  remove(path);
+}
+
 static void TestCompletionSettings(void) {
   ClearSettingsEnv();
   Settings_Init();
@@ -3005,6 +3071,7 @@ int main(int argc, char **argv) {
   TestRememberTownPreference();
   TestConnectedWorldDefaults();
   TestCompletionSettings();
+  TestLowEndDisplayDefaults();
   TestVideoSettingAudit();
   TestSceneAntiAliasingBootPreference();
   TestPictureInPictureSettings();

@@ -3489,6 +3489,7 @@ if(BUILD_TESTING)
     add_executable(actraiser_render_effect_backends_sdl_test
         tests/render_effect_backends_sdl_test.c
         src/platform/sdl/crt_post_sdl.c
+        src/render/presentation_layout.c
         src/render/gpu_compile_log.c
         src/platform/sdl/diorama_effect_backend_sdl.c
         src/platform/sdl/sim_shadow_effect_backend_sdl.c

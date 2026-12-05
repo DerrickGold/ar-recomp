@@ -1448,6 +1448,14 @@ const char *ArSdlRenderBackend_GpuDriver(const ArRenderDevice *device) {
   return backend->gpu_device ? SDL_GetGPUDeviceDriver(backend->gpu_device) : NULL;
 }
 
+const char *ArSdlRenderBackend_GpuName(const ArRenderDevice *device) {
+  if (!device || device->ops != &kSdlRenderOps || !device->context) return NULL;
+  const ArSdlRenderBackend *backend = device->context;
+  return backend->gpu_device ? SDL_GetStringProperty(
+      SDL_GetGPUDeviceProperties(backend->gpu_device),
+      SDL_PROP_GPU_DEVICE_NAME_STRING, NULL) : NULL;
+}
+
 void ArSdlRenderBackend_Destroy(ArRenderDevice *device) {
   if (!device) return;
   if (device->ops != &kSdlRenderOps || !device->context) {

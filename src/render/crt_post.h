@@ -9,9 +9,11 @@
 #include <stdbool.h>
 
 #include "render/render_device.h"
+#include "render/presentation_options.h"
 
 typedef struct CrtPostConfig {
   bool enabled;
+  RenderResolution resolution;
   float curvature;
   float scanline_depth;
   float mask_strength;
@@ -27,17 +29,18 @@ typedef struct CrtPostConfig {
  * the frame and session cleanly. */
 bool CrtPost_Begin(ArRenderDevice *device, const CrtPostConfig *config);
 bool CrtPost_RequiresTarget(const CrtPostConfig *config);
+ArRenderExtentI CrtPost_TargetExtent(const CrtPostConfig *config,
+                                     ArRenderExtentI output);
 
-/* Video-boot probe, independent of whether the user currently enables CRT. */
-bool CrtPost_Prepare(ArRenderDevice *device);
+/* Probe CRT capability and warm the output mask when the current config uses it. */
+bool CrtPost_Prepare(ArRenderDevice *device, const CrtPostConfig *config);
 
 /* Resolve the scene target to the platform's default output. Safe to call
  * unconditionally; returns `image` unchanged if Begin did not engage.
  *
  * scan_columns/scan_lines are source-signal dimensions, not output pixels.
  * image is the letterboxed game rectangle inside the target. The returned
- * rectangle is authoritative for post-resolve host UI: a backend may refine
- * the fallback using presentation state attached to its scene target. */
+ * rectangle is mapped to the final output for host UI. */
 ArRenderRectI CrtPost_End(ArRenderDevice *device,
                           int scan_columns, int scan_lines,
                           ArRenderRectI image);

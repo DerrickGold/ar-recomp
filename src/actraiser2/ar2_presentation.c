@@ -173,12 +173,16 @@ bool Ar2Presentation_Draw(const ArImportedGameFrame *frame, uint64_t now_ns,
   const bool capped = frame->video.level && g_settings.extended_aspect == kScreenAspect_Auto &&
       (int64_t)width * 9 > (int64_t)height * 16;
   const int fixed_height = capped ? 9 : frame->video.display_extra ? Settings_ExtendedAspectY() : 0;
+  const CrtPostConfig crt = Present_CaptureCrtConfig();
+  const bool crt_active = CrtPost_Begin(s_device, &crt);
+  if (SessionFatal_Requested()) return false;
+  if (crt_active && !ArRenderDevice_GetOutputSize(s_device, &width, &height)) {
+    (void)CrtPost_End(s_device, visible, frame->video.display_height, (ArRenderRectI){0});
+    return false;
+  }
   *viewport = ArPresentationLayout_ResolveViewport(width, height, Settings_IgnoreAspectRatio(),
       !fixed_height && g_settings.pixel_aspect == kPixelAspect_Crt43,
       fixed_height ? 16 : visible, fixed_height ? fixed_height : frame->video.display_height);
-  const CrtPostConfig crt = Present_CaptureCrtConfig();
-  (void)CrtPost_Begin(s_device, &crt);
-  if (SessionFatal_Requested()) return false;
   ArRenderRectI scene_view = *viewport;
   const bool diorama = g_settings.diorama_mode && frame->video.level;
   const ArRenderTargetBeginResult begin = ArRenderSceneScale_Begin(

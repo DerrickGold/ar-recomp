@@ -6,6 +6,7 @@
 #include "render/gpu_compile_log.h"
 #include "app/session_fatal.h"
 #include "app/settings.h"
+#include "present/present.h"
 #include "present/preparation_indicator.h"
 #include "diorama/diorama_bg_gpu.h"
 #include "diorama/diorama_trunk_gpu.h"
@@ -98,7 +99,8 @@ bool RenderPreparation_Prepare(ArRenderDevice *device, RenderFeatureMask *suppor
   if (DioramaEffectBackend_IsAvailable(device, kDioramaEffect_DofEdge))
     *supported |= kRenderFeature_DioramaDof;
   if (!PreparationContinues(device)) return false;
-  if (CrtPost_Prepare(device)) *supported |= kRenderFeature_Crt;
+  const CrtPostConfig crt = Present_CaptureCrtConfig();
+  if (CrtPost_Prepare(device, &crt)) *supported |= kRenderFeature_Crt;
   if (!PreparationContinues(device)) return false;
   /* These have equivalent ordinary draw implementations; failure to prepare
    * an acceleration shader does not mean the visual feature is unsupported. */

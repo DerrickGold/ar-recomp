@@ -1142,12 +1142,14 @@ void HostDisplay_ApplySetting(const SettingDesc *desc) {
     HostInput_RequestPausedRedraw();
     return;
   }
-  if (desc->field == &g_settings.window_scale || desc->field == &g_settings.render_resolution)
+  if (desc->field == &g_settings.window_scale || desc->field == &g_settings.render_resolution ||
+      desc->field == &g_settings.low_end)
     HostDisplay_ApplyWindowScale();
   else if (desc->field == &g_settings.display_mode ||
            desc->category == kSettingCat_Widescreen)
     HostDisplay_ApplyWindowScale();
   if (desc->category == kSettingCat_Display ||
+      desc->category == kSettingCat_Crt ||
       desc->category == kSettingCat_Localization ||
       desc->category == kSettingCat_LocalizationFont ||
       desc->category == kSettingCat_Widescreen ||

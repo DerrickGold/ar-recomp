@@ -233,6 +233,8 @@ of FXAA or SMAA while active. Both options start off and apply to 3D scenes,
 leaving the flat HUD and menus alone. See [Display and scaling](docs/manual.md#display-and-scaling).
 
 Under **Video → CRT**, you can add scanlines, curved glass, and a phosphor mask.
+**CRT resolution** follows **Render resolution** by default. Choose **Native**
+or a fixed CRT resolution to control the effect independently of the game.
 Diorama also offers depth of field, rim lighting, and optional frame
 interpolation for smoother motion on high refresh rate displays.
 

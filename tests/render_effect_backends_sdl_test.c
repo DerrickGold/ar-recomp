@@ -6,6 +6,7 @@
 #include <string.h>
 
 #include "render/crt_post.h"
+#include "render/presentation_options.h"
 #include "diorama/diorama_effect_backend.h"
 #include "platform/sdl/render_sdl_internal.h"
 #include "app/session_fatal.h"
@@ -881,7 +882,7 @@ static void TestSimShadowEffect(ArRenderDevice *device) {
 }
 
 static void TestCrtPost(ArRenderDevice *device) {
-  const CrtPostConfig config = {
+  CrtPostConfig config = {
     .enabled = true,
     .curvature = 0.12f,
     .scanline_depth = 0.30f,
@@ -892,6 +893,15 @@ static void TestCrtPost(ArRenderDevice *device) {
     .brightness = 1.10f,
   };
   const ArRenderRectI image = {0, 0, 32, 32};
+  const ArRenderExtentI output = {1920, 1200};
+  ArRenderExtentI target = CrtPost_TargetExtent(&config, output);
+  CHECK(target.width == 1920 && target.height == 1200);
+  config.resolution = kRenderResolution_480p;
+  target = CrtPost_TargetExtent(&config, output);
+  CHECK(target.width == 768 && target.height == 480);
+  target = CrtPost_TargetExtent(&config, (ArRenderExtentI){800, 400});
+  CHECK(target.width == 800 && target.height == 400);
+  config.resolution = kRenderResolution_Native;
 
   CHECK(CrtPost_Begin(device, &config));
   CHECK(ArRenderTexture_IsValid(CrtPost_BaseTarget()));

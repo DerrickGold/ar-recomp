@@ -25,6 +25,7 @@ void ArSdlRenderBackend_Destroy(ArRenderDevice *device);
 bool ArSdlRenderBackend_HasGpuDriver(const char *name);
 /* SDL driver name of the running device, or NULL before creation. */
 const char *ArSdlRenderBackend_GpuDriver(const ArRenderDevice *device);
+const char *ArSdlRenderBackend_GpuName(const ArRenderDevice *device);
 
 /* Submit preceding offscreen commands without presenting the window or
  * waiting for a fence/readback. Legacy adapters retain their Flush behavior. */

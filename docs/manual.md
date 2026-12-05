@@ -632,7 +632,8 @@ In flat and 3D action stages, Auto caps the game view at 16:9 and adds side
 bars on wider displays. Manual 3D camera controls still adjust zoom and pose.
 Returning to a fixed ratio restores its saved render-profile settings.
 
-**Render resolution** defaults to **Native**. Fixed presets cap the game
+**Render resolution** defaults to **Native**, or **720p** when the low-end
+profile is active. Fixed presets cap the game
 image at 480p, 540p, 720p, 800p, 900p, 1080p, 1440p, or 2160p. Width follows
 the fitted game view. At 720p, a 16:9 view renders at 1280×720 and a 16:10
 view renders at 1152×720. This applies to flat rendering, action 3D, towns,
@@ -645,10 +646,22 @@ current mode. Native window sizing still reads the saved `window_scale`
 value. The separate **Voxel edge quality** setting controls edge treatment
 in 3D towns.
 
+**Low-end profile** defaults to **Auto**, which selects 720p and original
+Mode 7 on some Android GPUs. You can also select **On** or **Off**. Explicit
+choices for Render resolution and HD Mode 7 take precedence on every GPU.
+
+Under **Video → CRT**, **CRT resolution** defaults to **Match game**. Select
+**Native** to apply the full effect at the window's drawable resolution, or
+set a fixed CRT resolution independently of the game resolution. Higher
+CRT resolutions preserve finer scanline detail and use more GPU time.
+The phosphor mask follows the window's pixel grid at every setting.
+
 **Video → General** has two filters that work without an HD artwork pack.
 
-- **HD Mode 7** is on by default. It samples the original artwork on a finer
-  grid to smooth rotation and zoom on the title screen and classic world map.
+- **HD Mode 7** is on by default outside the authentic preset and the low-end
+  profile. It samples the original artwork on a finer grid to smooth rotation
+  and zoom on the title screen and classic world map. The game uses GPU
+  sampling when supported and falls back to the CPU renderer as needed.
   **World navigation 3D** uses its own filtering.
 - **HD town backgrounds** is off by default. It uses Scale2x to smooth diagonal
   edges in classic town scenery while leaving sprites and text sharp. It applies

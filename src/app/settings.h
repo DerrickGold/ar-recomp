@@ -49,6 +49,19 @@ typedef enum {
   kRefreshMode_Count,
 } RefreshMode;
 
+typedef enum LowEndMode {
+  kLowEnd_Auto,
+  kLowEnd_On,
+  kLowEnd_Off,
+} LowEndMode;
+
+/* The explicit CRT choices reuse RenderResolution with a one-value offset. */
+enum {
+  kCrtResolution_MatchGame,
+  kCrtResolution_Native,
+  kCrtResolution_Count = kCrtResolution_Native + kRenderResolution_Count,
+};
+
 /* Graphics API behind SDL's GPU renderer, chosen at startup. Automatic keeps
  * SDL's own order, which on Windows tries Direct3D 12 before Vulkan. Values
  * are persisted by label and must keep their meaning. A backend is offered in
@@ -353,6 +366,7 @@ typedef struct Settings {
   int extended_aspect;
   int pixel_aspect;
   int render_resolution;    /* RenderResolution preset */
+  int low_end;              /* LowEndMode */
   bool scene_supersampling;
   int scene_antialiasing;   /* SceneAntiAliasing */
   int window_scale;         /* windowed client-size multiple */
@@ -686,6 +700,7 @@ typedef struct Settings {
    * hides Int rows in this category): they are for authoring the look, not
    * things a player tunes for performance. */
   bool crt_enabled;
+  int crt_resolution;       /* Match Game, or an explicit RenderResolution. */
   int crt_curvature_x100;    /* barrel warp; 0 = flat glass                  */
   int crt_scanline_x100;     /* beam darkening between source scanlines      */
   int crt_mask_x100;         /* aperture-grille phosphor tint                */
@@ -812,6 +827,7 @@ void Settings_SetGpuBackendsOffered(uint32_t backend_mask);
  * means not yet known. */
 void Settings_SetGpuBackendActive(int backend);
 int Settings_GpuBackendActive(void);
+void Settings_ApplyLowEndGpu(bool detected, const char *gpu);
 /* True for a developer-only row: the fine numeric tuning dials of the diorama
  * and town 3D renderers, their internal layer/stage A/B toggles, and the scene
  * inspector tools. Hidden from the menu unless g_settings.show_debug_settings

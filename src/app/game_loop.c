@@ -59,6 +59,7 @@
 #include "present/render_preparation.h"
 #include "render/crt_post.h"
 #include "render/render_output.h"
+#include "render/presentation_layout.h"
 #include "replacements/hd_replacement_host.h"
 #include "save/save_slot_host.h"
 #include "settings_overlay/settings_overlay.h"
@@ -400,11 +401,21 @@ static ArRenderRectI VoxelActivationViewport(ArRenderExtentI *output) {
 static DioramaDepthTarget VoxelActivationTarget(void) {
   const CrtPostConfig crt = Present_CaptureCrtConfig();
   ArRenderExtentI output = {0};
-  if (ArRenderSceneScale_RequiresTarget(&g_render_device, VoxelActivationViewport(&output),
+  ArRenderRectI viewport = VoxelActivationViewport(&output);
+  const bool crt_active = CrtPost_RequiresTarget(&crt);
+  if (crt_active) {
+    const ArRenderExtentI target = CrtPost_TargetExtent(&crt, output);
+    if (target.height != output.height)
+      viewport = ArPresentationLayout_ResolveViewport(
+          target.width, target.height, Settings_IgnoreAspectRatio(),
+          g_settings.pixel_aspect == kPixelAspect_Crt43,
+          g_snes_width - 2 * (g_ws_extra - g_ws_display_extra), g_snes_height);
+  }
+  if (ArRenderSceneScale_RequiresTarget(&g_render_device, viewport,
           g_settings.render_resolution, g_settings.scene_supersampling,
           g_settings.scene_antialiasing))
     return kDioramaDepthTarget_SceneScale;
-  return CrtPost_RequiresTarget(&crt) ? kDioramaDepthTarget_Crt : kDioramaDepthTarget_Output;
+  return crt_active ? kDioramaDepthTarget_Crt : kDioramaDepthTarget_Output;
 }
 
 static void PresentVoxelActivation(VoxelActivation *activation) {
