@@ -3494,12 +3494,14 @@ if(BUILD_TESTING)
         src/platform/sdl/diorama_effect_backend_sdl.c
         src/platform/sdl/sim_shadow_effect_backend_sdl.c
         src/platform/sdl/sim_cloud_effect_backend_sdl.c
+        src/platform/sdl/hd_mode7_sdl.c
+        src/platform/sdl/presentation_geometry_sdl.c
         src/app/session_fatal.c
     )
     target_link_libraries(actraiser_render_effect_backends_sdl_test PRIVATE
         actraiser_render_sdl_test_support)
     target_include_directories(actraiser_render_effect_backends_sdl_test
-        PRIVATE ${CMAKE_SOURCE_DIR}/src)
+        PRIVATE ${CMAKE_SOURCE_DIR}/src ${SNESRECOMP_RUNNER_PUBLIC_INCLUDE_DIRS})
     target_link_libraries(actraiser_render_effect_backends_sdl_test PRIVATE
         SDL3::SDL3
         actraiser_math

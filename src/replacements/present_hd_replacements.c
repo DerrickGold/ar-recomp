@@ -11,12 +11,13 @@ uint64_t PresentHdReplacements_UploadMode7(
     ArRenderDevice *device, HdMode7Texture *texture, const FrameSlot *slot) {
   texture->uploaded = (ArRenderRectI){0};
   if (!ArRenderTexture_IsValid(texture->handle) || !slot->m7_active) return 0;
-  const ArRenderRectI src = {
-    slot->visible_x0 * kHdMode7Scale, 0,
-    slot->visible_width * kHdMode7Scale,
-    FrameSlot_CaptureHeight(slot) * kHdMode7Scale,
-  };
   const SrPpuSurfaceView *surface = &slot->ppu_surfaces.mode7;
+  if (!surface->scale || surface->scale > kHdMode7Scale) return 0;
+  const int scale = (int)surface->scale;
+  const ArRenderRectI src = {
+    slot->visible_x0 * scale, 0, slot->visible_width * scale,
+    FrameSlot_CaptureHeight(slot) * scale,
+  };
   const uint8_t *pixels = PresentationSurface_Region(surface, src.x, src.y, src.w, src.h);
   if (!pixels || !ArRenderDevice_UpdateTexture(
           device, texture->handle, &src, pixels, (int)surface->pitch_bytes))
@@ -28,10 +29,16 @@ uint64_t PresentHdReplacements_UploadMode7(
 void PresentHdReplacements_DrawMode7(
     ArRenderDevice *device, const HdMode7Texture *texture, const FrameSlot *slot,
     ArRenderRectI viewport) {
-  if (!slot->m7_active || !texture->uploaded.w) return;
-  const ArRenderRectF source = ToRenderRectF(texture->uploaded);
+  if (!slot->m7_active) return;
   const ArRenderRectF destination = ToRenderRectF(viewport);
-  (void)ArRenderDevice_DrawTexture(device, texture->handle, &source, &destination);
+  if (texture->uploaded.w) {
+    const ArRenderRectF source = ToRenderRectF(texture->uploaded);
+    (void)ArRenderDevice_DrawTexture(device, texture->handle, &source, &destination);
+  }
+  if (texture->gpu_uploaded.w) {
+    const ArRenderRectF source = ToRenderRectF(texture->gpu_uploaded);
+    (void)ArRenderDevice_DrawTexture(device, texture->gpu_overlay, &source, &destination);
+  }
 }
 
 /* Draw every active HD replacement over the region its capture removed this

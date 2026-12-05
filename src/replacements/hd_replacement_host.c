@@ -20,6 +20,9 @@
 #include "stb_image.h"
 #include "host/host_video.h"
 #include "host/host_ppu_output.h"
+#include "platform/sdl/hd_mode7_sdl.h"
+#include "present/present.h"
+#include "replacements/present_hd_replacements.h"
 
 enum {
   kRgbaChannelCount = 4,
@@ -38,8 +41,32 @@ typedef struct ScaledSurface {
 } ScaledSurface;
 
 static ScaledSurface s_scaled;
+static SrPpuMode7Packet *s_mode7_packet;
 
 HdMode7Texture *HdReplacementHost_Mode7Texture(void) { return &s_scaled.texture; }
+
+uint64_t HdReplacementHost_UploadMode7(const FrameSlot *slot) {
+  HdMode7Texture *texture = &s_scaled.texture;
+  texture->gpu_uploaded = (ArRenderRectI){0};
+  if (slot->m7_active && s_mode7_packet && s_mode7_packet->enabled && s_mode7_packet->rows) {
+    const int height = FrameSlot_CaptureHeight(slot);
+    int scale;
+    if (ArSdlHdMode7_Resolve(&g_render_device, s_mode7_packet,
+            height, &texture->gpu_overlay, &scale)) {
+      texture->gpu_uploaded = (ArRenderRectI){
+        slot->visible_x0 * scale, 0, slot->visible_width * scale, height * scale,
+      };
+      if (!s_mode7_packet->cpu_rows) {
+        texture->uploaded = (ArRenderRectI){0};
+        return 0;
+      }
+    } else {
+      s_mode7_packet->enabled = 0u;
+      RuntimeLog_Printf("[hd-mode7] GPU resolve failed, restoring CPU sampling\n");
+    }
+  }
+  return PresentHdReplacements_UploadMode7(&g_render_device, texture, slot);
+}
 
 static void DestroyScaledSurface(ScaledSurface *surface) {
   ArRenderDevice_DestroyTexture(&g_render_device, surface->texture.handle);
@@ -175,45 +202,73 @@ void HdReplacementHost_LoadTextures(void) {
  * when requested, including on a live settings change without an art pack. */
 static void BindScaledSurface(const HostPpuOutputControl *output) {
   if (!output || !ArRenderDevice_IsReady(&g_render_device)) return;
+  /* Replacement art can use the original Mode 7 sampling grid. The shared
+   * surface needs four samples per axis only for the HD or town filters. */
+  const int scale = g_settings.hd_mode7 || g_settings.hd_town_filter ? kHdMode7Scale : 1;
   /* Reserve tall storage only for filtered towns with vertical coverage.
    * Keep the normal texture dimensions (and nearest sampling) otherwise. */
   const int height = (g_settings.hd_town_filter &&
       g_actraiser_display_geometry->auto_vertical_budget > 0
-      ? kHostDisplayFramebufferHeight : kActRaiserAuthenticHeight) * kHdMode7Scale;
-  const size_t bytes = (size_t)SR_PPU_SURFACE_MAX_WIDTH * kHdMode7Scale *
+      ? kHostDisplayFramebufferHeight : kActRaiserAuthenticHeight) * scale;
+  const size_t bytes = (size_t)SR_PPU_SURFACE_MAX_WIDTH * scale *
       kArgbBytesPerPixel * height;
-  const size_t pitch = (size_t)g_snes_width * kHdMode7Scale * kArgbBytesPerPixel;
+  const size_t pitch = (size_t)g_snes_width * scale * kArgbBytesPerPixel;
   const bool resize = height != s_scaled.height;
   s_scaled.texture.uploaded = (ArRenderRectI){0};
+  s_scaled.texture.gpu_uploaded = (ArRenderRectI){0};
   ScaledSurface next = s_scaled;
   if (resize) {
+    next = (ScaledSurface){.pixels = calloc(1, bytes), .height = height};
+    if (!next.pixels) {
+      RuntimeLog_Printf("[hd-manifest] could not allocate the mode7 host surface\n");
+      return;
+    }
+  }
+  const bool create_texture = !ArRenderTexture_IsValid(next.texture.handle);
+  if (create_texture) {
     const ArRenderTextureDesc desc = {
-      .width = SR_PPU_SURFACE_MAX_WIDTH * kHdMode7Scale,
+      .width = SR_PPU_SURFACE_MAX_WIDTH * scale,
       .height = height,
       .format = kArRenderPixelFormat_Argb8888,
       .usage = kArRenderTextureUsage_Streaming,
       .filter = kArRenderFilter_Nearest,
       .blend = kArRenderBlendMode_Alpha,
     };
-    next = (ScaledSurface){.pixels = calloc(1, bytes), .height = height};
-    if (!next.pixels || !ArRenderDevice_CreateTexture(
-            &g_render_device, &desc, &next.texture.handle)) {
-      DestroyScaledSurface(&next);
-      RuntimeLog_Printf("[hd-manifest] mode7 host-surface allocation failed: %s\n",
+    if (!ArRenderDevice_CreateTexture(&g_render_device, &desc, &next.texture.handle)) {
+      if (resize) free(next.pixels);
+      RuntimeLog_Printf("[hd-manifest] could not create the mode7 overlay texture: %s\n",
                         ArRenderDevice_LastError(&g_render_device));
       return;
     }
   }
   const SrResult result = HostPpuOutputControl_Bind(output, SR_PPU_OUTPUT_MODE7,
-      0u, 0u, kHdMode7Scale, next.pixels, bytes, pitch, height, 0u);
+      0u, 0u, scale, next.pixels, bytes, pitch, height, 0u);
   if (result != SR_RESULT_OK) {
-    if (resize) DestroyScaledSurface(&next);
+    if (create_texture) ArRenderDevice_DestroyTexture(&g_render_device, next.texture.handle);
+    if (resize) free(next.pixels);
     RuntimeLog_Printf("[hd-manifest] mode7 surface bind failed (error %u)\n", (unsigned)result);
     return;
   }
   /* Only retire the old storage once the runner has accepted its replacement. */
   if (resize) DestroyScaledSurface(&s_scaled);
   s_scaled = next;
+  if (!s_mode7_packet && ArSdlHdMode7_Prepare(&g_render_device)) {
+    s_mode7_packet = calloc(1, sizeof(*s_mode7_packet));
+    if (s_mode7_packet) s_mode7_packet->enabled = 1u;
+  }
+  if (s_mode7_packet && HostPpuOutputControl_Bind(
+          output, SR_PPU_OUTPUT_MODE7_PACKET, 0u, 0u, 0u,
+          (uint8_t *)s_mode7_packet, sizeof(*s_mode7_packet), 0u, 0u, 0u) != SR_RESULT_OK)
+    s_mode7_packet->enabled = 0u;
+  if (s_mode7_packet && s_mode7_packet->enabled && g_settings.hd_replacements) {
+    for (int i = 0; i < g_hd_replacement_count; ++i) {
+      const HdReplacement *entry = &g_hd_replacements[i];
+      if (entry->plane == kHdPlane_Mode7 && entry->pixels && HdReplacements_IsTitleHook(entry)) {
+        (void)ArSdlHdMode7_PreloadArt(entry->pixels, entry->pixels_width, entry->pixels_height);
+        break;
+      }
+    }
+  }
 }
 
 void HdReplacementHost_BindSurfaces(void) {
@@ -266,6 +321,11 @@ void HdReplacementHost_RebindSurfaces(const HostPpuOutputControl *output) {
 }
 
 void HdReplacementHost_ReloadTextures(void) {
+  /* A replacement pack can reuse the same allocation address after reload. */
+  ArSdlHdMode7_Reset();
+  ArRenderDevice_DestroyTexture(&g_render_device, s_scaled.texture.handle);
+  s_scaled.texture = (HdMode7Texture){0};
+  if (s_mode7_packet) s_mode7_packet->enabled = ArSdlHdMode7_Prepare(&g_render_device);
   for (int i = 0; i < g_hd_replacement_count; i++)
     FreeReplacementArt(&g_hd_replacements[i]);
   HdReplacementHost_LoadTextures();
@@ -273,6 +333,13 @@ void HdReplacementHost_ReloadTextures(void) {
 }
 
 void HdReplacementHost_Shutdown(void) {
+  HostPpuOutputControl output;
+  if (s_mode7_packet && HostPpuOutputControl_Begin(&output))
+    (void)HostPpuOutputControl_Bind(&output, SR_PPU_OUTPUT_MODE7_PACKET,
+        0u, 0u, 0u, NULL, 0u, 0u, 0u, 0u);
+  ArSdlHdMode7_Reset();
+  free(s_mode7_packet);
+  s_mode7_packet = NULL;
   Settings_SetHdReplacementsAvailable(false);
   for (int i = 0; i < g_hd_replacement_count; i++)
     FreeReplacementArt(&g_hd_replacements[i]);

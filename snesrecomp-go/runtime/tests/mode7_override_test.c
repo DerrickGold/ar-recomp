@@ -1,4 +1,5 @@
 #include "snes/ppu.h"
+#include "snesrecomp/runner/mode7_packet.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -284,6 +285,57 @@ static void test_inactive_short_surface(Ppu *ppu, unsigned reference) {
     }
 }
 
+static void test_scanline_packet(Ppu *ppu) {
+    static SrPpuMode7Packet packet = {.enabled = 1u};
+    setup(ppu, 4, 0);
+    ppu->m7Packet = &packet;
+    ppu_runLine(ppu, 1);
+    const uint32_t *line = packet.words + SR_MODE7_PACKET_VRAM_WORDS;
+    CHECK(packet.rows == 1 && !packet.cpu_rows && packet.scale == 4 && packet.width == kWidth);
+    CHECK(packet.art == art && (line[0] & SR_MODE7_LINE_ACTIVE));
+    CHECK(line[0] & SR_MODE7_LINE_DEFAULT);
+    CHECK(line[8] == (SR_MODE7_CELL_ACTIVE | SR_MODE7_CELL_MAIN | SR_MODE7_CELL_SUB_BACKDROP));
+    CHECK(line[9] == 0x7c00u && sample(4, 40, 0) == 0u);
+    CHECK(line[10] == 8 && line[11] == line[12] && packet.cell_words == 0u);
+
+    /* A VRAM change between scanlines preserves the original packet and
+     * routes the remaining overlay through the CPU. */
+    ppu_write(ppu, 0x18, 4);
+    ppu_runLine(ppu, 2);
+    CHECK(packet.rows == 1 && packet.cpu_rows && sample(4, 40, 4) == 0xffff0000u);
+    ppu_runLine(ppu, 0);
+    CHECK(!packet.rows && !packet.cpu_rows && !(line[0] & SR_MODE7_LINE_ACTIVE));
+    ppu_runLine(ppu, 1);
+    ppu_runLine(ppu, 2);
+    CHECK(packet.rows == 2 && !packet.cpu_rows && sample(4, 40, 4) == 0u);
+    ppu_runLine(ppu, 0);
+
+    PpuClearOverlayCaptures(ppu);
+    ppu->hdMode7 = true;
+    ppu->m7matrix[0] = 512;
+    ppu_runLine(ppu, 1);
+    CHECK(packet.rows == 1 && !packet.art && !packet.cpu_rows);
+    CHECK(packet.words[0] == (uint32_t)(4u | 1u << 16));
+    ppu->m7Packet = NULL;
+
+    setup(ppu, 1, 0);
+    ppu->m7Packet = &packet;
+    ppu->screenEnabled[0] |= 0x10u;
+    ppu->obsel = 2u;
+    for (unsigned i = 0; i < 128; ++i) ppu->oam[i * 2] = 100u << 8;
+    for (unsigned i = 0; i < 8; ++i) ppu->vram[0x4000u + i] = 0xffu;
+    ppu->oam[0] = 10u;
+    ppu->oam[1] = 3u << 12;
+    ppu->cgram[0x81] = 0x03ffu;
+    ppu_runLine(ppu, 0);
+    ppu_runLine(ppu, 1);
+    CHECK(packet.rows == 1 && packet.cell_words == 16u);
+    CHECK(line[11] == 18u && line[12] == 26u);
+    CHECK(packet.words[line[13]] == (10u | SR_MODE7_CELL_ACTIVE | SR_MODE7_CELL_SUB_BACKDROP));
+    CHECK(packet.words[line[13] + 1u] == 0x03ffu);
+    ppu->m7Packet = NULL;
+}
+
 int main(void) {
     Ppu *ppu = ppu_init();
     if (!ppu) return 1;
@@ -302,6 +354,7 @@ int main(void) {
         test_bounds_and_lifetime(ppu, reference);
         test_inactive_short_surface(ppu, reference);
     }
+    test_scanline_packet(ppu);
     ppu_free(ppu);
     if (failures) fprintf(stderr, "Mode-7 override: %u failures\n", failures);
     else puts("Mode-7 override: pass");

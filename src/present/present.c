@@ -216,8 +216,7 @@ void PresentUpload(const FrameSlot *slot) {
   if (hud.background_bytes) Sim3DPerformance_AddUpload(hud.background_bytes);
   if (hud.object_bytes) Sim3DPerformance_AddUpload(hud.object_bytes);
 
-  const uint64_t mode7_bytes = PresentHdReplacements_UploadMode7(
-      &g_render_device, HdReplacementHost_Mode7Texture(), slot);
+  const uint64_t mode7_bytes = HdReplacementHost_UploadMode7(slot);
   if (mode7_bytes) Sim3DPerformance_AddUpload(mode7_bytes);
 
   Sim3DTextures_Upload(&g_render_device, slot);

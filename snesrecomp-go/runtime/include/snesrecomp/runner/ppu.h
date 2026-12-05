@@ -446,7 +446,11 @@ enum {
     SR_PPU_OUTPUT_MODE7 = 4u,
     /* Clears all ordinary BG/OBJ sources, priority bands, and captures.
      * The separately bound Mode-7 surface remains available. */
-    SR_PPU_OUTPUT_CLEAR_OVERLAY_SOURCES = 5u
+    SR_PPU_OUTPUT_CLEAR_OVERLAY_SOURCES = 5u,
+    /* Optional, synchronous SrPpuMode7Packet storage. Initialize metadata
+     * before binding, set pitch and height to zero, and give its allocation
+     * size in pixel_byte_size. */
+    SR_PPU_OUTPUT_MODE7_PACKET = 6u
 };
 
 #define SR_PPU_OUTPUT_REFERENCE_PIXEL_RENDERER UINT32_C(0x00000001)

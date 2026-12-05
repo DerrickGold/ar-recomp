@@ -17,9 +17,13 @@ enum { kHdMode7Scale = 4 };
 typedef struct HdMode7Texture {
   ArRenderTexture handle;
   ArRenderRectI uploaded; /* Empty after a resize or failed upload. */
+  ArRenderTexture gpu_overlay;
+  ArRenderRectI gpu_uploaded;
 } HdMode7Texture;
 
 HdMode7Texture *HdReplacementHost_Mode7Texture(void);
+struct FrameSlot;
+uint64_t HdReplacementHost_UploadMode7(const struct FrameSlot *slot);
 
 void HdReplacementHost_LoadTextures(void);
 void HdReplacementHost_BindSurfaces(void);

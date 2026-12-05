@@ -8,6 +8,7 @@
 #include "render/crt_post.h"
 #include "render/presentation_options.h"
 #include "diorama/diorama_effect_backend.h"
+#include "platform/sdl/hd_mode7_sdl.h"
 #include "platform/sdl/render_sdl_internal.h"
 #include "app/session_fatal.h"
 #include "app/performance_metrics.h"
@@ -1112,6 +1113,26 @@ static void TestSceneResolve(ArRenderDevice *device, SDL_Renderer *renderer) {
   ArRenderDevice_DestroyTexture(device, texture);
 }
 
+static void TestHdMode7Reset(ArRenderDevice *device) {
+  static SrPpuMode7Packet packet;
+  packet.width = 8;
+  packet.scale = 4;
+  packet.rows = 1;
+  ArRenderTexture overlay = ArRenderTexture_Invalid();
+  int scale = 0;
+  CHECK(ArSdlHdMode7_Prepare(device));
+  CHECK(ArSdlHdMode7_Resolve(device, &packet, 8, &overlay, &scale));
+  CHECK(ArRenderTexture_IsValid(overlay) && scale == 2);
+  ArSdlHdMode7_Reset();
+  CHECK(!ArSdlHdMode7_Resolve(device, &packet, 8, &overlay, &scale));
+  CHECK(ArSdlHdMode7_Prepare(device));
+  packet.scale = 1;
+  CHECK(!ArSdlHdMode7_Resolve(device, &packet, 8, &overlay, &scale));
+  packet.scale = 4;
+  CHECK(ArSdlHdMode7_Resolve(device, &packet, 8, &overlay, &scale));
+  ArSdlHdMode7_Reset();
+}
+
 int main(void) {
   if (!SDL_Init(SDL_INIT_VIDEO)) {
     fprintf(stderr, "render_effect_backends_sdl_test: SKIP - %s\n",
@@ -1180,6 +1201,7 @@ int main(void) {
     TestSimShadowEffect(&device);
     TestSimCloudEffect(&device, renderer);
     TestCrtPost(&device);
+    TestHdMode7Reset(&device);
     TestSimCloudEffect(&device, renderer);
     const char *driver = ArSdlRenderBackend_GpuDriver(&device);
     CHECK(driver && ArSdlRenderBackend_HasGpuDriver(driver));

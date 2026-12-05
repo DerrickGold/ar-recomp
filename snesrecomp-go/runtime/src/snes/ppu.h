@@ -213,6 +213,8 @@ typedef struct PpuMode7Override {
     uint8_t wrap;
 } PpuMode7Override;
 
+struct SrPpuMode7Packet;
+
 typedef struct PpuOverlayCapture {
     int16_t x0, x1, y0, y1;
     uint8_t flags;
@@ -396,11 +398,14 @@ struct Ppu {
     bool hdMode7, scale2xBg1, scaledBg1Content;
     uint32_t scale2xRows[3][kPpuBufWidth];
     uint8_t m7OverlayMaybeDirty;
+    uint8_t m7OverlayDirtyRows[kPpuBufHeight];
     uint8_t *m7OverlayBuffer;
     uint32_t m7OverlayPitch;
     uint32_t m7OverlayHeight;
     uint8_t m7OverlayScale;
     PpuMode7Override m7Override;
+    struct SrPpuMode7Packet *m7Packet;
+    bool m7PacketVramChanged;
     /* Host-output binding epoch. Derived state: not serialized. */
     uint64_t surfaceBindingGeneration;
     uint8_t brightnessMult[63], brightnessMultHalf[64];

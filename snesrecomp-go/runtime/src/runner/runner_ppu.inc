@@ -1,4 +1,5 @@
 /* Unity-build domain fragment. Included only by runner.c. */
+#include "snesrecomp/runner/mode7_packet.h"
 void sr_runner_bind_ppu_owner(Snes *snes, Ppu *ppu, bool enabled) {
     if (!enabled && s_ppu_owner_runner != snes) return;
     s_ppu_owner_runner = enabled ? snes : NULL;
@@ -840,6 +841,7 @@ static SrResult compare_exchange_ppu_vram_words(
         uint32_t byte_address = (uint32_t)patch->word_address * 2u;
         if (patch->expected == patch->replacement) continue;
         ppu->vram[patch->word_address] = patch->replacement;
+        if (ppu->m7Packet && ppu->m7Packet->rows) ppu->m7PacketVramChanged = true;
         if (sr_runner_event_enabled(SR_EVENT_MASK_MEMORY_WRITE)) {
             sr_runner_emit_memory_write(
                 snes, SR_MEMORY_VRAM, byte_address,
@@ -1474,6 +1476,16 @@ static SrResult bind_ppu_output_surface(
                        ppu, request->pixels, (size_t)request->pitch_bytes,
                        (uint8_t)request->scale, request->height_pixels)
                 ? SR_RESULT_OK : SR_RESULT_INVALID_ARGUMENT;
+        case SR_PPU_OUTPUT_MODE7_PACKET:
+            if (request->flags || request->source || request->band ||
+                request->scale || request->pitch_bytes || request->height_pixels ||
+                (request->pixels ?
+                    request->pixel_byte_size != sizeof(SrPpuMode7Packet) ||
+                    (uintptr_t)request->pixels % _Alignof(SrPpuMode7Packet) :
+                    request->pixel_byte_size != 0u))
+                return SR_RESULT_INVALID_ARGUMENT;
+            ppu->m7Packet = (SrPpuMode7Packet *)(void *)request->pixels;
+            return SR_RESULT_OK;
         case SR_PPU_OUTPUT_CLEAR_OVERLAY_SOURCES:
             if (request->flags != 0u || request->source != 0u ||
                 request->band != 0u || request->scale != 0u ||

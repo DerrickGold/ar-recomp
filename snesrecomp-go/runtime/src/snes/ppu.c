@@ -1,6 +1,7 @@
 #include "ppu.h"
 
 #include "runner_internal.h"
+#include "snesrecomp/runner/mode7_packet.h"
 #include "simd.h"
 #include <limits.h>
 #include <stdlib.h>
@@ -210,6 +211,7 @@ void ppu_reset(Ppu *ppu) {
     uint32_t overlay_height[kPpuOverlaySource_Count];
     uint8_t *bands[kPpuOverlaySource_Count][3];
     uint8_t *m7;
+    SrPpuMode7Packet *m7_packet;
     uint32_t m7_pitch, m7_height;
     uint8_t m7_scale;
     uint64_t surface_binding_generation;
@@ -226,6 +228,7 @@ void ppu_reset(Ppu *ppu) {
     memcpy(overlay_height, ppu->overlayRenderHeight, sizeof(overlay_height));
     memcpy(bands, ppu->overlayRenderBands, sizeof(bands));
     m7 = ppu->m7OverlayBuffer;
+    m7_packet = ppu->m7Packet;
     m7_pitch = ppu->m7OverlayPitch;
     m7_height = ppu->m7OverlayHeight;
     m7_scale = ppu->m7OverlayScale;
@@ -243,6 +246,7 @@ void ppu_reset(Ppu *ppu) {
     memcpy(ppu->overlayRenderHeight, overlay_height, sizeof(overlay_height));
     memcpy(ppu->overlayRenderBands, bands, sizeof(bands));
     ppu->m7OverlayBuffer = m7;
+    ppu->m7Packet = m7_packet;
     ppu->m7OverlayPitch = m7_pitch;
     ppu->m7OverlayHeight = m7_height;
     ppu->m7OverlayScale = m7_scale;
@@ -251,6 +255,7 @@ void ppu_reset(Ppu *ppu) {
     for (int source = 0; source < kPpuOverlaySource_Count; ++source)
         ppu->overlayRenderMaybeDirty[source] = overlays[source] != NULL;
     ppu->m7OverlayMaybeDirty = m7 != NULL;
+    if (m7) memset(ppu->m7OverlayDirtyRows, 1, sizeof(ppu->m7OverlayDirtyRows));
     ppu->lastBrightnessMult = 0xffu;
     ppu->vramIncrement = 1u;
     reset_layer_policy(ppu);
@@ -709,6 +714,7 @@ bool PpuBindMode7OverlaySurface(Ppu *ppu, uint8_t *pixels, size_t pitch,
     ppu->m7OverlayHeight = pixels != NULL ? height : 0u;
     ppu->m7OverlayScale = pixels != NULL ? scale : 0u;
     ppu->m7OverlayMaybeDirty = pixels != NULL;
+    if (pixels) memset(ppu->m7OverlayDirtyRows, 1, sizeof(ppu->m7OverlayDirtyRows));
     ppu->scaledBg1Content = false;
     if (pixels == NULL) memset(&ppu->m7Override, 0, sizeof(ppu->m7Override));
     note_surface_binding(ppu);
@@ -2816,9 +2822,11 @@ static bool mode7_override_texel(const PpuMode7Override *art,
     x -= left;
     y -= top;
     if (x >= width || y >= height) return false;
-    size_t tx = (size_t)((uint64_t)x * (unsigned)art->width / width);
-    size_t ty = (size_t)((uint64_t)y * (unsigned)art->height / height);
-    *color = art->rgba[ty * (size_t)art->width + tx];
+    if (color) {
+        size_t tx = (size_t)((uint64_t)x * (unsigned)art->width / width);
+        size_t ty = (size_t)((uint64_t)y * (unsigned)art->height / height);
+        *color = art->rgba[ty * (size_t)art->width + tx];
+    }
     return true;
 }
 
@@ -2905,31 +2913,46 @@ static void scale2x_bg1_line(Ppu *ppu, int y, int row, int origin, int width) {
     }
 }
 
+typedef struct Mode7SubpixelOffset { uint32_t x, y; } Mode7SubpixelOffset;
+
 /* Sample the native affine plane on a 4x4 grid and box-filter each group
  * of four samples into one of the four output quadrants. Resolve other
  * sources once per original pixel so objects and windows stay pixel aligned. */
 static void hd_mode7_cell(Ppu *ppu, int x, int y, uint32_t px, uint32_t py,
-        int dx, int dy, bool on_main, bool on_sub, uint8_t *surface, unsigned rows) {
+        const Mode7SubpixelOffset (*offsets)[4], bool on_main, bool on_sub,
+        bool no_math, uint8_t *surface, unsigned rows) {
     SrPpuPixel main = resolve_screen(ppu, x, y, false, false, 0, true, 0, false, NULL, NULL);
-    SrPpuPixel sub = resolve_screen(ppu, x, y, true, false, 0, true, 0, false, NULL, NULL);
     int rank = layer_rank(ppu, 0, 0);
     on_main = on_main && rank > main.rank;
+    SrPpuPixel sub = {.layer = 5u};
+    if ((!no_math && PPU_addSubscreen(ppu)) || (on_sub && !on_main))
+        sub = resolve_screen(ppu, x, y, true, false, 0, true, 0, false, NULL, NULL);
     on_sub = on_sub && rank > sub.rank;
     if (!on_main && !on_sub) return;
     ppu->scaledBg1Content = true;
+    bool clipped = false;
+    uint32_t under = 0u;
+    if (no_math) {
+        const unsigned clip = PPU_clipMode(ppu);
+        clipped = clip == 3u || (clip == 2u && window_inside(ppu, 5, x)) ||
+            (clip == 1u && !window_inside(ppu, 5, x));
+        under = clipped ? 0u : color_rgb(ppu, main.color);
+    }
     for (unsigned qy = 0; qy < rows; qy += 2) {
         for (unsigned qx = 0; qx < 4; qx += 2) {
             unsigned rb = 0, green = 0;
             for (unsigned sy = qy; sy < qy + 2; ++sy) {
-                int fy = (int)(2 * sy + 1) - (PPU_m7yFlip(ppu) ? 8 : 0);
                 for (unsigned sx = qx; sx < qx + 2; ++sx) {
-                    int fx = (int)(2 * sx + 1) - (PPU_m7xFlip(ppu) ? 8 : 0);
                     unsigned index = mode7_texel(ppu,
-                        px + (uint32_t)((ppu->mode7SampleCache.step_x * fx + dx * fy) / 8),
-                        py + (uint32_t)((ppu->mode7SampleCache.step_y * fx + dy * fy) / 8));
-                    SrPpuPixel bg = {.color = ppu->cgram[index], .layer = 0};
-                    uint32_t rgb = color_rgb(ppu, final_color(ppu, x,
-                        index && on_main ? &bg : &main, index && on_sub ? &bg : &sub));
+                        px + offsets[sy][sx].x, py + offsets[sy][sx].y);
+                    uint32_t rgb;
+                    if (no_math) {
+                        rgb = !clipped && index && on_main ? ppu->cgramRgb[index] : under;
+                    } else {
+                        SrPpuPixel bg = {.color = ppu->cgram[index], .layer = 0};
+                        rgb = color_rgb(ppu, final_color(ppu, x,
+                            index && on_main ? &bg : &main, index && on_sub ? &bg : &sub));
+                    }
                     rb += rgb & 0xff00ffu;
                     green += rgb & 0xff00u;
                 }
@@ -2943,6 +2966,167 @@ static void hd_mode7_cell(Ppu *ppu, int x, int y, uint32_t px, uint32_t py,
     }
 }
 
+static bool capture_mode7_packet_line(Ppu *ppu, int screen_y, unsigned row,
+        int origin, int width, bool native) {
+    SrPpuMode7Packet *packet = ppu->m7Packet;
+    const unsigned scale = ppu->m7OverlayScale;
+    const PpuMode7Override *art = &ppu->m7Override;
+    if (!packet || !packet->enabled || row >= SR_PPU_SURFACE_MAX_HEIGHT ||
+        width > (int)(SR_PPU_SURFACE_MAX_WIDTH * scale) || width % (int)scale || origin % (int)scale ||
+        ppu->m7PacketVramChanged || ppu->scale2xBg1 || PPU_m7extBg(ppu) ||
+        (ppu->renderFlags & kPpuRenderFlags_ReferencePixelRenderer) ||
+        (PPU_mosaicEnabled(ppu, 0) && PPU_mosaicSize(ppu) > 1)) return false;
+    /* The shader's texture-coordinate products fit in 32 bits. Unusually
+     * large or changing art bindings can still use the ordinary CPU path. */
+    if (art->rgba && ((uint64_t)(art->canvasX1 - art->canvasX0) * 256u * art->width > UINT32_MAX ||
+        (uint64_t)(art->canvasY1 - art->canvasY0) * 256u * art->height > UINT32_MAX)) return false;
+    if (packet->rows && (packet->art != art->rgba ||
+        packet->width != (unsigned)width / scale || packet->scale != scale)) return false;
+
+    uint32_t *line = packet->words + SR_MODE7_PACKET_VRAM_WORDS + row * SR_MODE7_PACKET_LINE_WORDS;
+    const bool add_sub = PPU_addSubscreen(ppu);
+    const unsigned math = PPU_mathEnabled(ppu), prevent = PPU_preventMathMode(ppu);
+    const unsigned clip = PPU_clipMode(ppu);
+    const unsigned rank = layer_rank(ppu, 0, 0);
+    const unsigned obj_bit = 1u << kPpuOverlaySource_Obj;
+    const bool bg_window = ((ppu->screenWindowed[0] | ppu->screenWindowed[1]) & 1u) != 0u;
+    const bool obj_window = ((ppu->screenWindowed[0] | ppu->screenWindowed[1]) & obj_bit) != 0u;
+    const bool need_color_window = clip == 1u || clip == 2u || prevent == 1u || prevent == 2u;
+    const bool authentic_y = (unsigned)screen_y < kPpuYPixels;
+    const PpuOverlayCapture *cap = &ppu->overlayCaptures[0];
+    const bool removes_bg = capture_surface_bound(ppu, 0) &&
+        (cap->flags & kPpuOverlayFlag_RemoveFromGame) != 0u &&
+        screen_y >= cap->y0 && screen_y < cap->y1;
+    const PpuOverlayCapture *obj = &ppu->overlayCaptures[kPpuOverlaySource_Obj];
+    const bool removes_obj = capture_surface_bound(ppu, kPpuOverlaySource_Obj) &&
+        (obj->flags & kPpuOverlayFlag_RemoveFromGame) && obj->oamCount &&
+        screen_y >= obj->y0 && screen_y < obj->y1;
+    /* Ordinary Mode 7 has only BG1 and OBJ. The scanline already evaluated
+     * sprite ownership and priority, so both screens can read the same cache. */
+    const PpuObjSampleCache *sprites = NULL, *filtered = NULL;
+    if ((ppu->screenEnabled[0] | ppu->screenEnabled[1]) & obj_bit) {
+        sprites = get_scene_obj_sample_cache(ppu, screen_y, 0, 0, 0, 0, 0);
+        if (!sprites) return false;
+        if (removes_obj && obj->oamCount < 128u) {
+            filtered = get_scene_obj_sample_cache(ppu, screen_y, 0, 0, 0, obj->oamFirst, obj->oamCount);
+            if (!filtered) return false;
+        }
+    }
+    /* With a uniform BG window, only the sprite span needs per-pixel input.
+     * Save a default backdrop and affine span for the rest of the scanline. */
+    const int uniform_bg = bg_window ? native_window_uniform(ppu, 0) : 0;
+    const int uniform_color = need_color_window ? native_window_uniform(ppu, 5) : 0;
+    const bool simple_line = authentic_y && !ppu->extraLeftCur && !ppu->extraRightCur &&
+        uniform_bg >= 0 && uniform_color >= 0 && !removes_bg;
+    uint32_t default_control = 0u;
+    int left = -ppu->extraLeftCur, right = kPpuXPixels + ppu->extraRightCur;
+    unsigned first_column = 0u, last_column = (unsigned)width / scale;
+    if (simple_line) {
+        const bool main = (ppu->screenEnabled[0] & 1u) && !(uniform_bg && (ppu->screenWindowed[0] & 1u));
+        const bool sub = (ppu->screenEnabled[1] & 1u) && !(uniform_bg && (ppu->screenWindowed[1] & 1u));
+        if (!main && !sub) return true;
+        const bool clipped = clip == 3u || (clip == 2u && uniform_color) || (clip == 1u && !uniform_color);
+        const bool allowed = !(prevent == 3u || (prevent == 2u && uniform_color) || (prevent == 1u && !uniform_color));
+        default_control = SR_MODE7_CELL_ACTIVE | SR_MODE7_CELL_SUB_BACKDROP |
+            (main ? SR_MODE7_CELL_MAIN : 0u) | (sub && (native || (add_sub && math)) ? SR_MODE7_CELL_SUB : 0u) |
+            (clipped ? SR_MODE7_CELL_CLIP : 0u) |
+            (allowed && (math & (1u << 5)) ? SR_MODE7_CELL_MAIN_MATH : 0u) |
+            (allowed && (math & 1u) ? SR_MODE7_CELL_BG_MATH : 0u);
+        left = sprites ? clamp_int(sprites->opaque_left, 0, kPpuXPixels) : 0;
+        right = sprites ? clamp_int(sprites->opaque_right, left, kPpuXPixels) : 0;
+        first_column = (unsigned)origin / scale + (unsigned)left;
+        last_column = (unsigned)origin / scale + (unsigned)right;
+    }
+    const unsigned cell_words = (last_column - first_column) * 2u;
+    if (packet->cell_words > SR_MODE7_PACKET_CELL_WORDS - cell_words) return false;
+    const unsigned cell_address = SR_MODE7_PACKET_CELLS + packet->cell_words;
+    uint32_t *cells = packet->words + cell_address;
+    memset(cells, 0, cell_words * sizeof(*cells));
+    bool have_cells = simple_line;
+    for (int x = left; x < right; ++x) {
+        const int column = origin + x * (int)scale;
+        if (column < 0 || column + (int)scale > width ||
+            (removes_bg && capture_active(cap, x, screen_y))) continue;
+        const bool bg_inside = bg_window && window_inside(ppu, 0, x);
+        bool on_main = (ppu->screenEnabled[0] & 1u) && !(bg_inside && (ppu->screenWindowed[0] & 1u));
+        bool on_sub = (ppu->screenEnabled[1] & 1u) && !(bg_inside && (ppu->screenWindowed[1] & 1u));
+        if (!on_main && !on_sub) continue;
+        int source_x = x;
+        if ((!authentic_y || (unsigned)x >= kPpuXPixels) &&
+            !layer_position(ppu, 0, x, screen_y, false, &source_x)) continue;
+        const PpuObjSampleCache *cache = removes_obj && x >= obj->x0 && x < obj->x1 ? filtered : sprites;
+        const unsigned sprite = cache ? cache->pixels.data[x + kPpuExtraLeftRight] : 0u;
+        const unsigned sprite_palette = sprite & 255u, sprite_rank = sprite >> 8;
+        const bool obj_inside = sprite_rank > 1u && obj_window && window_inside(ppu, kPpuOverlaySource_Obj, x);
+        const bool obj_main = sprite_rank > 1u && (ppu->screenEnabled[0] & obj_bit) &&
+            !(obj_inside && (ppu->screenWindowed[0] & obj_bit));
+        const bool obj_sub = sprite_rank > 1u && (ppu->screenEnabled[1] & obj_bit) &&
+            !(obj_inside && (ppu->screenWindowed[1] & obj_bit));
+        on_main = on_main && (!obj_main || rank > sprite_rank);
+        on_sub = on_sub && (!obj_sub || rank > sprite_rank) && (native || (add_sub && math));
+        if (native && !on_main && !on_sub) continue;
+        const bool inside = need_color_window && window_inside(ppu, 5, x);
+        const bool clipped = clip == 3u || (clip == 2u && inside) || (clip == 1u && !inside);
+        const bool allowed = !(prevent == 3u || (prevent == 2u && inside) || (prevent == 1u && !inside));
+        const bool main_math = allowed && (obj_main ? (math & obj_bit) && sprite_palette >= 0xc0u :
+            (math & (1u << 5)) != 0u);
+        uint32_t *cell = cells + ((unsigned)column / scale - first_column) * 2u;
+        cell[0] = (uint16_t)source_x | SR_MODE7_CELL_ACTIVE |
+            (on_main ? SR_MODE7_CELL_MAIN : 0u) | (on_sub ? SR_MODE7_CELL_SUB : 0u) |
+            (clipped ? SR_MODE7_CELL_CLIP : 0u) | (main_math ? SR_MODE7_CELL_MAIN_MATH : 0u) |
+            (allowed && (math & 1u) ? SR_MODE7_CELL_BG_MATH : 0u) |
+            (!obj_sub ? SR_MODE7_CELL_SUB_BACKDROP : 0u);
+        cell[1] = (uint32_t)ppu->cgram[obj_main ? sprite_palette : 0u] |
+            (obj_sub ? (uint32_t)ppu->cgram[sprite_palette] << 16 : 0u);
+        have_cells = true;
+    }
+    if (!have_cells) return true;
+    if (!packet->rows) {
+        if (native) {
+            for (unsigned i = 0; i < SR_MODE7_PACKET_VRAM_WORDS; ++i)
+                packet->words[i] = (uint32_t)ppu->vram[i * 2] | (uint32_t)ppu->vram[i * 2 + 1] << 16;
+        }
+        packet->width = (unsigned)width / scale;
+        packet->scale = scale;
+        packet->art = art->rgba;
+        packet->art_width = art->width;
+        packet->art_height = art->height;
+        packet->art_x0 = art->canvasX0;
+        packet->art_y0 = art->canvasY0;
+        packet->art_x1 = art->canvasX1;
+        packet->art_y1 = art->canvasY1;
+        packet->art_wrap = art->wrap;
+    }
+    const bool flip_x = PPU_m7xFlip(ppu) != 0, flip_y = PPU_m7yFlip(ppu) != 0;
+    line[0] = SR_MODE7_LINE_ACTIVE | (simple_line ? SR_MODE7_LINE_DEFAULT : 0u) |
+        (flip_x ? SR_MODE7_LINE_FLIP_X : 0u) |
+        (flip_y ? SR_MODE7_LINE_FLIP_Y : 0u) | (PPU_m7largeField(ppu) ? SR_MODE7_LINE_LARGE : 0u) |
+        (PPU_m7charFill(ppu) ? SR_MODE7_LINE_CHAR_FILL : 0u) | (add_sub ? SR_MODE7_LINE_ADD_SUB : 0u) |
+        (PPU_halfColor(ppu) ? SR_MODE7_LINE_HALF : 0u) | (PPU_subtractColor(ppu) ? SR_MODE7_LINE_SUBTRACT : 0u);
+    line[1] = (uint32_t)ppu->fixedColor | (uint32_t)PPU_brightness(ppu) << 16;
+    int step_x, step_y;
+    mode7_line_transform(ppu, screen_y + 1, &line[2], &line[3], &step_x, &step_y);
+    line[4] = (uint32_t)step_x;
+    line[5] = (uint32_t)step_y;
+    line[6] = (uint32_t)(flip_y ? -ppu->m7matrix[1] : ppu->m7matrix[1]);
+    line[7] = (uint32_t)(flip_y ? -ppu->m7matrix[3] : ppu->m7matrix[3]);
+    line[8] = default_control;
+    line[9] = ppu->cgram[0];
+    line[10] = (unsigned)origin / scale;
+    line[11] = first_column;
+    line[12] = last_column;
+    line[13] = cell_address;
+    packet->cell_words += cell_words;
+    if (native) {
+        for (unsigned i = 0; i < SR_MODE7_PACKET_PALETTE_WORDS; ++i)
+            line[SR_MODE7_PACKET_LINE_HEADER + i] = (uint32_t)ppu->cgram[i * 2] |
+                (uint32_t)ppu->cgram[i * 2 + 1] << 16;
+    }
+    if (row >= packet->rows) packet->rows = row + 1;
+    ppu->scaledBg1Content = true;
+    return true;
+}
+
 static void render_mode7_override_line(Ppu *ppu, int screen_y) {
     unsigned scale = ppu->m7OverlayScale;
     int row = output_row(ppu, screen_y);
@@ -2954,7 +3138,12 @@ static void render_mode7_override_line(Ppu *ppu, int screen_y) {
     unsigned rows = ppu->m7OverlayHeight - start;
     if (rows > scale) rows = scale;
     uint8_t *surface = ppu->m7OverlayBuffer + (size_t)start * ppu->m7OverlayPitch;
-    memset(surface, 0, (size_t)rows * ppu->m7OverlayPitch);
+    /* GPU scanlines leave the CPU overlay transparent. Clear only rows
+     * that the CPU might have written or that came from a new binding. */
+    if (ppu->m7OverlayDirtyRows[row]) {
+        memset(surface, 0, (size_t)rows * ppu->m7OverlayPitch);
+        ppu->m7OverlayDirtyRows[row] = 0u;
+    }
     /* Optional surfaces may end before scanout (or partway through a scaled
      * row). Retire the clear at that boundary too: later rows return above. */
     if (start + rows == ppu->m7OverlayHeight ||
@@ -2964,17 +3153,45 @@ static void render_mode7_override_line(Ppu *ppu, int screen_y) {
     int span = (kPpuXPixels + 2 * ppu->extraLeftRight) * (int)scale;
     int origin = (width > span ? (width - span) / 2 : 0) +
         ppu->extraLeftRight * (int)scale;
-    if (native && ppu->scale2xBg1)
+    if (native && ppu->scale2xBg1) {
+        if (ppu->m7Packet) ppu->m7Packet->cpu_rows = 1u;
         scale2x_bg1_line(ppu, screen_y, row, origin, width);
+        if (row >= 2) ppu->m7OverlayDirtyRows[row - 1] = 1u;
+    }
     if (PPU_forcedBlank(ppu) || PPU_mode(ppu) != 7 ||
         (!ppu->m7Override.rgba && (!native || !ppu->hdMode7 || PPU_m7extBg(ppu)))) return;
     /* At 1:1 every subsample hits the same native texel. Leave the settled
      * title and its menu on the original framebuffer without a texture upload. */
     if (native && ppu->m7matrix[0] == 256 && ppu->m7matrix[1] == 0 &&
         ppu->m7matrix[2] == 0 && ppu->m7matrix[3] == 256) return;
+    if (rows == scale && capture_mode7_packet_line(ppu, screen_y,
+            (unsigned)row, origin, width, native)) return;
+    if (ppu->m7Packet) ppu->m7Packet->cpu_rows = 1u;
+    ppu->m7OverlayDirtyRows[row] = 1u;
     int rank = layer_rank(ppu, 0, 0);
-    int ystep_x = PPU_m7yFlip(ppu) ? -ppu->m7matrix[1] : ppu->m7matrix[1];
-    int ystep_y = PPU_m7yFlip(ppu) ? -ppu->m7matrix[3] : ppu->m7matrix[3];
+    const bool flip_x = PPU_m7xFlip(ppu) != 0;
+    const bool flip_y = PPU_m7yFlip(ppu) != 0;
+    const int xstep_x = flip_x ? -ppu->m7matrix[0] : ppu->m7matrix[0];
+    const int xstep_y = flip_x ? -ppu->m7matrix[2] : ppu->m7matrix[2];
+    const int ystep_x = flip_y ? -ppu->m7matrix[1] : ppu->m7matrix[1];
+    const int ystep_y = flip_y ? -ppu->m7matrix[3] : ppu->m7matrix[3];
+    const int scale2 = (int)scale * 2;
+    Mode7SubpixelOffset offsets[4][4];
+    /* Fractional displacements depend on the HDMA-latched matrix for this
+     * line. Cache them before walking the pixels to avoid per-sample division. */
+    for (unsigned sy = 0; sy < scale; ++sy) {
+        const int fy = (int)(2u * sy + 1u) - (flip_y ? scale2 : 0);
+        for (unsigned sx = 0; sx < scale; ++sx) {
+            const int fx = (int)(2u * sx + 1u) - (flip_x ? scale2 : 0);
+            offsets[sy][sx] = (Mode7SubpixelOffset){
+                (uint32_t)((xstep_x * fx + ystep_x * fy) / scale2),
+                (uint32_t)((xstep_y * fx + ystep_y * fy) / scale2),
+            };
+        }
+    }
+    const bool no_math = !PPU_mathEnabled(ppu) || PPU_preventMathMode(ppu) == 3u;
+    if (native && no_math && !ppu->cgramRgbValid) rebuild_cgram_rgb(ppu);
+    const bool use_subscreen = PPU_addSubscreen(ppu) && PPU_mathEnabled(ppu);
     for (int x = -ppu->extraLeftCur; x < kPpuXPixels + ppu->extraRightCur; ++x) {
         int column = origin + x * (int)scale;
         if (column < 0 || column + (int)scale > width) continue;
@@ -2992,48 +3209,47 @@ static void render_mode7_override_line(Ppu *ppu, int screen_y) {
         mode7_sample_coordinates(ppu, source_x, sample_y, &px, &py);
         if (native) {
             if (!mosaic)
-                hd_mode7_cell(ppu, x, screen_y, px, py, ystep_x, ystep_y,
-                              on_main, on_sub, surface + (size_t)column * 4, rows);
+                hd_mode7_cell(ppu, x, screen_y, px, py, offsets,
+                    on_main, on_sub, no_math, surface + (size_t)column * 4, rows);
             continue;
         }
-        uint32_t ignored;
-        bool native_covered = mode7_override_texel(&ppu->m7Override, px, py, &ignored);
-        int xstep_x = ppu->mode7SampleCache.step_x;
-        int xstep_y = ppu->mode7SampleCache.step_y;
+        bool native_covered = mode7_override_texel(&ppu->m7Override, px, py, NULL);
         bool resolved = false, main_hd = false, sub_hd = false;
-        SrPpuPixel main = {0}, sub = {0};
+        SrPpuPixel main = {0}, sub = {.layer = 5u};
+        bool under_ready = false;
         uint32_t under = 0u;
         for (unsigned sy = 0; sy < rows; ++sy) {
             uint32_t *dest = (uint32_t *)(surface + (size_t)sy * ppu->m7OverlayPitch);
             for (unsigned sx = 0; sx < scale; ++sx) {
-                // Pixel centres within the hardware fetch cell, including flips.
-                int fx = (int)(2u * sx + 1u) - (PPU_m7xFlip(ppu) ? (int)(2u * scale) : 0);
-                int fy = (int)(2u * sy + 1u) - (PPU_m7yFlip(ppu) ? (int)(2u * scale) : 0);
                 uint32_t tx = px, ty = py, art;
                 if (!mosaic) {
-                    tx += (uint32_t)((xstep_x * fx + ystep_x * fy) / (int)(2u * scale));
-                    ty += (uint32_t)((xstep_y * fx + ystep_y * fy) / (int)(2u * scale));
+                    tx += offsets[sy][sx].x;
+                    ty += offsets[sy][sx].y;
                 }
                 bool covered = mode7_override_texel(&ppu->m7Override, tx, ty, &art);
                 if (!covered && !native_covered) continue;
                 if (!resolved) {
                     main = resolve_screen(ppu, x, screen_y, false,
                         false, 0, true, 0, false, NULL, NULL);
-                    sub = resolve_screen(ppu, x, screen_y, true,
-                        false, 0, true, 0, false, NULL, NULL);
+                    if (use_subscreen)
+                        sub = resolve_screen(ppu, x, screen_y, true,
+                            false, 0, true, 0, false, NULL, NULL);
                     main_hd = on_main && rank > main.rank;
-                    sub_hd = on_sub && rank > sub.rank;
-                    under = color_rgb(ppu, final_color(ppu, x, &main, &sub));
+                    sub_hd = use_subscreen && on_sub && rank > sub.rank;
                     resolved = true;
+                }
+                const unsigned alpha = covered ? art >> 24 : 0u;
+                if (alpha != 255u && !under_ready) {
+                    under = color_rgb(ppu, final_color(ppu, x, &main, &sub));
+                    under_ready = true;
                 }
                 /* Remove the coarse native pixel's footprint too: otherwise
                  * its old lettering fringes outside the finer affine edge. */
-                if (!covered) {
+                if (alpha == 0u) {
                     dest[column + (int)sx] = 0xff000000u | under;
                     continue;
                 }
                 uint32_t rgb = mode7_override_rgb(ppu, x, art, main, sub, main_hd, sub_hd);
-                unsigned alpha = art >> 24;
                 if (alpha != 255u) {
                     uint32_t mixed = 0u;
                     for (unsigned shift = 0; shift <= 16; shift += 8) {
@@ -7172,6 +7388,13 @@ void ppu_runLine(Ppu *ppu, int line) {
     if (ppu == NULL) return;
     if (line == 0) {
         ppu->scaledBg1Content = false;
+        if (ppu->m7Packet) {
+            for (unsigned y = 0; y < ppu->m7Packet->rows && y < SR_PPU_SURFACE_MAX_HEIGHT; ++y)
+                ppu->m7Packet->words[SR_MODE7_PACKET_VRAM_WORDS + y * SR_MODE7_PACKET_LINE_WORDS] = 0u;
+            ppu->m7Packet->rows = ppu->m7Packet->cpu_rows = 0u;
+            ppu->m7Packet->cell_words = 0u;
+            ppu->m7PacketVramChanged = false;
+        }
         ppu->objOverlayClearBindingGeneration = 0;
         ppu->captureApronBindingGeneration = 0;
         memset(ppu->captureApronLines, 0, sizeof(ppu->captureApronLines));
@@ -7370,6 +7593,7 @@ void ppu_write(Ppu *ppu, uint8_t address, uint8_t value) {
             uint16_t index = remap_vram(ppu) & 0x7fffu;
             uint8_t old_value = (uint8_t)ppu->vram[index];
             ppu->vram[index] = (ppu->vram[index] & 0xff00u) | value;
+            if (ppu->m7Packet && ppu->m7Packet->rows) ppu->m7PacketVramChanged = true;
             if (sr_runner_event_enabled(SR_EVENT_MASK_MEMORY_WRITE))
                 sr_runner_emit_ppu_memory_write(
                     ppu, SR_MEMORY_VRAM, (uint32_t)index * 2u,
@@ -7382,6 +7606,7 @@ void ppu_write(Ppu *ppu, uint8_t address, uint8_t value) {
             uint8_t old_value = (uint8_t)(ppu->vram[index] >> 8);
             ppu->vram[index] = (ppu->vram[index] & 0x00ffu) |
                                ((uint16_t)value << 8);
+            if (ppu->m7Packet && ppu->m7Packet->rows) ppu->m7PacketVramChanged = true;
             if (sr_runner_event_enabled(SR_EVENT_MASK_MEMORY_WRITE))
                 sr_runner_emit_ppu_memory_write(
                     ppu, SR_MEMORY_VRAM,

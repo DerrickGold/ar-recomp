@@ -92,6 +92,7 @@ static void TestMode7Replacement(void) {
   SrPpuSurfaceView *surface = &s_slot.ppu_surfaces.mode7;
   *surface = (SrPpuSurfaceView){.data = pixels, .byte_size = kHeight * kPitch,
       .pitch_bytes = kPitch, .width_pixels = kWidth, .height_pixels = kHeight,
+      .scale = 4,
       .flags = SR_PPU_SURFACE_BOUND, .pixel_format = SR_PPU_PIXEL_FORMAT_ARGB8888_U32};
   assert(PresentHdReplacements_UploadMode7(&s_device, &texture, &s_slot) == 1088 * 896 * 4);
   assert(s_backend.uploads == 1 && s_backend.texture.value == 99);
@@ -145,6 +146,20 @@ static void TestMode7Replacement(void) {
   assert(!PresentHdReplacements_UploadMode7(&s_device, &texture, &s_slot));
   PresentHdReplacements_DrawMode7(&s_device, &texture, &s_slot, viewport);
   assert(s_backend.draws == 4);
+  free(pixels);
+
+  s_slot.ws_extra_top = s_slot.ws_extra_bottom = 0;
+  enum { kNativePitch = 320 * sizeof(uint32_t) };
+  pixels = calloc(224, kNativePitch);
+  assert(pixels);
+  *surface = (SrPpuSurfaceView){.data = pixels, .byte_size = 224 * kNativePitch,
+      .pitch_bytes = kNativePitch, .width_pixels = 320, .height_pixels = 224,
+      .scale = 1,
+      .flags = SR_PPU_SURFACE_BOUND, .pixel_format = SR_PPU_PIXEL_FORMAT_ARGB8888_U32};
+  assert(PresentHdReplacements_UploadMode7(&s_device, &texture, &s_slot) == 272 * 224 * 4);
+  PresentHdReplacements_DrawMode7(&s_device, &texture, &s_slot, viewport);
+  assert(s_backend.upload.x == 24 && s_backend.upload.w == 272);
+  assert(s_backend.source.h == 224 && s_backend.destination.h == 448);
   free(pixels);
 }
 
