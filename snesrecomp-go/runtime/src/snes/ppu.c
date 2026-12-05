@@ -3420,7 +3420,8 @@ static bool native_capture_line_needed(const Ppu *ppu, int screen_y) {
     return false;
 }
 
-static bool native_capture_policy_on_line(const Ppu *ppu, int screen_y) {
+static bool native_capture_policy_on_line(const Ppu *ppu, int screen_y,
+                                         int excluded_source) {
     const PpuObjRangeCapture *range = &ppu->objRangeCapture;
     if (range->count != 0u && range->pixels != NULL &&
         screen_y >= range->y0 && screen_y < range->y1)
@@ -3430,6 +3431,7 @@ static bool native_capture_policy_on_line(const Ppu *ppu, int screen_y) {
         screen_y >= range->y0 && screen_y < range->y1)
         return true;
     for (int source = 0; source < kPpuOverlaySource_Count; ++source) {
+        if (source == excluded_source) continue;
         const PpuOverlayCapture *capture = &ppu->overlayCaptures[source];
         if (capture_surface_bound(ppu, source) &&
             capture->x1 > capture->x0 && capture->y1 > capture->y0 &&
@@ -4127,6 +4129,18 @@ static void native_resolve_vram_bg_span(Ppu *SR_RESTRICT ppu, int layer,
         else
             palette_base = 0u;
         rank = layer_rank(ppu, layer, (entry >> 13) & 1u);
+#if SR_PPU_TILE_SIMD
+        if (run == 8 && plan.main_mode != 2u && plan.sub_mode != 2u) {
+            const uint16_t base = native_pack_pixel(palette_base, rank, (unsigned)layer);
+            const bool reverse = ((entry & 0x4000u) != 0u) != (step < 0);
+            if (plan.main_mode)
+                native_apply_tile_simd(main_pixels + origin + x, base, decoded, bpp, reverse);
+            if (plan.sub_mode)
+                native_apply_tile_simd(sub_pixels + origin + x, base, decoded, bpp, reverse);
+            x += run;
+            continue;
+        }
+#endif
         for (int offset = 0; offset < run; ++offset) {
             int source_pixel = fine_x + offset * step;
             int decoded_x;
@@ -4150,8 +4164,10 @@ static void native_resolve_vram_bg_span(Ppu *SR_RESTRICT ppu, int layer,
                 (plan.sub_mode == 2u && !inside);
             packed = native_pack_pixel(
                 palette_base + pixel, rank, (unsigned)layer);
-            if (show_main) main_pixels[destination] = packed;
-            if (show_sub) sub_pixels[destination] = packed;
+            if (show_main && packed > main_pixels[destination])
+                main_pixels[destination] = packed;
+            if (show_sub && packed > sub_pixels[destination])
+                sub_pixels[destination] = packed;
         }
         x += run;
     }
@@ -5444,17 +5460,50 @@ static void native_write_obj_range_capture(Ppu *ppu, int screen_y,
     }
 }
 
-/* Widescreen Mode 7 commonly has no extraction policy at all.  Resolve that
- * case directly into shared main/sub winners instead of allocating ten source
- * planes and merging five candidates for every output pixel. */
-static bool render_native_mode7_wide_line(Ppu *ppu, int screen_y,
+/* The tile resolvers update packed winners in place. When nothing needs
+ * individual layer pixels, the same scratch rows can hold every source. */
+static void native_resolve_wide_tiled_layers(Ppu *ppu, int screen_y,
+        bool want_sub, int left, int right, uint16_t *main, uint16_t *sub,
+        unsigned excluded_layers) {
+    const int origin = kPpuExtraLeftRight;
+    const unsigned visible = ppu->screenEnabled[0] |
+        (want_sub ? ppu->screenEnabled[1] : 0u);
+    for (int layer = 0; layer < 3; ++layer) {
+        if (!((visible & ~excluded_layers) & (1u << layer))) continue;
+        const PpuVirtualTilemapBinding *binding = &ppu->virtualTilemap[layer];
+        if (binding->flags & kPpuVirtualTilemapFlag_IncludeAuthentic && binding->lookup) {
+            native_resolve_virtual_bg_span(ppu, layer, screen_y, want_sub,
+                left, right, origin, main, sub, NULL);
+            continue;
+        }
+        native_resolve_bg(ppu, layer, screen_y, want_sub,
+            main + origin, sub + origin, NULL);
+        const PpuWidescreenLayerPolicy policy =
+            PpuResolveWidescreenLayerPolicy(ppu, (uint8_t)layer, screen_y);
+        if (binding->lookup && policy.fill != kPpuWidescreenBandFill_Mirror &&
+                policy.fill != kPpuWidescreenBandFill_Repeat) {
+            native_resolve_virtual_bg_span(ppu, layer, screen_y, want_sub,
+                left, 0, origin, main, sub, NULL);
+            native_resolve_virtual_bg_span(ppu, layer, screen_y, want_sub,
+                kPpuXPixels, right, origin, main, sub, NULL);
+        } else {
+            native_resolve_vram_bg_span(ppu, layer, screen_y, want_sub, false,
+                left, 0, origin, main, sub);
+            native_resolve_vram_bg_span(ppu, layer, screen_y, want_sub, false,
+                kPpuXPixels, right, origin, main, sub);
+        }
+    }
+}
+
+static bool render_native_wide_line(Ppu *ppu, int screen_y,
         uint32_t *row, int origin, bool dual_authentic,
-        uint32_t *authentic_row, int authentic_origin) {
+        uint32_t *authentic_row, int authentic_origin, bool extract_bg3) {
     uint16_t *main_pixels = ppu->nativeLineScratch.mainPixels;
     uint16_t *sub_pixels = ppu->nativeLineScratch.subPixels;
     uint16_t backdrop = native_pack_pixel(0u, 1u, 5u);
-    bool want_sub = ppu->screenEnabled[1] != 0u ||
-        PPU_addSubscreen(ppu) || PPU_pseudoHires(ppu);
+    const bool mode7 = PPU_mode(ppu) == 7;
+    bool want_sub = PPU_addSubscreen(ppu) || PPU_pseudoHires(ppu) ||
+        (mode7 && ppu->screenEnabled[1] != 0u);
     bool authentic_y = screen_y >= 0 && screen_y < kPpuYPixels;
     int left = -ppu->extraLeftCur;
     int right = kPpuXPixels + ppu->extraRightCur;
@@ -5465,36 +5514,52 @@ static bool render_native_mode7_wide_line(Ppu *ppu, int screen_y,
         main_pixels[index] = backdrop;
         if (want_sub) sub_pixels[index] = backdrop;
     }
-    native_resolve_mode7_layer_span(
-        ppu, 0, screen_y, want_sub, left, right,
-        kPpuExtraLeftRight, main_pixels, sub_pixels);
-    if (PPU_m7extBg(ppu))
+    if (mode7) {
         native_resolve_mode7_layer_span(
-            ppu, 1, screen_y, want_sub, left, right,
+            ppu, 0, screen_y, want_sub, left, right,
             kPpuExtraLeftRight, main_pixels, sub_pixels);
+        if (PPU_m7extBg(ppu))
+            native_resolve_mode7_layer_span(ppu, 1, screen_y, want_sub,
+                left, right, kPpuExtraLeftRight, main_pixels, sub_pixels);
+    } else {
+        native_resolve_wide_tiled_layers(ppu, screen_y, want_sub,
+            left, right, main_pixels, sub_pixels,
+            extract_bg3 ? 1u << kPpuOverlaySource_Bg3 : 0u);
+    }
     if (authentic_y)
         native_resolve_obj(
             ppu, screen_y, 0, want_sub,
             main_pixels + kPpuExtraLeftRight,
             sub_pixels + kPpuExtraLeftRight);
     if (left < 0 || right > kPpuXPixels) {
-        PpuObjSampleCache *obj_cache = get_obj_sample_cache(
-            ppu, screen_y, 0, 0, 0, 0, 0);
+        NativeLayerWindowPlan obj_visibility;
+        if (!mode7) native_layer_window_plan(ppu, kPpuOverlaySource_Obj,
+            want_sub, &obj_visibility);
+        PpuObjSampleCache *obj_cache = NULL;
         for (int side = 0; side < 2; ++side) {
             int span_left = side == 0 ? left : kPpuXPixels;
             int span_right = side == 0 ? 0 : right;
+            if (span_left >= span_right) continue;
+            bool show_main, show_sub;
+            if (mode7) {
+                show_main = source_visible_on_screen(ppu, kPpuOverlaySource_Obj, false, span_left);
+                show_sub = want_sub && source_visible_on_screen(ppu, kPpuOverlaySource_Obj, true, span_left);
+            } else {
+                const bool inside = native_window_plan_inside(&obj_visibility, span_left);
+                show_main = obj_visibility.main_mode == 1u ||
+                    (obj_visibility.main_mode == 2u && !inside);
+                show_sub = obj_visibility.sub_mode == 1u ||
+                    (obj_visibility.sub_mode == 2u && !inside);
+            }
+            /* The PPU window state is constant beyond each authentic edge. */
+            if (!show_main && !show_sub) continue;
+            if (!obj_cache) obj_cache = get_obj_sample_cache(ppu, screen_y, 0, 0, 0, 0, 0);
             for (int x = span_left; x < span_right; ++x) {
                 int index = x + kPpuExtraLeftRight;
                 uint16_t packed = native_obj_cache_pixel(obj_cache, x);
-                if (packed != 0u &&
-                    source_visible_on_screen(
-                        ppu, kPpuOverlaySource_Obj, false, x) &&
-                    packed > main_pixels[index])
+                if (show_main && packed > main_pixels[index])
                     main_pixels[index] = packed;
-                if (packed != 0u && want_sub &&
-                    source_visible_on_screen(
-                        ppu, kPpuOverlaySource_Obj, true, x) &&
-                    packed > sub_pixels[index])
+                if (show_sub && packed > sub_pixels[index])
                     sub_pixels[index] = packed;
             }
         }
@@ -5563,6 +5628,25 @@ static bool render_native_mode7_wide_line(Ppu *ppu, int screen_y,
         }
     }
     return true;
+}
+
+/* A full-width BG3 HUD is the only source that needs an individual row.
+ * Export it independently and resolve the world into shared winner rows. */
+static void native_extract_bg3_line(Ppu *ppu, int screen_y) {
+    const int source = kPpuOverlaySource_Bg3;
+    const bool owner_sub = (ppu->screenEnabled[0] & (1u << source)) == 0u;
+    const uint16_t *capture_row;
+    uint16_t *main = ppu->nativeLineScratch.layerMain[source];
+    uint16_t *sub = ppu->nativeLineScratch.layerSub[source];
+    capture_row = owner_sub ? sub : main;
+    if (!(ppu->screenEnabled[owner_sub] & (1u << source))) return;
+    memset(owner_sub ? sub : main, 0, kPpuXPixels * sizeof(*main));
+    native_resolve_bg(ppu, source, screen_y, owner_sub, main, sub, NULL);
+    NativeOverlayLinePlan plan;
+    native_overlay_line_plan(ppu, source, screen_y, &plan);
+    for (int x = 0; x < kPpuXPixels; ++x)
+        if (capture_row[x]) native_write_overlay_packed(ppu, source, x,
+            capture_row[x], 0xffu, &plan);
 }
 
 /* Capture-aware native scanout.  Resolve each source once into a packed
@@ -6551,14 +6635,34 @@ static bool render_native_fast_line(Ppu *ppu, int screen_y,
     NativeWindowRuns color_runs;
     int obj_offset = authentic ? ppu->authenticObjOffsetX : 0;
     if (!native_fast_eligible(ppu, screen_y, capture)) return false;
-    if (capture && PPU_mode(ppu) == 7 &&
-        !native_capture_policy_on_line(ppu, screen_y) &&
-        (ppu->extraLeftCur != 0u || ppu->extraRightCur != 0u ||
-         screen_y < 0 || screen_y >= kPpuYPixels))
-        return !native_mode7_mosaic_visible(ppu) &&
-            render_native_mode7_wide_line(
-                ppu, screen_y, row, origin, dual_authentic,
-                authentic_row, authentic_origin);
+    const bool wide = ppu->extraLeftCur != 0u || ppu->extraRightCur != 0u;
+    const bool vertical_margin = screen_y < 0 || screen_y >= kPpuYPixels;
+    if (capture) {
+        if (PPU_mode(ppu) == 7 && (wide || vertical_margin) &&
+                !native_capture_policy_on_line(ppu, screen_y, -1))
+            return !native_mode7_mosaic_visible(ppu) &&
+                render_native_wide_line(ppu, screen_y, row, origin,
+                    dual_authentic, authentic_row, authentic_origin, false);
+        const unsigned enabled_bg = (ppu->screenEnabled[0] | ppu->screenEnabled[1]) & 7u;
+        const bool mosaicked = PPU_mosaicSize(ppu) > 1 && (ppu->mosaic & enabled_bg);
+        if (PPU_mode(ppu) == 1 && !vertical_margin && !mosaicked &&
+            !ppu->backgroundDeferredClear && !ppu->objColorTransformsActive) {
+            const int source = kPpuOverlaySource_Bg3;
+            const PpuOverlayCapture *bg3 = &ppu->overlayCaptures[source];
+            const bool extract_bg3 = !dual_authentic && capture_surface_bound(ppu, source) &&
+                bg3->flags == kPpuOverlayFlag_RemoveFromGame &&
+                bg3->x0 == 0 && bg3->x1 == kPpuXPixels &&
+                screen_y >= bg3->y0 && screen_y < bg3->y1 &&
+                (!wide || ppu->wsBg3WidenY == 0u || screen_y < ppu->wsBg3WidenY);
+            if ((wide || extract_bg3) &&
+                    !native_capture_policy_on_line(ppu, screen_y, extract_bg3 ? source : -1)) {
+                const bool rendered = render_native_wide_line(ppu, screen_y, row, origin,
+                    dual_authentic, authentic_row, authentic_origin, extract_bg3);
+                if (extract_bg3) native_extract_bg3_line(ppu, screen_y);
+                return rendered;
+            }
+        }
+    }
     if (capture && (native_capture_line_needed(ppu, screen_y) ||
                     ppu->extraLeftCur != 0u ||
                     ppu->extraRightCur != 0u ||
