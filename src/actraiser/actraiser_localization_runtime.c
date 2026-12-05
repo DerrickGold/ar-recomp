@@ -1256,6 +1256,12 @@ void ActRaiserLocalizationRuntime_ReturnDialogue(void) {
     ScheduleFailed("native menu return could not acknowledge yield");
 }
 
+bool ActRaiserLocalizationRuntime_NeedsFrameCapture(void) {
+  /* A previously enabled runtime still handles dialogue feedback and mode
+   * transitions. Native-only sessions have no localization frame to publish. */
+  return s_runtime.configured || g_settings.localization_presentation;
+}
+
 void ActRaiserLocalizationRuntime_CaptureFrame(
     ArLocalizationFrame *frame, uint16_t bg3_tilemap_base_words,
     uint16_t bg3_tile_base_words,

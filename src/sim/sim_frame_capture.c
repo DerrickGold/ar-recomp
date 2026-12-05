@@ -139,6 +139,13 @@ static void CaptureMetadata(SimFrameData *sim, bool owned, uint32_t underlay_ser
   if (!owned) SimRenderMetadata_CaptureSkyPalaceFrame(sim, g_ram,
       g_settings.sim3d_world_navigation && g_settings.sim3d_sky_palace);
   if (!owned) (void)CaptureCompletionBackdrop(sim);
+  if (sim->view == kSimView_None && sim->view_reason == kSimViewReason_OutsideScene &&
+      !sim->death_heim_completion_world && !g_settings.scene_inspector) {
+    /* The base capture has already retired town state. There is no scene
+     * here to consume camera tuning or regional artwork annotations. */
+    if (!owned) SimWorldNavigationCapture_Capture(sim, NULL);
+    return;
+  }
   if (!owned && sim->view != kSimView_None) Sim3DCamera_SetPresentationScene(sim);
   Sim3DTuning tuning = CaptureTuning(owned || sim->view == kSimView_None);
   if (sim->death_heim_completion_world) {

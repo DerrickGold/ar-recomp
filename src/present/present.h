@@ -111,7 +111,6 @@ typedef struct InspectorPresentationSelection {
 } InspectorPresentationSelection;
 
 typedef struct FrameSlot {
-  SimMenuFrame sim_menu;
   /* Coherent, zero-copy views of the PPU output bindings that produced this
    * frame. The descriptors are copied; their host-owned pixels are not. They
    * remain valid through synchronous upload and retained re-presents between
@@ -237,10 +236,6 @@ typedef struct FrameSlot {
   bool action_bg1_mask_valid;
   bool action_bg2_mask_valid;
 
-  /* Simulation-town semantic payload. Presentation consumes this value copy;
-   * the live HLE producer state stays private. Disabled stages remain inert. */
-  SimFrameData sim;
-
   /* Optional church interior, resolved on the game owner beside native pixels. */
   bool church_enabled;
   uint64_t church_reset_generation, church_load_generation;
@@ -248,15 +243,6 @@ typedef struct FrameSlot {
   uint8_t church_town;
   ChurchActorMask church_actors;
 
-  /* Immutable enhanced-text payload captured beside the PPU pixels whose BG3
-   * cells it may replace. Empty means native presentation is untouched. */
-  ArLocalizationFrame localization;
-
-  /* Action-stage spell and scene lifecycles, captured from WRAM beside the
-   * frame they decorate. Payloads are inert outside positively identified
-   * source records/map objects. */
-  ActionEffectFrame action_effects;
-  ActionSceneEffectFrame action_scene_effects;
   uint16_t action_scene_clock;
   bool action_effect_lighting;
   bool action_effect_particles;
@@ -378,6 +364,14 @@ typedef struct FrameSlot {
    * the live g_scene_inspector_presentation directly). */
   bool scene_inspector_enabled;
   InspectorPresentationSelection inspector_selection;
+
+  /* These payloads are initialized by their capture owners. Keep fields that
+   * rely on the FrameSlot clear above this boundary. */
+  SimMenuFrame sim_menu;
+  SimFrameData sim;
+  ArLocalizationFrame localization;
+  ActionEffectFrame action_effects;
+  ActionSceneEffectFrame action_scene_effects;
 } FrameSlot;
 
 /* Zero-initialized native/test slots retain the authentic-height default. */

@@ -7,8 +7,12 @@
 #include "app/session_fatal.h"
 #include "app/settings.h"
 
+#include <string.h>
+
 void SimMenu_CaptureFrame(SimMenuFrame *frame, const SnesRunnerApi *api,
                            SrRunnerHandle *runner) {
+  frame->valid = false;
+  frame->describe_binding[0] = 0;
   ActRaiserSimMenu_CopyModel(&frame->model);
   ActRaiserSimMenu_CopyHelp(&frame->help);
   frame->preserved_bg3_region =
@@ -18,6 +22,10 @@ void SimMenu_CaptureFrame(SimMenuFrame *frame, const SnesRunnerApi *api,
       frame->model.phase == kSimMenu_Native)
     return;
 
+  /* Artwork and labels are only consumed while the menu is live. */
+  frame->label_frame.struct_size = 0;
+  frame->label_frame.font_revision = 0;
+  memset(frame->labels, 0, sizeof(frame->labels));
   InputMap_GameActionHint(frame->describe_binding,
       sizeof(frame->describe_binding), kInputAction_SimDescribe);
   if (frame->model.phase == kSimMenu_Confirm)

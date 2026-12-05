@@ -160,16 +160,16 @@ bool SimWorldNavigationCapture_Capture(SimFrameData *frame,
     return CaptureSkyPalace(frame, runner);
   }
   s_palace_failure = kPalaceCapture_Ok;
-  const SnesRunnerApi *api = sr_runner_get_api(SR_RUNNER_ABI_VERSION);
-  SrPpuStateSnapshot ppu = {SR_PPU_STATE_SNAPSHOT_V2_SIZE, 0u};
-  SrBorrowedU16Span oam = {sizeof(oam), 0u, NULL, 0u, 0u};
-  SrBorrowedU16Span cgram = {sizeof(cgram), 0u, NULL, 0u, 0u};
   if (!frame || frame->view != kSimView_WorldNavigation ||
       !frame->world_navigation_scene.valid) {
     s_navigation_failure = kNavigationCapture_Ok;
     return false;
   }
 
+  const SnesRunnerApi *api = sr_runner_get_api(SR_RUNNER_ABI_VERSION);
+  SrPpuStateSnapshot ppu = {SR_PPU_STATE_SNAPSHOT_V2_SIZE, 0u};
+  SrBorrowedU16Span oam = {sizeof(oam), 0u, NULL, 0u, 0u};
+  SrBorrowedU16Span cgram = {sizeof(cgram), 0u, NULL, 0u, 0u};
   frame->world_navigation_brightness = 0u;
   SimWorldNavigationComposition composition;
   /* Partial INIDISP brightness is a supported presentation state. The host

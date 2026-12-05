@@ -40,12 +40,23 @@ static ActionSceneEffectFrame scene;
 static ActionEffectObserver *seen_observer;
 static unsigned expected_ticks, spell_calls, scene_calls, publications;
 static unsigned committed_generation;
+static unsigned observer_resets;
 static unsigned environment_calls, manifest_calls;
 static uint16_t expected_scene_clock;
 static uint8_t published_group, published_map, published_section;
 static bool pending_peek;
 static uint8_t scenery_section;
 uint8_t ActRaiser_LiveScenerySection(void) { return scenery_section; }
+bool ActionObjectSnapshotCapture_Enabled(void) { return false; }
+
+void ActionEffectObserver_Reset(ActionEffectObserver *observer) {
+  memset(observer, 0, sizeof(*observer));
+  observer->next_generation = 1;
+  observer->next_pulse_generation = 1;
+  committed_generation = observer->next_generation;
+  observer_resets++;
+}
+
 void ActionObjectSnapshotCapture_StageAccents(const ActionSceneEffectFrame *snapshot,
     unsigned group, unsigned room, uint16_t clock) {
   assert(snapshot && group==g_ram[kActRaiserWram_MapGroup] && room==g_ram[kActRaiserWram_CurrentMap]);
@@ -267,6 +278,21 @@ int main(void) {
     assert(castle_asset_requests==before+(unsigned)voxel);
     assert(!frame.diorama_trunk);
   }
+
+  g_diorama_frame_active = false;
+  g_settings.diorama_mode = kAction3D_Off;
+  const unsigned live_calls = spell_calls;
+  const unsigned previous_resets = observer_resets;
+  frame.action_effects.effect_count = 1;
+  frame.action_scene_effects.effect_count = 1;
+  ActionEffectGameplayClock_CompletePass();
+  ActionEffectCapture_CaptureFrame(&frame);
+  assert(spell_calls == live_calls && observer_resets == previous_resets);
+  assert(!frame.action_effects.effect_count && !frame.action_scene_effects.effect_count);
+  g_settings.action_effect_particles = true;
+  Capture(0, kDioramaLayerSection_Room);
+  assert(observer_resets == previous_resets + 1);
+
   puts("Action capture: shared gameplay clock, pause, settings, 3D mode ownership and section publication passed");
   return 0;
 }

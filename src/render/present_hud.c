@@ -325,7 +325,11 @@ static void PresentHudChunksDirect(ArRenderDevice *device, const FrameSlot *slot
 void PresentHud_Draw(ArRenderDevice *device, const FrameSlot *slot, ArRenderRectI viewport) {
   const FrameSlotOverlayCapture *bg3 =
       &slot->overlay_captures[kFrameSlotOverlay_Bg3];
-  if (bg3->y1 > (int16_t)slot->hud_split_height)
+  /* The unsplit native body is a single pixel-aligned chunk. Sky Palace
+   * uses this path for its original text with no localized masks to compose. */
+  const bool native_body = !slot->localization.struct_size &&
+      !slot->hud_split_height && !PresentSimMenu_Active(slot);
+  if (!native_body && bg3->y1 > (int16_t)slot->hud_split_height)
     PresentHud_DrawComposited(device, slot, viewport);
   else
     PresentHudChunksDirect(device, slot, viewport);

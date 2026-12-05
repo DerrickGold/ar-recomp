@@ -1,6 +1,7 @@
 /* The sole FrameSlot producer. FrameSlot_Capture runs immediately after
  * RtlDrawPpuFrame, snapshots live game state, and hands presentation an
  * isolated value copy. */
+#include <stddef.h>
 #include <string.h>
 #include <stdlib.h>
 
@@ -108,9 +109,7 @@ static int CaptureElapsedTicks(int current_tick) {
  * before the game thread touches any of this state again). present.c must
  * never do this; it only reads the FrameSlot this produces. */
 void FrameSlot_Capture(FrameSlot *dst, const SimFrameData *annotated_sim) {
-  memset(dst, 0, sizeof(*dst));
-  /* The slot is already zeroed; stamping the header is all that is left. */
-  ArLocalizationFrame_InitCleared(&dst->localization);
+  memset(dst, 0, offsetof(FrameSlot, sim_menu));
   FramePpuView ppu_view;
   const bool have_ppu_view =
       FramePpuView_Capture(&ppu_view, &dst->ppu_surfaces);
@@ -419,7 +418,12 @@ void FrameSlot_Capture(FrameSlot *dst, const SimFrameData *annotated_sim) {
         (ppu_frame->flags & SR_PPU_FRAME_SCALED_BG1) != 0u;
   }
 
-  if (have_ppu_view && dst->bg3_state_valid) {
+  /* The absent payload fails the presenter's ABI validation before it reads
+   * any text, and carries no pending dialogue feedback ticket. */
+  dst->localization.struct_size = 0;
+  dst->localization.dialogue_ticket = 0;
+  if (have_ppu_view && dst->bg3_state_valid &&
+      ActRaiserLocalizationRuntime_NeedsFrameCapture()) {
     SrBorrowedU16Span vram = {sizeof(vram), 0u, NULL, 0u, 0u};
     if (ppu_view.api->borrow_u16_memory(
             ppu_view.runner, SR_MEMORY_VRAM, &vram) == SR_RESULT_OK &&

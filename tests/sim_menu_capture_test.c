@@ -49,7 +49,6 @@ void SessionFatal_Request(const char *format, ...) {
 
 static SimMenuFrame frame;
 static void Capture(const SnesRunnerApi *view) {
-  memset(&frame, 0, sizeof(frame));
   SimMenu_CaptureFrame(&frame, view, runner);
   assert(!memcmp(&frame.help, &help, sizeof(help)));
   assert(frame.scale_percent == 125);
@@ -88,6 +87,10 @@ int main(void) {
   Capture(&api);
   assert(frame.model.yes && frame.valid); /* Scratch byte applies only to confirmation. */
   assert(hint_copies == 3 && art_captures == 3 && !failures);
+
+  model.phase = kSimMenu_Closed;
+  Capture(&api);
+  assert(!frame.valid && !frame.describe_binding[0]); /* Retire the preceding live menu. */
 
   art_available = false;
   for (int phase = kSimMenu_Browse; phase <= kSimMenu_Opening; ++phase) {

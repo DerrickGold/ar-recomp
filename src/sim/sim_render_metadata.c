@@ -142,6 +142,7 @@ static bool EffectKindTravels(SimEffectKind kind) {
  * slot N alias world slot N; current semantic emitters happen to be world
  * records, but fixed-tier effects remain representable without aliasing. */
 static SimEffectLifetime s_effect_lifetimes[kSimMaxSourceRecords];
+static bool s_effect_lifetimes_used;
 static uint32_t s_next_effect_generation;
 static int RecordIndex(uint16_t record_address, bool world_record);
 static int EffectLifetimeIndex(const SimSourceRecord *source);
@@ -156,7 +157,9 @@ static uint32_t NextEffectGeneration(void) {
 }
 
 static void ClearEffectLifetimes(void) {
+  if (!s_effect_lifetimes_used) return;
   memset(s_effect_lifetimes, 0, sizeof(s_effect_lifetimes));
+  s_effect_lifetimes_used = false;
 }
 
 static void ResetProjectileArcs(void);
@@ -1298,6 +1301,7 @@ static void CaptureEffectInstances(SimFrameData *dst) {
     if (record_index < 0) continue;
     bool visible = EffectPhaseVisible(desc.phase);
     SimEffectLifetime *lifetime = &s_effect_lifetimes[record_index];
+    s_effect_lifetimes_used = true;
     UpdateEffectLifetime(lifetime, dst->build_serial, desc.kind,
                          desc.phase, desc.color_family, visible,
                          (uint16_t)(source->world_x + arc_offset_x),
@@ -1955,9 +1959,12 @@ typedef struct SimHeightSlew {
 } SimHeightSlew;
 
 static SimHeightSlew s_height_slew[kActRaiserSimWorldRecordCount];
+static bool s_height_slew_used;
 
 void SimRenderMetadata_ResetHeightSlew(void) {
+  if (!s_height_slew_used) return;
   memset(s_height_slew, 0, sizeof(s_height_slew));
+  s_height_slew_used = false;
 }
 
 /* Read the arc the effect pass already advanced this build and apply it to
@@ -2055,7 +2062,7 @@ static void ApplyHeightSlew(SimFrameData *dst) {
    * enable starts every actor on its classified plane instead of replaying a
    * stale ramp. */
   if (!SimFrameIsProjected(dst)) {
-    memset(s_height_slew, 0, sizeof(s_height_slew));
+    SimRenderMetadata_ResetHeightSlew();
     return;
   }
 
@@ -2065,6 +2072,7 @@ static void ApplyHeightSlew(SimFrameData *dst) {
     int index = RecordIndex(object->record_address, true);
     if (index < 0) continue;
     SimHeightSlew *slew = &s_height_slew[index];
+    s_height_slew_used = true;
 
     /* Every fragment of one record shares its source's classification, so the
      * record steps once per build and later fragments only read the result. */
@@ -2387,9 +2395,9 @@ void SimRenderMetadata_CaptureFrameWithUnderlay(
    * them on the way out AND on a direct town change, so a later eruption
    * cannot inherit a crater from a different map or resume a record slot's
    * flight as though no time had passed. */
-  if (!town || dst->town != s_arc_town) ResetProjectileArcs();
+  if (dst->town != s_arc_town) ResetProjectileArcs();
   s_arc_town = dst->town;
-  CaptureEruptionCraterAnchor(dst->town);
+  if (town) CaptureEruptionCraterAnchor(dst->town);
 
   /* The semantic record producer describes simulation-town records only.
    * Never leak its last town build into a $09 frame: navigation OAM has a

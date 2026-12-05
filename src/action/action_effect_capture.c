@@ -24,6 +24,7 @@
  * redraws do not age effects. Both spell and scene capture share one delta. */
 static ActionEffectObserver s_action_effect_observer;
 static ActionEffectTickClock s_action_effect_tick_clock;
+static bool s_capture_active;
 
 static const DioramaRoomOverride *CurrentTrunkRoom(void) {
   if(!DioramaTrunk_Room(g_ram[kActRaiserWram_MapGroup],g_ram[kActRaiserWram_CurrentMap]))return NULL;
@@ -34,7 +35,8 @@ static const DioramaRoomOverride *CurrentTrunkRoom(void) {
 
 uint16_t ActionEffectCapture_VisualClock(void) {
   const uint16_t game_clock=(uint16_t)(g_ram[kActRaiserWram_GameFrame]|g_ram[kActRaiserWram_GameFrame+1]<<8);
-  if(!s_action_effect_observer.scene_clock_valid || !s_action_effect_observer.scene_map_valid ||
+  if(!s_capture_active || !s_action_effect_observer.scene_clock_valid ||
+      !s_action_effect_observer.scene_map_valid ||
       s_action_effect_observer.scene_map_group!=g_ram[kActRaiserWram_MapGroup] ||
       s_action_effect_observer.scene_map_number!=g_ram[kActRaiserWram_CurrentMap])return game_clock;
   ActionEffectTickClock pending=s_action_effect_tick_clock;
@@ -164,6 +166,10 @@ static void ReportCapturedActionEffects(const FrameSlot *dst) {
 
 static void PreparePendingFrame(void) {
   if (s_pending.valid) return;
+  if (!s_capture_active) {
+    ActionEffectObserver_Reset(&s_action_effect_observer);
+    ActionEffectTickClock_Reset(&s_action_effect_tick_clock);
+  }
   s_pending.observer = s_action_effect_observer;
   s_pending.clock = s_action_effect_tick_clock;
   /* $00:8C98 publishes only completed gameplay/OAM passes and is skipped by
@@ -229,7 +235,28 @@ static void PreparePendingFrame(void) {
 }
 
 void ActionEffectCapture_CaptureFrame(FrameSlot *dst) {
+  dst->diorama_map_group = g_ram[kActRaiserWram_MapGroup];
+  dst->diorama_map_number = g_ram[kActRaiserWram_CurrentMap];
+  dst->action_effect_lighting = g_settings.action_effect_lighting;
+  dst->action_effect_particles = g_settings.action_effect_particles;
+  dst->action_environmental_effects = g_settings.action_environmental_effects;
+  if (!s_pending.valid && !g_diorama_frame_active &&
+      !dst->action_effect_lighting && !dst->action_effect_particles &&
+      !dst->action_environmental_effects && !g_settings.scene_inspector &&
+      !ActionObjectSnapshotCapture_Enabled()) {
+    /* Flat presentation has no FX consumers in this configuration. Start new
+     * histories from the live scene when the player turns effects back on. */
+    s_capture_active = false;
+    dst->action_effects = (ActionEffectFrame){0};
+    dst->action_scene_effects = (ActionSceneEffectFrame){0};
+    dst->diorama_layer_section = ActRaiser_LiveScenerySection();
+    Diorama_PublishLiveLayerSection(dst->diorama_map_group,
+        dst->diorama_map_number, dst->diorama_layer_section);
+    return;
+  }
+
   PreparePendingFrame();
+  s_capture_active = true;
   s_action_effect_observer = s_pending.observer;
   s_action_effect_tick_clock = s_pending.clock;
   dst->action_effects = s_pending.spells;
@@ -237,8 +264,6 @@ void ActionEffectCapture_CaptureFrame(FrameSlot *dst) {
   dst->action_scene_clock = s_pending.observer.scene_clock;
   dst->diorama_layer_section = s_pending.section;
   s_pending.valid = false;
-  dst->diorama_map_group = g_ram[kActRaiserWram_MapGroup];
-  dst->diorama_map_number = g_ram[kActRaiserWram_CurrentMap];
   dst->diorama_voxel = g_diorama_frame_active && g_settings.diorama_mode == kAction3D_Voxel
       ? ActRaiserActionBg_VoxelGeometry(dst->diorama_map_group, dst->diorama_map_number) : NULL;
   const DioramaRoomOverride *trunk_room=CurrentTrunkRoom();
@@ -248,8 +273,5 @@ void ActionEffectCapture_CaptureFrame(FrameSlot *dst) {
   Diorama_PublishLiveLayerSection(
       dst->diorama_map_group, dst->diorama_map_number,
       dst->diorama_layer_section);
-  dst->action_effect_lighting = g_settings.action_effect_lighting;
-  dst->action_effect_particles = g_settings.action_effect_particles;
-  dst->action_environmental_effects = g_settings.action_environmental_effects;
   ReportCapturedActionEffects(dst);
 }
