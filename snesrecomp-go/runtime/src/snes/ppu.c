@@ -126,9 +126,21 @@ static uint32_t color_rgb(const Ppu *ppu, uint16_t color) {
     return color_argb(ppu, color) & 0x00ffffffu;
 }
 
+/* Unpack RGB555 into three six-bit lanes, leaving room for each sum. */
+static uint32_t pack_color_math(uint16_t color) {
+    return (color & 0x001fu) | ((color & 0x03e0u) << 1) |
+           ((color & 0x7c00u) << 2);
+}
+
+static void update_cgram_color(Ppu *ppu, unsigned index) {
+    const uint16_t color = ppu->cgram[index];
+    ppu->cgramRgb[index] = color_rgb(ppu, color);
+    ppu->cgramColorMath[index] = pack_color_math(color);
+}
+
 static void rebuild_cgram_rgb(Ppu *ppu) {
     for (int index = 0; index < kPpuCgramEntries; ++index)
-        ppu->cgramRgb[index] = color_rgb(ppu, ppu->cgram[index]);
+        update_cgram_color(ppu, index);
     ppu->cgramRgbValid = true;
 }
 
@@ -4674,50 +4686,38 @@ static void native_resolve_obj(Ppu *SR_RESTRICT ppu, int screen_y,
     }
 }
 
-static uint32_t native_final_rgb(Ppu *ppu, uint16_t main, uint16_t sub,
+static uint32_t native_final_rgb(const Ppu *ppu, uint16_t main, uint16_t sub,
                                  bool clipped, unsigned math_enabled,
                                  bool add_subscreen, bool subtract, bool half) {
     unsigned main_palette = main & 0xffu;
     unsigned main_layer = native_pixel_layer(main);
-    uint16_t color = ppu->cgram[main_palette];
     /* Layer 5 is the backdrop, selected by CGADSUB bit 5. */
     bool eligible = main_layer <= 5u &&
         (math_enabled & (1u << main_layer)) != 0u;
     if (main_layer == kPpuOverlaySource_Obj && main_palette < 0xc0u)
         eligible = false;
-    if (clipped) color = 0u;
-    if (!eligible) {
-        /* Identical to color_rgb(ppu, color): the palette cache holds exactly
-         * that conversion and is dropped whenever CGRAM or brightness changes,
-         * and a clipped pixel is black at every brightness. */
-        if (clipped) return 0u;
-        if (!ppu->cgramRgbValid) rebuild_cgram_rgb(ppu);
-        return ppu->cgramRgb[main_palette];
+    if (!eligible) return clipped ? 0u : ppu->cgramRgb[main_palette];
+
+    const bool use_sub = add_subscreen && native_pixel_layer(sub) != 5u;
+    const uint32_t color = clipped ? 0u : ppu->cgramColorMath[main_palette];
+    const uint32_t second = use_sub
+        ? ppu->cgramColorMath[sub & 0xffu] : pack_color_math(ppu->fixedColor);
+    const uint8_t *map = half && (use_sub || !add_subscreen)
+        ? ppu->brightnessMultHalf : ppu->brightnessMult;
+    uint32_t channels;
+    if (subtract) {
+        /* The high bit in each lane prevents borrowing into its neighbor.
+         * After subtraction it marks a nonnegative channel. Keep only the
+         * five color bits of those channels and clamp the others to zero. */
+        const uint32_t guards = (1u << 5) | (1u << 11) | (1u << 17);
+        const uint32_t difference = (color | guards) - second;
+        channels = difference & (((difference & guards) >> 5) * 31u);
+    } else {
+        channels = color + second;
     }
-    {
-        unsigned sub_layer = native_pixel_layer(sub);
-        bool use_sub = add_subscreen && sub_layer != 5u;
-        uint16_t second = use_sub
-            ? ppu->cgram[sub & 0xffu] : ppu->fixedColor;
-        int r = color & 31;
-        int g = (color >> 5) & 31;
-        int b = (color >> 10) & 31;
-        int r2 = second & 31;
-        int g2 = (second >> 5) & 31;
-        int b2 = (second >> 10) & 31;
-        const uint8_t *map = half && (use_sub || !add_subscreen)
-            ? ppu->brightnessMultHalf : ppu->brightnessMult;
-        if (subtract) {
-            r -= r2; g -= g2; b -= b2;
-            if (r < 0) r = 0;
-            if (g < 0) g = 0;
-            if (b < 0) b = 0;
-        } else {
-            r += r2; g += g2; b += b2;
-        }
-        return ((uint32_t)map[r] << 16) |
-               ((uint32_t)map[g] << 8) | map[b];
-    }
+    return ((uint32_t)map[channels & 63u] << 16) |
+           ((uint32_t)map[(channels >> 6) & 63u] << 8) |
+           map[channels >> 12];
 }
 
 static uint16_t native_obj_cache_pixel(const PpuObjSampleCache *cache, int x) {
@@ -7415,8 +7415,7 @@ void ppu_write(Ppu *ppu, uint8_t address, uint8_t value) {
                 } else {
                     ppu->cgram[index] = new_value;
                 }
-                if (ppu->cgramRgbValid)
-                    ppu->cgramRgb[index] = color_rgb(ppu, ppu->cgram[index]);
+                if (ppu->cgramRgbValid) update_cgram_color(ppu, index);
             }
             ppu->cgramSecondWrite = !ppu->cgramSecondWrite; break;
         case 0x23: ppu->windowsel = (ppu->windowsel & ~0xffu) | value; break;

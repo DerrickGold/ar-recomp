@@ -339,7 +339,10 @@ struct Ppu {
     uint8_t lastMosaicModulo, lastBrightnessMult;
     bool lineHasSprites;
     uint32_t renderFlags;
+    /* Both palette representations are refreshed on the same CGRAM writes
+     * and rebuilt together before the native scanline color pass. */
     uint32_t cgramRgb[kPpuCgramEntries];
+    uint32_t cgramColorMath[kPpuCgramEntries];
     bool cgramRgbValid;
     PpuPixelPrioBufs bgBuffers[2], objBuffer;
     /* Dense hardware-shaped 128-bit eligibility for every signed scanline the

@@ -138,6 +138,16 @@ static void test_basic_bg_scanout(Ppu *ppu) {
     ppu_runLine(ppu, 2);
     CHECK(pixels[kPpuXPixels] == 0x00ff0000u);
 
+    /* A live CGRAM write must update the cached math operand. Subtracting
+     * red and green from red and blue clamps green without borrowing blue. */
+    ppu_write(ppu, 0x21, 0x11u);
+    ppu_write(ppu, 0x22, 0x1fu);
+    ppu_write(ppu, 0x22, 0x7cu);
+    ppu->cgadsub = 0x81u;
+    ppu->fixedColor = 0x03ffu;
+    ppu_runLine(ppu, 2);
+    CHECK(pixels[kPpuXPixels] == 0x000000ffu);
+
     ppu->inidisp |= 0x80u;
     ppu_runLine(ppu, 2);
     CHECK(pixels[kPpuXPixels] == 0u);
