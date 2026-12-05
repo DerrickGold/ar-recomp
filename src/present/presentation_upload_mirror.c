@@ -41,6 +41,12 @@ static size_t EqualSuffixStart(const uint8_t *a, const uint8_t *b,
   return end;
 }
 
+static bool SpanChanged(const uint8_t *current, const uint8_t *previous,
+                        size_t bytes, uint64_t *scanned) {
+  *scanned += (uint64_t)bytes * 2;
+  return memcmp(current, previous, bytes) != 0;
+}
+
 void PresentationUploadMirror_Reset(PresentationUploadMirror *mirror) {
   if (!mirror) return;
   free(mirror->pixels);
@@ -72,51 +78,49 @@ static bool FindDirtyRectRows(
    * skipped by the exact-bounds shortcut. This is requested comparison volume,
    * not DRAM traffic: libc may exit early and the CPU may reuse cached lines. */
   uint64_t scanned = 0;
-  int x0 = width, y0 = height, x1 = 0, y1 = 0;
-  for (int y = 0; y < height; y++) {
-    if (changed_rows && !changed_rows[y]) continue;
-    const uint8_t *current_row = current + (size_t)y * (size_t)current_pitch;
-    const uint8_t *previous_row =
-        previous + (size_t)y * (size_t)previous_pitch;
-    scanned += (uint64_t)row_bytes * 2;
-    if (!memcmp(current_row,previous_row,row_bytes)) continue;
-    /* Only pixels outside the accumulated horizontal bounds can expand the
-     * rectangle. Full horizontal coverage ends the loop entirely. */
-    if (x0) {
-      const size_t first_byte = EqualPrefix(current_row, previous_row,
-          (size_t)x0 * kArgb8888BytesPerPixel, &scanned);
-      x0 = (int)(first_byte / kArgb8888BytesPerPixel);
-    }
-    if (x1 < width) {
-      const size_t last_byte = EqualSuffixStart(current_row, previous_row,
-          (size_t)x1 * kArgb8888BytesPerPixel, row_bytes, &scanned);
-      x1 = (int)((last_byte + kArgb8888BytesPerPixel - 1u) / kArgb8888BytesPerPixel);
-    }
-    if (y < y0) y0 = y;
-    y1 = y + 1;
-    if (!x0 && x1 == width) {
-      /* Horizontal bounds are final. Only the bottom dirty row can enlarge
-       * this rectangle now; don't compare the already enclosed interior.
-       * Keep the forward scan for narrow/sparse changes: reversing all clean
-       * suffixes unconditionally harms streaming locality on those images. */
-      int bottom = height;
-      while (bottom > y1) {
-        if (changed_rows && !changed_rows[bottom - 1]) { --bottom; continue; }
-        scanned += (uint64_t)row_bytes * 2;
-        if (memcmp(current + (size_t)(bottom - 1) * current_pitch,
-            previous + (size_t)(bottom - 1) * previous_pitch,row_bytes)) break;
-        --bottom;
-      }
-      y1 = bottom;
-      break;
-    }
+  int y0 = 0;
+  while (y0 < height) {
+    if ((!changed_rows || changed_rows[y0]) && SpanChanged(
+            current + (size_t)y0 * current_pitch,
+            previous + (size_t)y0 * previous_pitch, row_bytes, &scanned)) break;
+    ++y0;
   }
-  PerformanceMetrics_Add(kPerformanceCount_ScanBytes,scanned);
-  if (x0 == width) {
+  if (y0 == height) {
+    PerformanceMetrics_Add(kPerformanceCount_ScanBytes, scanned);
     *dirty = (ArRenderRectI){0};
     return false;
   }
-  *dirty = (ArRenderRectI){x0, y0, x1 - x0, y1 - y0};
+  int bottom = height - 1;
+  while (bottom > y0) {
+    if ((!changed_rows || changed_rows[bottom]) && SpanChanged(
+            current + (size_t)bottom * current_pitch,
+            previous + (size_t)bottom * previous_pitch, row_bytes, &scanned)) break;
+    --bottom;
+  }
+
+  /* The first and last dirty rows establish vertical bounds. The interior
+   * only needs comparison to the left and right of the accumulated bounds. */
+  const uint8_t *top_current = current + (size_t)y0 * current_pitch;
+  const uint8_t *top_previous = previous + (size_t)y0 * previous_pitch;
+  size_t first = EqualPrefix(top_current, top_previous, row_bytes, &scanned);
+  int x0 = (int)(first / kArgb8888BytesPerPixel);
+  size_t end = EqualSuffixStart(top_current, top_previous, first, row_bytes, &scanned);
+  int x1 = (int)((end + kArgb8888BytesPerPixel - 1u) / kArgb8888BytesPerPixel);
+  for (int y = bottom; y > y0 && (x0 || x1 < width); --y) {
+    if (changed_rows && !changed_rows[y]) continue;
+    const uint8_t *a = current + (size_t)y * current_pitch;
+    const uint8_t *b = previous + (size_t)y * previous_pitch;
+    const size_t left = (size_t)x0 * kArgb8888BytesPerPixel;
+    const size_t right = (size_t)x1 * kArgb8888BytesPerPixel;
+    if (left && SpanChanged(a, b, left, &scanned))
+      x0 = (int)(EqualPrefix(a, b, left, &scanned) / kArgb8888BytesPerPixel);
+    if (right < row_bytes && SpanChanged(a + right, b + right, row_bytes - right, &scanned)) {
+      end = EqualSuffixStart(a, b, right, row_bytes, &scanned);
+      x1 = (int)((end + kArgb8888BytesPerPixel - 1u) / kArgb8888BytesPerPixel);
+    }
+  }
+  PerformanceMetrics_Add(kPerformanceCount_ScanBytes, scanned);
+  *dirty = (ArRenderRectI){x0, y0, x1 - x0, bottom + 1 - y0};
   return true;
 }
 

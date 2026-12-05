@@ -220,7 +220,9 @@ static void TestExactRevisionAndRowHints(void) {
   assert(r.destination.x == full.x + 1 && r.destination.y == full.y + 2 &&
       r.destination.w == full.w && r.destination.h == full.h);
   assert(r.destination.x == 4 && r.destination.y == 4 && r.destination.w == 8 && r.destination.h == 4);
-  assert(scanned > 0 && full_scan - scanned == (kHeight - 2) * kWidth * 4 * 2);
+  const uint64_t outer_rows = 4 * kWidth * 4 * 2;
+  const uint64_t interior_edges = 2 * (kWidth - full.w) * 4 * 2;
+  assert(scanned > 0 && full_scan - scanned == outer_rows + interior_edges);
 
   /* Exercise the wide-bounds reverse scan with holes in the row mask. */
   memset(rows, 0, sizeof(rows)); rows[0] = rows[7] = 1;
