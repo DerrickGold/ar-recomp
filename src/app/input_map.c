@@ -34,6 +34,28 @@ static GamepadSlot s_pads[kMaxGamepads];
 static int s_pad_count;
 static bool s_steam_deck_detected;
 static InputClass s_hint_class = kInputClass_Keyboard;
+static SDL_AtomicInt s_gamepad_event;
+static bool s_watching_gamepads;
+static _Thread_local struct {
+  SDL_JoystickID id;
+  int event, deadzone;
+  bool active;
+} s_physical_activity;
+
+static bool SDLCALL TrackGamepadActivity(void *context, SDL_Event *event) {
+  (void)context;
+  switch (event->type) {
+    case SDL_EVENT_GAMEPAD_ADDED:
+    case SDL_EVENT_GAMEPAD_REMOVED:
+    case SDL_EVENT_GAMEPAD_REMAPPED:
+    case SDL_EVENT_GAMEPAD_BUTTON_DOWN:
+    case SDL_EVENT_GAMEPAD_BUTTON_UP:
+    case SDL_EVENT_GAMEPAD_AXIS_MOTION:
+      SDL_AddAtomicInt(&s_gamepad_event, 1);
+      break;
+  }
+  return true;
+}
 
 /* Held state, tracked per source so the device-mode row can gate them
  * independently without either source clobbering the other's bits. */
@@ -199,6 +221,9 @@ InputMapActionFn InputMap_GetActionHandler(void) { return s_action_handler; }
 void InputMap_Init(void) {
   s_angel_controls_active = false;
   s_steam_deck_detected = false;
+  SDL_AddAtomicInt(&s_gamepad_event, 1);
+  if (!s_watching_gamepads)
+    s_watching_gamepads = SDL_AddEventWatch(TrackGamepadActivity, NULL);
   if (IsSteamDeckHardware()) MarkSteamDeckDetected();
   /* The Steam Deck's built-in gamepad is driven by SDL's HIDAPI Steam Deck
    * driver, which is enabled by the default HIDAPI joystick hint, so a
@@ -248,6 +273,10 @@ void InputMap_Init(void) {
 
 void InputMap_Shutdown(void) {
   s_angel_controls_active = false;
+  if (s_watching_gamepads) {
+    SDL_RemoveEventWatch(TrackGamepadActivity, NULL);
+    s_watching_gamepads = false;
+  }
   HostGamepadPoll_Shutdown();
   for (int i = 0; i < s_pad_count; i++) SDL_CloseGamepad(s_pads[i].pad);
   s_pad_count = 0;
@@ -831,6 +860,21 @@ static int StickDeadzone(void) {
   return kInputAxisMaximumMagnitude * percent / kPercentScale;
 }
 
+static bool PhysicalGamepadIsActive(GamepadSlot *selected, int stick_deadzone) {
+  for (int button = 0; button < SDL_GAMEPAD_BUTTON_COUNT; button++)
+    if (SDL_GetGamepadButton(selected->pad, (SDL_GamepadButton)button))
+      return true;
+  for (int axis = 0; axis < SDL_GAMEPAD_AXIS_COUNT; axis++) {
+    const int value = SDL_GetGamepadAxis(selected->pad, (SDL_GamepadAxis)axis);
+    const bool trigger = axis == SDL_GAMEPAD_AXIS_LEFT_TRIGGER ||
+                         axis == SDL_GAMEPAD_AXIS_RIGHT_TRIGGER;
+    if (trigger ? value > kAxisPressThreshold
+                : value < -stick_deadzone || value > stick_deadzone)
+      return true;
+  }
+  return false;
+}
+
 bool InputMap_GamepadIsActive(void) {
   if (!s_pad_count) return false;
   if (s_pad_bits || s_stick_bits || s_host_axis_held) return true;
@@ -861,19 +905,19 @@ bool InputMap_GamepadIsActive(void) {
   if (HostGamepadPoll_Enabled())
     return HostGamepadPoll_PhysicalActive(selected->id, (unsigned)stick_deadzone,
                                          kAxisPressThreshold);
-  for (int button = 0; button < SDL_GAMEPAD_BUTTON_COUNT; button++)
-    if (SDL_GetGamepadButton(selected->pad, (SDL_GamepadButton)button))
-      return true;
-  for (int axis = 0; axis < SDL_GAMEPAD_AXIS_COUNT; axis++) {
-    int value = SDL_GetGamepadAxis(selected->pad, (SDL_GamepadAxis)axis);
-    bool trigger = axis == SDL_GAMEPAD_AXIS_LEFT_TRIGGER ||
-                   axis == SDL_GAMEPAD_AXIS_RIGHT_TRIGGER;
-    if ((trigger && value > kAxisPressThreshold) ||
-        (!trigger && (value < -stick_deadzone ||
-                      value > stick_deadzone)))
-      return true;
+  if (!s_watching_gamepads) return PhysicalGamepadIsActive(selected, stick_deadzone);
+  /* The watch invalidates at enqueue time. A synthesized keyboard event can
+   * still see physical activity before the corresponding pad event is read. */
+  const int event = SDL_GetAtomicInt(&s_gamepad_event);
+  if (s_physical_activity.id != selected->id ||
+      s_physical_activity.event != event ||
+      s_physical_activity.deadzone != stick_deadzone) {
+    s_physical_activity.id = selected->id;
+    s_physical_activity.event = event;
+    s_physical_activity.deadzone = stick_deadzone;
+    s_physical_activity.active = PhysicalGamepadIsActive(selected, stick_deadzone);
   }
-  return false;
+  return s_physical_activity.active;
 }
 
 bool InputMap_ShouldAcceptKeyboard(InputDeviceMode mode,

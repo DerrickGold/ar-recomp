@@ -1673,11 +1673,27 @@ static void TestSteamDeckInputPolicy(void) {
     return;
   }
   /* Boot enumeration detects the built-in controller before its first press. */
+  Test_SetEnv("AR_GAMEPAD_POLL_THREAD", "0", 1);
   InputMap_Init();
+  Test_UnsetEnv("AR_GAMEPAD_POLL_THREAD");
   CHECK(g_settings.input_device == kInputDevice_Auto);
   CHECK(InputMap_DeviceMode() == kInputDevice_Gamepad);
   CHECK(InputMap_GameInputClass() == kInputClass_Gamepad);
   CHECK(InputMap_GamepadCount() == 1 && !InputMap_GamepadIsActive());
+  SDL_Gamepad *pad = SDL_OpenGamepad(id);
+  CHECK(pad != NULL);
+  if (pad) {
+    SDL_Joystick *joystick = SDL_GetGamepadJoystick(pad);
+    /* The keyboard twin can be processed before the gamepad event. */
+    CHECK(SDL_SetJoystickVirtualButton(joystick, SDL_GAMEPAD_BUTTON_SOUTH, true));
+    SDL_UpdateJoysticks();
+    CHECK(InputMap_GamepadIsActive());
+    CHECK(InputMap_GamepadIsActive());
+    CHECK(SDL_SetJoystickVirtualButton(joystick, SDL_GAMEPAD_BUTTON_SOUTH, false));
+    SDL_UpdateJoysticks();
+    CHECK(!InputMap_GamepadIsActive());
+    SDL_CloseGamepad(pad);
+  }
   CHECK(!InputMap_ShouldAcceptKeyboard(InputMap_DeviceMode(), true, false));
   char hint[64];
   CHECK(InputMap_GameActionHint(hint, sizeof(hint), kInputAction_B));
