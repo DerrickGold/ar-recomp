@@ -183,16 +183,16 @@ int main(void) {
   assert(!RenderPreparation_Prepare(NULL, &features));
   assert(!RenderPreparation_Prepare(&device, NULL));
   assert(RenderPreparation_Prepare(&device, &features));
-  assert(features == kRenderFeature_All && shader_calls == 9 && ends == 1);
+  assert(features == kRenderFeature_All && shader_calls == 8 && ends == 1);
   assert(completion_prepares == 1);
-  /* Both pipelines and Astral Rift art are ready even with their settings off. */
-  assert(finishes == 1 && interpolation_prepares == 1 && rift_prepares == 1);
+  /* A flat boot discovers the same features without preparing action pipelines. */
+  assert(finishes == 1 && interpolation_prepares == 0 && rift_prepares == 0);
   assert(creates == destroys);
   /* Linear meshes are an acceleration, not a distinct visual setting. A
    * prepared rejection retains ordinary SIM geometry and unrelated features. */
   pipelines.linear_models = false;
   assert(RenderPreparation_Prepare(&device, &features));
-  assert(features == kRenderFeature_All && shader_calls == 18 && ends == 2 && creates == destroys);
+  assert(features == kRenderFeature_All && shader_calls == 16 && ends == 2 && creates == destroys);
   pipelines.linear_models = true;
   available = false;
   pipelines.radial = false;
@@ -200,7 +200,7 @@ int main(void) {
   assert(RenderPreparation_Prepare(&device, &features));
   assert(features ==
          (kRenderFeature_Depth | kRenderFeature_Effects | kRenderFeature_SimSoftShadows));
-  assert(shader_calls == 27 && creates == destroys);
+  assert(shader_calls == 24 && creates == destroys);
   assert(completion_prepares == 2); /* Unavailable shader needs no cloud bake. */
   fail_clear = true;
   assert(!RenderPreparation_Prepare(&device, &features));
@@ -226,35 +226,35 @@ int main(void) {
   fatal = false;
   begin_result = kArRenderTargetBegin_Ready;
 
-  /* Boot prepares every optional feature even from a flat menu with
-   * interpolation disabled. Setting changes reuse it; reset rebuilds it. */
+  /* A flat boot defers action pipelines until the mode becomes active.
+   * Toggling interpolation prepares its pipelines once. */
   bg_prepares = action_prepares = interpolation_prepares = rift_prepares = 0;
   RenderPreparation_PrepareSelectedFeatures(&device);
   assert(bg_prepares == 0 && action_prepares == 0);
   diorama_on = true;
   RenderPreparation_PrepareSelectedFeatures(&device);
   RenderPreparation_PrepareSelectedFeatures(&device);
-  assert(bg_prepares == 0 && action_prepares == 0 && interpolation_prepares == 0);
+  assert(bg_prepares == 1 && action_prepares == 1 && interpolation_prepares == 0);
   g_settings.gpu_interp_enabled = true;
   RenderPreparation_PrepareSelectedFeatures(&device);
   RenderPreparation_PrepareSelectedFeatures(&device);
-  assert(action_prepares == 0 && interpolation_prepares == 0);
+  assert(bg_prepares == 1 && action_prepares == 2 && interpolation_prepares == 1);
   g_settings.action_environmental_effects = true;
   RenderPreparation_PrepareSelectedFeatures(&device);
-  assert(rift_prepares == 0); /* Environmental effects reuses the boot-prepared material. */
+  assert(rift_prepares == 1);
   assert(RenderPreparation_Prepare(&device, &features));
-  assert(action_prepares == 1 && interpolation_prepares == 1 && rift_prepares == 1);
+  assert(action_prepares == 3 && interpolation_prepares == 2 && rift_prepares == 2);
   RenderPreparation_PrepareSelectedFeatures(NULL);
-  assert(action_prepares == 1);
+  assert(action_prepares == 3);
 
   /* A flat boot must also prepare the saved interpolation preference; action
    * entry must not introduce a second compilation bracket. */
   diorama_on = false;
   assert(RenderPreparation_Prepare(&device, &features));
-  assert(action_prepares == 2 && interpolation_prepares == 2 && rift_prepares == 2);
+  assert(action_prepares == 4 && interpolation_prepares == 3 && rift_prepares == 3);
   diorama_on = true;
   RenderPreparation_PrepareSelectedFeatures(&device);
-  assert(action_prepares == 2 && interpolation_prepares == 2);
+  assert(action_prepares == 4 && interpolation_prepares == 3);
 
   fail_finish = true;
   assert(!RenderPreparation_Prepare(&device, &features));

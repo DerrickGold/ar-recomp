@@ -1100,7 +1100,6 @@ void GameLoop_Run(const GameSessionConfig *config) {
       continue;
     }
 
-    RenderPreparation_PrepareSelectedFeatures(&g_render_device);
     HostInput_ApplyAnalogCamera();
     HostPpuOutput_SetAuthenticEnabled(
         HostInput_RenderComparisonCaptureRequired());
@@ -1135,6 +1134,7 @@ void GameLoop_Run(const GameSessionConfig *config) {
        * it is correct at whatever rate this loop runs; a value it changes
        * sets g_paused_redraw_pending, which the redraw below honors. */
       SettingsOverlay_Tick();
+      RenderPreparation_PrepareSelectedFeatures(&g_render_device);
       /* Re-render the emulated frame only when something changed (a settings
        * edit, a resize); it is not re-rendered per iteration. */
       HostInput_RedrawPausedFrameIfNeeded();
@@ -1172,6 +1172,7 @@ void GameLoop_Run(const GameSessionConfig *config) {
         g_settings.diorama_mode == kAction3D_Voxel)
       continue; /* Present the activation cue before the first Voxel capture. */
 
+    RenderPreparation_PrepareSelectedFeatures(&g_render_device);
     if (config->headless) {
       /* Headless mode is uncapped by default and advances exactly one tick per
        * outer iteration. Oracle/replay tooling depends on it running as fast as

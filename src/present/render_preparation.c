@@ -44,19 +44,20 @@ static bool PreparationContinues(ArRenderDevice *device) {
   return false;
 }
 
-/* Full boot/reset preparation builds both sets regardless of current settings.
- * These flags also support hosts that only prepare selected features. */
+/* Tracks which optional action resources are warmed on this render device. */
 static bool s_action_stage_prepared;
 static bool s_interpolation_prepared;
 
 static void PrepareActionStage(ArRenderDevice *device, bool interpolation) {
-  /* Compile and exercise native-nebula extraction/grading at boot, including
-   * when the preference is off. No generated artwork is decoded or uploaded. */
-  DioramaAstralRift_Prepare(device);
-  DioramaBgGpu_Prepare(device);
-  DioramaTrunkGpu_Prepare(device);
-  DioramaEffectBackend_IsAvailable(device, kDioramaEffect_PrioritySurface);
-  DioramaEffectBackend_PrepareSceneryLight(device);
+  /* Action modes share these pipelines even when a particular room's
+   * environmental effect is off. Prepare them before entering the mode. */
+  if (!s_action_stage_prepared) {
+    DioramaAstralRift_Prepare(device);
+    DioramaBgGpu_Prepare(device);
+    DioramaTrunkGpu_Prepare(device);
+    DioramaEffectBackend_IsAvailable(device, kDioramaEffect_PrioritySurface);
+    DioramaEffectBackend_PrepareSceneryLight(device);
+  }
   DioramaFrameGeneration_PreparePipelines(device, interpolation);
   s_action_stage_prepared = true;
   s_interpolation_prepared = interpolation;
@@ -115,13 +116,11 @@ bool RenderPreparation_Prepare(ArRenderDevice *device, RenderFeatureMask *suppor
   if (!PreparationContinues(device)) return false;
   const bool completion_clouds = completion_shader &&
       PresentWorldNav_PrepareCompletionResources();
-  /* Action entry can enable Diorama after the last settings-service pass.
-   * Prepare its shared projection/lighting pipelines even when boot starts
-   * in a flat menu. Otherwise the first upload compiles them during gameplay. */
-  /* Prepare optional features even when their settings are currently off.
-   * Toggling interpolation during play must reuse already compiled pipelines.
-   * This creates pipelines, not the full-size motion/capture textures. */
-  PrepareActionStage(device, true);
+  /* An enabled action mode or a saved interpolation preference can take
+   * effect during scene entry. A flat session with neither enabled can wait
+   * for the settings service to prepare the first requested action mode. */
+  if (Diorama_ModeIsOn() || g_settings.gpu_interp_enabled)
+    PrepareActionStage(device, true);
   if (!PreparationContinues(device)) return false;
 
   ArRenderTexture sample = ArRenderTexture_Invalid(), target = ArRenderTexture_Invalid();
