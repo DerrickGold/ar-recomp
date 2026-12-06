@@ -40,6 +40,10 @@ void HostAudio_SetMasterVolumePercent(int master_volume_percent);
  * previous call. Reporting stays on the main thread to avoid audio underruns. */
 int HostAudio_TakeRejectedChunkCount(void);
 
+/* Report callback timing on the game thread when AR_AUDIO_CALLBACK_PROFILE=1.
+ * The request duration is a budget estimate, separate from device underruns. */
+void HostAudio_ReportCallbackTiming(void);
+
 /* Runtime APU synchronization seam used by the recompiled game and audio-side
  * replacement systems. These remain no-ops until HostAudio_Init succeeds. */
 void RtlApuLock(void);

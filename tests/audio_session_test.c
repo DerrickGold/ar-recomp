@@ -54,6 +54,7 @@ void MusicReplacements_SetHostPaused(bool paused) { Record(paused ? 'P' : 'p'); 
 void HostAudio_Shutdown(void) { Record('S'); }
 void MusicReplacements_Shutdown(void) { Record('D'); }
 int HostAudio_TakeRejectedChunkCount(void) { Record('C'); return 0; }
+void HostAudio_ReportCallbackTiming(void) {}
 void ActRaiser_SpcUploaderCompleteTick(void) { Record('U'); }
 void MusicReplacements_FrameTick(void) { Record('T'); }
 void HostAudio_SetMasterVolumePercent(int percent) { Record('V'); }

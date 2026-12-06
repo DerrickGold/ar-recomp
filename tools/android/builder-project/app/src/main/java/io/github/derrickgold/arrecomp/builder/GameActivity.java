@@ -7,7 +7,7 @@ import android.system.Os;
 import android.view.HapticFeedbackConstants;
 import java.io.File;
 import java.io.IOException;
-import org.libsdl.app.SDLActivity;
+import io.github.derrickgold.arrecomp.GameAudioActivity;
 
 /**
  * Plays the game the Builder built on this phone. The game is a libmain.so in
@@ -15,7 +15,7 @@ import org.libsdl.app.SDLActivity;
  * rather than from the APK. Runs in its own process (see the manifest), which
  * ends with the game so the next launch loads a rebuilt library afresh.
  */
-public class GameActivity extends SDLActivity {
+public class GameActivity extends GameAudioActivity {
     static final String EXTRA_LIBRARY = "library";
     static final String EXTRA_DATA_ROOT = "dataRoot";
     static final String EXTRA_ROM = "rom";

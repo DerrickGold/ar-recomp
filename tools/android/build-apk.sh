@@ -98,6 +98,7 @@ fi
 # Gradle project: our sources + SDL's Java classes + its Gradle wrapper.
 rm -rf "$PROJECT"
 cp -R "$ROOT/tools/android/project" "$PROJECT"
+cp -R "$ROOT/tools/android/shared/java/." "$PROJECT/app/src/main/java/"
 tar -xzf "$SDL_SRC" -C "$WORK" "SDL3-$SDL_VERSION/android-project/gradlew" \
   "SDL3-$SDL_VERSION/android-project/gradle"
 cp -R "$WORK/SDL3-$SDL_VERSION/android-project/gradlew" \

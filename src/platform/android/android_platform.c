@@ -6,6 +6,7 @@
 #include <errno.h>
 #include <fcntl.h>
 #include <jni.h>
+#include <limits.h>
 #include <pthread.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -46,6 +47,95 @@ int memcmp(const void *left, const void *right, size_t size) {
 static const char kLogTag[] = "ActRaiser";
 static const char kAssetList[] = "android-assets.txt";
 static const char kStampFile[] = ".android-assets-stamp";
+static SDL_AtomicInt s_audio_focus_muted;
+static bool s_audio_focus_wanted;
+
+JNIEXPORT void JNICALL
+Java_io_github_derrickgold_arrecomp_GameAudioActivity_nativeSetAudioFocusAllowed(
+    JNIEnv *env, jclass activity_class, jboolean allowed) {
+  (void)env;
+  (void)activity_class;
+  const int muted = allowed ? 0 : 1;
+  if (SDL_SetAtomicInt(&s_audio_focus_muted, muted) != muted) {
+    __android_log_print(ANDROID_LOG_INFO, kLogTag, "[audio-focus] output %s",
+                        allowed ? "allowed" : "muted");
+  }
+}
+
+void AndroidPlatform_SetAudioFocusWanted(bool wanted) {
+  if (s_audio_focus_wanted == wanted) return;
+  JNIEnv *env = SDL_GetAndroidJNIEnv();
+  if (!env) return;
+  jobject activity = SDL_GetAndroidActivity();
+  if (!activity) return;
+  jclass type = (*env)->GetObjectClass(env, activity);
+  jmethodID set_active = type
+      ? (*env)->GetMethodID(env, type, "setGameAudioActive", "(Z)V") : NULL;
+  if (set_active) {
+    /* Keep the stream silent while Android processes the request. */
+    SDL_SetAtomicInt(&s_audio_focus_muted, 1);
+    (*env)->CallVoidMethod(env, activity, set_active, wanted ? JNI_TRUE : JNI_FALSE);
+  }
+  if ((*env)->ExceptionCheck(env)) {
+    (*env)->ExceptionClear(env);
+    /* Older Builder versions may not expose this method. */
+    if (!set_active) SDL_SetAtomicInt(&s_audio_focus_muted, 0);
+  } else if (set_active) {
+    s_audio_focus_wanted = wanted;
+  }
+  if (type) (*env)->DeleteLocalRef(env, type);
+  (*env)->DeleteLocalRef(env, activity);
+}
+
+bool AndroidPlatform_AudioFocusAllowsOutput(void) {
+  return SDL_GetAtomicInt(&s_audio_focus_muted) == 0;
+}
+
+static int ReadPreferredAudioSampleRate(JNIEnv *env) {
+  jobject activity = SDL_GetAndroidActivity();
+  if (!activity) return 0;
+  jclass activity_class = (*env)->GetObjectClass(env, activity);
+  if (!activity_class) return 0;
+  jmethodID get_service = (*env)->GetMethodID(
+      env, activity_class, "getSystemService", "(Ljava/lang/String;)Ljava/lang/Object;");
+  if (!get_service) return 0;
+  jstring service_name = (*env)->NewStringUTF(env, "audio");
+  if (!service_name) return 0;
+  jobject manager = (*env)->CallObjectMethod(env, activity, get_service, service_name);
+  if ((*env)->ExceptionCheck(env) || !manager) return 0;
+
+  jclass manager_class = (*env)->GetObjectClass(env, manager);
+  if (!manager_class) return 0;
+  jmethodID get_property = (*env)->GetMethodID(
+      env, manager_class, "getProperty", "(Ljava/lang/String;)Ljava/lang/String;");
+  if (!get_property) return 0;
+  jstring key = (*env)->NewStringUTF(env, "android.media.property.OUTPUT_SAMPLE_RATE");
+  if (!key) return 0;
+  jstring value = (*env)->CallObjectMethod(env, manager, get_property, key);
+  if ((*env)->ExceptionCheck(env) || !value) return 0;
+  const char *text = (*env)->GetStringUTFChars(env, value, NULL);
+  if (!text) return 0;
+  char *end = NULL;
+  const long rate = strtol(text, &end, 10);
+  const int result = end != text && *end == '\0' && rate > 0 && rate <= INT_MAX
+      ? (int)rate : 0;
+  (*env)->ReleaseStringUTFChars(env, value, text);
+  return result;
+}
+
+int AndroidPlatform_PreferredAudioSampleRate(void) {
+  JNIEnv *env = SDL_GetAndroidJNIEnv();
+  if (!env || (*env)->ExceptionCheck(env)) return 0;
+  int rate = 0;
+  const bool local_frame = (*env)->PushLocalFrame(env, 8) == 0;
+  if (local_frame) rate = ReadPreferredAudioSampleRate(env);
+  if ((*env)->ExceptionCheck(env)) {
+    (*env)->ExceptionClear(env);
+    rate = 0;
+  }
+  if (local_frame) (*env)->PopLocalFrame(env, NULL);
+  return rate;
+}
 
 /* Player-owned files are seeded once and never overwritten by a newer APK. */
 static bool IsPlayerOwned(const char *path) {

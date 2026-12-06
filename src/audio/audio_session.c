@@ -49,6 +49,7 @@ void AudioSession_StartOutput(void) {
 }
 
 void AudioSession_AfterTicks(void) {
+  HostAudio_ReportCallbackTiming();
   /* Surface audio-chunk drops the callback counted (R12). Reported here, off
    * the audio thread, and coalesced so a sustained problem cannot spam. */
   {

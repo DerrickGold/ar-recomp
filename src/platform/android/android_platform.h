@@ -31,4 +31,12 @@ int AndroidPlatform_RunWithDesktopStack(int (*entry)(int, char **), int argc,
  * the activity has no such method. */
 void AndroidPlatform_TouchFeedback(void);
 
+/* Android's preferred low-latency output sample rate, or zero if unavailable. */
+int AndroidPlatform_PreferredAudioSampleRate(void);
+
+/* Request focus on the Android UI thread. The audio thread only reads the
+ * resulting output gate, so an interruption leaves the audio clocks running. */
+void AndroidPlatform_SetAudioFocusWanted(bool wanted);
+bool AndroidPlatform_AudioFocusAllowsOutput(void);
+
 #endif /* AR_ANDROID_PLATFORM_H */

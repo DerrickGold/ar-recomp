@@ -216,6 +216,7 @@ PAYLOAD_BYTES=$(find "$STAGE" -type f -print0 | xargs -0 cat | wc -c | tr -d ' '
 
 # --- Gradle -------------------------------------------------------------------
 cp -R "$ROOT/tools/android/builder-project" "$PROJECT"
+cp -R "$ROOT/tools/android/shared/java/." "$PROJECT/app/src/main/java/"
 tar -xzf "$SDL_SRC" -C "$WORK" "SDL3-$SDL_VERSION/android-project/gradlew" \
   "SDL3-$SDL_VERSION/android-project/gradle"
 cp -R "$WORK/SDL3-$SDL_VERSION/android-project/gradlew" \
