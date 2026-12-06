@@ -35,10 +35,13 @@
 #include <string.h>
 
 static bool s_overlay, s_capture, s_pad_active, s_manual, s_diorama;
+static bool s_menu_wants_controls;
+static bool s_stick_tester;
 static InputDeviceMode s_device_mode = kInputDevice_Auto;
 static bool s_close_menu, s_diorama_drag, s_sim_drag;
 static bool s_inspector_selection;
 static int s_pads, s_keys, s_pad_events, s_menu_keys, s_menu_pads;
+static int s_stick_events;
 static int s_clears, s_mouse, s_text, s_actions;
 static const char *s_last_setting;
 static InputMapActionFn s_action_handler;
@@ -72,8 +75,13 @@ bool TouchControls_HitTest(float x, float y) {
 bool SettingsOverlay_TouchMode(void) { return false; }
 bool SettingsOverlay_IsEditing(void) { return false; }
 bool SettingsOverlay_TouchOwnsScreen(void) { return false; }
-bool SettingsOverlay_TouchWantsControls(void) { return false; }
+bool SettingsOverlay_TouchWantsControls(void) { return s_menu_wants_controls; }
 bool SettingsOverlay_TouchBack(void) { return false; }
+bool SettingsOverlay_TryDismissStickTester(void) {
+  const bool open = s_stick_tester;
+  s_stick_tester = false;
+  return open;
+}
 void SettingsOverlay_TouchPointer(SettingsOverlayPointerPhase phase, float x, float y) {
   (void)phase;
   (void)x;
@@ -84,11 +92,13 @@ void SettingsOverlay_TouchSecondPointer(SettingsOverlayPointerPhase phase, float
   (void)x;
   (void)y;
 }
-bool TouchControls_IsMenuEvent(const SDL_Event *event) {
+bool TouchControls_IsButtonEvent(const SDL_Event *event) {
   return event && (event->type == SDL_EVENT_GAMEPAD_BUTTON_DOWN ||
                    event->type == SDL_EVENT_GAMEPAD_BUTTON_UP) &&
-      event->gbutton.which == (SDL_JoystickID)-1 &&
-      event->gbutton.button == SDL_GAMEPAD_BUTTON_MISC1;
+      event->gbutton.which == (SDL_JoystickID)-1;
+}
+bool TouchControls_IsMenuEvent(const SDL_Event *event) {
+  return TouchControls_IsButtonEvent(event) && event->gbutton.button == SDL_GAMEPAD_BUTTON_MISC1;
 }
 int snes_frame_counter;
 
@@ -195,6 +205,9 @@ bool InputMap_GamepadIsActive(void) {
 }
 void InputMap_HandleEvent(const SDL_Event * event) {
   ++s_pad_events;
+}
+void InputMap_ObserveStickMotion(const SDL_Event *event) {
+  if (event->type == SDL_EVENT_GAMEPAD_AXIS_MOTION) ++s_stick_events;
 }
 bool InputMap_TryHandleStreamEvent(const SDL_Event *event) { return false; }
 bool InputMap_KeyRequiresHandoff(int scancode) { return s_key_host_binding; }
@@ -480,6 +493,25 @@ int main(void) {
   assert(HostInput_HandleEvent(&event) && s_menu_pads == 1);
   s_overlay = false;
   assert(HostInput_HandleEvent(&event) && s_pad_events == 2);
+  s_overlay = true;
+  s_device_mode = kInputDevice_Keyboard;
+  event.type = SDL_EVENT_GAMEPAD_AXIS_MOTION;
+  assert(HostInput_HandleEvent(&event) && s_stick_events == 1 &&
+         s_pad_events == 2 && s_menu_pads == 1);
+  /* Classic can use on-screen buttons even with keyboard selected for play. */
+  s_menu_wants_controls = true;
+  event.gbutton = (SDL_GamepadButtonEvent){.type = SDL_EVENT_GAMEPAD_BUTTON_DOWN,
+      .which = 1, .button = SDL_GAMEPAD_BUTTON_DPAD_DOWN};
+  assert(HostInput_HandleEvent(&event) && s_menu_pads == 1);
+  event.gbutton.which = (SDL_JoystickID)-1;
+  assert(HostInput_HandleEvent(&event) && s_menu_pads == 2 && s_pad_events == 2);
+  s_menu_wants_controls = false;
+  s_device_mode = kInputDevice_Auto;
+  s_stick_tester = s_pad_active = true;
+  Key(SDL_EVENT_KEY_DOWN, SDLK_ESCAPE);
+  assert(!s_stick_tester && s_overlay);
+  s_pad_active = false;
+  s_overlay = false;
 
   /* The manual is mouse-modal; camera drags release even after closing a view. */
   s_manual = true;

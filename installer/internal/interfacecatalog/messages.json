@@ -2278,12 +2278,13 @@
   {
     "key": "setting.menu_scale_percent.help",
     "text": [
-      "Resize the settings menu. Auto fits the menu to the window.",
-      "Redimensionne les menus de l’application indépendamment ; Auto les adapte à la fenêtre.",
-      "Skaliert die Hostmenüs unabhängig; Auto passt sie ans Fenster an.",
-      "ホストのメニューを独立して拡大縮小します。自動ではウィンドウに合わせます。"
+      "Resize the Classic settings menu. Auto fits it to the window.",
+      "Redimensionnez le menu de réglages classique. Auto l’adapte à la fenêtre.",
+      "Skaliert das klassische Einstellungsmenü. Auto passt es ans Fenster an.",
+      "クラシック設定メニューの表示倍率を変更します。自動ではウィンドウに合わせます。"
     ]
   },
+  {"key":"setting.settings_menu_layout.help","text":["Auto uses Touch on Android and Classic on desktop. Changes apply immediately.","Auto utilise le menu tactile sur Android et le menu classique sur ordinateur. Le changement est immédiat.","Auto nutzt Touch auf Android und Klassisch auf dem Desktop. Die Änderung gilt sofort.","自動ではAndroidでタッチ、デスクトップでクラシックを使います。変更はすぐに反映されます。"]},
   {
     "key": "setting.hd_replacements.help",
     "text": [
@@ -3449,10 +3450,10 @@
   {
     "key": "setting.input_stick_deadzone.help",
     "text": [
-      "Set how far you must move the left stick before it counts as a D-Pad direction, as a percentage of full travel.",
-      "Course minimale du stick gauche pour déclencher une direction, en pourcentage de sa course totale.",
-      "Nötiger Ausschlag des linken Sticks für eine Richtung, als Prozent des vollen Ausschlags.",
-      "左スティックを方向入力とみなす最小移動量（全可動域に対する割合）。"
+      "Set how far the left stick must move before it registers in action stages and simulation towns. Raise this if movement or facing changes when you release it.",
+      "Course minimale du stick gauche pour réagir en action et en ville. Augmentez cette valeur si le personnage bouge ou change d’orientation quand vous relâchez le stick.",
+      "Mindestweg des linken Sticks für Eingaben in Action-Abschnitten und Städten. Erhöhe den Wert, wenn sich die Figur beim Loslassen bewegt oder dreht.",
+      "アクションと街で左スティックの入力を検知するまでの移動量です。スティックを離したときにキャラクターが動いたり向きが変わったりする場合は、この値を上げてください。"
     ]
   },
   {
@@ -3467,10 +3468,10 @@
   {
     "key": "setting.input_cam_deadzone.help",
     "text": [
-      "Set how far you must move the camera stick before the view moves. Lower values respond to smaller nudges.",
-      "Course minimale du stick de caméra pour tourner. Inférieure à celle de la croix afin de permettre des ajustements fins.",
-      "Nötiger Ausschlag des Kamerasticks für eine Drehung. Kleiner als die Steuerkreuz-Totzone für feine Korrekturen.",
-      "カメラスティックで回転を始める最小移動量。方向入力のデッドゾーンより小さく、細かい調整ができます。"
+      "Set how far the right stick must move before it registers. The default right-stick bindings control the camera.",
+      "Course minimale du stick droit pour réagir. Les commandes par défaut du stick droit contrôlent la caméra.",
+      "Mindestweg des rechten Sticks für Eingaben. Standardmäßig steuert der rechte Stick die Kamera.",
+      "右スティックの入力を検知するまでの移動量です。既定では右スティックでカメラを操作します。"
     ]
   },
   {
@@ -4821,6 +4822,10 @@
   {"key":"setting.display_mode.value.1","text":["Widescreen raw","Écran large brut","Breitbild unverändert","ワイド・無補正"]},
   {"key":"setting.display_mode.value.2","text":["Widescreen full","Écran large complet","Vollständiges Breitbild","ワイド・完全対応"]},
   {"key":"setting.hud_scale_percent.label","text":["HUD output scale","Échelle de l’interface HUD","HUD-Ausgabeskalierung","HUDの出力倍率"]},
+  {"key":"setting.settings_menu_layout.label","text":["Settings menu layout","Style du menu de réglages","Layout des Einstellungsmenüs","設定メニューのレイアウト"]},
+  {"key":"setting.settings_menu_layout.value.0","text":["Auto","Auto","Auto","自動"]},
+  {"key":"setting.settings_menu_layout.value.1","text":["Classic","Classique","Klassisch","クラシック"]},
+  {"key":"setting.settings_menu_layout.value.2","text":["Touch","Tactile","Touch","タッチ"]},
   {"key":"setting.menu_scale_percent.label","text":["Menu output scale","Échelle des menus","Menü-Ausgabeskalierung","メニューの出力倍率"]},
   {"key":"setting.hd_replacements.label","text":["HD replacements","Remplacements HD","HD-Ersatzgrafiken","HD素材の置き換え"]},
   {"key":"setting.extended_aspect.label","text":["Screen ratio","Format d’écran","Bildschirmformat","画面比率"]},
@@ -5068,9 +5073,11 @@
   {"key":"setting.input_bind_page.value.0","text":["Keyboard","Clavier","Tastatur","キーボード"]},
   {"key":"setting.input_bind_page.value.1","text":["Gamepad","Manette","Gamepad","ゲームパッド"]},
   {"key":"setting.input_stick_as_dpad.label","text":["Left stick as D-Pad","Stick gauche en croix directionnelle","Linker Stick als Steuerkreuz","左スティックを十字キーに使用"]},
-  {"key":"setting.input_stick_deadzone.label","text":["Stick deadzone","Zone morte du stick","Stick-Totzone","スティックのデッドゾーン"]},
+  {"key":"setting.input_stick_deadzone.label","text":["Left stick deadzone","Zone morte du stick gauche","Totzone des linken Sticks","左スティックのデッドゾーン"]},
   {"key":"setting.input_cam_sensitivity.label","text":["Camera sensitivity","Sensibilité de la caméra","Kameraempfindlichkeit","カメラ感度"]},
-  {"key":"setting.input_cam_deadzone.label","text":["Camera stick deadzone","Zone morte du stick caméra","Kamerastick-Totzone","カメラスティックのデッドゾーン"]},
+  {"key":"setting.input_cam_deadzone.label","text":["Right stick deadzone","Zone morte du stick droit","Totzone des rechten Sticks","右スティックのデッドゾーン"]},
+  {"key":"setting.input_test_sticks.label","text":["Test sticks","Tester les sticks","Sticks testen","スティックをテスト"]},
+  {"key":"setting.input_test_sticks.help","text":["See live stick positions and compare them with your deadzones.","Visualisez la position des sticks en direct et comparez-la à vos zones mortes.","Sieh die Stickpositionen in Echtzeit und vergleiche sie mit deinen Totzonen.","スティックの位置をリアルタイムで表示し、デッドゾーンと比較できます。"]},
   {"key":"setting.input_cam_invert_y.label","text":["Invert camera Y","Inverser l’axe Y de caméra","Kamera-Y invertieren","カメラのY軸を反転"]},
   {"key":"setting.bind_key_up.label","text":["Up","Haut","Hoch","上"]},
   {"key":"setting.bind_pad_up.label","text":["Up","Haut","Hoch","上"]},
@@ -6715,8 +6722,6 @@
   {"key":"overlay.region.menu.regional_angel_recovery.help","text":["Choose when the angel recovers health during town play.\nUS and European rules restore one quarter of maximum HP over time after each long construction cycle. Japanese rules restore one HP every 60 eligible angel-movement updates.\n\nThe new rule takes effect when the game next checks recovery; selecting it does not heal the angel immediately. Switching recovery systems clears any pending HP recovery or partially completed recovery timer. SP recovery is controlled separately.\n\n{state}","Change quand l’ange récupère des PV dans les villes.\nUS/EU prévoient un quart des PV maximum par cycle long de construction ; JP rend un PV tous les 60 traitements admissibles de déplacement.\n\nAu prochain traitement de récupération, sans soin immédiat. Le changement efface l’ancienne récupération HP en attente ou son temps partiel ; récupération SP séparée.\n\n{state}","Ändert, wann der Engel im Stadtspiel Lebenspunkte regeneriert.\nUS/EU merken je langem Bauzyklus ein Viertel der maximalen LP vor; JP heilt einen LP alle 60 geeigneten Bewegungsdienste.\n\nAb nächstem Erholungsdienst ohne Sofortheilung. Der Wechsel verwirft alte vorgemerkte LP-Erholung oder angefangene Takte; SP-Erholung bleibt separat.\n\n{state}","町で天使の体力が回復するタイミングを変えます。\nUS/EUは建設の長周期ごとに最大HPの4分の1を回復予約し、JPは対象の移動処理60回ごとに1HP回復します。\n\n次の回復処理から適用し、即座には治しません。方式を変えると古いHP回復予約や途中の計時は破棄します。SP回復は別設定です。\n\n{state}"]},
   {"key":"setting.input_analog_angel.label","text":["Analog angel movement","Déplacement analogique de l’ange","Analoge Engelsbewegung","天使のアナログ移動"]},
   {"key":"setting.input_analog_angel.help","text":["Move the angel with the left stick's direction and distance. Hold fire to keep facing the same way and release it to turn. Movement follows the map axes. Recordings and replays use digital controls.","Le stick gauche règle la direction et la vitesse de l’ange. Maintenez le tir pour garder son orientation, puis relâchez pour tourner. Le mouvement suit les axes de la carte. Les replays et enregistrements utilisent les commandes numériques.","Der linke Stick steuert Richtung und Tempo des Engels. Halte Feuer, um die Blickrichtung zu halten, und lasse los, um dich zu drehen. Die Bewegung folgt den Kartenachsen. Aufnahmen und Wiedergaben nutzen digitale Steuerung.","街では左スティックの方向と傾きで天使を移動します。射撃ボタンを押している間は上下左右の4方向の向きを保って移動し、離すと移動方向に向き直ります。移動はマップの固定軸に従います。入力の記録と再生ではデジタル操作を使用します。"]},
-  {"key":"setting.input_angel_deadzone.label","text":["Angel stick deadzone","Zone morte du stick de l’ange","Engel-Stick-Totzone","天使操作のデッドゾーン"]},
-  {"key":"setting.input_angel_deadzone.help","text":["Set how far you must move the left stick from its center before the angel moves, as a percentage of full travel.","Zone morte radiale du déplacement analogique de l’ange, en pourcentage de la course totale du stick.","Radiale Totzone für die analoge Engelsbewegung, als Prozent des vollen Stickausschlags.","天使のアナログ移動の円形デッドゾーン。スティックの最大可動量に対する割合で指定します。"]},
   {"key": "setting.ar2_master.label", "text": ["ActRaiser 2 Master", "Maître d’ActRaiser 2", "Meister aus ActRaiser 2", "アクトレイザー2のマスター"]},
   {"key": "setting.ar2_master.help", "text": ["Switch to the ActRaiser 2 Master mid-level to glide, dive, and use his sword moves. First import your ActRaiser 2 (USA) ROM in Workshop > Sights & sounds > Game imports.", "Passez du Maître d’origine à celui d’ActRaiser 2, avec vol plané, piqué et coups d’épée, pendant le niveau en cours. Importez d’abord une ROM d’ActRaiser 2 (USA) dans l’Atelier > Images et sons > Importations de jeux.", "Wechsle im laufenden Level zwischen dem ursprünglichen Meister und dem aus ActRaiser 2, mit Gleitflug, Sturzflug und Schwertangriffen. Importiere zuerst eine ActRaiser-2-ROM (USA) unter Workshop > Bild und Ton > Spielimporte.", "元のマスターとアクトレイザー2のマスターをステージ中に切り替えます。滑空・急降下・剣技にも対応します。先にワークショップの画像と音 > ゲームの取り込みからアクトレイザー2（USA版）のROMを取り込んでください。"]},
   {"key": "builder.imports.category", "text": ["Game imports", "Importations de jeux", "Spielimporte", "ゲームの取り込み"]},
@@ -6739,6 +6744,11 @@
   {"key": "overlay.touch.default", "text": ["Default", "Par défaut", "Standard", "初期設定"]},
   {"key": "overlay.touch.clear", "text": ["Clear", "Effacer", "Löschen", "クリア"]},
   {"key": "overlay.touch.done", "text": ["Done", "OK", "Fertig", "完了"]},
+  {"key": "overlay.stick_tester.left", "text": ["Left stick", "Stick gauche", "Linker Stick", "左スティック"]},
+  {"key": "overlay.stick_tester.right", "text": ["Right stick", "Stick droit", "Rechter Stick", "右スティック"]},
+  {"key": "overlay.stick_tester.unavailable", "text": ["No input", "Aucune entrée", "Keine Eingabe", "入力なし"]},
+  {"key": "overlay.stick_tester.connect", "text": ["Connect a controller with analog sticks.", "Connectez une manette à sticks analogiques.", "Schließe einen Controller mit Analogsticks an.", "アナログスティック付きのコントローラーを接続してください。"]},
+  {"key": "overlay.stick_tester.angel_ring", "text": ["The ring marks the angel’s analog deadzone.", "Le cercle indique la zone morte analogique de l’ange.", "Der Ring markiert die Analog-Totzone des Engels.", "円は天使のアナログ移動のデッドゾーンです。"]},
   {"key": "overlay.touch.more", "text": ["More", "Plus", "Mehr", "詳細"]},
   {"key": "overlay.touch.reset", "text": ["Reset", "Rétablir", "Zurücksetzen", "初期化"]},
   {"key": "overlay.touch.press_button", "text": ["Press the button to use", "Appuyez sur le bouton à utiliser", "Drücke den gewünschten Knopf", "使うボタンを押してください"]},

@@ -3,6 +3,9 @@
 #include <SDL3/SDL.h>
 #include <stdatomic.h>
 
+#include "app/input_map.h"
+#include "constants.h"
+
 static struct {
   SDL_Thread *thread;
   SDL_Semaphore *stop;
@@ -20,7 +23,10 @@ static int SDLCALL PollGamepads(void *unused) {
     SDL_UpdateJoysticks();
     const uint64_t selection = atomic_load_explicit(&s_poll.selection, memory_order_acquire);
     const SDL_JoystickID id = (uint32_t)selection;
-    const int deadzone = (selection >> 32) & 0xffff;
+    const int left_deadzone =
+        kInputAxisMaximumMagnitude * ((selection >> 32) & 0xff) / kPercentScale;
+    const int right_deadzone =
+        kInputAxisMaximumMagnitude * ((selection >> 40) & 0xff) / kPercentScale;
     const int trigger_threshold = selection >> 48;
     bool active = false;
     if (id) {
@@ -36,6 +42,7 @@ static int SDLCALL PollGamepads(void *unused) {
           const int value = SDL_GetGamepadAxis(pad, (SDL_GamepadAxis)a);
           const bool trigger = a == SDL_GAMEPAD_AXIS_LEFT_TRIGGER ||
                                a == SDL_GAMEPAD_AXIS_RIGHT_TRIGGER;
+          const int deadzone = a <= SDL_GAMEPAD_AXIS_LEFTY ? left_deadzone : right_deadzone;
           active = trigger ? value > trigger_threshold
                            : value < -deadzone || value > deadzone;
         }
@@ -90,10 +97,12 @@ void HostGamepadPoll_Shutdown(void) {
 
 bool HostGamepadPoll_Enabled(void) { return s_poll.thread != NULL; }
 
-bool HostGamepadPoll_PhysicalActive(uint32_t id, unsigned deadzone, unsigned threshold) {
+bool HostGamepadPoll_PhysicalActive(uint32_t id, unsigned left_percent,
+                                   unsigned right_percent, unsigned threshold) {
   if (!s_poll.thread) return false;
   atomic_store_explicit(&s_poll.selection, (uint64_t)id |
-      ((uint64_t)(deadzone & 0xffff) << 32) | ((uint64_t)(threshold & 0xffff) << 48),
+      ((uint64_t)(left_percent & 0xff) << 32) |
+      ((uint64_t)(right_percent & 0xff) << 40) | ((uint64_t)(threshold & 0xffff) << 48),
       memory_order_release);
   const uint64_t activity = atomic_load_explicit(&s_poll.activity, memory_order_acquire);
   return (uint32_t)activity == id && (activity >> 32) != 0;

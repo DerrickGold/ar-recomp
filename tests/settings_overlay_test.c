@@ -16,6 +16,7 @@
 #include "settings_overlay/regional/regional_menu.h"
 #include "settings_overlay/settings_overlay_artwork.h"
 #include "settings_overlay/settings_overlay_localization.h"
+#include "settings_overlay/touch/touch_model.h"
 #include "settings_overlay/layers/layer_localization.h"
 #include "localization/interface_text.h"
 #include "app/performance_overlay.h"
@@ -2488,6 +2489,82 @@ static uint64_t SlotFrameHash(SDL_Renderer *renderer, SDL_Surface *surface) {
   return MenuFrameHash(renderer, surface, false);
 }
 
+static void CheckStickTester(SDL_Renderer *renderer, SDL_Surface *surface) {
+  CHECK(SDL_InitSubSystem(SDL_INIT_GAMEPAD));
+  SDL_VirtualJoystickDesc desc;
+  SDL_INIT_INTERFACE(&desc);
+  desc.type = SDL_JOYSTICK_TYPE_GAMEPAD;
+  desc.naxes = SDL_GAMEPAD_AXIS_RIGHTY + 1;
+  desc.axis_mask = (1u << desc.naxes) - 1;
+  desc.nbuttons = SDL_GAMEPAD_BUTTON_COUNT;
+  desc.button_mask = (1u << SDL_GAMEPAD_BUTTON_COUNT) - 1;
+  const SDL_JoystickID id = SDL_AttachVirtualJoystick(&desc);
+  CHECK(id != 0);
+  if (!id) {
+    SDL_QuitSubSystem(SDL_INIT_GAMEPAD);
+    return;
+  }
+
+  const Settings saved = g_settings;
+  g_settings.input_stick_as_dpad = true;
+  g_settings.input_analog_angel = true;
+  g_settings.input_stick_deadzone = 35;
+  g_settings.input_cam_deadzone = 12;
+  NavToSection(kSection_Controls);
+  NavToTab(0);
+  CHECK(SettingsOverlay_HandleKey(SDLK_RETURN, true, false));
+  RowToKey("input_test_sticks");
+  CHECK(SettingsOverlay_HandleKey(SDLK_RETURN, true, false));
+  CHECK(OverlayTouch_Screen() == kOverlayTouchScreen_StickTester);
+
+  InputStickSample left, right;
+  InputMap_GetStickSamples(&left, &right);
+  CHECK(!left.available && !right.available);
+  SDL_Event event = {.type = SDL_EVENT_GAMEPAD_ADDED};
+  event.gdevice.which = id;
+  InputMap_HandleEvent(&event);
+  InputMap_GetStickSamples(&left, &right);
+  CHECK(left.available && right.available);
+  const uint64_t centered = renderer ? MenuFrameHash(renderer, surface, false) : 0;
+
+  event.gaxis = (SDL_GamepadAxisEvent){.type = SDL_EVENT_GAMEPAD_AXIS_MOTION, .which = id,
+                                     .axis = SDL_GAMEPAD_AXIS_LEFTY, .value = 9000};
+  InputMap_ObserveStickMotion(&event);
+  CHECK(SettingsOverlay_HandleGamepadEvent(&event));
+  event.gaxis.axis = SDL_GAMEPAD_AXIS_LEFTX;
+  InputMap_ObserveStickMotion(&event);
+  CHECK(SettingsOverlay_HandleGamepadEvent(&event));
+  event.gaxis.axis = SDL_GAMEPAD_AXIS_RIGHTX;
+  event.gaxis.value = -8192;
+  InputMap_ObserveStickMotion(&event);
+  CHECK(SettingsOverlay_HandleGamepadEvent(&event));
+  InputMap_GetStickSamples(&left, &right);
+  CHECK(left.x == 9000 && left.y == 9000 && right.x == -8192);
+  CHECK(left.deadzone_percent == 35 && right.deadzone_percent == 12);
+  CHECK(left.radial && !right.radial && left.outside_deadzone && right.outside_deadzone);
+  CHECK(OverlayTouch_Screen() == kOverlayTouchScreen_StickTester);
+  CHECK(!strcmp(SettingsOverlay_SelectedKey(), "input_test_sticks"));
+  if (renderer) CHECK(MenuFrameHash(renderer, surface, false) != centered);
+
+  event.gbutton = (SDL_GamepadButtonEvent){.type = SDL_EVENT_GAMEPAD_BUTTON_DOWN, .which = id,
+                                         .button = SDL_GAMEPAD_BUTTON_SOUTH};
+  CHECK(SettingsOverlay_HandleGamepadEvent(&event));
+  CHECK(OverlayTouch_Screen() == kOverlayTouchScreen_Section);
+  CHECK(!strcmp(SettingsOverlay_SelectedKey(), "input_test_sticks"));
+  CHECK(SettingsOverlay_HandleKey(SDLK_RETURN, true, false));
+  event.gdevice = (SDL_GamepadDeviceEvent){.type = SDL_EVENT_GAMEPAD_REMOVED, .which = id};
+  InputMap_HandleEvent(&event);
+  InputMap_GetStickSamples(&left, &right);
+  CHECK(!left.available && !right.available && left.y == 0 && right.x == 0);
+  CHECK(SettingsOverlay_HandleKey(SDLK_ESCAPE, true, false));
+  CHECK(OverlayTouch_Screen() == kOverlayTouchScreen_Section);
+  CHECK(!strcmp(SettingsOverlay_SelectedKey(), "input_test_sticks"));
+  CHECK(SDL_DetachVirtualJoystick(id));
+  SDL_QuitSubSystem(SDL_INIT_GAMEPAD);
+  g_settings = saved;
+  CHECK(SettingsOverlay_HandleKey(SDLK_X, true, false));
+}
+
 typedef struct VoxelSettingSave {
   bool submitted_voxel;
   unsigned submissions, drains;
@@ -3593,6 +3670,7 @@ int main(int argc, char **argv) {
   /* Controls: the Devices tab holds device/analog rows, and the Keyboard and
    * Gamepad tabs are the two binding pages — the tab now drives
    * input_bind_page, which no longer lists itself as a row. */
+  CheckStickTester(renderer, surface);
   NavToSection(kSection_Controls);
   NavToTab(0);
   CHECK(SettingsOverlay_HandleKey(SDLK_Z, true, false));

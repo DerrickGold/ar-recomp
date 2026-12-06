@@ -113,8 +113,13 @@ These legacy names feed the same settings registry as the menu and
 
 `settings.ini` loads after the selected `config.ini`. It contains user-owned
 keys such as `window_scale`, `extended_aspect`, `pixel_aspect`, `audio_enabled`,
-`audio_master_volume`, `menu_scale_percent`, and `ws_sprites`. Saving settings
-rewrites this file atomically and leaves `config.ini` untouched.
+`audio_master_volume`, `settings_menu_layout`, `menu_scale_percent`, and
+`ws_sprites`. Saving settings rewrites this file atomically and leaves
+`config.ini` untouched.
+
+**Video → General → Settings menu layout** switches between **Classic** and
+**Touch** immediately. Touch works with a mouse, keyboard, or controller as
+well as a touchscreen. **Auto** picks Classic on desktop and Touch on Android.
 
 Resolution order is:
 
@@ -277,12 +282,16 @@ the animation continued, and whether clicking or switching away and back helped.
 
 The defaults follow the standard SNES-on-Xbox layout: South/East/West/North map
 to B/A/Y/X, shoulders to L/R, Menu/View to Start/Select, and D-pad to D-pad.
-The left stick also acts as the D-pad by default, with an adjustable deadzone.
-The right stick and triggers control the camera.
+The left stick also acts as the D-pad by default. **Controls → Devices** has
+separate left and right stick deadzones. The left stick uses the same deadzone
+in Action and SIM. Raise it if the angel moves or changes facing when you
+release the stick. The right stick and triggers control the camera by default.
+Open **Test sticks** on the Devices tab to see each stick’s live position
+against its deadzone. Release both sticks to check for drift. When analog
+angel movement is enabled, the ring shows its deadzone on the left stick.
 
 In simulation towns, **Analog angel movement** uses the left stick for free
-movement angles and speed proportional to its deflection. **Angel stick
-deadzone** sets its radial deadzone independently of the D-pad threshold.
+movement angles and speed proportional to its deflection.
 Movement follows the fixed map axes and does not rotate the world. The angel
 keeps four facing directions. Hold fire to keep the current facing while
 moving, and release fire to turn with the stick. The D-pad and keyboard retain

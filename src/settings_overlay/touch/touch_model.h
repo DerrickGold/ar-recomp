@@ -22,6 +22,7 @@ typedef enum OverlayTouchScreen {
   kOverlayTouchScreen_Section,   /* one section's tabs and rows */
   kOverlayTouchScreen_Decision,  /* a yes/no question or a notice */
   kOverlayTouchScreen_Details,   /* read-only long text */
+  kOverlayTouchScreen_StickTester,
   kOverlayTouchScreen_Manual,    /* the manual reader, full screen */
   kOverlayTouchScreen_Slots,     /* the save slots: SaveSlotMenu_Touch* */
   kOverlayTouchScreen_Classic,   /* no touch version: the classic menu */
@@ -58,6 +59,7 @@ typedef struct OverlayTouchRow {
 OverlayTouchScreen OverlayTouch_Screen(void);
 
 int OverlayTouch_SectionCount(void);
+int OverlayTouch_ActiveSection(void);
 bool OverlayTouch_SectionAt(int position, OverlayTouchSection *out);
 void OverlayTouch_OpenSection(int position);
 const char *OverlayTouch_SectionTitle(void);

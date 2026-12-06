@@ -2,6 +2,8 @@
 #include "settings_overlay/settings_overlay.h"
 #include "settings_overlay/layers/layer_palette.h"
 
+#include <math.h>
+#include <stdio.h>
 #include <string.h>
 
 #include "app/settings.h"
@@ -472,6 +474,50 @@ void SettingsOverlay_DrawUiText(ArRenderRectI bounds, int font_pixels, uint32_t 
 
 void SettingsOverlay_FillPixelRect(ArRenderRectI rect, uint32_t color) {
   FillPixelRect(rect.x, rect.y, rect.w, rect.h, color);
+}
+
+void SettingsOverlay_DrawStickPlot(ArRenderRectI square, const InputStickSample *sample,
+                                   uint32_t accent) {
+  if (square.w < 8 || square.h < 8) return;
+  const int x = square.x + square.w / 2;
+  const int y = square.y + square.h / 2;
+  const int dot = square.w >= 112 ? 4 : 2;
+  const int radius = (square.w < square.h ? square.w : square.h) / 2 - dot - 1;
+  const int zone = radius * sample->deadzone_percent / kPercentScale;
+  const uint32_t grid = ARGB(255, 74, 97, 117);
+  const uint32_t boundary = ARGB(255, 125, 157, 183);
+  SettingsOverlay_FillPixelRect(square, ARGB(255, 17, 25, 36));
+  FillPixelRect(x - zone, y - zone, zone * 2 + 1, zone * 2 + 1, ARGB(255, 35, 52, 68));
+  FillPixelRect(x - radius, y, radius * 2 + 1, 1, grid);
+  FillPixelRect(x, y - radius, 1, radius * 2 + 1, grid);
+  const ArRenderRectI frame = {x - zone, y - zone, zone * 2 + 1, zone * 2 + 1};
+  FillPixelRect(frame.x, frame.y, frame.w, 1, boundary);
+  FillPixelRect(frame.x, frame.y + frame.h - 1, frame.w, 1, boundary);
+  FillPixelRect(frame.x, frame.y, 1, frame.h, boundary);
+  FillPixelRect(frame.x + frame.w - 1, frame.y, 1, frame.h, boundary);
+  if (sample->radial && zone > 1) {
+    ArRenderPointF from = {(float)(x + zone), (float)y};
+    for (int i = 1; i <= 24; ++i) {
+      const float angle = i * (6.28318530718f / 24.0f);
+      const ArRenderPointF to = {x + cosf(angle) * zone, y + sinf(angle) * zone};
+      (void)ArRenderDevice_DrawLine(s_render_device, from, to, 1.0f, RenderColor(boundary),
+                                    kArRenderBlendMode_Opaque);
+      from = to;
+    }
+  }
+  if (!sample->available) return;
+  const int limit = kInputAxisMaximumMagnitude;
+  const int dx = sample->x * radius / limit;
+  const int dy = sample->y * radius / limit;
+  FillPixelRect(x + dx - dot, y + dy - dot, dot * 2 + 1, dot * 2 + 1,
+                sample->outside_deadzone ? accent : ARGB(255, 211, 225, 237));
+}
+
+void SettingsOverlay_FormatStickPosition(char *out, size_t capacity,
+                                         const InputStickSample *sample) {
+  const int x = (int)lround(sample->x * ((double)kPercentScale / kInputAxisMaximumMagnitude));
+  const int y = (int)lround(sample->y * ((double)kPercentScale / kInputAxisMaximumMagnitude));
+  snprintf(out, capacity, "X %+d%%  Y %+d%%", x, y);
 }
 
 void SettingsOverlay_DrawGameText(int x, int y, int scale, uint8_t alpha, const char *text) {

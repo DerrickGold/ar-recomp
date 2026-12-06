@@ -290,4 +290,16 @@ bool InputMap_ParseBinding(const char *text, uint32 *binding);
 int InputMap_GamepadCount(void);
 const char *InputMap_GamepadName(int slot);
 
+typedef struct InputStickSample {
+  int x, y;
+  int deadzone_percent;
+  bool available;
+  bool radial;
+  bool outside_deadzone;
+} InputStickSample;
+
+/* Raw positions stay live while gameplay input is suspended by the menu. */
+void InputMap_ObserveStickMotion(const SDL_Event *event);
+void InputMap_GetStickSamples(InputStickSample *left, InputStickSample *right);
+
 #endif  /* AR_INPUT_MAP_H */

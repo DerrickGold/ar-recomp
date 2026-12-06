@@ -36,6 +36,13 @@ typedef enum {
   kWindowMode_Count,
 } WindowMode;
 
+typedef enum {
+  kSettingsMenuLayout_Auto = 0,
+  kSettingsMenuLayout_Classic,
+  kSettingsMenuLayout_Touch,
+  kSettingsMenuLayout_Count,
+} SettingsMenuLayout;
+
 /* Present pacing. Vsync delegates cadence to the renderer; Uncapped disables
  * vsync but uses a soft 2x nominal-refresh presentation cap; Limit paces to
  * frame_limit_fps; Unlimited disables both vsync and host throttling. The
@@ -251,6 +258,7 @@ typedef enum SettingAction {
   kSettingAction_SaveApplyRestart,
   kSettingAction_RetryImportedLevel,
   kSettingAction_ReturnImportedWorld,
+  kSettingAction_TestSticks,
   kSettingAction_Count,
 } SettingAction;
 
@@ -352,6 +360,7 @@ typedef struct Settings {
   /* Absolute host-output HUD scale percent. 0 follows the game's current
    * presentation scale; 100 means one output pixel per SNES pixel vertically. */
   int hud_scale_percent;
+  int settings_menu_layout;
   /* Independent host settings-menu content scale. 0 auto-fits the complete
    * output window in 0.25x steps; 100 is one source pixel per output pixel. */
   int menu_scale_percent;
@@ -721,11 +730,10 @@ typedef struct Settings {
   int input_device;           /* InputDeviceMode: auto / keyboard / gamepad */
   int input_gamepad_slot;     /* 0 = first connected, else 1-based slot */
   int input_bind_page;        /* which class the Input category lists */
-  int input_stick_deadzone;   /* percent of full stick travel */
+  int input_stick_deadzone;   /* left stick, percent of full travel */
   bool input_stick_as_dpad;
   bool input_analog_angel;
-  int input_angel_deadzone;
-  int input_cam_deadzone;     /* percent, for the analog camera actions */
+  int input_cam_deadzone;     /* right stick, legacy settings key */
   int input_cam_sensitivity;  /* percent of the base orbit/zoom rate */
   bool input_cam_invert_y;
 } Settings;

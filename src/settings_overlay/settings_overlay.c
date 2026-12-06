@@ -280,6 +280,8 @@ static const char kSectionResetKey[] = "reset_section_defaults";
 
 static SDL_Window *s_window;      /* SDL input service only; never renders */
 static bool s_open;
+static bool s_last_touch_mode;
+static const SettingDesc *s_stick_tester;
 static bool s_host_settings_only;
 
 void SettingsOverlay_SetHostSettingsOnly(bool enabled) {
@@ -889,6 +891,11 @@ static void CommitEditing(void) {
 static void InvokeSelectedAction(void) {
   const SettingDesc *desc = SelectedDesc();
   if (!desc || desc->type != kSettingType_Action) return;
+  if (desc->action == kSettingAction_TestSticks) {
+    s_stick_tester = desc;
+    s_status[0] = 0;
+    return;
+  }
   if(SaveSlotMenu_ConfirmEditorAction(desc))return;
   bool success=Settings_InvokeAction(desc);
   if(success && SaveSlotMenu_Active())s_status[0]=0;
@@ -1152,10 +1159,23 @@ void SettingsOverlay_Refresh(void) {
   if (ActiveTabIsRegional())
     RegionalMenu_Refresh();
   RebuildRegistryMenuRows();
+  /* Hotplug adds or removes the Gamepad row above the tester. */
+  if (s_stick_tester && SelectedDesc() != s_stick_tester) {
+    for (int i = 0; i < RegistryMenuRowCount(); ++i) {
+      if (RegistryMenuRowAt(i).desc != s_stick_tester) continue;
+      s_row = i;
+      break;
+    }
+  }
   EnsureSelectedNavVisible();
   EnsureSelectedRowVisible();
   SkipUnselectableRow();
   EnsureSelectedRowVisible();
+  const bool touch = SettingsOverlay_TouchMode();
+  if (s_last_touch_mode != touch) {
+    s_last_touch_mode = touch;
+    TouchMenu_Reset(touch);
+  }
 }
 
 static void MoveRow(int direction) {
@@ -1254,6 +1274,7 @@ void SettingsOverlay_Destroy(void) {
   SettingsOverlayWidgets_Destroy();
   s_window = NULL;
   s_open = false;
+  s_stick_tester = NULL;
   s_host_settings_only = false;
   memset(&s_decision, 0, sizeof(s_decision));
   memset(&s_details, 0, sizeof(s_details));
@@ -1267,9 +1288,17 @@ bool SettingsOverlay_IsOpen(void) {
   return s_open;
 }
 
+bool SettingsOverlay_TryDismissStickTester(void) {
+  if (!s_stick_tester) return false;
+  SettingsOverlay_Refresh();
+  s_stick_tester = NULL;
+  return true;
+}
+
 void SettingsOverlay_Open(void) {
   if (s_decision.result == kOverlayDecision_Pending) return;
   s_details.open = false;
+  s_stick_tester = NULL;
   RegionalMenu_Open();
   s_menu_input_device = InputMap_GameInputClass();
   StopEditing();
@@ -1278,7 +1307,8 @@ void SettingsOverlay_Open(void) {
   s_capture_desc = NULL;
   s_submenu_open = false;
   s_open = true;
-  TouchMenu_Reset();
+  s_last_touch_mode = SettingsOverlay_TouchMode();
+  TouchMenu_Reset(false);
   SettingsOverlay_Refresh();
   s_status[0] = 0;
   RuntimeLog_Printf("[settings-menu] opened\n");
@@ -1289,6 +1319,7 @@ void SettingsOverlay_Close(void) {
   SaveSlotMenu_Close();
   s_status[0] = 0;
   s_details.open = false;
+  s_stick_tester = NULL;
   RegionalMenu_Close();
   if (s_decision.result == kOverlayDecision_Pending)
     s_decision.result = kOverlayDecision_Cancelled;
@@ -1302,7 +1333,7 @@ void SettingsOverlay_Close(void) {
   s_capture_desc = NULL;
   s_submenu_open = false;
   SettingsOverlayPalette_Close();
-  TouchMenu_Reset();
+  TouchMenu_Reset(false);
   s_open = false;
   RuntimeLog_Printf("[settings-menu] closed\n");
 }
@@ -1459,6 +1490,11 @@ static bool ApplySaveSlotNavResult(SaveSlotMenuNavResult result) {
 }
 
 static void ApplyMenuNav(MenuNav nav, bool repeat) {
+  if (s_stick_tester) {
+    if (!repeat && (nav == kMenuNav_Back || nav == kMenuNav_Close || nav == kMenuNav_Confirm))
+      (void)SettingsOverlay_TryDismissStickTester();
+    return;
+  }
   if (s_details.open) {
     const int page = s_details.visible_lines > 1 ? s_details.visible_lines - 1 : 1;
     const int last = s_details.total_lines > s_details.visible_lines
@@ -1604,6 +1640,9 @@ bool SettingsOverlay_HandleGamepadEvent(const SDL_Event *event) {
   InputAction action;
   bool pressed = false;
   if (!InputMap_ActionForEvent(event, &action, &pressed)) return true;
+  /* Track binding edges, but never apply actions driven by a stick under test. */
+  if (s_stick_tester && event->type == SDL_EVENT_GAMEPAD_AXIS_MOTION &&
+      event->gaxis.axis <= SDL_GAMEPAD_AXIS_RIGHTY) return true;
   /* This dispatch is pad-sourced; a held value is released by the button/stick
    * edge, not a keyboard key. */
   s_input_key = 0;
@@ -1616,7 +1655,6 @@ bool SettingsOverlay_HandleGamepadEvent(const SDL_Event *event) {
   }
 
   s_menu_input_device = kInputClass_Gamepad;
-  TouchMenu_NoteNavInput();
 
   /* A text-entry field cannot be typed into with a pad; the two edge cases
    * that still make sense there are commit and cancel. */
@@ -1627,7 +1665,8 @@ bool SettingsOverlay_HandleGamepadEvent(const SDL_Event *event) {
   }
 
   MenuNav nav;
-  if (OverlayMenuInput_ActionNav(action, &nav)) ApplyMenuNav(nav, false);
+  if (OverlayMenuInput_ActionNav(action, &nav) && !TouchMenu_BeginNavInput())
+    ApplyMenuNav(nav, false);
   return true;
 }
 
@@ -1651,7 +1690,6 @@ bool SettingsOverlay_HandleKey(SDL_Keycode key, bool pressed, bool repeat) {
    * same key coming up. */
   s_input_key = key;
   s_menu_input_device = kInputClass_Keyboard;
-  if (!s_editing) TouchMenu_NoteNavInput();
   /* Capture is fed raw events by HostInput_HandleEvent (SettingsOverlay_HandleCaptureEvent)
    * because a scancode, not a keycode, is what gets bound. */
   if (s_capture_desc) return true;
@@ -1682,7 +1720,8 @@ bool SettingsOverlay_HandleKey(SDL_Keycode key, bool pressed, bool repeat) {
   }
 
   MenuNav nav;
-  if (OverlayMenuInput_KeyNav(key, &nav)) ApplyMenuNav(nav, repeat);
+  if (OverlayMenuInput_KeyNav(key, &nav) && !TouchMenu_BeginNavInput())
+    ApplyMenuNav(nav, repeat);
   return true;
 }
 
@@ -1790,6 +1829,58 @@ static void DrawDetails(const MenuLayout *layout) {
   AddMenuHint(&hints, back, Ui("overlay.hint.back"));
   DrawMenuHints(layout, x + 16, y + height - 17 - kSmallLineHeight, width - 32,
                 &hints, kSteelBlue, kMutedText);
+}
+
+static void StickTesterDoneHint(char *out, int capacity) {
+  if (SettingsOverlay_MenuInputDevice() == kInputClass_Gamepad) {
+    const InputAction actions[] = {kInputAction_B, kInputAction_A, kInputAction_Menu,
+                                   kInputAction_Start};
+    for (size_t i = 0; i < SDL_arraysize(actions); ++i) {
+      const uint32_t binding = g_settings.input_bind[kInputClass_Gamepad][actions[i]];
+      if (INPUT_BIND_KIND(binding) == kInputBind_PadAxis &&
+          INPUT_BIND_CODE(binding) <= SDL_GAMEPAD_AXIS_RIGHTY) continue;
+      if (InputMap_ActionHintForDevice(out, capacity, actions[i], kInputClass_Gamepad)) return;
+    }
+  }
+  OverlayMenuInput_Hint(out, capacity, kMenuNav_Close, kInputClass_Keyboard);
+}
+
+static void DrawStickTester(const MenuLayout *layout) {
+  const int width = 304, height = 184;
+  const int x = (layout->logical_width - width) / 2;
+  const int y = (layout->logical_height - height) / 2;
+  const int plot_size = 88;
+  FillLogicalRect(layout, 0, 0, layout->logical_width, layout->logical_height, ARGB(180, 0, 0, 0));
+  DrawDialogPanel(layout, x, y, width, height);
+  DrawSmallText(layout, x + 16, y + 12, Ui("setting.input_test_sticks.label"), kGameGold);
+
+  InputStickSample samples[2];
+  InputMap_GetStickSamples(&samples[0], &samples[1]);
+  for (int i = 0; i < 2; ++i) {
+    const InputStickSample *sample = &samples[i];
+    const int column = x + 16 + i * (width / 2 - 8);
+    char label[96], position[32];
+    snprintf(label, sizeof(label), "%s  %d%%",
+             Ui(i == 0 ? "overlay.stick_tester.left" : "overlay.stick_tester.right"),
+             sample->deadzone_percent);
+    DrawSmallText(layout, column, y + 28, label, kSteelBlue);
+    SettingsOverlay_DrawStickPlot(LogicalRect(layout, column, y + 40, plot_size, plot_size),
+                                  sample, kGameGold);
+    SettingsOverlay_FormatStickPosition(position, sizeof(position), sample);
+    DrawSmallText(layout, column, y + 132,
+                  sample->available ? position : Ui("overlay.stick_tester.unavailable"), kSteelBlue);
+  }
+  const char *help = !samples[0].available && !samples[1].available
+      ? Ui("overlay.stick_tester.connect")
+      : samples[0].radial && samples[0].available ? Ui("overlay.stick_tester.angel_ring") : "";
+  DrawWrappedSmallText(layout, x + 16, y + 145, help, (width - 32) / kDebugGlyphWidth,
+                       2, kMutedText);
+
+  char done[64];
+  StickTesterDoneHint(done, sizeof(done));
+  MenuHints hints = {0};
+  AddMenuHint(&hints, done, Ui("overlay.touch.done"));
+  DrawMenuHints(layout, x + 16, y + 166, width - 32, &hints, kSteelBlue, kMutedText);
 }
 
 
@@ -2429,7 +2520,7 @@ static void RenderMenu(ArRenderRectI game_viewport, bool preparing_voxel) {
    * of text wants the window, not the letterboxed 4:3 area the game sits in. */
   if (ManualIsOpen() && s_manual_hooks.render) {
     /* The touch menu draws it full-window, with its own buttons. */
-    if (s_touch_mode && TouchMenu_Render(s_window, output_width, output_height)) return;
+    if (s_last_touch_mode && TouchMenu_Render(s_window, output_width, output_height)) return;
     s_manual_hooks.render(
         (ArRenderRectI){ 0, 0, output_width, output_height });
     return;
@@ -2445,7 +2536,7 @@ static void RenderMenu(ArRenderRectI game_viewport, bool preparing_voxel) {
   if (s_match_game_scale_percent > kMatchGameMaximumScalePercent)
     s_match_game_scale_percent = kMatchGameMaximumScalePercent;
 
-  if (s_touch_mode && TouchMenu_Render(s_window, output_width, output_height)) return;
+  if (s_last_touch_mode && TouchMenu_Render(s_window, output_width, output_height)) return;
 
   MenuLayout layout = BuildLayout(output_width, output_height);
   if (s_decision.result == kOverlayDecision_Pending) {
@@ -2459,6 +2550,7 @@ static void RenderMenu(ArRenderRectI game_viewport, bool preparing_voxel) {
   }
   if(SaveSlotMenu_Active() || SaveSlotMenu_DecisionActive()){SaveSlotMenu_Draw(&layout);return;}
   DrawMenu(&layout, preparing_voxel);
+  if (s_stick_tester) DrawStickTester(&layout);
   SettingsOverlayPalette_Draw(&layout);
 }
 

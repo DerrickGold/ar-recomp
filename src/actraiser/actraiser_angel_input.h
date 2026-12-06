@@ -8,8 +8,6 @@
 
 enum {
   kAngelStickScale = 16383,
-  kAngelDeadzoneDefaultPercent = 12,
-  kAngelDeadzoneMaximumPercent = 60,
 };
 #define AR_ANGEL_STICK_ENABLED UINT32_C(0x80000000)
 

@@ -151,7 +151,7 @@ static void TestDefaultsAndMetadata(void) {
   CHECK(g_settings.audio_dialog_blip);
   CHECK(g_settings.turbo_multiplier == 8);
   CHECK(g_settings.input_analog_angel);
-  CHECK(g_settings.input_angel_deadzone == kAngelDeadzoneDefaultPercent);
+  CHECK(g_settings.input_stick_deadzone == kInputStickDeadzoneDefaultPercent);
   CHECK(g_settings.warp_target == 0x0101);
   CHECK(!g_settings.scene_inspector);
   CHECK(!g_settings.sim3d_mode);
@@ -1065,6 +1065,15 @@ static void TestMutationApi(void) {
   CHECK(Settings_SetText(menu_scale, "Auto") == kSettingChange_Applied);
   CHECK(g_settings.menu_scale_percent == 0);
 
+  const SettingDesc *menu_layout = Settings_Find("settings_menu_layout");
+  CHECK(g_settings.settings_menu_layout == kSettingsMenuLayout_Auto);
+  CHECK(Settings_SetText(menu_layout, "Touch") == kSettingChange_Applied);
+  CHECK(g_settings.settings_menu_layout == kSettingsMenuLayout_Touch);
+  Settings_FormatValue(menu_layout, hud_value, sizeof(hud_value));
+  CHECK(!strcmp(hud_value, "Touch"));
+  CHECK(Settings_Reset(menu_layout) == kSettingChange_Applied);
+  CHECK(g_settings.settings_menu_layout == kSettingsMenuLayout_Auto);
+
   const SettingDesc *volume = Settings_Find("audio_master_volume");
   const SettingDesc *music_volume = Settings_Find("audio_music_volume");
   const SettingDesc *sfx_volume = Settings_Find("audio_sfx_volume");
@@ -1587,7 +1596,17 @@ static void TestAnalogAngelInput(void) {
   event.gaxis.value = 1000;
   InputMap_HandleEvent(&event);
   CHECK(InputMap_AnalogAngel() == AR_ANGEL_STICK_ENABLED);
-  event.gaxis.value = 5000; /* Analog motion below the digital stick threshold. */
+  CHECK(Settings_SetText(Settings_Find("input_stick_deadzone"), "25") == kSettingChange_Applied);
+  event.gaxis.value = 7100; /* A release spike observed on the Fire's Xbox pad. */
+  InputMap_HandleEvent(&event);
+  CHECK(InputMap_AnalogAngel() == AR_ANGEL_STICK_ENABLED);
+  CHECK(InputMap_State() == 0);
+  g_settings.input_stick_as_dpad = false;
+  event.gaxis.value = 6500;
+  InputMap_HandleEvent(&event);
+  event.gaxis.axis = SDL_GAMEPAD_AXIS_LEFTY;
+  /* The radial deadzone accepts diagonal analog movement before either
+   * component would count as a digital direction. */
   InputMap_HandleEvent(&event);
   CHECK(InputMap_AnalogAngel() != AR_ANGEL_STICK_ENABLED);
   CHECK(InputMap_State() == 0);
@@ -1605,9 +1624,13 @@ static void TestAnalogAngelInput(void) {
   g_settings.input_device = kInputDevice_Keyboard;
   CHECK(InputMap_AnalogAngel() == 0);
   g_settings.input_device = kInputDevice_Gamepad;
+  g_settings.input_stick_as_dpad = true;
+  event.gaxis.value = 0;
+  InputMap_HandleEvent(&event);
+  event.gaxis.axis = SDL_GAMEPAD_AXIS_LEFTX;
   event.gaxis.value = 32767;
   InputMap_HandleEvent(&event);
-  CHECK(InputMap_AnalogAngel() == ActRaiserAngel_EncodeStick(32767, 0, 12));
+  CHECK(InputMap_AnalogAngel() == ActRaiserAngel_EncodeStick(32767, 0, 25));
   event.type = SDL_EVENT_GAMEPAD_BUTTON_DOWN;
   event.gbutton.which = id;
   event.gbutton.button = SDL_GAMEPAD_BUTTON_DPAD_LEFT;
@@ -1619,12 +1642,11 @@ static void TestAnalogAngelInput(void) {
   InputMap_SetAngelControlsActive(true);
   event.type = SDL_EVENT_GAMEPAD_BUTTON_UP;
   InputMap_HandleEvent(&event);
-  CHECK(InputMap_AnalogAngel() == ActRaiserAngel_EncodeStick(32767, 0, 12));
+  CHECK(InputMap_AnalogAngel() == ActRaiserAngel_EncodeStick(32767, 0, 25));
   CHECK(Settings_SetText(Settings_Find("input_analog_angel"), "Off") == kSettingChange_Applied);
   CHECK(InputMap_AnalogAngel() == 0);
   CHECK(InputMap_State() == (1u << kInputAction_Right));
-  CHECK(Settings_SetText(Settings_Find("input_angel_deadzone"), "30") == kSettingChange_Applied);
-  CHECK(g_settings.input_angel_deadzone == 30);
+  CHECK(Settings_Find("input_angel_deadzone") == NULL);
   InputMap_Clear();
   CHECK(InputMap_State() == 0);
   event.type = SDL_EVENT_GAMEPAD_REMOVED;
@@ -1634,6 +1656,20 @@ static void TestAnalogAngelInput(void) {
   InputMap_Shutdown();
   SDL_DetachVirtualJoystick(id);
   SDL_QuitSubSystem(SDL_INIT_GAMEPAD);
+}
+
+static void TestStickDeadzoneCompatibility(void) {
+  const char *path = "actraiser-stick-deadzone-test.ini";
+  CHECK(WriteTextFile(path, "input_angel_deadzone = 25\n"));
+  Settings_InitWithFile(path);
+  CHECK(g_settings.input_stick_deadzone == 25);
+  CHECK(WriteTextFile(path, "input_stick_deadzone = 30\ninput_angel_deadzone = 15\n"));
+  Settings_InitWithFile(path);
+  CHECK(g_settings.input_stick_deadzone == 30);
+  CHECK(Settings_Save(path));
+  CHECK(FileContains(path, "input_stick_deadzone = 30"));
+  CHECK(!FileContains(path, "input_angel_deadzone"));
+  remove(path);
 }
 
 static void TestSteamDeckInputPolicy(void) {
@@ -3153,6 +3189,7 @@ int main(int argc, char **argv) {
   TestInputHintDeviceRetention();
   TestTwinStickBindings();
   TestAnalogAngelInput();
+  TestStickDeadzoneCompatibility();
   TestSteamDeckInputPolicy();
   TestHardwareCapabilities();
   TestGpuBackendChoice();

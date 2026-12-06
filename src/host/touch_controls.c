@@ -124,12 +124,15 @@ void TouchControls_Shutdown(void) {
   s_output = (ArRenderExtentI){0};
 }
 
-bool TouchControls_IsMenuEvent(const SDL_Event *event) {
+bool TouchControls_IsButtonEvent(const SDL_Event *event) {
   return event && s_gamepad_id &&
       (event->type == SDL_EVENT_GAMEPAD_BUTTON_DOWN ||
        event->type == SDL_EVENT_GAMEPAD_BUTTON_UP) &&
-      event->gbutton.which == s_gamepad_id &&
-      event->gbutton.button == kTouchMenuButton;
+      event->gbutton.which == s_gamepad_id;
+}
+
+bool TouchControls_IsMenuEvent(const SDL_Event *event) {
+  return TouchControls_IsButtonEvent(event) && event->gbutton.button == kTouchMenuButton;
 }
 
 static void ComputeLayout(float w, float h, Layout *l) {

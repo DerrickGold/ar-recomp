@@ -255,13 +255,16 @@ a different computer requires uninstalling first, which **deletes your saves**
   or gesture does the same, stepping back out of the menu. Each press of a
   touch button gives a short tap of vibration; turn it off with the phone's
   own touch feedback setting.
-- **The settings menu** is laid out for touch, like a phone's own settings,
-  in either orientation. Tap a section, then tap a setting: switches flip on
+- **The settings menu** uses the Touch layout by default in either orientation.
+  Use **Video → General → Settings menu layout** to switch to **Classic**.
+  The change applies immediately. Use a controller, keyboard, or the on-screen
+  gamepad to navigate Classic and switch back from the same row.
+  In Touch, tap a section, then tap a setting: switches flip on
   a tap, and other settings open a list or a slider at the bottom of the
   screen. Long-press a setting to get **Default**. Drag to scroll. A
   connected controller or keyboard can drive it too. **Back**
-  closes a list first, then the page, then the menu. While the menu is open the
-  touch controls hide. The exception is rebinding a gamepad button with no
+  closes a list first, then the page, then the menu. The Touch layout hides
+  the on-screen gamepad. When rebinding a gamepad button with no
   controller connected: the controls come back so you can tap the button to
   use.
 - **Saves** lists your ten slots as cards. Tap one to see its summary and

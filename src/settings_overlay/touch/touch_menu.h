@@ -13,9 +13,10 @@
  * current target; `window` may be NULL (tests). */
 bool TouchMenu_Render(SDL_Window *window, int output_width, int output_height);
 /* Forget sheets, scrolling and the pointer: the overlay opened or closed. */
-void TouchMenu_Reset(void);
-/* A key or pad drove the menu: show its focus and keep it in view. */
-void TouchMenu_NoteNavInput(void);
+void TouchMenu_Reset(bool focus_selection);
+/* Show controller or keyboard focus. Returns true when the input dismisses
+ * a pointer-operated sheet. */
+bool TouchMenu_BeginNavInput(void);
 
 /* Test seam: the centre of a target drawn last frame, normalized to the
  * window. `what` names its kind ("row", "option", "back", ...); `index`

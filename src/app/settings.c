@@ -98,6 +98,7 @@ static const char *const kLocalizationContentLabels[] = {
   "Native US", "Configured pack",
 };
 static const char *const kInterfaceLanguageLabels[] = {"en", "fr", "de", "ja"};
+static const char *const kSettingsMenuLayoutLabels[] = {"Auto", "Classic", "Touch"};
 static const char *const kCrtResolutionLabels[kCrtResolution_Count] = {
   "Match game", "Native", "480p", "540p", "720p", "800p", "900p",
   "1080p", "1440p", "2160p",
@@ -1451,8 +1452,14 @@ const SettingDesc g_setting_descs[] = {
     kSettingType_Int, kApply_Passive, kSettingCat_Display,
     &g_settings.hud_scale_percent, 0, 0, 400, 25, false, NULL, 0,
     NULL, NULL, ParseHudScale, FormatHudScale },
+  { "settings_menu_layout", NULL, "Settings menu layout",
+    "Auto uses Touch on Android and Classic on desktop. Changes apply immediately.",
+    kSettingType_Enum, kApply_Passive, kSettingCat_Display,
+    &g_settings.settings_menu_layout, kSettingsMenuLayout_Auto, 0,
+    kSettingsMenuLayout_Count - 1, 1, false,
+    kSettingsMenuLayoutLabels, kSettingsMenuLayout_Count },
   { "menu_scale_percent", "AR_MENU_SCALE", "Menu output scale",
-    "Resize the settings menu. Auto fits the menu to the window.",
+    "Resize the Classic settings menu. Auto fits it to the window.",
     kSettingType_Int, kApply_Passive, kSettingCat_Display,
     &g_settings.menu_scale_percent, 0, 0, 800, 25, false, NULL, 0,
     NULL, NULL, ParseMenuScale, FormatMenuScale },
@@ -2450,9 +2457,9 @@ const SettingDesc g_setting_descs[] = {
                "Use the left stick as well as the D-Pad for directions. Useful on Steam "
                "Deck.",
                kSettingCat_Input, 1, false, NULL, NULL),
-  INT_SETTING(input_stick_deadzone, NULL, "Stick deadzone",
-              "Set how far you must move the left stick before it counts as a D-Pad "
-              "direction, as a percentage of full travel.",
+  INT_SETTING(input_stick_deadzone, NULL, "Left stick deadzone",
+              "Set how far the left stick must move before it registers in action stages "
+              "and simulation towns. Raise this if movement or facing changes when you release it.",
               kSettingCat_Input,
               kInputStickDeadzoneDefaultPercent,
               kInputStickDeadzoneMinimumPercent,
@@ -2462,21 +2469,19 @@ const SettingDesc g_setting_descs[] = {
                "keep facing the same way and release it to turn. Movement follows the map "
                "axes. Recordings and replays use digital controls.",
                kSettingCat_Input, 1, false, NULL, NULL),
-  INT_SETTING(input_angel_deadzone, NULL, "Angel stick deadzone",
-              "Set how far you must move the left stick from its center before the angel "
-              "moves, as a percentage of full travel.",
-              kSettingCat_Input, kAngelDeadzoneDefaultPercent, 0,
-              kAngelDeadzoneMaximumPercent, NULL, NULL),
   INT_SETTING(input_cam_sensitivity, NULL, "Camera sensitivity",
               "Set how fast the camera stick orbits and zooms in the diorama and 3D towns.",
               kSettingCat_Input, 100, 10, 400, NULL, NULL),
-  INT_SETTING(input_cam_deadzone, NULL, "Camera stick deadzone",
-              "Set how far you must move the camera stick before the view moves. Lower "
-              "values respond to smaller nudges.",
+  INT_SETTING(input_cam_deadzone, NULL, "Right stick deadzone",
+              "Set how far the right stick must move before it registers. The default "
+              "right-stick bindings control the camera.",
               kSettingCat_Input,
               kInputCameraDeadzoneDefaultPercent,
               kInputCameraDeadzoneMinimumPercent,
               kInputCameraDeadzoneMaximumPercent, NULL, NULL),
+  ACTION_SETTING("input_test_sticks", kSettingAction_TestSticks, kSettingCat_Input,
+                 NULL, false, "Test sticks",
+                 "See live stick positions and compare them with your deadzones."),
   BOOL_SETTING(input_cam_invert_y, NULL, "Invert camera Y",
                "Push the camera stick up to tilt the view down.",
                kSettingCat_Input, 0, false, NULL, NULL),
@@ -3720,6 +3725,8 @@ static bool Settings_LoadInternal(const char *path, bool boot, int rank,
   bool moonjump_toggle_seen = false;
   bool legacy_moonjump_speed_seen = false;
   bool legacy_moonjump_enabled = false;
+  bool stick_deadzone_seen = false;
+  long legacy_stick_deadzone = -1;
   char line[kSettingsIniLineCapacity];
   int line_number = 0;
   while (fgets(line, sizeof(line), file)) {
@@ -3744,6 +3751,12 @@ static bool Settings_LoadInternal(const char *path, bool boot, int rank,
      * now follows environmental effects; its old flag must not override them. */
     if (!strcmp(key, "cheat_moonjump_button") ||
         !strcmp(key, "death_heim_final_battle")) continue;
+    if (!strcmp(key, "input_angel_deadzone")) {
+      char *end = NULL;
+      const long parsed = strtol(value, &end, 0);
+      if (end != value && !*end && parsed >= 0) legacy_stick_deadzone = parsed;
+      continue;
+    }
 
     if (!strcmp(key, "cheat_moonjump")) {
       moonjump_toggle_seen = true;
@@ -3771,6 +3784,8 @@ static bool Settings_LoadInternal(const char *path, bool boot, int rank,
     bool applied = boot
         ? ApplyBootLayerValue(desc, value, rank, false)
         : Settings_SetText(desc, value) != kSettingChange_Rejected;
+    if (applied && desc->field == &g_settings.input_stick_deadzone)
+      stick_deadzone_seen = true;
     if (!applied) {
       RuntimeLog_Printf("[settings] %s:%d: invalid value '%s' for %s\n",
               path, line_number, value, key);
@@ -3782,6 +3797,8 @@ static bool Settings_LoadInternal(const char *path, bool boot, int rank,
   if (!moonjump_toggle_seen && legacy_moonjump_speed_seen)
     Settings_SetLong(Settings_Find("cheat_moonjump"),
                      legacy_moonjump_enabled);
+  if (!stick_deadzone_seen && legacy_stick_deadzone >= 0)
+    Settings_SetLong(Settings_Find("input_stick_deadzone"), legacy_stick_deadzone);
   return success;
 }
 

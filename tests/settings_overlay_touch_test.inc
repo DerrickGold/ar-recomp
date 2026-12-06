@@ -208,6 +208,47 @@ static bool TouchScrollTo(const char *what, int index) {
   return TouchTarget(what, index, NULL, NULL);
 }
 
+static void CheckMenuLayoutSwitch(void) {
+  CHECK(TouchOpenSection("overlay.section.video"));
+  OverlayTouch_SelectTab(0);
+  TouchFrame();
+  int index = -1;
+  for (int i = 0; i < OverlayTouch_RowCount(); ++i) {
+    OverlayTouchRow row;
+    if (OverlayTouch_RowAt(i, &row) && row.desc && !strcmp(row.desc->key, "settings_menu_layout"))
+      index = i;
+  }
+  CHECK(index >= 0 && TouchScrollTo("row", index));
+  CHECK(TouchTap("row", index));
+  CHECK(TouchTap("option", kSettingsMenuLayout_Classic));
+  CHECK(g_settings.settings_menu_layout == kSettingsMenuLayout_Classic);
+  CHECK(!SettingsOverlay_TouchOwnsScreen());
+  CHECK(SettingsOverlay_TouchWantsControls());
+  CHECK(!strcmp(SettingsOverlay_SelectedKey(), "settings_menu_layout"));
+  CHECK(SettingsOverlay_HandleKey(SDLK_RIGHT, true, false));
+  TouchFrame();
+  CHECK(g_settings.settings_menu_layout == kSettingsMenuLayout_Touch);
+  CHECK(SettingsOverlay_TouchOwnsScreen() && !SettingsOverlay_TouchWantsControls());
+  CHECK(!strcmp(SettingsOverlay_SelectedKey(), "settings_menu_layout"));
+  CHECK(TouchTap("row", index));
+  CHECK(TouchTap("option", kSettingsMenuLayout_Auto));
+  CHECK(g_settings.settings_menu_layout == kSettingsMenuLayout_Auto);
+  CHECK(SettingsOverlay_TouchOwnsScreen()); /* Android default. */
+
+  SettingsOverlay_SetDefaultTouchMode(false);
+  TouchFrame();
+  CHECK(!SettingsOverlay_TouchOwnsScreen()); /* Desktop default. */
+  CHECK(SettingsOverlay_HandleKey(SDLK_LEFT, true, false));
+  TouchFrame();
+  CHECK(g_settings.settings_menu_layout == kSettingsMenuLayout_Touch);
+  CHECK(SettingsOverlay_TouchOwnsScreen());
+  CHECK(!strcmp(SettingsOverlay_SelectedKey(), "settings_menu_layout"));
+  CHECK(TouchTap("row", index));
+  CHECK(TouchTap("option", kSettingsMenuLayout_Auto));
+  CHECK(!SettingsOverlay_TouchOwnsScreen());
+  SettingsOverlay_SetDefaultTouchMode(true);
+}
+
 /* The setup row whose label starts the catalog text of `key` (touch rows
  * drop a trailing "..."), or -1. */
 static int TouchSlotRow(const char *key) {
@@ -371,7 +412,7 @@ static void CheckTouchMenuAt(const uint8_t *rom, size_t rom_size, int width, int
   CHECK(ArSdlRenderBackend_Bind(&device, &backend, renderer));
   CHECK(SettingsOverlay_Init(&device, NULL, rom, rom_size));
   s_touch_viewport = (ArRenderRectI){0, 0, width, height};
-  SettingsOverlay_SetTouchMode(true);
+  SettingsOverlay_SetDefaultTouchMode(true);
   SettingsOverlay_SetTouchDensityForTest(2.75f);
 
   SettingsOverlay_Open();
@@ -386,6 +427,28 @@ static void CheckTouchMenuAt(const uint8_t *rom, size_t rom_size, int width, int
     CHECK(SDL_ReadSurfacePixel(surface, width - 2, height - 2, &r, &g, &b, &a));
     CHECK(r == 12 && g == 16 && b == 24);
   }
+
+  CHECK(TouchOpenSection("overlay.section.controls"));
+  OverlayTouch_SelectTab(0);
+  TouchFrame();
+  int tester = -1;
+  for (int i = 0; i < OverlayTouch_RowCount(); ++i) {
+    OverlayTouchRow row;
+    if (OverlayTouch_RowAt(i, &row) && row.desc && !strcmp(row.desc->key, "input_test_sticks"))
+      tester = i;
+  }
+  CHECK(tester >= 0 && TouchScrollTo("row", tester) && TouchTap("row", tester));
+  CHECK(OverlayTouch_Screen() == kOverlayTouchScreen_StickTester);
+  CHECK(!TouchTarget("row", tester, NULL, NULL));
+  CHECK(TouchTap("stick-done", 0));
+  CHECK(OverlayTouch_Screen() == kOverlayTouchScreen_Section);
+  CHECK(!strcmp(SettingsOverlay_SelectedKey(), "input_test_sticks"));
+  CHECK(TouchTap("row", tester));
+  CHECK(SettingsOverlay_TouchBack());
+  CHECK(OverlayTouch_Screen() == kOverlayTouchScreen_Section);
+  SettingsOverlay_Close();
+  SettingsOverlay_Open();
+  TouchFrame();
 
   /* A bool row toggles on tap, and back. */
   CHECK(TouchOpenSection("overlay.section.audio"));
@@ -508,7 +571,11 @@ static void CheckTouchMenuAt(const uint8_t *rom, size_t rom_size, int width, int
   CHECK(!SettingsOverlay_IsOpen());
   CHECK(!SettingsOverlay_TouchOwnsScreen());
 
-  SettingsOverlay_SetTouchMode(false);
+  SettingsOverlay_Open();
+  TouchFrame();
+  CheckMenuLayoutSwitch();
+  SettingsOverlay_Close();
+  SettingsOverlay_SetDefaultTouchMode(false);
   SettingsOverlay_SetTouchDensityForTest(0.0f);
   SettingsOverlay_Destroy();
   ArRenderDevice_Reset(&device);

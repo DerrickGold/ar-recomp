@@ -415,6 +415,8 @@ static bool IsHostHotkey(SDL_Keycode key) {
 static void HandleKeyDown(const SDL_Event *event, bool imported) {
   if (SettingsOverlay_HandleCaptureEvent(event))
     return;
+  if (event->key.key == SDLK_ESCAPE && !event->key.repeat &&
+      SettingsOverlay_TryDismissStickTester()) return;
   /* A soft keyboard's Backspace and Enter arrive as keys. While the touch
    * menu edits text they belong to the field, whatever device is active. */
   if (SettingsOverlay_TouchMode() && SettingsOverlay_IsEditing()) {
@@ -700,10 +702,10 @@ static bool RouteFingerToMenu(const SDL_Event *event) {
   return true;
 }
 
-/* AR_TOUCH_MENU on a desktop: the left mouse button stands in for a finger. */
+/* In the Touch layout the left mouse button stands in for a finger. */
 static bool RouteMouseToMenu(const SDL_Event *event) {
   static bool s_mouse_down;
-  if (!SettingsOverlay_TouchMode() || !event || !g_window) return false;
+  if (!event || !g_window) return false;
   if (event->type == SDL_EVENT_MOUSE_BUTTON_DOWN || event->type == SDL_EVENT_MOUSE_BUTTON_UP) {
     if (event->button.which == SDL_TOUCH_MOUSEID || event->button.button != SDL_BUTTON_LEFT)
       return false;
@@ -795,12 +797,11 @@ static bool HandleEvent(const SDL_Event *event, InputScene scene) {
     case SDL_EVENT_GAMEPAD_BUTTON_DOWN:
     case SDL_EVENT_GAMEPAD_BUTTON_UP:
     case SDL_EVENT_GAMEPAD_AXIS_MOTION:
-      if (SettingsOverlay_IsOpen() &&
-          SettingsOverlay_HandleCaptureEvent(event))
-        break;
-
       if (SettingsOverlay_IsOpen()) {
-        if (HostInput_MenuGamepadIsActive())
+        InputMap_ObserveStickMotion(event);
+        if (SettingsOverlay_HandleCaptureEvent(event)) break;
+        if (HostInput_MenuGamepadIsActive() ||
+            (SettingsOverlay_TouchWantsControls() && TouchControls_IsButtonEvent(event)))
           (void)SettingsOverlay_HandleGamepadEvent(event);
         break;
       }

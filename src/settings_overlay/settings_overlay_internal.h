@@ -9,6 +9,7 @@
 #include <stdint.h>
 #include <SDL3/SDL.h>
 
+#include "app/input_map.h"
 #include "render/render_device.h"
 #include "settings_overlay/menu_input.h"
 #include "settings_overlay/settings_overlay.h"
@@ -87,6 +88,10 @@ int SettingsOverlay_MeasureUiText(int font_pixels, const char *text, size_t byte
 void SettingsOverlay_DrawUiText(ArRenderRectI bounds, int font_pixels, uint32_t color,
                                 ArUiTextAlignment alignment, const char *text, size_t bytes);
 void SettingsOverlay_FillPixelRect(ArRenderRectI rect, uint32_t color);
+void SettingsOverlay_DrawStickPlot(ArRenderRectI square, const InputStickSample *sample,
+                                   uint32_t accent);
+void SettingsOverlay_FormatStickPosition(char *out, size_t capacity,
+                                         const InputStickSample *sample);
 
 /* Shared menu/modal drawing vocabulary. */
 extern const uint32_t kSteelBlue, kSelectYellow, kGameGold, kMutedText;

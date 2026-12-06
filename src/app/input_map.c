@@ -28,6 +28,8 @@ typedef struct {
   SDL_JoystickID id;
   SDL_Gamepad *pad;
   char name[64];
+  int16_t stick_axes[SDL_GAMEPAD_AXIS_RIGHTY + 1];
+  bool has_left_stick, has_right_stick;
 } GamepadSlot;
 
 static GamepadSlot s_pads[kMaxGamepads];
@@ -38,7 +40,7 @@ static SDL_AtomicInt s_gamepad_event;
 static bool s_watching_gamepads;
 static _Thread_local struct {
   SDL_JoystickID id;
-  int event, deadzone;
+  int event, left_deadzone, right_deadzone;
   bool active;
 } s_physical_activity;
 
@@ -154,22 +156,17 @@ static int SlotForJoystick(SDL_JoystickID id) {
   return -1;
 }
 
-/* g_settings.input_gamepad_slot is 1-based with 0 meaning "first connected",
- * so an unplug/replug does not silently strand a player who never opened the
- * menu. Returns true when `id` is the pad we currently listen to. */
-static bool JoystickIsSelected(SDL_JoystickID id) {
-  int slot = SlotForJoystick(id);
-  if (slot < 0) return false;
-  int selected = g_settings.input_gamepad_slot;
-  if (selected <= 0 || selected > s_pad_count) return slot == 0;
-  return slot == selected - 1;
-}
-
+/* The saved slot is 1-based. Zero and disconnected slots use the first pad. */
 static GamepadSlot *SelectedGamepad(void) {
   if (!s_pad_count) return NULL;
   int selected = g_settings.input_gamepad_slot;
   if (selected <= 0 || selected > s_pad_count) return &s_pads[0];
   return &s_pads[selected - 1];
+}
+
+static bool JoystickIsSelected(SDL_JoystickID id) {
+  const GamepadSlot *pad = SelectedGamepad();
+  return pad && pad->id == id;
 }
 
 static void AddGamepad(SDL_JoystickID id) {
@@ -191,7 +188,26 @@ static void AddGamepad(SDL_JoystickID id) {
     MarkSteamDeckDetected();
   const char *name = SDL_GetGamepadName(pad);
   snprintf(slot->name, sizeof(slot->name), "%s", name ? name : "Gamepad");
+  slot->has_left_stick = SDL_GamepadHasAxis(pad, SDL_GAMEPAD_AXIS_LEFTX) &&
+                         SDL_GamepadHasAxis(pad, SDL_GAMEPAD_AXIS_LEFTY);
+  slot->has_right_stick = SDL_GamepadHasAxis(pad, SDL_GAMEPAD_AXIS_RIGHTX) &&
+                          SDL_GamepadHasAxis(pad, SDL_GAMEPAD_AXIS_RIGHTY);
+  for (int axis = SDL_GAMEPAD_AXIS_LEFTX; axis <= SDL_GAMEPAD_AXIS_RIGHTY; ++axis)
+    slot->stick_axes[axis] = SDL_GetGamepadAxis(pad, (SDL_GamepadAxis)axis);
   RuntimeLog_Printf("[input] gamepad %d connected: %s\n", s_pad_count, slot->name);
+}
+
+void InputMap_ObserveStickMotion(const SDL_Event *event) {
+  if (!event || event->type != SDL_EVENT_GAMEPAD_AXIS_MOTION ||
+      event->gaxis.axis > SDL_GAMEPAD_AXIS_RIGHTY) return;
+  GamepadSlot *pad = SelectedGamepad();
+  if (!pad) return;
+  if (pad->id != event->gaxis.which) {
+    const int slot = SlotForJoystick(event->gaxis.which);
+    if (slot < 0) return;
+    pad = &s_pads[slot];
+  }
+  pad->stick_axes[event->gaxis.axis] = event->gaxis.value;
 }
 
 static void RemoveGamepad(SDL_JoystickID id) {
@@ -843,7 +859,8 @@ void InputMap_HandleKey(int scancode, bool pressed, bool repeated) {
 /* Axis magnitude at which a stick/trigger counts as "pressed" for a binding.
  * Deliberately higher than the stick-as-D-pad threshold: a bound trigger
  * should not fire on a resting finger. */
-enum { kAxisPressThreshold = 20000, kAxisReleaseThreshold = 12000 };
+enum { kAxisPressThreshold = 20000, kAxisReleaseThreshold = 12000,
+       kAnalogTriggerDeadzonePercent = 12 };
 
 bool InputMap_AxisBindingHeld(uint32 binding, int value, bool was_held) {
   bool negative = INPUT_BIND_NEG(binding);
@@ -851,25 +868,64 @@ bool InputMap_AxisBindingHeld(uint32 binding, int value, bool was_held) {
   return magnitude > (was_held ? kAxisReleaseThreshold : kAxisPressThreshold);
 }
 
-static int StickDeadzone(void) {
+static int LeftStickDeadzonePercent(void) {
   int percent = g_settings.input_stick_deadzone;
   if (percent < kInputStickDeadzoneMinimumPercent)
     percent = kInputStickDeadzoneMinimumPercent;
   if (percent > kInputStickDeadzoneMaximumPercent)
     percent = kInputStickDeadzoneMaximumPercent;
-  return kInputAxisMaximumMagnitude * percent / kPercentScale;
+  return percent;
 }
 
-static bool PhysicalGamepadIsActive(GamepadSlot *selected, int stick_deadzone) {
+static int StickDeadzone(void) {
+  return kInputAxisMaximumMagnitude * LeftStickDeadzonePercent() / kPercentScale;
+}
+
+static int RightStickDeadzonePercent(void) {
+  int percent = g_settings.input_cam_deadzone;
+  if (percent < kInputCameraDeadzoneMinimumPercent)
+    percent = kInputCameraDeadzoneMinimumPercent;
+  if (percent > kInputCameraDeadzoneMaximumPercent)
+    percent = kInputCameraDeadzoneMaximumPercent;
+  return percent;
+}
+
+static InputStickSample SampleStick(const GamepadSlot *pad, SDL_GamepadAxis x_axis,
+                                   int deadzone_percent, bool available, bool radial) {
+  InputStickSample sample = {.deadzone_percent = deadzone_percent, .available = available,
+                             .radial = radial};
+  if (!available) return sample;
+  sample.x = pad->stick_axes[x_axis];
+  sample.y = pad->stick_axes[x_axis + 1];
+  const int limit = kInputAxisMaximumMagnitude * deadzone_percent / kPercentScale;
+  sample.outside_deadzone = abs(sample.x) > limit || abs(sample.y) > limit ||
+      (radial && ActRaiserAngel_EncodeStick(sample.x, sample.y, deadzone_percent) !=
+          AR_ANGEL_STICK_ENABLED);
+  return sample;
+}
+
+void InputMap_GetStickSamples(InputStickSample *left, InputStickSample *right) {
+  const GamepadSlot *pad = SelectedGamepad();
+  *left = SampleStick(pad, SDL_GAMEPAD_AXIS_LEFTX, LeftStickDeadzonePercent(),
+                      pad && pad->has_left_stick, g_settings.input_analog_angel);
+  *right = SampleStick(pad, SDL_GAMEPAD_AXIS_RIGHTX, RightStickDeadzonePercent(),
+                       pad && pad->has_right_stick, false);
+}
+
+static bool AxisIsActive(int axis, int value, int left_deadzone, int right_deadzone) {
+  if (axis == SDL_GAMEPAD_AXIS_LEFT_TRIGGER || axis == SDL_GAMEPAD_AXIS_RIGHT_TRIGGER)
+    return value > kAxisPressThreshold;
+  const int deadzone = axis <= SDL_GAMEPAD_AXIS_LEFTY ? left_deadzone : right_deadzone;
+  return value < -deadzone || value > deadzone;
+}
+
+static bool PhysicalGamepadIsActive(GamepadSlot *selected, int left_deadzone, int right_deadzone) {
   for (int button = 0; button < SDL_GAMEPAD_BUTTON_COUNT; button++)
     if (SDL_GetGamepadButton(selected->pad, (SDL_GamepadButton)button))
       return true;
   for (int axis = 0; axis < SDL_GAMEPAD_AXIS_COUNT; axis++) {
     const int value = SDL_GetGamepadAxis(selected->pad, (SDL_GamepadAxis)axis);
-    const bool trigger = axis == SDL_GAMEPAD_AXIS_LEFT_TRIGGER ||
-                         axis == SDL_GAMEPAD_AXIS_RIGHT_TRIGGER;
-    if (trigger ? value > kAxisPressThreshold
-                : value < -stick_deadzone || value > stick_deadzone)
+    if (AxisIsActive(axis, value, left_deadzone, right_deadzone))
       return true;
   }
   return false;
@@ -884,16 +940,13 @@ bool InputMap_GamepadIsActive(void) {
   if (AnalogAngelActive() &&
       ActRaiserAngel_EncodeStick(s_pad_axis_value[SDL_GAMEPAD_AXIS_LEFTX],
                                 s_pad_axis_value[SDL_GAMEPAD_AXIS_LEFTY],
-                                g_settings.input_angel_deadzone) != AR_ANGEL_STICK_ENABLED)
+                                LeftStickDeadzonePercent()) != AR_ANGEL_STICK_ENABLED)
     return true;
-  const int stick_deadzone = StickDeadzone();
+  const int left_percent = LeftStickDeadzonePercent(), right_percent = RightStickDeadzonePercent();
+  const int left_deadzone = kInputAxisMaximumMagnitude * left_percent / kPercentScale;
+  const int right_deadzone = kInputAxisMaximumMagnitude * right_percent / kPercentScale;
   for (int axis = 0; axis < SDL_GAMEPAD_AXIS_COUNT; axis++) {
-    int value = s_pad_axis_value[axis];
-    bool trigger = axis == SDL_GAMEPAD_AXIS_LEFT_TRIGGER ||
-                   axis == SDL_GAMEPAD_AXIS_RIGHT_TRIGGER;
-    if ((trigger && value > kAxisPressThreshold) ||
-        (!trigger && (value < -stick_deadzone ||
-                      value > stick_deadzone)))
+    if (AxisIsActive(axis, s_pad_axis_value[axis], left_deadzone, right_deadzone))
       return true;
   }
 
@@ -903,19 +956,21 @@ bool InputMap_GamepadIsActive(void) {
   GamepadSlot *selected = SelectedGamepad();
   if (!selected || !selected->pad) return false;
   if (HostGamepadPoll_Enabled())
-    return HostGamepadPoll_PhysicalActive(selected->id, (unsigned)stick_deadzone,
+    return HostGamepadPoll_PhysicalActive(selected->id, (unsigned)left_percent, (unsigned)right_percent,
                                          kAxisPressThreshold);
-  if (!s_watching_gamepads) return PhysicalGamepadIsActive(selected, stick_deadzone);
+  if (!s_watching_gamepads) return PhysicalGamepadIsActive(selected, left_deadzone, right_deadzone);
   /* The watch invalidates at enqueue time. A synthesized keyboard event can
    * still see physical activity before the corresponding pad event is read. */
   const int event = SDL_GetAtomicInt(&s_gamepad_event);
   if (s_physical_activity.id != selected->id ||
       s_physical_activity.event != event ||
-      s_physical_activity.deadzone != stick_deadzone) {
+      s_physical_activity.left_deadzone != left_deadzone ||
+      s_physical_activity.right_deadzone != right_deadzone) {
     s_physical_activity.id = selected->id;
     s_physical_activity.event = event;
-    s_physical_activity.deadzone = stick_deadzone;
-    s_physical_activity.active = PhysicalGamepadIsActive(selected, stick_deadzone);
+    s_physical_activity.left_deadzone = left_deadzone;
+    s_physical_activity.right_deadzone = right_deadzone;
+    s_physical_activity.active = PhysicalGamepadIsActive(selected, left_deadzone, right_deadzone);
   }
   return s_physical_activity.active;
 }
@@ -943,7 +998,7 @@ uint32 InputMap_AnalogAngel(void) {
     return 0;
   return ActRaiserAngel_EncodeStick(s_pad_axis_value[SDL_GAMEPAD_AXIS_LEFTX],
                                    s_pad_axis_value[SDL_GAMEPAD_AXIS_LEFTY],
-                                   g_settings.input_angel_deadzone);
+                                   LeftStickDeadzonePercent());
 }
 
 uint32 InputMap_ArbitrateState(InputDeviceMode mode, bool gamepad_connected, bool gamepad_active,
@@ -1029,11 +1084,8 @@ static float BindingMagnitude(uint32 binding) {
       int magnitude = trigger ? value
                               : (INPUT_BIND_NEG(binding) ? -value : value);
       if (magnitude <= 0) return 0.0f;
-      int percent = g_settings.input_cam_deadzone;
-      if (percent < kInputCameraDeadzoneMinimumPercent)
-        percent = kInputCameraDeadzoneMinimumPercent;
-      if (percent > kInputCameraDeadzoneMaximumPercent)
-        percent = kInputCameraDeadzoneMaximumPercent;
+      const int percent = trigger ? kAnalogTriggerDeadzonePercent :
+          code <= SDL_GAMEPAD_AXIS_LEFTY ? LeftStickDeadzonePercent() : RightStickDeadzonePercent();
       int deadzone =
           kInputAxisMaximumMagnitude * percent / kPercentScale;
       if (magnitude <= deadzone) return 0.0f;
@@ -1127,6 +1179,7 @@ void InputMap_HandleEvent(const SDL_Event *event) {
           event->type == SDL_EVENT_GAMEPAD_BUTTON_DOWN);
       break;
     case SDL_EVENT_GAMEPAD_AXIS_MOTION:
+      InputMap_ObserveStickMotion(event);
       if (!JoystickIsSelected(event->gaxis.which)) break;
       HandlePadAxis((SDL_GamepadAxis)event->gaxis.axis, event->gaxis.value);
       break;
@@ -1150,7 +1203,10 @@ bool InputMap_TryHandleStreamEvent(const SDL_Event *event) {
       event->type == SDL_EVENT_GAMEPAD_BUTTON_UP;
   if (!axis && !button) return false;
   const int code = axis ? event->gaxis.axis : event->gbutton.button;
-  if (!JoystickIsSelected(axis ? event->gaxis.which : event->gbutton.which)) return true;
+  if (!JoystickIsSelected(axis ? event->gaxis.which : event->gbutton.which)) {
+    if (axis) InputMap_ObserveStickMotion(event);
+    return true;
+  }
   for (int a = kInputAction_PadCount; a < kInputAction_EdgeEnd; ++a) {
     const uint32 binding = g_settings.input_bind[kInputClass_Gamepad][a];
     if (INPUT_BIND_KIND(binding) != (axis ? kInputBind_PadAxis : kInputBind_PadButton) ||
@@ -1158,10 +1214,7 @@ bool InputMap_TryHandleStreamEvent(const SDL_Event *event) {
     if (!axis || code < 0 || code >= SDL_GAMEPAD_AXIS_COUNT) return false;
     /* Camera axes only update held host state. Bindings shared with an edge
      * action must still hand off, including release of a held edge. */
-    int percent = g_settings.input_cam_deadzone;
-    if (percent < kInputCameraDeadzoneMinimumPercent) percent = kInputCameraDeadzoneMinimumPercent;
-    if (percent > kInputCameraDeadzoneMaximumPercent) percent = kInputCameraDeadzoneMaximumPercent;
-    int deadzone = kInputAxisMaximumMagnitude * percent / kPercentScale;
+    int deadzone = kInputAxisMaximumMagnitude * RightStickDeadzonePercent() / kPercentScale;
     if (deadzone > kAxisReleaseThreshold) deadzone = kAxisReleaseThreshold;
     if (abs(event->gaxis.value) > deadzone || abs(s_pad_axis_value[code]) > deadzone)
       return false;

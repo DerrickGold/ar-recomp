@@ -285,16 +285,16 @@ static void EndTouchMenuLayer(void) {
 
 void HostVideo_InstallTouchMenu(void) {
 #ifdef __ANDROID__
-  const bool enabled = true;
+  const bool default_touch = true;
 #else
-  /* Development only: try the phone menu on a desktop with the mouse. */
+  /* Preserve the desktop development override for the Auto preference. */
   const char *requested = SDL_getenv("AR_TOUCH_MENU");
-  const bool enabled = requested && requested[0] == '1';
+  const bool default_touch = requested && requested[0] == '1';
 #endif
-  if (!enabled || !g_window) return;
+  SettingsOverlay_SetDefaultTouchMode(default_touch);
+  if (!g_window) return;
   static const SettingsOverlayWindowLayer kLayer = {BeginTouchMenuLayer, EndTouchMenuLayer};
   SettingsOverlay_SetWindowLayer(&kLayer);
-  SettingsOverlay_SetTouchMode(true);
 }
 
 void HostVideo_TakeFocus(void) {

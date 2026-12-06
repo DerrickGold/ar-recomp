@@ -11,7 +11,7 @@
  * settings navigation and rebinding all use the ordinary gamepad bindings.
  * Menu remains a reserved host control so rebinding cannot strand the player.
  *
- * Shown on Android always, and on any other platform after the first direct
+ * Shown on Android handhelds, and on other platforms after the first direct
  * touch. Hidden while a gamepad is connected. Over the game they fade out
  * after a while untouched or on keyboard/controller input, and return on the
  * next touch; in a portrait split they keep their own strip below the game. */
@@ -23,6 +23,8 @@ void TouchControls_Shutdown(void);
 /* Consumes finger events (returns true for them), publishing gamepad events
  * back onto the SDL queue. Also observes hotplug and focus loss. */
 bool TouchControls_HandleEvent(const SDL_Event *event);
+/* Identify button events from the on-screen gamepad. */
+bool TouchControls_IsButtonEvent(const SDL_Event *event);
 /* Reserved Menu button events bypass device gating and binding capture. */
 bool TouchControls_IsMenuEvent(const SDL_Event *event);
 

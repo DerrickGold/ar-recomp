@@ -89,6 +89,9 @@ int SettingsOverlay_LocalizedValue(ArUiLocale locale, const SettingDesc *desc,
                                    char *buffer, int capacity) {
   if (!desc || !buffer || capacity <= 0) return 0;
   const char *text = NULL;
+  if (desc->field == &g_settings.input_stick_deadzone ||
+      desc->field == &g_settings.input_cam_deadzone)
+    return snprintf(buffer, (size_t)capacity, "%d%%", *(const int *)desc->field);
   if (desc->type == kSettingType_Binding) {
     if (BindingValue(locale, *(const uint32 *)desc->field, buffer, capacity))
       return (int)strlen(buffer);

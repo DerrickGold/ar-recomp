@@ -13,7 +13,7 @@ bool HostGamepadPoll_Enabled(void);
 /* Nonblocking physical-state fallback for keyboard/gamepad arbitration. The
  * worker samples this selection on its next poll. Queued input events remain
  * the authoritative source for gameplay buttons and axes. */
-bool HostGamepadPoll_PhysicalActive(uint32_t id, unsigned stick_deadzone,
-                                   unsigned trigger_threshold);
+bool HostGamepadPoll_PhysicalActive(uint32_t id, unsigned left_deadzone_percent,
+                                   unsigned right_deadzone_percent, unsigned trigger_threshold);
 
 #endif

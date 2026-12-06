@@ -123,11 +123,10 @@ typedef struct SettingsOverlayManualHooks {
 void SettingsOverlay_SetManualHooks(const SettingsOverlayManualHooks *hooks);
 
 /* ── Touch interface ─────────────────────────────────────────────────────
- * A phone-settings-style menu driven by the touch screen, used by the Android
- * build. Off, every path is the classic menu's. Screens without a touch
+ * Auto uses the host's preferred layout. Screens without a touch
  * version (the developer editors) keep the classic menu and the on-screen
  * controls. */
-void SettingsOverlay_SetTouchMode(bool enabled);
+void SettingsOverlay_SetDefaultTouchMode(bool enabled);
 bool SettingsOverlay_TouchMode(void);
 
 /* An opaque window-sized layer drawn over everything, game and controls
@@ -154,6 +153,8 @@ bool SettingsOverlay_TouchBack(void);
 void SettingsOverlay_SetTouchDensityForTest(float pixels_per_dp);
 
 bool SettingsOverlay_IsOpen(void);
+/* Escape can dismiss the tester even when a deflected stick owns menu input. */
+bool SettingsOverlay_TryDismissStickTester(void);
 void SettingsOverlay_ReportSaveFailure(void);
 void SettingsOverlay_ReportVoxelUnavailable(void);
 void SettingsOverlay_Open(void);

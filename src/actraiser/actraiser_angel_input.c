@@ -25,8 +25,7 @@ uint32_t ActRaiserAngel_EncodeStick(int x, int y, int deadzone_percent) {
   if (y < -32767) y = -32767;
   if (y > 32767) y = 32767;
   if (deadzone_percent < 0) deadzone_percent = 0;
-  if (deadzone_percent > kAngelDeadzoneMaximumPercent)
-    deadzone_percent = kAngelDeadzoneMaximumPercent;
+  if (deadzone_percent >= 100) return AR_ANGEL_STICK_ENABLED;
   const double length = sqrt((double)x * x + (double)y * y);
   const double deadzone = 32767.0 * deadzone_percent / 100.0;
   if (length <= deadzone) return AR_ANGEL_STICK_ENABLED;

@@ -67,6 +67,7 @@ typedef enum HitKind {
   kHit_Slider,
   kHit_DialogAccept,
   kHit_DialogCancel,
+  kHit_StickTesterDone,
   kHit_EditField,
   kHit_EditDone,
   kHit_EditCancel,
@@ -195,14 +196,12 @@ void SettingsOverlay_SetTouchDensityForTest(float pixels_per_dp) {
   s_test_density = pixels_per_dp;
 }
 
-void TouchMenu_NoteNavInput(void) { s_nav_input = true; }
-
 static void CloseSheet(void) {
   if (s_sheet.kind == kSheet_Number) OverlayTouch_EndDrag();
   memset(&s_sheet, 0, sizeof(s_sheet));
 }
 
-void TouchMenu_Reset(void) {
+void TouchMenu_Reset(bool focus_selection) {
   if (s_ptr.stepping) OverlayTouch_EndStep();
   CloseSheet();
   memset(&s_ptr, 0, sizeof(s_ptr));
@@ -213,7 +212,7 @@ void TouchMenu_Reset(void) {
   s_scroll_home = s_scroll_rows = s_scroll_tabs = s_scroll_long = 0.0f;
   s_last_tab = -1;
   s_last_title = NULL;
-  s_nav_input = false;
+  s_nav_input = focus_selection;
   s_keyboard_shown = false;
 }
 
@@ -981,6 +980,61 @@ static void DrawSheet(void) {
 
 /* ── Dialogs ────────────────────────────────────────────────────────────── */
 
+static void DrawStickTester(void) {
+  InputStickSample samples[2];
+  InputMap_GetStickSamples(&samples[0], &samples[1]);
+  const char *help = !samples[0].available && !samples[1].available
+      ? OverlayTouch_Text("overlay.stick_tester.connect")
+      : samples[0].radial && samples[0].available
+          ? OverlayTouch_Text("overlay.stick_tester.angel_ring") : "";
+  const int gap = Dp(12);
+  const int padding = Dp(16);
+  const int width = SDL_min(s_safe.w - gap * 2, Dp(424));
+  const int inner = width - padding * 2;
+  const int cell = (inner - gap) / 2;
+  const int help_height = *help ? WrappedHeight(help, Sp(14), inner, 2) + Dp(8) : 0;
+  const int chrome_height = Dp(142) + help_height;
+  const int room = s_safe.h - gap * 2 - chrome_height;
+  const int plot_size = SDL_max(0, SDL_min(SDL_min(Dp(144), cell), room));
+  const int height = chrome_height + plot_size;
+  const ArRenderRectI card = {s_safe.x + (s_safe.w - width) / 2,
+                            s_safe.y + (s_safe.h - height) / 2, width, height};
+  DrawScrim();
+  FillRound(card, (float)Dp(20), kSurface);
+  AddHit(kHit_Block, card, 0, 0, NULL);
+  const int left = card.x + padding;
+  const int title_y = card.y + Dp(6);
+  DrawFitted((ArRenderRectI){left, title_y, inner, Dp(34)}, Sp(20), kText,
+             kArUiTextAlignment_Left, OverlayTouch_Text("setting.input_test_sticks.label"));
+  const int label_y = card.y + Dp(42);
+  const int plot_y = label_y + Dp(24);
+  const int position_y = plot_y + plot_size;
+  for (int i = 0; i < 2; ++i) {
+    const InputStickSample *sample = &samples[i];
+    const int x = left + i * (cell + gap);
+    char label[96], position[32];
+    snprintf(label, sizeof(label), "%s  %d%%", OverlayTouch_Text(
+                 i == 0 ? "overlay.stick_tester.left" : "overlay.stick_tester.right"),
+             sample->deadzone_percent);
+    DrawFitted((ArRenderRectI){x, label_y, cell, Dp(24)}, Sp(15), kText,
+               kArUiTextAlignment_Center, label);
+    SettingsOverlay_DrawStickPlot((ArRenderRectI){x + (cell - plot_size) / 2, plot_y,
+                                                 plot_size, plot_size},
+                                  sample, kAccent);
+    SettingsOverlay_FormatStickPosition(position, sizeof(position), sample);
+    DrawFitted((ArRenderRectI){x, position_y, cell, Dp(24)}, Sp(14), kTextDim,
+               kArUiTextAlignment_Center,
+               sample->available ? position : OverlayTouch_Text("overlay.stick_tester.unavailable"));
+  }
+  if (*help)
+    DrawWrapped(left, position_y + Dp(26), inner, Sp(14), kTextDim, kArUiTextAlignment_Left,
+                help, 2);
+  const char *done = OverlayTouch_Text("overlay.touch.done");
+  const int button = ButtonWidth(done);
+  DrawButton((ArRenderRectI){left + inner - button, card.y + height - Dp(50), button, Dp(44)},
+             done, kAccent, kHit_StickTesterDone, s_nav_input);
+}
+
 static void DrawDialog(const char *title, const char *body, const char *accept,
                        const char *cancel, bool danger) {
   DrawScrim();
@@ -1036,6 +1090,14 @@ static void DrawHome(void) {
   const ArRenderRectI list = {s_safe.x, top, s_safe.w, s_safe.y + s_safe.h - top};
   const int item = Dp(76);
   const int count = OverlayTouch_SectionCount();
+  const int active = s_nav_input ? OverlayTouch_ActiveSection() : -1;
+  if (active >= 0) {
+    const int row_top = active * item;
+    const int row_bottom = row_top + item;
+    if (row_top < s_scroll_home) s_scroll_home = (float)row_top;
+    if (row_bottom > s_scroll_home + list.h)
+      s_scroll_home = (float)(row_bottom - list.h);
+  }
   AddRegion(list, &s_scroll_home, (float)(count * item + Dp(16)), false);
   Clip(&list);
   for (int i = 0; i < count; i++) {
@@ -1043,6 +1105,7 @@ static void DrawHome(void) {
     if (!OverlayTouch_SectionAt(i, &section)) continue;
     const ArRenderRectI rect = {column.x, top + i * item - (int)s_scroll_home, column.w, item};
     if (rect.y + rect.h < list.y || rect.y > list.y + list.h) continue;
+    if (i == active) Fill(rect, kFocus);
     AddHit(kHit_Section, rect, i, 0, NULL);
     DrawIcon(rect.x + Dp(16), rect.y + (item - Dp(40)) / 2, Dp(40), section.icon);
     const int x = rect.x + Dp(16) + Dp(40) + Dp(16);
@@ -1603,7 +1666,8 @@ bool TouchMenu_Render(SDL_Window *window, int output_width, int output_height) {
     s_hit_count = s_region_count = 0;
     return false;
   }
-  if (screen == kOverlayTouchScreen_Section || screen == kOverlayTouchScreen_Slots) LoadRows();
+  if (screen == kOverlayTouchScreen_Section || screen == kOverlayTouchScreen_Slots ||
+      screen == kOverlayTouchScreen_StickTester) LoadRows();
   else s_row_count = 0;
   if (screen != kOverlayTouchScreen_Slots) s_slot_page = kSaveSlotTouch_None;
   /* A sheet outlives nothing it was opened for. */
@@ -1649,6 +1713,10 @@ bool TouchMenu_Render(SDL_Window *window, int output_width, int output_height) {
         DrawCapture();
         break;
       case kOverlayTouchScreen_Details: DrawDetails(); break;
+      case kOverlayTouchScreen_StickTester:
+        DrawSection();
+        DrawStickTester();
+        break;
       case kOverlayTouchScreen_Manual: DrawManual(); break;
       case kOverlayTouchScreen_Slots: DrawSlots(); break;
       case kOverlayTouchScreen_Decision: {
@@ -1722,6 +1790,7 @@ static void RowTap(int index, bool long_press) {
 
 static void Tap(const Hit *hit) {
   switch (hit->kind) {
+    case kHit_StickTesterDone: OverlayTouch_Back(); break;
     case kHit_Close: OverlayTouch_Close(); break;
     case kHit_ManualClose: OverlayTouch_ManualClose(); break;
     case kHit_ManualZoom: OverlayTouch_ManualZoom((int)hit->value); break;
@@ -1982,6 +2051,7 @@ bool TouchMenu_TargetForTest(const char *what, int index, float *x, float *y) {
       {"default", kHit_SheetDefault}, {"done", kHit_SheetDone}, {"more", kHit_SheetMore},
       {"change", kHit_BindingChange}, {"step", kHit_Step}, {"slider", kHit_Slider},
       {"accept", kHit_DialogAccept}, {"cancel", kHit_DialogCancel},
+      {"stick-done", kHit_StickTesterDone},
       {"field", kHit_EditField}, {"edit-done", kHit_EditDone},
       {"edit-cancel", kHit_EditCancel}, {"capture-cancel", kHit_CaptureCancel},
       {"manual-page", kHit_ManualPage}, {"manual-close", kHit_ManualClose},
@@ -2026,9 +2096,19 @@ bool SettingsOverlay_TouchOwnsScreen(void) {
 }
 
 bool SettingsOverlay_TouchWantsControls(void) {
-  if (!SettingsOverlay_TouchMode() || !SettingsOverlay_IsOpen()) return false;
-  if (OverlayTouch_Screen() == kOverlayTouchScreen_Classic) return true;
+  if (!SettingsOverlay_IsOpen()) return false;
+  if (!SettingsOverlay_TouchMode() || OverlayTouch_Screen() == kOverlayTouchScreen_Classic)
+    return true;
   return OverlayTouch_CaptureDesc() && OverlayTouch_CaptureIsGamepad();
+}
+
+bool TouchMenu_BeginNavInput(void) {
+  if (!SettingsOverlay_TouchOwnsScreen()) return false;
+  if (s_ptr.down) EndPointer(true);
+  s_nav_input = true;
+  if (s_sheet.kind == kSheet_None) return false;
+  CloseSheet();
+  return true;
 }
 
 bool SettingsOverlay_TouchBack(void) {
@@ -2051,6 +2131,7 @@ bool SettingsOverlay_TouchBack(void) {
     case kOverlayTouchScreen_Decision: OverlayTouch_AnswerDecision(false); break;
     case kOverlayTouchScreen_Details: OverlayTouch_CloseDetails(); break;
     case kOverlayTouchScreen_Manual: OverlayTouch_ManualClose(); break;
+    case kOverlayTouchScreen_StickTester:
     case kOverlayTouchScreen_Section:
     case kOverlayTouchScreen_Slots: OverlayTouch_Back(); break;
     default: OverlayTouch_Close(); break;

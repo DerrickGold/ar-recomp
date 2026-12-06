@@ -5,10 +5,17 @@
 
 #include "settings_overlay/touch/touch_model.h"
 
-static bool s_touch_mode;
+static bool s_default_touch_mode;
 
-void SettingsOverlay_SetTouchMode(bool enabled) { s_touch_mode = enabled; }
-bool SettingsOverlay_TouchMode(void) { return s_touch_mode; }
+void SettingsOverlay_SetDefaultTouchMode(bool enabled) { s_default_touch_mode = enabled; }
+
+bool SettingsOverlay_TouchMode(void) {
+  switch (g_settings.settings_menu_layout) {
+    case kSettingsMenuLayout_Classic: return false;
+    case kSettingsMenuLayout_Touch: return true;
+    default: return s_default_touch_mode;
+  }
+}
 
 /* Sections and tabs are addressed by their VISIBLE position, like the rows
  * the classic menu draws. */
@@ -45,6 +52,7 @@ OverlayTouchScreen OverlayTouch_Screen(void) {
   if (RegionalMenu_ConfirmationActive()) return kOverlayTouchScreen_Decision;
   if (SaveSlotMenu_DecisionActive()) return kOverlayTouchScreen_Decision;
   if (s_details.open) return kOverlayTouchScreen_Details;
+  if (s_stick_tester) return kOverlayTouchScreen_StickTester;
   if (SettingsOverlayPalette_IsOpen()) return kOverlayTouchScreen_Classic;
   if (SaveSlotMenu_Active()) return kOverlayTouchScreen_Slots;
   if (!s_submenu_open) return kOverlayTouchScreen_Home;
@@ -54,6 +62,8 @@ OverlayTouchScreen OverlayTouch_Screen(void) {
 }
 
 int OverlayTouch_SectionCount(void) { return VisibleSectionCount(); }
+
+int OverlayTouch_ActiveSection(void) { return ActiveVisibleSectionPosition(); }
 
 bool OverlayTouch_SectionAt(int position, OverlayTouchSection *out) {
   const int section = SectionAtVisiblePosition(position);
