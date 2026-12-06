@@ -371,6 +371,11 @@ void sr_trace_call(uint32 pc24, const char *name, int m, int x,
 #define SNESRECOMP_TRACE_RECORDER 0
 #endif
 
+/* pc_mx holds the 24-bit entry PC, M at bit 24 and X at bit 25.
+ * The return value packs the entry stack in bits 0–15 and HRV in 16–23. */
+uint32 sr_function_enter(CpuState *cpu, const char *name, uint32 pc_mx,
+                         uint16 stack_offset);
+
 static inline void sr_entry_mx_check(CpuState *cpu, int expected_m,
                                      int expected_x, const char *name,
                                      uint32 pc24) {

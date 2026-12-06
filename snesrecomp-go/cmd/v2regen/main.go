@@ -811,6 +811,8 @@ func regenerate(args []string) error {
 	allowStubs := flags.Bool("allow-stubs", false, "write complete output and report stubs without failing this command")
 	funcsOut := flags.String("funcs-out", "", "optional generated funcs.h path; omit to keep regen output-only")
 	provenAnalysis := flags.Bool("experimental-proven-analysis", false, "apply closed static dispatch facts and exact continuation regions in memory, retaining live direct-call M/X (requires an isolated --out-dir)")
+	shareReturnBlocks := flags.Bool("share-return-blocks", false, "merge equivalent terminal blocks in each emitted C unit")
+	outlineFunctionEntry := flags.Bool("outline-function-entry", false, "move generated function entry bookkeeping into the runtime")
 	pruneProvenCallMX := flags.Bool("prune-proven-call-mx", false, "prune impossible direct-call M/X cases using block-local proofs")
 	exactDirectCallMX := flags.Bool("experimental-exact-direct-call-mx", false, "globally inferred direct-call widths, independent of analysis facts; not per-site proofs (isolated output required)")
 	storedTargets := flags.Bool("experimental-stored-targets", false, "emit open literal handler-slot address references as cold AOT roots; not a closed target proof (use isolated output)")
@@ -905,6 +907,8 @@ func regenerate(args []string) error {
 		ProvenEntryTemplates:          provenEntryTemplates,
 		AllowMatchingAuthoredFacts:    strings.TrimSpace(*analysisDB) != "",
 		ExperimentalExactDirectCallMX: *exactDirectCallMX,
+		ShareReturnBlocks:             *shareReturnBlocks,
+		OutlineFunctionEntry:          *outlineFunctionEntry,
 		PruneProvenCallMX:             *pruneProvenCallMX,
 		ExperimentalStoredTargets:     *storedTargets,
 		ExperimentalParkedWaits:       *parkedWaits,

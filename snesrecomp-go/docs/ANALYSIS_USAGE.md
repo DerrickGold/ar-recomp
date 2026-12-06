@@ -78,6 +78,29 @@ diagnostics, and game replays. Use the block-local option on its own for this
 comparison. The experimental global inference flag takes precedence when both
 are enabled.
 
+## Reducing repeated generated code
+
+These two size options can be used independently or together with either
+`v2regen regen` or `snesbuild regen`:
+
+```sh
+snesrecomp-go/build/v2regen regen --rom ar.sfc --cfg-dir recomp \
+  --out-dir build/gen-small --allow-stubs --share-return-blocks --outline-function-entry
+```
+
+- `--share-return-blocks` puts equivalent terminal RTS/RTL blocks in one
+  private helper per C translation unit. It compares the complete emitted
+  block after normalizing temporary names and passing the caller's name
+  explicitly. It keeps the original entry points, incoming branches, guest
+  return behavior and trace addresses.
+- `--outline-function-entry` moves repeated generated entry tracing and
+  activation bookkeeping into `sr_function_enter`. Build it with the
+  matching runtime. The outlined call preserves the entry stack offset and
+  inherited return context, including the host-return-valid flag.
+
+Measure linked code size and runtime speed on the target. Both options trade
+some inline code for helper calls.
+
 ## Interpreting comparisons
 
 | Result | Meaning |

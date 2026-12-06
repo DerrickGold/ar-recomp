@@ -52,9 +52,13 @@ func (repo *repository) writeOutputs(options Options, results map[byte][]*emitte
 			return
 		}
 		oversized = append(oversized, bankOversized...)
+		returnBlocks := emitter.IndexReturnBlocks(bankResults)
 		wanted := make(map[string]struct{}, len(outputs))
 		for name, content := range outputs {
 			wanted[name] = struct{}{}
+			if len(returnBlocks) > 0 {
+				content = returnBlocks.Share(content)
+			}
 			wrote, writeErr := writeIfChanged(filepath.Join(options.OutputDir, name), content)
 			if writeErr != nil {
 				err = writeErr

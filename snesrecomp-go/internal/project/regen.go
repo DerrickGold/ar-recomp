@@ -25,6 +25,8 @@ type RegenOptions struct {
 	// database path also enabled globally inferred direct-call widths; retain
 	// that experimental behavior only when explicitly requested.
 	ExperimentalExactDirectCallMX                        bool
+	ShareReturnBlocks                                    bool
+	OutlineFunctionEntry                                 bool
 	PruneProvenCallMX                                    bool
 	ExperimentalStoredTargets, ExperimentalInternalTails bool
 	Jobs                                                 int
@@ -125,6 +127,8 @@ func Regenerate(options RegenOptions) (RegenReport, error) {
 		ProvenEntryTemplates:          database.EntryTemplates,
 		AllowMatchingAuthoredFacts:    strings.TrimSpace(options.AnalysisDBPath) != "",
 		ExperimentalExactDirectCallMX: options.ExperimentalExactDirectCallMX,
+		ShareReturnBlocks:             options.ShareReturnBlocks,
+		OutlineFunctionEntry:          options.OutlineFunctionEntry,
 		PruneProvenCallMX:             options.PruneProvenCallMX,
 		ExperimentalStoredTargets:     options.ExperimentalStoredTargets, ExperimentalInternalTails: options.ExperimentalInternalTails,
 		Progress: func(format string, values ...any) {

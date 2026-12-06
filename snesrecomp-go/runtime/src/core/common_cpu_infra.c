@@ -730,6 +730,29 @@ int cpu_take_tailcall_return_context(uint16 *entry_stack, uint8 *hrv) {
     return 1;
 }
 
+NOINLINE uint32 sr_function_enter(CpuState *cpu, const char *name,
+                                  uint32 pc_mx, uint16 stack_offset) {
+    uint32 pc = pc_mx & 0xffffffu;
+    uint16 entry_s;
+    uint8 hrv;
+    g_last_recomp_func = name;
+    RecompStackPush(name);
+    cpu_dbg_funcname(name);
+    cpu_trace_func_entry(cpu, pc, name);
+    sr_entry_mx_check(cpu, (pc_mx >> 24) & 1u, (pc_mx >> 25) & 1u, name, pc);
+
+    entry_s = (uint16)(cpu->S + stack_offset);
+    hrv = cpu->host_return_valid;
+    if (cpu_take_tailcall_return_context(&entry_s, &hrv)) {
+        cpu->host_return_valid = hrv;
+    }
+    if (g_recomp_stack_top >= 1) {
+        g_cpu_entry_s[g_recomp_stack_top - 1] = entry_s;
+        g_cpu_entry_hrv[g_recomp_stack_top - 1] = hrv;
+    }
+    return (uint32)entry_s | ((uint32)hrv << 16);
+}
+
 void cpu_tailcall_request(uint32 pc24, uint16 miss_stack,
                           uint32 source_pc24) {
     g_hle_tail_request_depth = 0;

@@ -17,21 +17,23 @@ import (
 )
 
 type FunctionOptions struct {
-	Name              string
-	End               *uint16
-	EntrySOffset      int
-	Decode            decoder.Options
-	Codegen           *codegen.Context
-	ExcludeRanges     [][2]uint16
-	TailCallPC        *uint16
-	TailCallTarget    string
-	HLESPCUpload      bool
-	HLEFunction       string
-	HLEFunctionIf     config.HLEFunctionIf
-	HLEDispatch       map[uint16]string
-	ExitMX            *decoder.MX
-	UnresolvedAllowed bool
-	PruneProvenCallMX bool
+	Name                 string
+	End                  *uint16
+	EntrySOffset         int
+	Decode               decoder.Options
+	Codegen              *codegen.Context
+	ExcludeRanges        [][2]uint16
+	TailCallPC           *uint16
+	TailCallTarget       string
+	HLESPCUpload         bool
+	HLEFunction          string
+	HLEFunctionIf        config.HLEFunctionIf
+	HLEDispatch          map[uint16]string
+	ExitMX               *decoder.MX
+	UnresolvedAllowed    bool
+	PruneProvenCallMX    bool
+	ShareReturnBlocks    bool
+	OutlineFunctionEntry bool
 	// ParkClosedWaits opts into the runner's non-returning WAI contract.
 	ParkClosedWaits   bool
 	RegionBody        *RegionBodyOptions
@@ -91,6 +93,8 @@ type FunctionResult struct {
 	DispatchTargetsSuppressed []decoder.DispatchTargetSuppressed
 	UnresolvedIndirects       []decoder.UnresolvedIndirect
 	RegionCallsEmitted        int
+	returnBlockFunction       string
+	returnBlocks              []returnBlock
 }
 
 // VariantEquivalence records that every instruction shape reached by From is
@@ -613,6 +617,9 @@ func EmitFunction(image rom.Image, bank byte, start uint16, entryM, entryX uint8
 		source = append(source, decodedBody...)
 		source = append(source, "  RecompStackPop();", "  return RECOMP_RETURN_NORMAL;", "}")
 		result.Source = strings.Join(source, "\n") + "\n"
+		if options.ShareReturnBlocks && options.HLEFunction == "" {
+			result.collectReturnBlocks(name, order, controlFlow, blockLines)
+		}
 	}
 	if options.HLEFunction != "" {
 		result.Source = emitHLEStub(name, options.HLEFunction, entryPC)
@@ -622,17 +629,30 @@ func EmitFunction(image rom.Image, bank byte, start uint16, entryM, entryX uint8
 }
 
 func emitFunctionEntry(name string, entryPC uint32, entryM, entryX uint8, options FunctionOptions, garbageBRK *uint16, includePending bool) []string {
-	source := []string{
-		fmt.Sprintf("RecompReturn %s(CpuState *cpu) {", name),
-		"  extern const char *g_last_recomp_func;",
-		fmt.Sprintf("  g_last_recomp_func = \"%s\";", name),
-		fmt.Sprintf("  RecompStackPush(\"%s\");", name),
-		fmt.Sprintf("  cpu_dbg_funcname(\"%s\");", name),
-		fmt.Sprintf("  cpu_trace_func_entry(cpu, 0x%06X, \"%s\");", entryPC, name),
-		fmt.Sprintf("  sr_entry_mx_check(cpu, %d, %d, \"%s\", 0x%06X);", entryM&1, entryX&1, name, entryPC),
+	source := []string{fmt.Sprintf("RecompReturn %s(CpuState *cpu) {", name)}
+	outlined := options.OutlineFunctionEntry && garbageBRK == nil
+	if outlined {
+		packedPC := entryPC | uint32(entryM&1)<<24 | uint32(entryX&1)<<25
+		source = append(source,
+			fmt.Sprintf("  uint32 _entry_context = sr_function_enter(cpu, %q, 0x%08Xu, %du);", name, packedPC, uint16(options.EntrySOffset)),
+			"  uint16 _entry_s = (uint16)_entry_context;",
+			"  uint8 _hrv = (uint8)(_entry_context >> 16);",
+			"  (void)_entry_s;",
+			"  (void)_hrv;",
+		)
+	} else {
+		source = append(source,
+			"  extern const char *g_last_recomp_func;",
+			fmt.Sprintf("  g_last_recomp_func = \"%s\";", name),
+			fmt.Sprintf("  RecompStackPush(\"%s\");", name),
+			fmt.Sprintf("  cpu_dbg_funcname(\"%s\");", name),
+			fmt.Sprintf("  cpu_trace_func_entry(cpu, 0x%06X, \"%s\");", entryPC, name),
+			fmt.Sprintf("  sr_entry_mx_check(cpu, %d, %d, \"%s\", 0x%06X);", entryM&1, entryX&1, name, entryPC),
+		)
 	}
+
 	if garbageBRK != nil {
-		source = append(source, fmt.Sprintf("  sr_garbage_variant_trap(cpu, \"%s\", 0x%06X);  /* split-immediate BRK at $%04X */", name, entryPC, *garbageBRK))
+		source = append(source, fmt.Sprintf("  sr_garbage_variant_trap(cpu, %q, 0x%06X);  /* split-immediate BRK at $%04X */", name, entryPC, *garbageBRK))
 	}
 	if includePending {
 		source = append(source,
@@ -640,24 +660,26 @@ func emitFunctionEntry(name string, entryPC uint32, entryM, entryX uint8, option
 			"  (void)_pending_skip;  /* unused if no NLR site in this fn */",
 		)
 	}
-	if options.EntrySOffset == 0 {
-		source = append(source, "  uint16 _entry_s = cpu->S;")
-	} else {
-		sign := "+"
-		if options.EntrySOffset < 0 {
-			sign = "-"
+	if !outlined {
+		if options.EntrySOffset == 0 {
+			source = append(source, "  uint16 _entry_s = cpu->S;")
+		} else {
+			sign := "+"
+			if options.EntrySOffset < 0 {
+				sign = "-"
+			}
+			source = append(source, fmt.Sprintf("  uint16 _entry_s = (uint16)(cpu->S %s %du);  /* entry_s_offset:%d — caller left stack imbalanced */", sign, abs(options.EntrySOffset), options.EntrySOffset))
 		}
-		source = append(source, fmt.Sprintf("  uint16 _entry_s = (uint16)(cpu->S %s %du);  /* entry_s_offset:%d — caller left stack imbalanced */", sign, abs(options.EntrySOffset), options.EntrySOffset))
+		source = append(source,
+			"  uint8 _hrv = cpu->host_return_valid;",
+			"  if (cpu_take_tailcall_return_context(&_entry_s, &_hrv)) {",
+			"    cpu->host_return_valid = _hrv;",
+			"  }",
+			"  (void)_entry_s;  /* used by trampoline balance check */",
+			"  (void)_hrv;",
+			"  if (g_recomp_stack_top >= 1) { g_cpu_entry_s[g_recomp_stack_top - 1] = _entry_s; g_cpu_entry_hrv[g_recomp_stack_top - 1] = _hrv; }",
+		)
 	}
-	source = append(source,
-		"  uint8 _hrv = cpu->host_return_valid;",
-		"  if (cpu_take_tailcall_return_context(&_entry_s, &_hrv)) {",
-		"    cpu->host_return_valid = _hrv;",
-		"  }",
-		"  (void)_entry_s;  /* used by trampoline balance check */",
-		"  (void)_hrv;",
-		"  if (g_recomp_stack_top >= 1) { g_cpu_entry_s[g_recomp_stack_top - 1] = _entry_s; g_cpu_entry_hrv[g_recomp_stack_top - 1] = _hrv; }",
-	)
 	if options.HLEFunctionIf.Function != "" {
 		source = append(source,
 			fmt.Sprintf("  extern RecompReturn %s(CpuState *cpu);", options.HLEFunctionIf.Function),
@@ -693,15 +715,21 @@ func EmitColdRegionEntry(bank byte, entry RegionEntry, helper string, ownerPC ui
 func emitDecodedBody(order []decoder.DecodeKey, blockLines map[decoder.DecodeKey][]string) []string {
 	var source []string
 	for _, key := range order {
-		source = append(source, "  "+label(key)+":", fmt.Sprintf("    cpu_trace_block(cpu, 0x%06X);", key.PC&0xffffff), "    WatchdogCheck();")
-		for _, line := range blockLines[key] {
-			if strings.HasPrefix(strings.TrimSpace(line), "return") {
-				source = append(source, "    RecompStackPop();")
-			}
-			source = append(source, "    "+line)
-		}
+		source = append(source, "  "+label(key)+":")
+		source = append(source, emitBlockStatements(key, blockLines[key])...)
 	}
 	return source
+}
+
+func emitBlockStatements(key decoder.DecodeKey, lines []string) []string {
+	statements := []string{fmt.Sprintf("    cpu_trace_block(cpu, 0x%06X);", key.PC&0xffffff), "    WatchdogCheck();"}
+	for _, line := range lines {
+		if strings.HasPrefix(strings.TrimSpace(line), "return") {
+			statements = append(statements, "    RecompStackPop();")
+		}
+		statements = append(statements, "    "+line)
+	}
+	return statements
 }
 
 // emitRuntimeIndirectJump computes the native target and either resumes its
