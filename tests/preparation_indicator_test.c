@@ -125,7 +125,7 @@ int main(void) {
   ArRenderDevice device = {0};
   unsetenv("AR_PREPARATION_INDICATOR");
   clock_ms = 1000;
-  PreparationIndicator_Begin(&device);
+  PreparationIndicator_Begin(&device, false);
   PreparationIndicator_Tick(&device);
   assert(presents == 0 && captures == 0);
   clock_ms += kPreparationIndicatorDelayMs;
@@ -142,15 +142,21 @@ int main(void) {
   PreparationIndicator_End(&device);
   assert(presents == 1);
 
+  PreparationIndicator_Begin(&device, true);
+  assert(presents == 2); /* Live graphics changes present before building. */
+  PreparationIndicator_Tick(&device);
+  assert(presents == 2);
+  PreparationIndicator_End(&device);
+
   setenv("AR_PREPARATION_INDICATOR", "off", 1);
-  PreparationIndicator_Begin(&device);
+  PreparationIndicator_Begin(&device, true);
   clock_ms += 10 * kPreparationIndicatorDelayMs;
   PreparationIndicator_Tick(&device);
-  assert(presents == 1);
+  assert(presents == 2);
   setenv("AR_PREPARATION_INDICATOR", "force", 1);
-  PreparationIndicator_Begin(&device);
+  PreparationIndicator_Begin(&device, false);
   PreparationIndicator_Tick(&device);
-  assert(presents == 2); /* no delay when forced */
+  assert(presents == 3); /* no delay when forced */
   unsetenv("AR_PREPARATION_INDICATOR");
   puts("preparation indicator: PASS");
 }

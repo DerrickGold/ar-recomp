@@ -7,7 +7,7 @@
 #   lib/arm64-v8a/  libbuilder.so, libsnesbuild.so  the Go tools (GOOS=android)
 #                   libzig.so                       the pinned aarch64-linux Zig
 #                   libSDL3.so, libSDL3_ttf.so      SDL for the game to link and load
-#                                                   (SDL3_ttf built by build-sdl-ttf.sh)
+#                                                   (both built from source)
 #   assets/         builder-payload.zip             utils/ (the desktop release's
 #                                                   authored files, from
 #                                                   installer/packaging/utils-content.cmake),
@@ -132,7 +132,12 @@ rm -rf "$WORK"
 mkdir -p "$WORK/aar/sdl" "$JNI" "$STAGE"
 unzip -qo "$SDL_ZIP" "SDL3-$SDL_VERSION.aar" -d "$WORK/aar"
 unzip -qo "$WORK/aar/SDL3-$SDL_VERSION.aar" -d "$WORK/aar/sdl"
-cp "$WORK/aar/sdl/prefab/modules/SDL3-shared/libs/android.$ABI/libSDL3.so" "$JNI/"
+# shellcheck source=build-sdl-native.sh
+source "$ROOT/tools/android/build-sdl-native.sh"
+SDL_NATIVE="$WORK/sdl-native"
+build_patched_android_sdl "$SDL_SRC" "$ROOT/tools/android/patches/sdl3-vulkan-pipeline-cache.patch" \
+  "$NDK" "$ABI" "$SDL_NATIVE"
+cp "$SDL_NATIVE/build/libSDL3.so" "$JNI/"
 # SDL3_ttf from source: the official 3.2.2 AAR is not 16 KB page-aligned.
 "$ROOT/tools/android/build-sdl-ttf.sh" --ndk "$NDK" \
   --sdl-include "$WORK/aar/sdl/prefab/modules/SDL3-Headers/include" \

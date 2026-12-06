@@ -60,10 +60,10 @@ int PreparationIndicator_Layout(int width, int height, uint64_t elapsed_ms,
 void PreparationIndicator_SetCapture(DevToolsReadbackProvider readback,
                                      const char *directory);
 
-/* Owner-thread drawing around RenderPreparation_Prepare. Tick draws and
- * presents only past the delay, at the throttle interval, and only while the
- * window is the current target. */
-void PreparationIndicator_Begin(ArRenderDevice *device);
+/* Owner-thread drawing during graphics preparation. Live settings can present
+ * a frame at Begin. Tick updates the window after the delay and at the
+ * throttle interval. */
+void PreparationIndicator_Begin(ArRenderDevice *device, bool show_immediately);
 void PreparationIndicator_Tick(ArRenderDevice *device);
 void PreparationIndicator_End(ArRenderDevice *device);
 

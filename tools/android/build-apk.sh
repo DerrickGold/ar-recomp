@@ -72,14 +72,24 @@ SDL_SRC=$(fetch "https://github.com/libsdl-org/SDL/releases/download/release-$SD
 # change: fresh header mtimes would make every object look stale. SDL3_ttf is
 # built from source (build-sdl-ttf.sh): its official 3.2.2 AAR is not 16 KB
 # page-aligned.
-SDK_STAMP="$SDL_ANDROID_SHA $(shasum -a 256 "$ROOT/tools/android/build-sdl-ttf.sh" | cut -c1-64)"
+SDL_PATCH="$ROOT/tools/android/patches/sdl3-vulkan-pipeline-cache.patch"
+# shellcheck source=build-sdl-native.sh
+source "$ROOT/tools/android/build-sdl-native.sh"
+SDK_STAMP="$SDL_ANDROID_SHA $SDL_SOURCE_SHA $NDK_VERSION $(shasum -a 256 \
+  "$ROOT/tools/android/build-apk.sh" "$ROOT/tools/android/build-sdl-native.sh" \
+  "$ROOT/tools/android/build-sdl-ttf.sh" "$SDL_PATCH" | \
+  cut -c1-64 | tr '\n' ' ')"
 if [[ "$(cat "$SDK/.stamp" 2>/dev/null)" != "$SDK_STAMP" ]]; then
-rm -rf "$SDK" "$WORK/aar"
+rm -rf "$SDK" "$WORK/aar" "$WORK/sdl-native"
 mkdir -p "$SDK/include" "$SDK/lib" "$WORK/aar/sdl"
 unzip -qo "$SDL_ZIP" "SDL3-$SDL_VERSION.aar" -d "$WORK/aar"
 unzip -qo "$WORK/aar/SDL3-$SDL_VERSION.aar" -d "$WORK/aar/sdl"
 cp -R "$WORK/aar/sdl/prefab/modules/SDL3-Headers/include/SDL3" "$SDK/include/"
-cp "$WORK/aar/sdl/prefab/modules/SDL3-shared/libs/android.$ABI/libSDL3.so" "$SDK/lib/"
+# Keep the release's Java glue and headers. Build the matching native source
+# with device-local Vulkan pipeline cache support.
+SDL_NATIVE="$WORK/sdl-native"
+build_patched_android_sdl "$SDL_SRC" "$SDL_PATCH" "$NDK" "$ABI" "$SDL_NATIVE"
+cp "$SDL_NATIVE/build/libSDL3.so" "$SDK/lib/"
 "$ROOT/tools/android/build-sdl-ttf.sh" --ndk "$NDK" --sdl-include "$SDK/include" \
   --sdl-lib "$SDK/lib/libSDL3.so" --cache "$CACHE" --out "$WORK/sdl-ttf"
 cp -R "$WORK/sdl-ttf/include/SDL3_ttf" "$SDK/include/"

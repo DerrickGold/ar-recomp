@@ -509,7 +509,7 @@ static void TestCachedPlayback(const char *fixture) {
   CHECK(stb_vorbis_get_samples_short_interleaved(reference, 2, expected, 2048) == 1024);
   stb_vorbis_close(reference);
 
-  char cached_path[600], manifest[2048];
+  char cached_path[600], moved_path[610], manifest[2048];
   snprintf(cached_path, sizeof(cached_path), "%s.ogg", WriteManifest(""));
   FILE *input = fopen(fixture, "rb"), *copy = fopen(cached_path, "wb");
   CHECK(input && copy);
@@ -529,14 +529,22 @@ static void TestCachedPlayback(const char *fixture) {
            "[music:one-shot]\nsrc = 01:8000\nsong = 1\nloop = 0\nfile = %s\n"
            "[music:loop]\nsrc = 01:8000\nsong = 2\nloop = 1\nfile = %s\n",
            cached_path, cached_path);
+  g_settings.music_replacements = false;
   CHECK(MusicReplacements_Load(WriteManifest(manifest)) == 2);
   CHECK(g_music_replacements[0].has_audio && g_music_replacements[1].has_audio);
-  /* Both entries share one immutable compressed asset. Remove the original
-   * before starting, proving open/seek/decode need no runtime file access. */
-  CHECK(remove(cached_path) == 0);
   MusicReplacements_InstallHooks();
-  g_settings.music_replacements = true;
   MusicReplacements_OnSpcUpload(0x018000);
+  MusicReplacements_OnApuPortWrite(0, 1);
+  snprintf(moved_path, sizeof(moved_path), "%s.moved", cached_path);
+  CHECK(rename(cached_path, moved_path) == 0);
+  g_settings.music_replacements = true;
+  MusicReplacements_ApplySetting();
+  CHECK(!s_music_replacement_active);
+  CHECK(rename(moved_path, cached_path) == 0);
+  MusicReplacements_ApplySetting();
+  /* Both entries share one immutable compressed asset. Remove the original
+   * before opening another stream to verify cached open/seek/decode. */
+  CHECK(remove(cached_path) == 0);
   MusicReplacements_OnApuPortWrite(0, 1);
   CHECK(s_music_replacement_active);
   bool complete = true;
@@ -571,7 +579,14 @@ static void TestCachedPlayback(const char *fixture) {
     CHECK(audible && s_music_replacement_active);
   }
   CHECK(MusicReplacements_GetOneShotSnapshot(&complete) == 0);
-  /* Reload closes the old decoder before freeing the shared backing bytes. */
+  /* Disabling closes the decoder and releases its cached bytes. A later
+   * enable cannot play a file that disappeared while the cache was active. */
+  g_settings.music_replacements = false;
+  MusicReplacements_ApplySetting();
+  CHECK(!s_music_replacement_active);
+  g_settings.music_replacements = true;
+  MusicReplacements_ApplySetting();
+  CHECK(!s_music_replacement_active);
   CHECK(MusicReplacements_Load(WriteManifest(manifest)) == 2);
   CHECK(!s_music_replacement_active && !g_music_replacements[0].has_audio);
   MusicReplacements_OnSpcUpload(0x018000);

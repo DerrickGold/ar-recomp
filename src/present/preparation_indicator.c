@@ -266,8 +266,14 @@ static void Draw(ArRenderDevice *device, uint64_t elapsed_ms) {
   ArRenderDevice_EndTarget(device, &state);
 }
 
-void PreparationIndicator_Begin(ArRenderDevice *device) {
-  (void)device;
+static void PresentIndicator(ArRenderDevice *device, uint64_t now) {
+  s_indicator.drawing = true;
+  Draw(device, now - s_indicator.started_ms);
+  s_indicator.drawn_ms = now;
+  s_indicator.drawing = false;
+}
+
+void PreparationIndicator_Begin(ArRenderDevice *device, bool show_immediately) {
   const char *mode = getenv("AR_PREPARATION_INDICATOR");
   s_indicator.mode = !mode ? kIndicator_Normal
                    : !strcmp(mode, "force") ? kIndicator_Forced
@@ -275,6 +281,8 @@ void PreparationIndicator_Begin(ArRenderDevice *device) {
                                            : kIndicator_Normal;
   s_indicator.started_ms = HostClock_Milliseconds();
   s_indicator.drawn_ms = 0;
+  if (show_immediately && device && s_indicator.mode != kIndicator_Off)
+    PresentIndicator(device, s_indicator.started_ms);
 }
 
 void PreparationIndicator_Tick(ArRenderDevice *device) {
@@ -284,10 +292,7 @@ void PreparationIndicator_Tick(ArRenderDevice *device) {
        now - s_indicator.started_ms < kPreparationIndicatorDelayMs) ||
       now - s_indicator.drawn_ms < kPreparationIndicatorIntervalMs)
     return;
-  s_indicator.drawing = true;
-  Draw(device, now - s_indicator.started_ms);
-  s_indicator.drawn_ms = now;
-  s_indicator.drawing = false;
+  PresentIndicator(device, now);
 }
 
 void PreparationIndicator_End(ArRenderDevice *device) {

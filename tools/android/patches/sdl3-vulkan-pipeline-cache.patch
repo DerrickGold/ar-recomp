@@ -1,0 +1,298 @@
+--- a/src/gpu/vulkan/SDL_gpu_vulkan.c
++++ b/src/gpu/vulkan/SDL_gpu_vulkan.c
+@@ -1115,8 +1115,21 @@
+ 
+ // Context
+ 
++#ifdef SDL_PLATFORM_ANDROID
++#include <SDL3/SDL_system.h>
++#include <stdio.h>
++#include <unistd.h>
++#endif
++
+ struct VulkanRenderer
+ {
++#ifdef SDL_PLATFORM_ANDROID
++    VkPipelineCache pipelineCache;
++    char *pipelineCachePath;
++    size_t pipelineCacheSavedSize;
++    Uint32 pipelineCacheSavedCrc;
++    SDL_AtomicInt pipelineCacheDirty;
++#endif
+     VkInstance instance;
+     VkPhysicalDevice physicalDevice;
+     VkPhysicalDeviceProperties2KHR physicalDeviceProperties;
+@@ -4965,6 +4978,156 @@
+     return true;
+ }
+ 
++#ifdef SDL_PLATFORM_ANDROID
++#define AR_PIPELINE_CACHE_FLUSH_HINT "AR_ANDROID_VULKAN_PIPELINE_CACHE_FLUSH"
++#define AR_PIPELINE_CACHE_MAX_BYTES (16u * 1024u * 1024u)
++#define AR_PIPELINE_CACHE_HEADER_BYTES 32u
++
++static Uint32 VULKAN_INTERNAL_CacheReadU32(const Uint8 *bytes)
++{
++    return (Uint32)bytes[0] | ((Uint32)bytes[1] << 8) |
++           ((Uint32)bytes[2] << 16) | ((Uint32)bytes[3] << 24);
++}
++
++static bool VULKAN_INTERNAL_CacheMatchesDevice(const VulkanRenderer *renderer, const Uint8 *data, size_t size)
++{
++    const VkPhysicalDeviceProperties *props = &renderer->physicalDeviceProperties.properties;
++    return size >= AR_PIPELINE_CACHE_HEADER_BYTES &&
++           VULKAN_INTERNAL_CacheReadU32(data) == AR_PIPELINE_CACHE_HEADER_BYTES &&
++           VULKAN_INTERNAL_CacheReadU32(data + 4) == VK_PIPELINE_CACHE_HEADER_VERSION_ONE &&
++           VULKAN_INTERNAL_CacheReadU32(data + 8) == props->vendorID &&
++           VULKAN_INTERNAL_CacheReadU32(data + 12) == props->deviceID &&
++           SDL_memcmp(data + 16, props->pipelineCacheUUID, VK_UUID_SIZE) == 0;
++}
++
++static Uint8 *VULKAN_INTERNAL_ReadPipelineCache(const char *path, size_t *size)
++{
++    Uint8 *data = NULL;
++    FILE *file = fopen(path, "rb");
++    if (!file) {
++        return NULL;
++    }
++    const long length = fseek(file, 0, SEEK_END) == 0 ? ftell(file) : -1;
++    if (length >= (long)AR_PIPELINE_CACHE_HEADER_BYTES && length <= (long)AR_PIPELINE_CACHE_MAX_BYTES &&
++        fseek(file, 0, SEEK_SET) == 0) {
++        data = SDL_malloc((size_t)length);
++        if (data && fread(data, 1, (size_t)length, file) == (size_t)length) {
++            *size = (size_t)length;
++        } else {
++            SDL_free(data);
++            data = NULL;
++        }
++    }
++    fclose(file);
++    return data;
++}
++
++static bool VULKAN_INTERNAL_WritePipelineCache(const char *path, const void *data, size_t size)
++{
++    char *temporary = NULL;
++    if (SDL_asprintf(&temporary, "%s.XXXXXX", path) < 0) {
++        return false;
++    }
++    const int fd = mkstemp(temporary);
++    bool saved = false;
++    if (fd >= 0) {
++        FILE *file = fdopen(fd, "wb");
++        if (file) {
++            const bool written = fwrite(data, 1, size, file) == size;
++            const bool closed = fclose(file) == 0;
++            saved = written && closed && rename(temporary, path) == 0;
++        } else {
++            close(fd);
++        }
++        if (!saved) {
++            unlink(temporary);
++        }
++    }
++    SDL_free(temporary);
++    return saved;
++}
++
++// Pipeline construction uses Vulkan's internal cache synchronization.
++// Save requests run on the renderer owner after preparation or at teardown.
++static void VULKAN_INTERNAL_PersistPipelineCache(VulkanRenderer *renderer)
++{
++    if (!SDL_SetAtomicInt(&renderer->pipelineCacheDirty, 0)) {
++        return;
++    }
++    size_t size = 0;
++    VkResult status = renderer->vkGetPipelineCacheData(renderer->logicalDevice, renderer->pipelineCache, &size, NULL);
++    if (status != VK_SUCCESS || size <= AR_PIPELINE_CACHE_HEADER_BYTES || size > AR_PIPELINE_CACHE_MAX_BYTES) {
++        return;
++    }
++    Uint8 *data = SDL_malloc(size);
++    if (!data) {
++        SDL_SetAtomicInt(&renderer->pipelineCacheDirty, 1);
++        return;
++    }
++    status = renderer->vkGetPipelineCacheData(renderer->logicalDevice, renderer->pipelineCache, &size, data);
++    if (status == VK_SUCCESS && VULKAN_INTERNAL_CacheMatchesDevice(renderer, data, size)) {
++        const Uint32 crc = SDL_crc32(0, data, size);
++        if (size != renderer->pipelineCacheSavedSize || crc != renderer->pipelineCacheSavedCrc) {
++            if (VULKAN_INTERNAL_WritePipelineCache(renderer->pipelineCachePath, data, size)) {
++                renderer->pipelineCacheSavedSize = size;
++                renderer->pipelineCacheSavedCrc = crc;
++                SDL_Log("[vk-pipeline-cache] saved %zu bytes", size);
++            } else {
++                SDL_SetAtomicInt(&renderer->pipelineCacheDirty, 1);
++            }
++        }
++    } else if (status == VK_INCOMPLETE) {
++        SDL_SetAtomicInt(&renderer->pipelineCacheDirty, 1);
++    }
++    SDL_free(data);
++}
++
++static void SDLCALL VULKAN_INTERNAL_FlushPipelineCache(void *userdata, const char *name, const char *oldValue, const char *newValue)
++{
++    if (newValue && SDL_strcmp(newValue, "1") == 0) {
++        VULKAN_INTERNAL_PersistPipelineCache(userdata);
++    }
++}
++
++static void VULKAN_INTERNAL_CreatePipelineCache(VulkanRenderer *renderer)
++{
++    const char *directory = SDL_GetAndroidCachePath();
++    if (!directory || !*directory || !renderer->vkCreatePipelineCache ||
++        !renderer->vkDestroyPipelineCache || !renderer->vkGetPipelineCacheData ||
++        SDL_asprintf(&renderer->pipelineCachePath, "%s/actraiser-vulkan-pipelines-v1.bin", directory) < 0) {
++        return;
++    }
++
++    size_t size = 0;
++    Uint8 *data = VULKAN_INTERNAL_ReadPipelineCache(renderer->pipelineCachePath, &size);
++    VkPipelineCacheCreateInfo info = { 0 };
++    info.sType = VK_STRUCTURE_TYPE_PIPELINE_CACHE_CREATE_INFO;
++    if (data && VULKAN_INTERNAL_CacheMatchesDevice(renderer, data, size)) {
++        info.initialDataSize = size;
++        info.pInitialData = data;
++    }
++    VkResult status = renderer->vkCreatePipelineCache(renderer->logicalDevice, &info, NULL, &renderer->pipelineCache);
++    if (status != VK_SUCCESS && info.initialDataSize != 0) {
++        info.initialDataSize = 0;
++        info.pInitialData = NULL;
++        status = renderer->vkCreatePipelineCache(renderer->logicalDevice, &info, NULL, &renderer->pipelineCache);
++    }
++    if (status == VK_SUCCESS) {
++        renderer->pipelineCacheSavedSize = info.initialDataSize;
++        if (info.initialDataSize != 0) {
++            renderer->pipelineCacheSavedCrc = SDL_crc32(0, data, size);
++        }
++        SDL_AddHintCallback(AR_PIPELINE_CACHE_FLUSH_HINT, VULKAN_INTERNAL_FlushPipelineCache, renderer);
++        SDL_Log("[vk-pipeline-cache] loaded %zu bytes", info.initialDataSize);
++    } else {
++        renderer->pipelineCache = VK_NULL_HANDLE;
++        SDL_free(renderer->pipelineCachePath);
++        renderer->pipelineCachePath = NULL;
++    }
++    SDL_free(data);
++}
++#endif
++
+ static void VULKAN_DestroyDevice(
+     SDL_GPUDevice *device)
+ {
+@@ -5061,6 +5224,14 @@
+     SDL_DestroyMutex(renderer->descriptorSetLayoutFetchLock);
+     SDL_DestroyMutex(renderer->windowLock);
+ 
++#ifdef SDL_PLATFORM_ANDROID
++    if (renderer->pipelineCache) {
++        SDL_RemoveHintCallback(AR_PIPELINE_CACHE_FLUSH_HINT, VULKAN_INTERNAL_FlushPipelineCache, renderer);
++        VULKAN_INTERNAL_PersistPipelineCache(renderer);
++        renderer->vkDestroyPipelineCache(renderer->logicalDevice, renderer->pipelineCache, NULL);
++        SDL_free(renderer->pipelineCachePath);
++    }
++#endif
+     renderer->vkDestroyDevice(renderer->logicalDevice, NULL);
+     renderer->vkDestroyInstance(renderer->instance, NULL);
+ 
+@@ -6608,14 +6779,22 @@
+     vkPipelineCreateInfo.basePipelineHandle = VK_NULL_HANDLE;
+     vkPipelineCreateInfo.basePipelineIndex = 0;
+ 
+-    // TODO: enable pipeline caching
+     vulkanResult = renderer->vkCreateGraphicsPipelines(
+         renderer->logicalDevice,
++#ifdef SDL_PLATFORM_ANDROID
++        renderer->pipelineCache,
++#else
+         VK_NULL_HANDLE,
++#endif
+         1,
+         &vkPipelineCreateInfo,
+         NULL,
+         &graphicsPipeline->pipeline);
++#ifdef SDL_PLATFORM_ANDROID
++    if (vulkanResult == VK_SUCCESS && renderer->pipelineCache) {
++        SDL_SetAtomicInt(&renderer->pipelineCacheDirty, 1);
++    }
++#endif
+ 
+     SDL_stack_free(vertexInputBindingDescriptions);
+     SDL_stack_free(vertexInputAttributeDescriptions);
+@@ -6746,11 +6925,20 @@
+ 
+     vulkanResult = renderer->vkCreateComputePipelines(
+         renderer->logicalDevice,
+-        (VkPipelineCache)VK_NULL_HANDLE,
++#ifdef SDL_PLATFORM_ANDROID
++        renderer->pipelineCache,
++#else
++        VK_NULL_HANDLE,
++#endif
+         1,
+         &vkShaderCreateInfo,
+         NULL,
+         &vulkanComputePipeline->pipeline);
++#ifdef SDL_PLATFORM_ANDROID
++    if (vulkanResult == VK_SUCCESS && renderer->pipelineCache) {
++        SDL_SetAtomicInt(&renderer->pipelineCacheDirty, 1);
++    }
++#endif
+ 
+     if (vulkanResult != VK_SUCCESS) {
+         VULKAN_INTERNAL_DestroyComputePipeline(renderer, vulkanComputePipeline);
+@@ -12893,6 +13081,10 @@
+         return NULL;
+     }
+ 
++#ifdef SDL_PLATFORM_ANDROID
++    VULKAN_INTERNAL_CreatePipelineCache(renderer);
++#endif
++
+     // FIXME: just move this into this function
+     result = (SDL_GPUDevice *)SDL_calloc(1, sizeof(SDL_GPUDevice));
+     ASSIGN_DRIVER(VULKAN)
+--- a/src/stdlib/SDL_crc32.c
++++ b/src/stdlib/SDL_crc32.c
+@@ -20,6 +20,30 @@
+ */
+ #include "SDL_internal.h"
+ 
++#if defined(SDL_PLATFORM_ANDROID) && defined(__aarch64__) && defined(__clang__)
++#include <asm/hwcap.h>
++#include <sys/auxv.h>
++
++/* Use the same IEEE CRC and running checksum convention as SDL_crc32. */
++__attribute__((target("+crc")))
++static Uint32 crc32_arm64(Uint32 crc, const Uint8 *data, size_t len)
++{
++    crc = ~crc;
++    while (len >= sizeof(Uint64)) {
++        Uint64 bytes;
++        __builtin_memcpy(&bytes, data, sizeof(bytes));
++        crc = __builtin_arm_crc32d(crc, bytes);
++        data += sizeof(bytes);
++        len -= sizeof(bytes);
++    }
++    while (len != 0) {
++        crc = __builtin_arm_crc32b(crc, *data++);
++        --len;
++    }
++    return ~crc;
++}
++#endif
++
+ /* Public domain CRC implementation adapted from:
+    http://home.thep.lu.se/~bjorn/crc/crc32_simple.c
+ 
+@@ -43,6 +67,11 @@
+ {
+     // As an optimization we can precalculate a 256 entry table for each byte
+     size_t i;
++#if defined(SDL_PLATFORM_ANDROID) && defined(__aarch64__) && defined(__clang__)
++    if (len >= sizeof(Uint64) && (getauxval(AT_HWCAP) & HWCAP_CRC32) != 0) {
++        return crc32_arm64(crc, (const Uint8 *)data, len);
++    }
++#endif
+     for (i = 0; i < len; ++i) {
+         crc = crc32_for_byte((Uint8)crc ^ ((const Uint8 *)data)[i]) ^ crc >> 8;
+     }

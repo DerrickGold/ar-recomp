@@ -7,6 +7,7 @@
 #include "diorama/diorama_trunk_gpu.h"
 #include "diorama/diorama_effect_backend.h"
 #include "diorama/diorama_frame_generation.h"
+#include "diorama/present_diorama.h"
 #include "render/gpu_compile_log.h"
 #include "sim/sim3d/sim3d_depth_pass.h"
 #include "sim/sim3d/sim_cloud_effect_backend.h"
@@ -33,6 +34,11 @@ static Sim3DPreparedPipelines pipelines = {
 Settings g_settings;
 static bool diorama_on;
 static int bg_prepares, action_prepares, interpolation_prepares, rift_prepares;
+static int plane_prepares;
+void PresentDiorama_CreatePlanes(ArRenderDevice *device) {
+  assert(device);
+  ++plane_prepares;
+}
 bool DioramaAstralRift_Prepare(ArRenderDevice *device) {
   (void)device;
   ++rift_prepares;
@@ -57,9 +63,11 @@ bool DioramaFrameGeneration_PreparePipelines(ArRenderDevice *device, bool interp
   return true;
 }
 static int indicator_begins, indicator_ticks, indicator_ends;
-void PreparationIndicator_Begin(ArRenderDevice *device) {
+static int immediate_indicator_begins;
+void PreparationIndicator_Begin(ArRenderDevice *device, bool show_immediately) {
   (void)device;
   ++indicator_begins;
+  immediate_indicator_begins += show_immediately;
 }
 void PreparationIndicator_Tick(ArRenderDevice *device) {
   (void)device;
@@ -186,7 +194,7 @@ int main(void) {
   assert(features == kRenderFeature_All && shader_calls == 8 && ends == 1);
   assert(completion_prepares == 1);
   /* A flat boot discovers the same features without preparing action pipelines. */
-  assert(finishes == 1 && interpolation_prepares == 0 && rift_prepares == 0);
+  assert(finishes == 1 && interpolation_prepares == 0 && rift_prepares == 0 && plane_prepares == 0);
   assert(creates == destroys);
   /* Linear meshes are an acceleration, not a distinct visual setting. A
    * prepared rejection retains ordinary SIM geometry and unrelated features. */
@@ -235,15 +243,18 @@ int main(void) {
   RenderPreparation_PrepareSelectedFeatures(&device);
   RenderPreparation_PrepareSelectedFeatures(&device);
   assert(bg_prepares == 1 && action_prepares == 1 && interpolation_prepares == 0);
+  assert(plane_prepares == 1 && immediate_indicator_begins == 1);
   g_settings.gpu_interp_enabled = true;
   RenderPreparation_PrepareSelectedFeatures(&device);
   RenderPreparation_PrepareSelectedFeatures(&device);
   assert(bg_prepares == 1 && action_prepares == 2 && interpolation_prepares == 1);
+  assert(plane_prepares == 1 && immediate_indicator_begins == 2);
   g_settings.action_environmental_effects = true;
   RenderPreparation_PrepareSelectedFeatures(&device);
   assert(rift_prepares == 1);
   assert(RenderPreparation_Prepare(&device, &features));
   assert(action_prepares == 3 && interpolation_prepares == 2 && rift_prepares == 2);
+  assert(plane_prepares == 2);
   RenderPreparation_PrepareSelectedFeatures(NULL);
   assert(action_prepares == 3);
 

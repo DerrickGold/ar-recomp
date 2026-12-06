@@ -43,9 +43,8 @@ enum { kMusicManifestLineCapacity = 1024 };
 MusicReplacement g_music_replacements[kMusicMaxReplacements];
 int g_music_replacement_count;
 
-/* Immutable compressed assets, prepared before HostAudio starts. Preserve the
- * existing file-backed decoder only when the bounded cache cannot admit an
- * asset. Do not preload decoded PCM or grow storage on the audio thread. */
+/* Immutable compressed assets, prepared when Enhanced music is enabled.
+ * Assets that do not fit in the bounded cache use the file-backed decoder. */
 enum { kMusicEncodedCacheBytes = 128 * 1024 * 1024 };
 static struct {
   unsigned char *data;
@@ -79,6 +78,20 @@ static void CacheEncodedFile(int index) {
   s_encoded[index].size = (int)size;
   s_encoded[index].owned = true;
   s_encoded_bytes += (size_t)size;
+}
+
+static void PrepareEncodedCache(void) {
+  for (int i = 0; i < g_music_replacement_count; ++i) {
+    if (g_music_replacements[i].has_audio && !s_encoded[i].data)
+      CacheEncodedFile(i);
+  }
+}
+
+static void ReleaseEncodedCache(void) {
+  for (int i = 0; i < kMusicMaxReplacements; ++i)
+    if (s_encoded[i].owned) free(s_encoded[i].data);
+  memset(s_encoded, 0, sizeof(s_encoded));
+  s_encoded_bytes = 0;
 }
 
 static bool s_musiclog;
@@ -331,7 +344,6 @@ int MusicReplacements_LoadWithOverlay(const char *manifest_path,
     MusicReplacement *entry = &g_music_replacements[i];
     ProbeEntryFile(entry);
     if (entry->has_audio) {
-      CacheEncodedFile(i);
       with_audio++;
       RuntimeLog_Printf("[music-manifest] [music:%s] %s (%d Hz, %u frames, "
               "loop %u..%u)\n", entry->name, entry->file, entry->file_rate,
@@ -339,6 +351,7 @@ int MusicReplacements_LoadWithOverlay(const char *manifest_path,
               entry->loop_end ? entry->loop_end : entry->file_frames);
     }
   }
+  if (g_settings.music_replacements) PrepareEncodedCache();
   int cached = 0;
   for (int i = 0; i < g_music_replacement_count; ++i) cached += s_encoded[i].data != NULL;
   RuntimeLog_Printf("[music-manifest] %d entries, %d with audio; %d memory-backed (%zu bytes), %d file-backed\n",
@@ -439,10 +452,7 @@ static void EndSession(const char *why, bool awaiting_song) {
 
 void MusicReplacements_Shutdown(void) {
   EndSession("shutdown/reload", false);
-  for (int i = 0; i < kMusicMaxReplacements; ++i)
-    if (s_encoded[i].owned) free(s_encoded[i].data);
-  memset(s_encoded, 0, sizeof(s_encoded));
-  s_encoded_bytes = 0;
+  ReleaseEncodedCache();
   s_loaded_src = 0;
   s_current_song = -1;
   s_driver_fade_gain = kDriverFadeScale;
@@ -738,8 +748,12 @@ void MusicReplacements_InstallHooks(void) {
 void MusicReplacements_ApplySetting(void) {
   if (!g_settings.music_replacements) {
     EndSession("enhanced music disabled", false);
+    ReleaseEncodedCache();
     return;
   }
+  /* The settings callback runs on the game owner. Prepare the cache before
+   * starting the remembered song and keep filesystem reads outside the APU lock. */
+  PrepareEncodedCache();
   if (s_current_song < 0) return;
   const MusicReplacement *entry =
       MusicReplacements_Select(s_loaded_src, s_current_song);

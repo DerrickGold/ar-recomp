@@ -43,6 +43,7 @@
 #include "present_diorama_terrain.inc"
 
 static ArRenderTexture s_plane_textures[kDioramaPlane_Count];
+static bool s_planes_prepared;
 static ArRenderTexture s_resolved_textures[kDioramaPlane_Count];
 static uint32_t *s_bg_fallback[kDioramaPlane_Count + 1];
 static uint32_t *s_trunk_fallback[3];
@@ -248,9 +249,12 @@ void PresentDiorama_DestroyPlanes(ArRenderDevice *device) {
     ArRenderDevice_DestroyTexture(device, s_plane_textures[i]);
     s_plane_textures[i] = ArRenderTexture_Invalid();
   }
+  s_planes_prepared = false;
 }
 
 void PresentDiorama_CreatePlanes(ArRenderDevice *device) {
+  if (s_planes_prepared) return;
+  s_planes_prepared = true;
   /* The ABI's full render-target size covers every horizontal and vertical
    * margin without a realloc. Only the leading snes_width x
    * (snes_height + ws_extra_top + ws_extra_bottom) region is uploaded

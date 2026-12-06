@@ -2,6 +2,9 @@
 #include "app/runtime_log.h"
 
 #include <stdio.h>
+#ifdef __ANDROID__
+#include <SDL3/SDL_hints.h>
+#endif
 #include "render/crt_post.h"
 #include "render/gpu_compile_log.h"
 #include "app/session_fatal.h"
@@ -13,6 +16,7 @@
 #include "diorama/diorama_astral_rift.h"
 #include "diorama/diorama_effect_backend.h"
 #include "diorama/diorama_frame_generation.h"
+#include "diorama/present_diorama.h"
 #include "sim/sim3d/sim3d_depth_pass.h"
 #include "sim/sim3d/sim_cloud_effect_backend.h"
 #include "sim/sim3d/sim_shadow_effect_backend.h"
@@ -34,6 +38,14 @@ static bool ProbeBlend(ArRenderDevice *device, ArRenderTexture texture,
 
 static void TickIndicator(void *context) { PreparationIndicator_Tick(context); }
 
+static void PersistAndroidPipelineCache(void) {
+#ifdef __ANDROID__
+  /* The bundled Android SDL backend snapshots its driver cache on this edge. */
+  const char *hint = "AR_ANDROID_VULKAN_PIPELINE_CACHE_FLUSH";
+  if (SDL_SetHint(hint, "1")) SDL_ResetHint(hint);
+#endif
+}
+
 /* Between preparation steps: keep the indicator moving, and close the compile
  * log's preparation bracket if a fatal error ends preparation early. */
 static bool PreparationContinues(ArRenderDevice *device) {
@@ -52,6 +64,7 @@ static void PrepareActionStage(ArRenderDevice *device, bool interpolation) {
   /* Action modes share these pipelines even when a particular room's
    * environmental effect is off. Prepare them before entering the mode. */
   if (!s_action_stage_prepared) {
+    PresentDiorama_CreatePlanes(device);
     DioramaAstralRift_Prepare(device);
     DioramaBgGpu_Prepare(device);
     DioramaTrunkGpu_Prepare(device);
@@ -73,9 +86,10 @@ void RenderPreparation_PrepareSelectedFeatures(ArRenderDevice *device) {
   /* A newly enabled feature must finish preparation before revealing its
    * first frame, just like boot/device reset. Keep the indicator and compile
    * accounting active here too. */
-  PreparationIndicator_Begin(device);
+  PreparationIndicator_Begin(device, true);
   GpuCompileLog_BeginPreparation(TickIndicator, device);
   PrepareActionStage(device, interpolation);
+  PersistAndroidPipelineCache();
   GpuCompileLog_EndPreparation();
   PreparationIndicator_End(device);
 }
@@ -83,7 +97,7 @@ void RenderPreparation_PrepareSelectedFeatures(ArRenderDevice *device) {
 bool RenderPreparation_Prepare(ArRenderDevice *device, RenderFeatureMask *supported) {
   if (!supported || !ArRenderDevice_IsReady(device) || SessionFatal_Requested()) return false;
   *supported = 0;
-  PreparationIndicator_Begin(device);
+  PreparationIndicator_Begin(device, false);
   GpuCompileLog_BeginPreparation(TickIndicator, device);
   s_action_stage_prepared = s_interpolation_prepared = false;
   const Sim3DPreparedPipelines depth = Sim3DDepthPass_PreparePipelines(device);
@@ -166,6 +180,7 @@ bool RenderPreparation_Prepare(ArRenderDevice *device, RenderFeatureMask *suppor
   /* SDL owns additional pipelines outside the game shader wrappers. Build
    * those too and wait for submitted warmup draws before ending preparation. */
   if (ok) ok = ArRenderDevice_FinishPreparation(device);
+  if (ok) PersistAndroidPipelineCache();
   const ArRenderCapabilities *caps = ArRenderDevice_Capabilities(device);
   RuntimeLog_Printf("[graphics-prepare] features=$%x texture-limit=%dx%d "
           "depth=%d linear-models=%d radial=%d surface=%d body=%d cloud-shader=%d shadow-shader=%d "

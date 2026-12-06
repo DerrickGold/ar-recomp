@@ -88,9 +88,9 @@ void MusicReplacements_OnSpcUpload(uint32_t source24);
 void MusicReplacements_OnApuPortWrite(uint8_t port, uint8_t value);
 void MusicReplacements_MixOutput(int16_t *stereo_buffer, int frames);
 
-/* Apply the live enhanced-music setting. Disabling immediately stops the OGG
- * stream and unmutes the authentic SPC voices; enabling can adopt the song
- * already playing instead of waiting for the next song-change command. */
+/* Apply the live enhanced-music setting on the game thread. Disabling stops
+ * the stream and releases the encoded cache. Enabling prepares that cache and
+ * adopts the song already playing. */
 void MusicReplacements_ApplySetting(void);
 
 /* Music-bus gain applied in addition to each manifest entry's authored gain.

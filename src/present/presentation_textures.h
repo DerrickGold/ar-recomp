@@ -14,11 +14,9 @@
 
 extern ArRenderTexture g_texture;
 extern ArRenderTexture g_authentic_texture;
-/* Creates every texture. Dies when an enabled SIM 3D feature cannot get the
- * textures it needs. */
+/* Creates the main, comparison, HUD and SIM textures for a session. */
 void PresentationTextures_Create(void);
-/* After SDL_EVENT_RENDER_DEVICE_RESET: re-creates the textures whose content
- * is not re-uploaded every frame (the zero-filled diorama planes). */
+/* Discards the zero-filled diorama planes before render preparation restores them. */
 void PresentationTextures_HandleDeviceReset(void);
 void PresentationTextures_Destroy(void);
 

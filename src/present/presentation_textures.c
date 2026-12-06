@@ -50,13 +50,10 @@ void PresentationTextures_Create(void) {
     Die(ArRenderDevice_LastError(&g_render_device));
 
   Sim3DTextures_Create(&g_render_device);
-
-  PresentDiorama_CreatePlanes(&g_render_device);
 }
 
 void PresentationTextures_HandleDeviceReset(void) {
   PresentDiorama_DestroyPlanes(&g_render_device);
-  PresentDiorama_CreatePlanes(&g_render_device);
 }
 
 void PresentationTextures_Destroy(void) {
