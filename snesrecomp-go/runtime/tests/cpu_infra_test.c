@@ -254,6 +254,11 @@ void dsp_writeHardwareVoiceMask(Dsp *dsp, uint8_t address, uint8_t value,
                                 uint8_t update_mask) {
     (void)dsp; (void)address; (void)value; (void)update_mask;
 }
+unsigned rtl_poll_apu_port_zero(unsigned port, uint8_t *status) {
+    (void)port;
+    (void)status;
+    return 0u;
+}
 void RtlApuLock(void) { ++apu_lock_count; }
 void RtlApuUnlock(void) { ++apu_unlock_count; }
 int RtlCaptureApuAudit(const char *prefix) {

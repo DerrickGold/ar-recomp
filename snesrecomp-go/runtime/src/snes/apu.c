@@ -316,14 +316,20 @@ void apu_cycle(Apu *apu) {
     ++apu->cycles;
 }
 
-void apu_runCycles(Apu *apu, uint32_t cycles) {
-    if (apu == NULL) return;
+static inline uint32_t run_cycles(Apu *apu, uint32_t cycles,
+                                  const uint8_t *stop_port) {
+    if (apu == NULL) return 0u;
+    const uint32_t requested = cycles;
     /* Preserve all diagnostic observation points, including per-sample trace
      * callbacks seeing the exact in-flight APU clock/timer state. */
     if (apu->diagnosticCountersEnabled || audio_trace_enabled() ||
         sr_runner_audio_trace_enabled(UINT64_MAX)) {
-        while (cycles-- != 0u) apu_cycle(apu);
-        return;
+        while (cycles != 0u) {
+            apu_cycle(apu);
+            --cycles;
+            if (stop_port != NULL && *stop_port == 0u) break;
+        }
+        return requested - cycles;
     }
     while (cycles != 0u) {
         uint32_t span = cycles;
@@ -335,6 +341,7 @@ void apu_runCycles(Apu *apu, uint32_t cycles) {
             apu->timer[1].cycles == 0u || apu->timer[2].cycles == 0u) {
             apu_cycle(apu);
             --cycles;
+            if (stop_port != NULL && *stop_port == 0u) break;
             continue;
         }
         if (span > apu->cpuCyclesLeft) span = apu->cpuCyclesLeft;
@@ -350,6 +357,16 @@ void apu_runCycles(Apu *apu, uint32_t cycles) {
         apu->cycles += span;
         cycles -= span;
     }
+    return requested - cycles;
+}
+
+void apu_runCycles(Apu *apu, uint32_t cycles) {
+    (void)run_cycles(apu, cycles, NULL);
+}
+
+uint32_t apu_runCyclesUntilPortZero(Apu *apu, uint32_t cycles, unsigned port) {
+    if (apu == NULL || port >= 4u || apu->outPorts[port] == 0u) return 0u;
+    return run_cycles(apu, cycles, &apu->outPorts[port]);
 }
 
 uint8_t apu_cpuRead(Apu *apu, uint16_t address) {

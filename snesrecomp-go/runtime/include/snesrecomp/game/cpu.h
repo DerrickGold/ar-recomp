@@ -478,6 +478,9 @@ void cpu_yield_execution(void (*yield_to_host)(void *), void *context);
 
 void cpu_poll_wait(CpuState *cpu, uint32 resume_pc24,
                    uint32 read_address24, uint32 read_width_bytes);
+/* Taken edge of an 8-bit LDA/BNE poll of a read-only APU output latch.
+ * True means a later native poll read zero and the branch now falls through. */
+bool cpu_poll_apu_port_zero(CpuState *cpu, uint32 resume_pc24, uint16 address);
 int cpu_dispatch_has_entry(CpuState *cpu, uint32 pc24);
 /* Bounded bring-up diagnostics for computed targets that have no live M/X
  * registry body. RTS/RTL continuation sources are deliberately excluded. */

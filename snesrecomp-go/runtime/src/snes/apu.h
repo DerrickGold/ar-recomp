@@ -75,6 +75,9 @@ void apu_cycle(Apu *apu);
 /* Bounded, exact advancement with no intervening host access. The scalar
  * cycle remains the observation/reference path. Does not acquire a lock. */
 void apu_runCycles(Apu *apu, uint32_t cycles);
+/* Run up to the first completed cycle with a zero output latch. Returns
+ * cycles executed, including zero if the latch already matches. */
+uint32_t apu_runCyclesUntilPortZero(Apu *apu, uint32_t cycles, unsigned port);
 uint8_t apu_cpuRead(Apu *apu, uint16_t address);
 void apu_cpuWrite(Apu *apu, uint16_t address, uint8_t value);
 void apu_saveload(Apu *apu, SaveLoadInfo *info);

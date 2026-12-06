@@ -1,6 +1,7 @@
 /* Original, redistributable SPC program. Exercise the real SPC, DSP and timers
  * together; the scalar path is intentionally retained as the reference. */
 #include "snes/apu.h"
+#include "snes/snes.h"
 #include "snes/spc.h"
 #include "snes/saveload.h"
 #include "support/audio_audit_internal.h"
@@ -111,6 +112,83 @@ static Apu *fixture(bool extended) {
     return apu;
 }
 
+static void instruction_fetch_mapping(void) {
+    Apu *apu = apu_init();
+    check(apu != NULL, "APU allocation for instruction fetch test");
+    if (!apu) return;
+    apu_reset(apu);
+
+    /* MOV X,#imm reads its operand across the ARAM/IPL boundary. */
+    apu->ram[0xffbf] = 0xcd;
+    apu->ram[0xffc0] = 0x12;
+    apu->spc->pc = 0xffbf;
+    spc_runOpcode(apu->spc);
+    check(apu->spc->x == 0xcd && apu->spc->pc == 0xffc1,
+          "instruction operand reads IPL ROM when enabled");
+
+    apu_cpuWrite(apu, 0xf1, 0);
+    apu->spc->pc = 0xffbf;
+    spc_runOpcode(apu->spc);
+    check(apu->spc->x == 0x12 && apu->spc->pc == 0xffc1,
+          "instruction operand reads underlying ARAM when IPL is disabled");
+
+    /* OR A,dp fetches both bytes from read-to-clear timer registers. */
+    apu->timer[0].counter = 0x04;
+    apu->timer[1].counter = 0x07;
+    apu->ram[0x07] = 0x42;
+    apu->spc->pc = 0xfd;
+    spc_runOpcode(apu->spc);
+    check(apu->spc->a == 0x42 && apu->spc->pc == 0xff &&
+              apu->timer[0].counter == 0 && apu->timer[1].counter == 0,
+          "opcode and operand fetches preserve timer read side effects");
+    apu_free(apu);
+}
+
+static void port_poll_equivalence(void) {
+    const double pace = 8.0 * 2.0 / 7.0;
+    State *a = calloc(1, sizeof(*a)), *b = calloc(1, sizeof(*b));
+    Apu *reference = apu_init(), *batched = apu_init();
+    check(a && b && reference && batched, "port poll test allocation");
+    if (a && b && reference && batched) {
+        for (unsigned offset = 0; offset < 7u; ++offset) {
+            Snes scalar = {.apu = reference, .apuCatchupCycles = offset / 7.0};
+            Snes grouped = {.apu = batched, .apuCatchupCycles = offset / 7.0};
+            Apu *const apus[] = {reference, batched};
+            for (unsigned i = 0; i < 2; ++i) {
+                Apu *apu = apus[i];
+                apu_reset(apu);
+                apu->romReadable = false;
+                apu->spc->pc = 0x200;
+                apu->outPorts[0] = 1;
+                /* A long wait, followed by MOV $F4,#0. Start at mixed DSP phases. */
+                apu->ram[0x300] = 0x8f;
+                apu->ram[0x301] = 0;
+                apu->ram[0x302] = 0xf4;
+                apu_runCycles(apu, offset);
+            }
+            unsigned scalar_polls = 0u, grouped_polls = 0u;
+            do {
+                scalar.apuCatchupCycles += pace;
+                snes_catchupApu(&scalar);
+                ++scalar_polls;
+            } while (reference->outPorts[0] != 0u && scalar_polls < 300u);
+            do {
+                grouped_polls += snes_pollApuPortZero(&grouped, 0, pace);
+            } while (batched->outPorts[0] != 0u && grouped_polls < 300u);
+            save(reference, a);
+            save(batched, b);
+            check(scalar_polls == grouped_polls && reference->outPorts[0] == 0u &&
+                  scalar.apuCatchupCycles == grouped.apuCatchupCycles &&
+                  a->offset == b->offset && !memcmp(a->bytes, b->bytes, a->offset),
+                  "grouped polling preserves the acknowledgement boundary and APU state");
+        }
+    }
+    apu_free(reference);
+    apu_free(batched);
+    free(a);
+    free(b);
+}
+
 static void equivalence(void) {
     static const uint32_t spans[] = {0, 1, 2, 3, 7, 15, 16, 31, 32, 33, 127, 256, 1025, 32769};
     State *a = calloc(1, sizeof(*a)), *b = calloc(1, sizeof(*b));
@@ -198,6 +276,8 @@ static int benchmark(void) {
 
 int main(int argc, char **argv) {
     if (argc == 2 && !strcmp(argv[1], "--benchmark")) return benchmark();
+    instruction_fetch_mapping();
+    port_poll_equivalence();
     equivalence();
     return failures != 0;
 }

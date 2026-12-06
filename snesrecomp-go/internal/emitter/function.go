@@ -348,7 +348,8 @@ func EmitFunction(image rom.Image, bank byte, start uint16, entryM, entryX uint8
 					fall, taken := successor(block.Successors, 0), successor(block.Successors, 1)
 					if taken != nil {
 						poll := memoryPollWait(block, *taken)
-						lines = append(lines, fmt.Sprintf("if (%s == %d) { %s%s }", flagExpression(op.Flag), op.TakeIf, poll, gotoOrTail(context, name, bank, key, *taken, local, options)))
+						apuPoll := apuPortZeroPoll(block, *taken)
+						lines = append(lines, fmt.Sprintf("if (%s == %d%s) { %s%s }", flagExpression(op.Flag), op.TakeIf, apuPoll, poll, gotoOrTail(context, name, bank, key, *taken, local, options)))
 					}
 					if fall != nil {
 						lines = append(lines, gotoOrTail(context, name, bank, key, *fall, local, options)+" /* fall-through */")

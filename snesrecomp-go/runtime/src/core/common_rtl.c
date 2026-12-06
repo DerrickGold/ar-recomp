@@ -93,7 +93,6 @@ bool RtlVideoCheckpoint_Restore(const RtlVideoCheckpoint *checkpoint) {
     return true;
 }
 
-static _Atomic int s_apu_profile_enabled = -1;
 static _Atomic uint64_t s_apuprof_lockwait_ns;
 static _Atomic uint64_t s_apuprof_port_sync_ns;
 static _Atomic uint64_t s_apuprof_audio_cycles;
@@ -109,18 +108,10 @@ static _Atomic uint32_t s_apuprof_port_reads;
 static _Atomic uint32_t s_apuprof_port_writes;
 static _Atomic(const char *) s_apuprof_last_port_func;
 static uint64_t s_apuprof_cycle_baseline;
-static uint64_t s_apuprof_port_sync_start_ns;
 
-static void apuprof_catchup_hook(bool begin, uint64_t cycles) {
-    if (begin) {
-        s_apuprof_port_sync_start_ns = audio_trace_wall_ns();
-        return;
-    }
-    sr_runner_record_apu_profile_cycles(
-        SR_APU_PROFILE_CYCLE_PORT_SYNC, cycles,
-        s_apuprof_port_sync_start_ns != 0u
-            ? audio_trace_wall_ns() - s_apuprof_port_sync_start_ns : 0u);
-    s_apuprof_port_sync_start_ns = 0u;
+static void apuprof_catchup_hook(uint64_t cycles, uint64_t elapsed_ns) {
+    sr_runner_record_apu_profile_cycles(SR_APU_PROFILE_CYCLE_PORT_SYNC,
+                                        cycles, elapsed_ns);
 }
 
 static int g_audio_output_rate = 44100;
@@ -132,24 +123,20 @@ void RtlApuProfileReadCatchupStats(uint64_t *calls, uint64_t *cycles) {
 }
 
 bool RtlApuProfileIsEnabled(void) {
-    int enabled = atomic_load_explicit(
-        &s_apu_profile_enabled, memory_order_relaxed);
-    if (enabled < 0) {
+    SrApuCatchupProfileHook *hook = atomic_load_explicit(
+        &g_sr_apu_catchup_profile_hook, memory_order_relaxed);
+    if (hook == NULL) {
         const char *value = getenv("SNESRECOMP_APU_PROFILE");
-        int detected =
-            value != NULL && value[0] != '\0' && value[0] != '0';
-        int expected = -1;
+        SrApuCatchupProfileHook *selected =
+            value != NULL && value[0] != '\0' && value[0] != '0'
+                ? apuprof_catchup_hook : sr_runner_apu_profile_disabled;
         if (atomic_compare_exchange_strong_explicit(
-                &s_apu_profile_enabled, &expected, detected,
+                &g_sr_apu_catchup_profile_hook, &hook, selected,
                 memory_order_relaxed, memory_order_relaxed)) {
-            enabled = detected;
-        } else {
-            enabled = expected;
+            hook = selected;
         }
     }
-    g_snes_apu_catchup_profile_hook = enabled != 0
-        ? apuprof_catchup_hook : NULL;
-    return enabled != 0;
+    return hook != sr_runner_apu_profile_disabled;
 }
 
 static void apuprof_max(_Atomic uint64_t *value, uint64_t candidate) {
@@ -722,6 +709,28 @@ void rtl_accumulate_apu_catchup(void) {
     audio_trace_on_pace(
         g_snes->apu->cycleClock > g_snes->apu->timelineTargetCycles,
         0u);
+}
+
+unsigned rtl_poll_apu_port_zero(unsigned port, uint8_t *status) {
+    if (g_snes == NULL || g_snes->apu == NULL || g_snes->apu->dsp == NULL ||
+        g_snes_apu_port_read_hook != NULL || g_snes_hardware_read_hook != NULL ||
+        RtlApuProfileIsEnabled() || audio_trace_enabled() ||
+        sr_runner_audio_trace_enabled(UINT64_MAX)) return 0u;
+
+    RtlApuLock();
+    unsigned polls = 0u;
+    if (!g_apu_catchup_suppressed && !g_snes->apu->romReadable &&
+        g_apu_last_sync_cycles == g_apu_pace_cycles_estimate &&
+        g_snes->apuCatchupCycles >= 0.0 && g_snes->apuCatchupCycles < 1.0) {
+        polls = snes_pollApuPortZero(g_snes, port,
+            RTL_APU_PORT_ACCESS_CYCLE_ESTIMATE * 2.0 / 7.0);
+        g_main_cpu_cycles_estimate += polls * RTL_HARDWARE_ACCESS_CYCLE_ESTIMATE;
+        g_apu_pace_cycles_estimate += polls * RTL_APU_PORT_ACCESS_CYCLE_ESTIMATE;
+        g_apu_last_sync_cycles = g_apu_pace_cycles_estimate;
+        *status = g_snes->apu->outPorts[port];
+    }
+    RtlApuUnlock();
+    return polls;
 }
 
 void RtlAdvanceApuTimeline(void) {

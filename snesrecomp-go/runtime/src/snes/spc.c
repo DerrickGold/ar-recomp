@@ -32,7 +32,14 @@ static uint8_t read8(Spc *spc, uint16_t address) {
 static void write8(Spc *spc, uint16_t address, uint8_t value) {
     apu_cpuWrite(spc->apu, address, value);
 }
-static uint8_t fetch8(Spc *spc) { return read8(spc, spc->pc++); }
+static uint8_t fetch8(Spc *spc) {
+    const uint16_t address = spc->pc++;
+    Apu *apu = spc->apu;
+    /* The first page has memory-mapped I/O and the last 64 bytes can map IPL ROM. */
+    if (address >= 0x100u && address < 0xffc0u && apu != NULL)
+        return apu->ram[address];
+    return apu_cpuRead(apu, address);
+}
 static uint16_t fetch16(Spc *spc) {
     const uint16_t low = fetch8(spc);
     return (uint16_t)(low | ((uint16_t)fetch8(spc) << 8));

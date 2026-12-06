@@ -3,6 +3,7 @@
 #include "snesrecomp/game/bootstrap.h"
 #include "snesrecomp/game/generated_support.h"
 #include "snesrecomp/game/runtime.h"
+#include "recomp_hw.h"
 #include "runner_internal.h"
 #include "runner_game_module_internal.h"
 #include "runner_state_internal.h"
@@ -76,13 +77,13 @@ static int sram_offset(uint8 bank, uint16 address) {
 }
 
 static void pace_hardware(uint16 address) {
-    g_main_cpu_cycles_estimate += 256u;
+    g_main_cpu_cycles_estimate += RTL_HARDWARE_ACCESS_CYCLE_ESTIMATE;
     if (address >= 0x2140u && address <= 0x217fu) {
         // A port access/poll is a short CPU instruction sequence, not 256
         // CPU cycles. Large catch-up quanta can skip an IPL execute-token
         // acknowledgement before uploaded code replaces the output latch.
         // The frame timeline still owns long-term APU/audio advancement.
-        g_apu_pace_cycles_estimate += 8u;
+        g_apu_pace_cycles_estimate += RTL_APU_PORT_ACCESS_CYCLE_ESTIMATE;
     }
 }
 

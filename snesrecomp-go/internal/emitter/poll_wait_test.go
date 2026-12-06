@@ -75,3 +75,33 @@ func TestMemoryPollWaitRefusals(t *testing.T) {
 		})
 	}
 }
+
+func TestApuPortZeroPollEmission(t *testing.T) {
+	for _, tc := range []struct {
+		name                string
+		m                   uint8
+		opcode, low, branch byte
+		want                bool
+	}{
+		{"byte LDA/BNE", 1, 0xad, 0x40, 0xd0, true},
+		{"word LDA/BNE", 0, 0xad, 0x40, 0xd0, false},
+		{"byte LDA/BEQ", 1, 0xad, 0x40, 0xf0, false},
+		{"byte LDX/BNE", 1, 0xae, 0x40, 0xd0, false},
+		{"read outside ports", 1, 0xad, 0x44, 0xd0, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			image := make(rom.Image, 0x8000)
+			copy(image, []byte{tc.opcode, tc.low, 0x21, tc.branch, 0xfb, 0x6b})
+			r, err := EmitFunction(image, 0, 0x8000, tc.m, 1, FunctionOptions{Name: "Poll"})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if strings.Contains(r.Source, "cpu_poll_apu_port_zero(") != tc.want {
+				t.Fatal(r.Source)
+			}
+			if tc.want && !strings.Contains(r.Source, "if (cpu->_flag_Z == 0 && !cpu_poll_apu_port_zero(cpu, 0x008000u, 0x2140u)) { cpu_poll_wait(") {
+				t.Fatal("APU poll lost its native backedge or the WRAM fallback")
+			}
+		})
+	}
+}

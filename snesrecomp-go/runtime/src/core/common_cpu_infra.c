@@ -1,6 +1,7 @@
 #include "snesrecomp/game/bootstrap.h"
 #include "snesrecomp/game/generated_support.h"
 #include "paired_tail_internal.h"
+#include "recomp_hw.h"
 
 #include "snesrecomp/game/runtime.h"
 #include "snesrecomp/game/apu_sync.h"
@@ -622,6 +623,36 @@ void cpu_poll_wait(CpuState *cpu, uint32 resume_pc24,
                 read_width_bytes);
     s_execution_checkpoint_active = false;
     g_last_recomp_func = interrupted_name;
+}
+
+bool cpu_poll_apu_port_zero(CpuState *cpu, uint32 resume_pc24, uint16 address) {
+#if SNESRECOMP_TRACE || SNESRECOMP_WATCHDOG || SNESRECOMP_TRACE_RECORDER
+    (void)cpu;
+    (void)resume_pc24;
+    (void)address;
+    return false;
+#else
+    if (cpu == NULL || !cpu->m_flag || (cpu->DB & 0x7fu) >= 0x40u ||
+        address < 0x2140u || address > 0x2143u ||
+        s_execution_checkpoint != NULL || s_execution_checkpoint_active ||
+        sr_runner_event_enabled(SR_EVENT_MASK_REGISTER_ACCESS |
+                                SR_EVENT_MASK_EXECUTION_BLOCK)) return false;
+
+    uint8 status;
+    const unsigned polls = rtl_poll_apu_port_zero(address & 3u, &status);
+    if (polls == 0u) return false;
+    for (unsigned i = 0u; i < polls; ++i) {
+        cpu_trace_block(cpu, resume_pc24);
+        WatchdogCheck();
+    }
+    cpu_write_a_m(cpu, status);
+    cpu->_flag_Z = status == 0u;
+    cpu->_flag_N = status >> 7;
+    cpu->P = (uint8)((cpu->P & ~(CPU_P_Z | CPU_P_N)) |
+                      (cpu->_flag_Z ? CPU_P_Z : 0u) |
+                      (cpu->_flag_N ? CPU_P_N : 0u));
+    return status == 0u;
+#endif
 }
 
 void cpu_trace_block(CpuState *cpu, uint32 pc24) {

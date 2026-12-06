@@ -3,6 +3,7 @@
 #include "snesrecomp/game/apu_sync.h"
 #include "runner_internal.h"
 #include "snesrecomp/game/runtime_constants.h"
+#include "support/audio_audit_internal.h"
 #include "apu.h"
 #include "cart.h"
 #include "cpu.h"
@@ -36,7 +37,12 @@ SnesApuPortReadHook *g_snes_apu_port_read_hook;
 
 static uint64_t s_catchup_calls;
 static uint64_t s_catchup_cycles;
-void (*g_snes_apu_catchup_profile_hook)(bool, uint64_t);
+_Atomic(SrApuCatchupProfileHook *) g_sr_apu_catchup_profile_hook;
+
+void sr_runner_apu_profile_disabled(uint64_t cycles, uint64_t elapsed_ns) {
+    (void)cycles;
+    (void)elapsed_ns;
+}
 
 Snes *snes_init(uint8_t *ram) {
     if (ram == NULL) {
@@ -182,8 +188,10 @@ void snes_catchupApu(Snes *snes) {
     if (cycles < 0) {
         cycles = 0;
     }
-    if (g_snes_apu_catchup_profile_hook != NULL)
-        g_snes_apu_catchup_profile_hook(true, 0u);
+    SrApuCatchupProfileHook *hook = atomic_load_explicit(
+        &g_sr_apu_catchup_profile_hook, memory_order_relaxed);
+    const bool profile = hook != NULL && hook != sr_runner_apu_profile_disabled;
+    const uint64_t profile_start = profile ? audio_trace_wall_ns() : 0u;
     apu_runCycles(snes->apu, (uint32_t)cycles);
     snes->apuCatchupCycles -= cycles;
     if (snes->apuCatchupCycles < 0.0) {
@@ -191,13 +199,49 @@ void snes_catchupApu(Snes *snes) {
     }
     ++s_catchup_calls;
     s_catchup_cycles += (uint64_t)cycles;
-    if (g_snes_apu_catchup_profile_hook != NULL)
-        g_snes_apu_catchup_profile_hook(false, (uint64_t)cycles);
+    if (profile) {
+        hook((uint64_t)cycles, profile_start != 0u
+            ? audio_trace_wall_ns() - profile_start : 0u);
+    }
 }
 
 void snes_catchup_stats(uint64_t *calls, uint64_t *cycles) {
     if (calls != NULL) *calls = s_catchup_calls;
     if (cycles != NULL) *cycles = s_catchup_cycles;
+}
+
+unsigned snes_pollApuPortZero(Snes *snes, unsigned port, double cycles_per_poll) {
+    /* Keep each lock hold within the audio producer's 256-cycle budget.
+     * 112 polls at the runner's 16/7 cycles per poll fit in that budget. */
+    enum { polls_per_batch = 112 };
+    uint16_t ends[polls_per_batch];
+    double remainders[polls_per_batch];
+    double fraction = snes->apuCatchupCycles;
+    unsigned budget = 0;
+    for (unsigned i = 0; i < polls_per_batch; ++i) {
+        /* Preserve the repeated add/truncate/subtract rounding of real reads. */
+        fraction += cycles_per_poll;
+        const unsigned whole = (unsigned)fraction;
+        fraction -= whole;
+        budget += whole;
+        ends[i] = (uint16_t)budget;
+        remainders[i] = fraction;
+    }
+    Apu *apu = snes->apu;
+    const unsigned advanced = apu_runCyclesUntilPortZero(apu, budget, port);
+    unsigned polls = polls_per_batch;
+    if (advanced < budget) {
+        /* Round a latch change up to the next real poll. A transient zero
+         * that is gone by then must be invisible to the 65816. */
+        polls = 1;
+        while (ends[polls - 1u] < advanced) ++polls;
+        budget = ends[polls - 1u];
+        apu_runCycles(apu, budget - advanced);
+    }
+    snes->apuCatchupCycles = remainders[polls - 1u];
+    s_catchup_calls += polls;
+    s_catchup_cycles += budget;
+    return polls;
 }
 
 static void write_wram(Snes *snes, uint32_t offset, uint8_t value) {

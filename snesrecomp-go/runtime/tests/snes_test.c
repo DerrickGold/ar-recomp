@@ -36,6 +36,11 @@ void apu_cycle(Apu *apu) { ++apu->cycles; ++apu_cycles; }
 void apu_runCycles(Apu *apu, uint32_t cycles) {
     while (cycles-- != 0u) apu_cycle(apu);
 }
+uint32_t apu_runCyclesUntilPortZero(Apu *apu, uint32_t cycles, unsigned port) {
+    if (apu->outPorts[port] == 0u) return 0u;
+    apu_runCycles(apu, cycles);
+    return cycles;
+}
 uint8_t apu_cpuRead(Apu *apu, uint16_t address) { return apu->ram[address]; }
 void apu_cpuWrite(Apu *apu, uint16_t address, uint8_t value) { apu->ram[address] = value; }
 void apu_saveload(Apu *apu, SaveLoadInfo *info) { (void)apu; (void)info; }

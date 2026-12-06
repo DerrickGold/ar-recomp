@@ -152,6 +152,11 @@ SrResult sr_runner_apply_ppu_frame_policy(
     Snes *snes, const SrPpuFramePolicy *policy);
 
 typedef uint32_t SrApuProfileCycleSource;
+typedef void SrApuCatchupProfileHook(uint64_t cycles, uint64_t elapsed_ns);
+/* NULL is the uninitialized profile state. The disabled hook is a sentinel
+ * and is never called. Once set, the game and audio threads only read it. */
+extern _Atomic(SrApuCatchupProfileHook *) g_sr_apu_catchup_profile_hook;
+void sr_runner_apu_profile_disabled(uint64_t cycles, uint64_t elapsed_ns);
 enum {
     SR_APU_PROFILE_CYCLE_AUDIO_DEMAND = 1u,
     SR_APU_PROFILE_CYCLE_PORT_SYNC = 2u,
