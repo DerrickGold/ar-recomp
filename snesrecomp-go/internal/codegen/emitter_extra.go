@@ -159,13 +159,16 @@ func emitCall(context *Context, op ir.Call) ([]string, error) {
 		baseName = fmt.Sprintf("bank_%02X_%04X", byte(address>>16), uint16(address))
 	}
 	pinned, forcePinned := context.ForceVariantAt[context.CurrentSite&0xffffff]
-	if context.ExactDirectCallMX {
+	locallyProven := op.ProvenMX && !forcePinned && !context.ExactDirectCallMX
+	exact := context.ExactDirectCallMX || locallyProven
+	var target [2]uint8
+	if exact {
 		requested := [2]uint8{op.EntryM & 1, op.EntryX & 1}
 		if forcePinned {
 			requested = [2]uint8{pinned[0] & 1, pinned[1] & 1}
 		}
 		survivors := context.variantsAt(address)
-		target := requested
+		target = requested
 		found := false
 		for _, survivor := range survivors {
 			if survivor == requested {
@@ -177,11 +180,18 @@ func emitCall(context *Context, op ir.Call) ([]string, error) {
 			var proven bool
 			target, proven = context.provenVariantRoute(address, survivors, requested[0], requested[1])
 			if !proven {
-				return nil, fmt.Errorf(
-					"exact direct call at $%06X requires $%06X M%dX%d, but that body was pruned without a variant-equivalence proof",
-					context.CurrentSite&0xffffff, address, requested[0], requested[1])
+				if !locallyProven {
+					return nil, fmt.Errorf(
+						"exact direct call at $%06X requires $%06X M%dX%d, but that body was pruned without a variant-equivalence proof",
+						context.CurrentSite&0xffffff, address, requested[0], requested[1])
+				}
+				// Preserve the existing live-width diagnostic if the proved
+				// body is missing and no equivalent target is available.
+				exact = false
 			}
 		}
+	}
+	if exact && !locallyProven {
 		context.Demands[Variant{address, target[0], target[1]}] = struct{}{}
 	} else {
 		for _, pair := range context.variantsAt(address) {
@@ -206,26 +216,12 @@ func emitCall(context *Context, op ir.Call) ([]string, error) {
 	if forcePinned {
 		name := fmt.Sprintf("%s_M%dX%d", baseName, pinned[0]&1, pinned[1]&1)
 		lines = append(lines, fmt.Sprintf("  RecompReturn _r = %s(cpu);  /* cfg force_variant_at $%06X -> M%dX%d */", name, context.CurrentSite&0xffffff, pinned[0]&1, pinned[1]&1))
-	} else if context.ExactDirectCallMX {
-		survivors := context.variantsAt(address)
-		target := [2]uint8{op.EntryM & 1, op.EntryX & 1}
-		found := false
-		for _, survivor := range survivors {
-			if survivor == target {
-				found = true
-				break
-			}
+	} else if exact {
+		proof := "exact live M/X direct call"
+		if locallyProven {
+			proof = "block-local M/X proof"
 		}
-		if !found {
-			var proven bool
-			target, proven = context.provenVariantRoute(address, survivors, target[0], target[1])
-			if !proven {
-				return nil, fmt.Errorf(
-					"exact direct call at $%06X requires $%06X M%dX%d, but that body was pruned without a variant-equivalence proof",
-					context.CurrentSite&0xffffff, address, op.EntryM&1, op.EntryX&1)
-			}
-		}
-		lines = append(lines, fmt.Sprintf("  RecompReturn _r = %s_M%dX%d(cpu);  /* exact live M/X direct call */", baseName, target[0], target[1]))
+		lines = append(lines, fmt.Sprintf("  RecompReturn _r = %s_M%dX%d(cpu);  /* %s */", baseName, target[0], target[1], proof))
 	} else {
 		lines = append(lines, "  RecompReturn _r;", "  switch (((cpu->m_flag & 1) << 1) | (cpu->x_flag & 1)) {")
 		lines = append(lines, VariantDispatchCases(context, address, baseName, "    ", "")...)

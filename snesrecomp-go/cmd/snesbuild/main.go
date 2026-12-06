@@ -153,7 +153,7 @@ type regenFlags struct {
 	toolchainDir, goCommand                                            string
 	jobs, maxUnitKiB                                                   int
 	allowStubs, runTests, noTests                                      bool
-	exactDirectCallMX                                                  bool
+	exactDirectCallMX, pruneProvenCallMX                               bool
 	provenAnalysis, storedTargets, internalTails                       bool
 }
 
@@ -171,6 +171,7 @@ func addRegenFlags(flags *flag.FlagSet) *regenFlags {
 	flags.StringVar(&values.rtsReport, "rts-report", "saves/rts_webs.txt", "current RTS-web census")
 	flags.StringVar(&values.rtsPrevious, "rts-previous", "saves/rts_webs.prev.txt", "previous RTS-web census")
 	flags.StringVar(&values.analysisDB, "analysis-db", "", "ROM-hashed static-analysis database, relative to project root")
+	flags.BoolVar(&values.pruneProvenCallMX, "prune-proven-call-mx", false, "prune impossible direct-call M/X cases using block-local proofs")
 	flags.BoolVar(&values.exactDirectCallMX, "experimental-exact-direct-call-mx", false, "globally inferred direct-call widths, independent of --analysis-db; not per-site proofs (isolated output required)")
 	flags.StringVar(&values.toolchainDir, "toolchain-dir", "snesrecomp-go", "snesrecomp-go module directory")
 	flags.StringVar(&values.goCommand, "go-command", "go", "Go executable used only with --run-tests")
@@ -193,7 +194,8 @@ func (values *regenFlags) options() project.RegenOptions {
 		Paths: paths, Jobs: values.jobs, AllowStubs: values.allowStubs,
 		ExperimentalProvenAnalysis: values.provenAnalysis, ExperimentalStoredTargets: values.storedTargets, ExperimentalInternalTails: values.internalTails,
 		AnalysisDBPath: values.analysisDB, ExperimentalExactDirectCallMX: values.exactDirectCallMX,
-		RunTests: values.runTests && !values.noTests, GoCommand: values.goCommand,
+		PruneProvenCallMX: values.pruneProvenCallMX,
+		RunTests:          values.runTests && !values.noTests, GoCommand: values.goCommand,
 		Stdout: os.Stdout, Stderr: os.Stderr,
 		MaxUnitBytes: maxUnitBytes(values.maxUnitKiB),
 	}

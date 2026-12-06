@@ -51,6 +51,33 @@ If an older database claims continuation ownership across an HLE or explicit
 end boundary, regenerate that database with `analyze --out-analysis`; do not
 remove the hook or widen its authored boundary to make the import succeed.
 
+## Pruning proven direct-call cases
+
+Use `regen --prune-proven-call-mx` with either `v2regen` or `snesbuild` to
+omit impossible M/X cases from selected direct JSR and JSL calls:
+
+```sh
+snesrecomp-go/build/v2regen regen --rom ar.sfc --cfg-dir recomp \
+  --out-dir build/gen-pruned --allow-stubs --prune-proven-call-mx
+```
+
+The emitter starts with unknown widths at each basic-block entry. A call can
+become a single compiled call when emitted REP/SEP instructions establish both
+bits, the intervening operations preserve them, and the exact target or an
+equivalent compiled body exists. A status restore, emulation-mode exchange,
+bus operation, or earlier call invalidates the tracked widths. The emitted
+`block-local M/X proof` comment identifies each specialization. The normal
+live-state switch handles sites with insufficient evidence, and authored
+`force_variant_at` overrides take precedence.
+
+The pass keeps the existing variant discovery and runtime dispatch table.
+Dropping whole bodies requires separate reachability evidence for computed
+calls, returns, and host entry points. For an A/B check, regenerate the same
+ROM and configs to separate directories and compare the dispatch table,
+diagnostics, and game replays. Use the block-local option on its own for this
+comparison. The experimental global inference flag takes precedence when both
+are enabled.
+
 ## Interpreting comparisons
 
 | Result | Meaning |

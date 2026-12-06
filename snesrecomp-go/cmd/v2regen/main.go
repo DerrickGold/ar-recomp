@@ -811,6 +811,7 @@ func regenerate(args []string) error {
 	allowStubs := flags.Bool("allow-stubs", false, "write complete output and report stubs without failing this command")
 	funcsOut := flags.String("funcs-out", "", "optional generated funcs.h path; omit to keep regen output-only")
 	provenAnalysis := flags.Bool("experimental-proven-analysis", false, "apply closed static dispatch facts and exact continuation regions in memory, retaining live direct-call M/X (requires an isolated --out-dir)")
+	pruneProvenCallMX := flags.Bool("prune-proven-call-mx", false, "prune impossible direct-call M/X cases using block-local proofs")
 	exactDirectCallMX := flags.Bool("experimental-exact-direct-call-mx", false, "globally inferred direct-call widths, independent of analysis facts; not per-site proofs (isolated output required)")
 	storedTargets := flags.Bool("experimental-stored-targets", false, "emit open literal handler-slot address references as cold AOT roots; not a closed target proof (use isolated output)")
 	parkedWaits := flags.Bool("experimental-parked-waits", false, "park closed WAI loops; requires a host adapter handling RECOMP_RETURN_PARKED_WAIT and isolated output")
@@ -889,6 +890,8 @@ func regenerate(args []string) error {
 	}
 	if *exactDirectCallMX {
 		fmt.Println("v2regen: direct-call M/X: experimental global inference (not per-site proof)")
+	} else if *pruneProvenCallMX {
+		fmt.Println("v2regen: direct-call M/X: block-local status proofs with live-state fallback")
 	} else {
 		fmt.Println("v2regen: direct-call M/X: live-state dispatch (authored force_variant_at overrides retained)")
 	}
@@ -902,6 +905,7 @@ func regenerate(args []string) error {
 		ProvenEntryTemplates:          provenEntryTemplates,
 		AllowMatchingAuthoredFacts:    strings.TrimSpace(*analysisDB) != "",
 		ExperimentalExactDirectCallMX: *exactDirectCallMX,
+		PruneProvenCallMX:             *pruneProvenCallMX,
 		ExperimentalStoredTargets:     *storedTargets,
 		ExperimentalParkedWaits:       *parkedWaits,
 		ExperimentalInternalTails:     *internalTails,

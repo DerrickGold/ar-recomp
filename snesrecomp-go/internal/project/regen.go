@@ -25,6 +25,7 @@ type RegenOptions struct {
 	// database path also enabled globally inferred direct-call widths; retain
 	// that experimental behavior only when explicitly requested.
 	ExperimentalExactDirectCallMX                        bool
+	PruneProvenCallMX                                    bool
 	ExperimentalStoredTargets, ExperimentalInternalTails bool
 	Jobs                                                 int
 	AllowStubs                                           bool
@@ -111,6 +112,8 @@ func Regenerate(options RegenOptions) (RegenReport, error) {
 
 	if options.ExperimentalExactDirectCallMX {
 		fmt.Fprintln(stdout, "direct-call M/X: experimental global inference (not per-site proof)")
+	} else if options.PruneProvenCallMX {
+		fmt.Fprintln(stdout, "direct-call M/X: block-local status proofs with live-state fallback")
 	} else {
 		fmt.Fprintln(stdout, "direct-call M/X: live-state dispatch (authored force_variant_at overrides retained)")
 	}
@@ -122,6 +125,7 @@ func Regenerate(options RegenOptions) (RegenReport, error) {
 		ProvenEntryTemplates:          database.EntryTemplates,
 		AllowMatchingAuthoredFacts:    strings.TrimSpace(options.AnalysisDBPath) != "",
 		ExperimentalExactDirectCallMX: options.ExperimentalExactDirectCallMX,
+		PruneProvenCallMX:             options.PruneProvenCallMX,
 		ExperimentalStoredTargets:     options.ExperimentalStoredTargets, ExperimentalInternalTails: options.ExperimentalInternalTails,
 		Progress: func(format string, values ...any) {
 			fmt.Fprintf(stdout, "v2regen: "+format+"\n", values...)

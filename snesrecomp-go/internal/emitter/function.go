@@ -31,6 +31,7 @@ type FunctionOptions struct {
 	HLEDispatch       map[uint16]string
 	ExitMX            *decoder.MX
 	UnresolvedAllowed bool
+	PruneProvenCallMX bool
 	// ParkClosedWaits opts into the runner's non-returning WAI contract.
 	ParkClosedWaits   bool
 	RegionBody        *RegionBodyOptions
@@ -308,8 +309,14 @@ func EmitFunction(image rom.Image, bank byte, start uint16, entryM, entryX uint8
 	}
 	lowered := make(map[decoder.DecodeKey][]instructionIR, len(order))
 	for _, key := range order {
+		var widths blockCallWidths
 		for _, instruction := range controlFlow.Blocks[key].Instructions {
-			lowered[key] = append(lowered[key], instructionIR{instruction, lowering.Lower(instruction.Instruction, valueFactory)})
+			ops := lowering.Lower(instruction.Instruction, valueFactory)
+			if options.PruneProvenCallMX {
+				widths.markCalls(ops)
+				widths.step(ops)
+			}
+			lowered[key] = append(lowered[key], instructionIR{instruction, ops})
 		}
 	}
 

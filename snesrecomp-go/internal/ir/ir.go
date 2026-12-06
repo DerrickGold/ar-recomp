@@ -174,6 +174,7 @@ type Call struct {
 	EntryM, EntryX uint8
 	SourcePC       *uint32
 	TableBase      *uint16
+	ProvenMX       bool // preceding instructions in this emitted block establish EntryM/EntryX
 }
 type Return struct {
 	Long, Interrupt bool

@@ -44,6 +44,7 @@ type Options struct {
 	// Explicit global inference experiment, not implied by proven entry or
 	// dispatch facts. False retains live-M/X direct-call selection.
 	ExperimentalExactDirectCallMX bool
+	PruneProvenCallMX             bool
 	ExperimentalStoredTargets     bool
 	ExperimentalParkedWaits       bool
 	ExperimentalInternalTails     bool
@@ -115,6 +116,7 @@ type repository struct {
 	sharedContinuationEdges   int
 	sharedContinuationCalls   int
 	exactDirectCallMX         bool
+	pruneProvenCallMX         bool
 	exitMX                    map[decoder.Variant]decoder.MX
 	allDataRegions            []decoder.DataRegion
 	forceVariants             map[uint32][2]uint8
@@ -191,6 +193,7 @@ func Run(options Options) (Report, error) {
 		logf("experimental analysis overlay: seeded %d canonical entry template(s) absent from authored cfg", entryFactCounts.seeded)
 	}
 	repo.exactDirectCallMX = options.ExperimentalExactDirectCallMX
+	repo.pruneProvenCallMX = options.PruneProvenCallMX
 	repo.experimentalStoredTargets = options.ExperimentalStoredTargets
 	repo.parkClosedWaits = options.ExperimentalParkedWaits
 	repo.allowDecodeBudgetStubs = options.ExperimentalStoredTargets && options.AllowStubs
@@ -1254,7 +1257,8 @@ func (repo *repository) functionOptions(bank *bankState, entry config.Entry) emi
 	return emitter.FunctionOptions{
 		Name: entry.Name, End: entry.End, EntrySOffset: entry.EntrySOffset,
 		Decode: repo.decodeOptions(bank, entry), Codegen: context,
-		ExcludeRanges: excludes, TailCallPC: entry.TailCallPC, HLESPCUpload: hleSPC,
+		PruneProvenCallMX: repo.pruneProvenCallMX,
+		ExcludeRanges:     excludes, TailCallPC: entry.TailCallPC, HLESPCUpload: hleSPC,
 		HLEFunction: bank.Config.HLEFunctions[entry.Start], HLEDispatch: bank.Config.HLEDispatch,
 		HLEFunctionIf: bank.Config.HLEFunctionsIf[entry.Start], ExitMX: exit, UnresolvedAllowed: true,
 		ParkClosedWaits: repo.parkClosedWaits,
