@@ -1308,6 +1308,7 @@ void Sim3D_RenderTownCanvas(const SimFrameData *frame, const uint8 *wram,
                               SimTownCanvas_TilemapSerial(),
                               frame->background_voxel_wind_hold != 0,
                               frame->background_voxel_artwork_flags,
+                              frame->background_voxel_billboard_scenery != 0,
                               dispatch, context);
   } else if (SimBackgroundVoxels_Serial()) {
     SimBackgroundVoxels_Reset();
@@ -1344,7 +1345,7 @@ void Sim3D_AnnotateFrame(SimFrameData *frame, const Sim3DTuning *tuning) {
       SimBackgroundVoxelPreset_Resolve(
           (SimBackgroundVoxelPreset)ClampTuning(
               tuning->voxel_preset, kSimBackgroundVoxelPreset_Off,
-              kSimBackgroundVoxelPreset_Custom),
+              kSimBackgroundVoxelPreset_Count - 1),
           (SimBackgroundVoxelPresetConfig){
             .enabled = true,
             .detail = (SimBackgroundVoxelDetail)ClampTuning(
@@ -1368,6 +1369,7 @@ void Sim3D_AnnotateFrame(SimFrameData *frame, const Sim3DTuning *tuning) {
                 kSimBackgroundVoxelRenderScale_PixelClean),
           });
   frame->background_voxel_enabled = voxel_config.enabled;
+  frame->background_voxel_billboard_scenery = voxel_config.billboard_scenery;
   frame->background_voxel_wind_hold =
       (uint8_t)(tuning->windmill_wind_stops_all ? 1 : 0);
   frame->background_voxel_detail = (uint8_t)voxel_config.detail;

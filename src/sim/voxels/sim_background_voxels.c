@@ -100,6 +100,9 @@ enum {
    * composed pass does not clear and then restamp the same pixels on every
    * canvas revision, falsely publishing an unchanged atlas. */
   kAtlasAlpha_CleanMountainSource = 2,
+  /* Terrain props may contain opaque pixels baked from the surrounding tile.
+   * Compare them with the ground replacement as well as the source alpha. */
+  kAtlasAlpha_Scenery = 3,
   kAtlasAlpha_Opaque = 0xFF,
 };
 
@@ -1173,6 +1176,21 @@ static void BuildStructureHeights(const SimBackgroundVoxelScene *scene) {
   }
 }
 
+bool SimBackgroundVoxel_IsScenery(uint8_t kind) {
+  switch (kind) {
+    case kSimBackgroundVoxel_Tree:
+    case kSimBackgroundVoxel_BroadTree:
+    case kSimBackgroundVoxel_Palm:
+    case kSimBackgroundVoxel_Shrub:
+    case kSimBackgroundVoxel_StoryTree:
+    case kSimBackgroundVoxel_Boulder:
+    case kSimBackgroundVoxel_Rocks:
+      return true;
+    default:
+      return false;
+  }
+}
+
 static void BuildEnhancedReplacementPlan(
     const uint8_t *wram, const SimBackgroundVoxelScene *scene) {
   memset(s_object_mask, 0, sizeof(s_object_mask));
@@ -1212,6 +1230,7 @@ static void BuildEnhancedReplacementPlan(
     int y0 = object->cell_y * kSimBackgroundCellPixels;
     int width = object->source_cells_w * kSimBackgroundCellPixels;
     int height = object->source_cells_h * kSimBackgroundCellPixels;
+    const bool scenery = scene->billboard_scenery && SimBackgroundVoxel_IsScenery(object->kind);
     EnhancedReplacementKind replacement_kind = kEnhancedReplacement_Ground;
     /* Northwall's buildings occupy thawed grass plots. Reusing the snow
      * eraser needed by forests and mountain edges leaves a white square
@@ -1234,9 +1253,7 @@ static void BuildEnhancedReplacementPlan(
         size_t at = (size_t)(y0 + y) * kSimTownCanvasPixels +
             (size_t)(x0 + x);
         s_object_mask[at] = (uint8_t)replacement_kind;
-        /* Retained for diagnostic/catalog consumers. The enhanced renderer
-         * uses its authored model and never samples this authentic cutout. */
-        s_atlas_alpha[at] = kAtlasAlpha_Opaque;
+        s_atlas_alpha[at] = scenery ? kAtlasAlpha_Scenery : kAtlasAlpha_Opaque;
       }
   }
 
@@ -1357,13 +1374,23 @@ static void RefreshEnhancedRows(void *context, size_t first, size_t end) {
       } else if (!plan.mixed_alpha && plan.alpha == kAtlasAlpha_Opaque) {
         for (int x = 0; x < kRefreshChunkPixels; x++)
           atlas_row[x] = pixels[row_at + x] | 0xFF000000u;
+      } else if (!plan.mixed_alpha && plan.alpha == kAtlasAlpha_Scenery &&
+                 source_opaque && work->have_general_ground) {
+        for (int x = 0; x < kRefreshChunkPixels; x++) {
+          const uint32_t color = pixels[row_at + x] | 0xFF000000u;
+          atlas_row[x] = source_opaque[row_at + x] &&
+              ((color ^ ground_source[x]) & 0x00ffffffu) != 0 ? color : 0;
+        }
       } else {
         for (int x = 0; x < kRefreshChunkPixels; x++) {
           const size_t at = row_at + x;
           const uint8_t alpha =
               plan.mixed_alpha ? work->atlas_alpha[at] : plan.alpha;
           const bool opaque = alpha == kAtlasAlpha_Opaque ||
-              (alpha == kAtlasAlpha_Source && source_opaque && source_opaque[at]);
+              (alpha == kAtlasAlpha_Source && source_opaque && source_opaque[at]) ||
+              (alpha == kAtlasAlpha_Scenery && source_opaque && source_opaque[at] &&
+               (!work->have_general_ground ||
+                ((pixels[at] ^ ground_source[x]) & 0x00ffffffu) != 0));
           atlas_row[x] = alpha == kAtlasAlpha_CleanMountainSource
               ? work->atlas[at]
               : opaque ? pixels[at] | 0xFF000000u : 0;
@@ -1622,18 +1649,19 @@ void SimBackgroundVoxels_Build(uint8_t town, const uint8_t *wram,
                                bool wind_stops_all) {
   SimBackgroundVoxels_BuildWithRows(town, wram, canvas_pixels,
       canvas_source_opacity, canvas_serial, canvas_layout_serial,
-      wind_stops_all, 0, NULL, NULL);
+      wind_stops_all, 0, false, NULL, NULL);
 }
 
 void SimBackgroundVoxels_BuildWithRows(uint8_t town, const uint8_t *wram,
     const uint32_t *canvas_pixels, const uint8_t *canvas_source_opacity,
     uint32_t canvas_serial, uint32_t canvas_layout_serial, bool wind_stops_all,
-    uint8_t artwork_flags, SimBackgroundRowDispatch dispatch, void *context) {
+    uint8_t artwork_flags, bool billboard_scenery, SimBackgroundRowDispatch dispatch, void *context) {
   if (!town || town > kSimBackgroundTownCount || !wram || !canvas_pixels ||
       !canvas_serial || !canvas_layout_serial)
     return;
   s_build_stats.build_calls++;
-  bool scene_changed = SceneInputsChanged(
+  bool scene_changed = g_background.scene.billboard_scenery != billboard_scenery ||
+      SceneInputsChanged(
       town, wram, canvas_layout_serial, wind_stops_all, artwork_flags);
   bool pixels_changed = g_background.canvas_serial != canvas_serial;
   if (!scene_changed && !pixels_changed) {
@@ -1644,6 +1672,7 @@ void SimBackgroundVoxels_BuildWithRows(uint8_t town, const uint8_t *wram,
   if (scene_changed) {
     SimBackgroundVoxels_ClassifyWithArtwork(town, wram, wind_stops_all,
                                            artwork_flags, &g_background.scene);
+    g_background.scene.billboard_scenery = billboard_scenery;
     BuildEnhancedReplacementPlan(wram, &g_background.scene);
     BuildMountainBaselines(&g_background.scene);
     BuildStructureHeights(&g_background.scene);

@@ -14,6 +14,8 @@
     Math.min(screen.width, screen.height) <= 600;
   const mobile = requested === "mobile" || (requested !== "desktop" && (androidHost || touchPhone));
   if (androidHost) root.dataset.androidHost = "true";
+  if (androidHost && /\bActRaiserBuilderTV\//.test(navigator.userAgent) && requested !== "mobile")
+    root.dataset.androidTv = "true";
   if (!mobile) return;
   root.dataset.mobile = "true";
 

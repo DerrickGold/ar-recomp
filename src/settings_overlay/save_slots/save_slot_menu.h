@@ -115,6 +115,6 @@ unsigned SaveSlotMenu_TouchSeed(void);
 void SaveSlotMenu_TouchSetSeed(unsigned seed);
 /* A pending question: its text, and which answer Confirm gives. */
 bool SaveSlotMenu_TouchDecision(const char **title, const char **body, const char **accept,
-                                bool *notice);
+                                bool *notice, bool *accept_selected);
 void SaveSlotMenu_TouchSelectAnswer(bool accept);
 #endif

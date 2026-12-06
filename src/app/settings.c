@@ -85,7 +85,6 @@ static int s_boot_widescreen_rank;
 static int s_boot_display_mode;
 static bool s_boot_display_from_environment;
 static int s_saved_window_mode = kWindowMode_Count;
-static bool s_low_end_detected;
 static bool s_hd_mode7_explicit;
 static bool s_render_resolution_explicit;
 
@@ -287,40 +286,24 @@ static int FormatPins(char *buffer, int buffer_size, const void *field) {
   return used;
 }
 
-static bool LowEndDefaultsActive(void) {
-  return g_settings.low_end == kLowEnd_On ||
-      (g_settings.low_end == kLowEnd_Auto && s_low_end_detected);
-}
-
 static void MarkExplicitDisplaySetting(const SettingDesc *desc) {
   if (desc->field == &g_settings.hd_mode7) s_hd_mode7_explicit = true;
   if (desc->field == &g_settings.render_resolution) s_render_resolution_explicit = true;
 }
 
-static void ApplyDisplayDefaults(const SettingDesc *desc) {
-  (void)desc;
-  const bool low_end = LowEndDefaultsActive();
+static void ApplyDefaultHdMode7(void) {
   if (!s_hd_mode7_explicit)
-    g_settings.hd_mode7 = g_settings.display_mode != kDisplayMode_43 && !low_end;
-  if (!s_render_resolution_explicit)
-    g_settings.render_resolution = low_end ? kRenderResolution_720p : kRenderResolution_Native;
+    g_settings.hd_mode7 = g_settings.display_mode != kDisplayMode_43;
 }
 
 static void WidescreenSettingChanged(const SettingDesc *desc) {
+  (void)desc;
   g_settings.display_mode = InferDisplayMode();
-  ApplyDisplayDefaults(desc);
+  ApplyDefaultHdMode7();
 }
 
 static void DisplayModeChanged(const SettingDesc *desc) {
   Settings_SetDisplayMode(*(const int *)desc->field);
-}
-
-void Settings_ApplyLowEndGpu(bool detected, const char *gpu) {
-  s_low_end_detected = detected;
-  ApplyDisplayDefaults(NULL);
-  RuntimeLog_Printf("[low-end] auto=%d gpu=\"%s\" applied=%d\n",
-                    (int)detected, gpu ? gpu : "unreported",
-                    (int)LowEndDefaultsActive());
 }
 
 /* Defined by the host: re-resolves video geometry for the widened
@@ -689,7 +672,23 @@ static const char *const kSimVoxelPresetLabels[] = {
   "Balanced",
   "Quality",
   "Custom",
+  "Billboards",
 };
+
+static const int kSimVoxelPresetMenuOrder[] = {
+  kSimBackgroundVoxelPreset_Off,
+  kSimBackgroundVoxelPreset_Billboards,
+  kSimBackgroundVoxelPreset_Performance,
+  kSimBackgroundVoxelPreset_Balanced,
+  kSimBackgroundVoxelPreset_Quality,
+  kSimBackgroundVoxelPreset_Custom,
+};
+
+static bool SimVoxelPresetOffered(long value) {
+  return value >= kSimBackgroundVoxelPreset_Off &&
+      value < kSimBackgroundVoxelPreset_Count &&
+      value == SimBackgroundVoxelPreset_PublicValue((SimBackgroundVoxelPreset)value);
+}
 
 static const char *const kSimVoxelLodLabels[] = {
   "Fixed",
@@ -1492,9 +1491,9 @@ const SettingDesc g_setting_descs[] = {
   { "low_end", "AR_LOW_END", "Low-end profile",
     "Use 720p and original Mode 7 as defaults. Auto selects these defaults on "
     "some Android GPUs. Render resolution and HD Mode 7 can be set independently.",
-    kSettingType_Enum, kApply_Callback, kSettingCat_Display,
-    &g_settings.low_end, kLowEnd_Auto, kLowEnd_Auto, kLowEnd_Off, 1, false,
-    (const char *const[]){"Auto", "On", "Off"}, 3, NULL, ApplyDisplayDefaults,
+    kSettingType_Enum, kApply_Passive, kSettingCat_Display,
+    &g_settings.low_end, 0, 0, 2, 1, false,
+    (const char *const[]){"Auto", "On", "Off"}, 3, NULL, NULL,
     NULL, NULL, .modern_env = true },
   BOOL_SETTING_MODERN(scene_supersampling, "AR_SCENE_SUPERSAMPLING", "3D supersampling",
     "Smooth 3D edges by drawing at a higher resolution and shrinking the image. Choose a "
@@ -1717,10 +1716,11 @@ const SettingDesc g_setting_descs[] = {
     "controls below. The globe shares model detail and style.",
     kSettingType_Enum, kApply_Passive, kSettingCat_Simulation,
     &g_settings.sim3d_voxel_preset, kSimBackgroundVoxelPreset_Balanced,
-    kSimBackgroundVoxelPreset_Off, kSimBackgroundVoxelPreset_Custom, 1,
+    kSimBackgroundVoxelPreset_Off, kSimBackgroundVoxelPreset_Count - 1, 1,
     false, kSimVoxelPresetLabels, kSimBackgroundVoxelPreset_Count,
     Sim3DOrWorldNavigationModelsAvailable, NULL, NULL, NULL,
-    .modern_env = true, .player_visible = true },
+    .modern_env = true, .player_visible = true, .value_available = SimVoxelPresetOffered,
+    .enum_order = kSimVoxelPresetMenuOrder },
   { "sim3d_landscape_height_pct", "AR_SIM3D_LANDSCAPE_HEIGHT",
     "Landscape height (%)",
     "Set the height of terrain in towns and on the globe. 100% keeps full height, 50% "
@@ -3198,11 +3198,16 @@ static bool Settings_IsLoadOnly(const SettingDesc *desc) {
       (desc->field == &g_settings.ignore_aspect_ratio ||
        desc->field == &g_settings.uncapped_framerate ||
        desc->field == &g_settings.ws_bgrefresh ||
+       desc->field == &g_settings.low_end ||
        desc->field == &g_settings.sim3d_picker_exit_ease);
 }
 
 bool Settings_ValueAvailable(const SettingDesc *desc, long value) {
   return desc && (!desc->value_available || desc->value_available(value));
+}
+
+long Settings_EnumValueAt(const SettingDesc *desc, long position) {
+  return desc->enum_order ? desc->enum_order[position - desc->minval] : position;
 }
 
 static bool OffersSeveralValues(const SettingDesc *desc) {
@@ -3273,6 +3278,8 @@ static long NormalizeLong(const SettingDesc *desc, long value) {
     return kDisplayMode_43;
   if (value < desc->minval) value = desc->minval;
   if (value > Settings_Maximum(desc)) value = Settings_Maximum(desc);
+  if (desc->field == &g_settings.sim3d_voxel_preset)
+    return SimBackgroundVoxelPreset_PublicValue((SimBackgroundVoxelPreset)value);
   if (desc->step > 1)
     value = desc->minval +
             ((value - desc->minval) / desc->step) * desc->step;
@@ -3821,7 +3828,6 @@ void Settings_InitWithFile(const char *path) {
   s_boot_display_mode = kDisplayMode_WideFull;
   s_boot_display_from_environment = false;
   s_saved_window_mode = kWindowMode_Count;
-  s_low_end_detected = false;
   s_hd_mode7_explicit = false;
   s_render_resolution_explicit = false;
 
@@ -3886,7 +3892,7 @@ void Settings_FinalizeDisplayMode(void) {
     Settings_SetDisplayMode(s_boot_display_mode);
   } else {
     g_settings.display_mode = InferDisplayMode();
-    ApplyDisplayDefaults(NULL);
+    ApplyDefaultHdMode7();
   }
 
   if (s_boot_display_from_environment) {
@@ -4020,7 +4026,7 @@ void Settings_SetDisplayMode(int mode) {
   g_settings.ws_margin_activation = corrections;
   g_settings.ws_bg2_padding       = corrections;
   g_settings.ws_sim_sprites       = corrections;
-  ApplyDisplayDefaults(NULL);
+  ApplyDefaultHdMode7();
 }
 
 void Settings_ReconcileDisplayModeAfterGeometryChange(int previous_mode) {

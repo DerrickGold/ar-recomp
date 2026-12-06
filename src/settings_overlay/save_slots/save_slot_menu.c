@@ -1572,12 +1572,14 @@ void SaveSlotMenu_TouchSetSeed(unsigned seed) {
 }
 
 bool SaveSlotMenu_TouchDecision(const char **title, const char **body, const char **accept,
-                                bool *notice) {
+                                bool *notice, bool *accept_selected) {
   if (s_slots.decision.result != kOverlayDecision_Pending) return false;
   if (title) *title = s_slots.decision.title;
   if (body) *body = s_slots.decision.body;
   if (accept) *accept = Ui(s_slots.decision.accept);
   if (notice) *notice = s_slots.decision.notice;
+  if (accept_selected)
+    *accept_selected = s_slots.decision.notice || s_slots.decision.accept_selected;
   return true;
 }
 

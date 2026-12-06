@@ -53,6 +53,48 @@ class DialogObserver {
   disconnect() {}
 }
 
+test("Android controller navigation keeps native confirmation and reaches both views", () => {
+  let back = 0, bigScreen = true;
+  const document = Object.assign(new EventTarget(), {hidden: false, querySelectorAll: () => []});
+  const window = new EventTarget();
+  function button() {
+    return {
+      focus() { document.activeElement = this; },
+      getClientRects: () => [1], matches: () => true,
+      hasAttribute: () => false, getAttribute: () => null,
+    };
+  }
+  const play = button(), importROM = button(), mobileSettings = button();
+  function scope(...buttons) {
+    return {
+      dataset: {}, contains: target => buttons.includes(target), querySelector: () => null,
+      querySelectorAll: selector => selector === "[data-pad-button]" ? [] : buttons,
+    };
+  }
+  document.body = scope(mobileSettings);
+  const panel = scope(play, importROM);
+  runInNewContext(script, {
+    document, window, Event, MutationObserver: DialogObserver,
+    navigator: {getGamepads: () => []},
+    requestAnimationFrame: () => { throw new Error("native Android input should not start browser polling"); },
+  });
+  window.workshopBigScreenNavigation(panel, () => back++, {
+    android: true, isActive: () => bigScreen, toggleView: () => { bigScreen = !bigScreen; },
+  });
+  play.focus();
+  assert.equal(window.workshopAndroidNavigate("down"), true);
+  assert.equal(document.activeElement, importROM);
+  assert.equal(window.workshopAndroidNavigate("confirm"), false, "WebView must send a trusted Enter event");
+  assert.equal(window.workshopAndroidNavigate("back"), true);
+  assert.equal(back, 1);
+  window.workshopAndroidNavigate("menu");
+  window.workshopAndroidNavigate("down");
+  assert.equal(document.activeElement, mobileSettings);
+  window.workshopAndroidNavigate("menu");
+  window.workshopAndroidNavigate("down");
+  assert.equal(document.activeElement, play);
+});
+
 test("controller input follows focus and requires a new press after refocus", () => {
   let callback, back = 0, focused = true, bigScreen = true;
   const document = Object.assign(new EventTarget(), {

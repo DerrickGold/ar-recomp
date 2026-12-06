@@ -314,9 +314,11 @@ int OverlayTouch_EnumValues(const SettingDesc *desc, long *values, int capacity)
   if (!desc || desc->type != kSettingType_Enum || !values) return 0;
   const long step = desc->step > 0 ? desc->step : 1;
   int count = 0;
-  for (long value = desc->minval; value <= Settings_Maximum(desc) && count < capacity;
-       value += step)
+  for (long position = desc->minval; position <= Settings_Maximum(desc) && count < capacity;
+       position += step) {
+    const long value = Settings_EnumValueAt(desc, position);
     if (Settings_ValueAvailable(desc, value)) values[count++] = value;
+  }
   return count;
 }
 
@@ -366,8 +368,8 @@ const char *OverlayTouch_Status(void) {
 void OverlayTouch_SetStatus(const char *text) { SetStatus(text); }
 
 bool OverlayTouch_Decision(const char **title, const char **body, const char **accept,
-                           bool *notice) {
-  if (SaveSlotMenu_TouchDecision(title, body, accept, notice)) return true;
+                           bool *notice, bool *accept_selected) {
+  if (SaveSlotMenu_TouchDecision(title, body, accept, notice, accept_selected)) return true;
   const OverlayDecision *decision =
       s_decision.result == kOverlayDecision_Pending ? &s_decision : RegionalMenu_Confirmation();
   if (!decision || decision->result != kOverlayDecision_Pending) return false;
@@ -377,6 +379,7 @@ bool OverlayTouch_Decision(const char **title, const char **body, const char **a
   if (body) *body = decision->body_text ? decision->body : Ui(decision->body);
   if (accept) *accept = Ui(decision->accept);
   if (notice) *notice = decision->notice;
+  if (accept_selected) *accept_selected = decision->notice || decision->accept_selected;
   return true;
 }
 
@@ -384,7 +387,7 @@ void OverlayTouch_AnswerDecision(bool accept) {
   if (SaveSlotMenu_DecisionActive()) {
     /* A notice has one answer; a question's cancel is Back. */
     bool notice = false;
-    (void)SaveSlotMenu_TouchDecision(NULL, NULL, NULL, &notice);
+    (void)SaveSlotMenu_TouchDecision(NULL, NULL, NULL, &notice, NULL);
     if (accept || notice) {
       SaveSlotMenu_TouchSelectAnswer(accept);
       ApplyMenuNav(kMenuNav_Confirm, false);

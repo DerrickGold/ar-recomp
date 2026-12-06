@@ -655,10 +655,6 @@ current mode. Native window sizing still reads the saved `window_scale`
 value. The separate **Voxel edge quality** setting controls edge treatment
 in 3D towns.
 
-**Low-end profile** defaults to **Auto**, which selects 720p and original
-Mode 7 on some Android GPUs. You can also select **On** or **Off**. Explicit
-choices for Render resolution and HD Mode 7 take precedence on every GPU.
-
 Under **Video → CRT**, **CRT resolution** defaults to **Match game**. Select
 **Native** to apply the full effect at the window's drawable resolution, or
 set a fixed CRT resolution independently of the game resolution. Higher
@@ -667,8 +663,8 @@ The phosphor mask follows the window's pixel grid at every setting.
 
 **Video → General** has two filters that work without an HD artwork pack.
 
-- **HD Mode 7** is on by default outside the authentic preset and the low-end
-  profile. It samples the original artwork on a finer grid to smooth rotation
+- **HD Mode 7** is on by default outside the authentic preset. It samples the
+  original artwork on a finer grid to smooth rotation
   and zoom on the title screen and classic world map. The game uses GPU
   sampling when supported and falls back to the CPU renderer as needed.
   **World navigation 3D** uses its own filtering.

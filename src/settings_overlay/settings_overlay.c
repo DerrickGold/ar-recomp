@@ -1007,12 +1007,18 @@ static void ChangeSelectedValue(int direction) {
         long step = desc->step > 0 ? desc->step : 1;
         /* Step over values this platform cannot select, for at most one
          * cycle; with nothing else offered the row stays put. */
+        const long maximum = Settings_Maximum(desc);
+        long position = value;
+        if (desc->enum_order) {
+          for (position = desc->minval; position < maximum; ++position)
+            if (Settings_EnumValueAt(desc, position) == value) break;
+        }
         next = value;
-        for (long remaining = Settings_Maximum(desc) - desc->minval + 1;
-             remaining > 0; --remaining) {
-          next += direction < 0 ? -step : step;
-          if (next < desc->minval) next = Settings_Maximum(desc);
-          if (next > Settings_Maximum(desc)) next = desc->minval;
+        for (long remaining = maximum - desc->minval + 1; remaining > 0; --remaining) {
+          position += direction < 0 ? -step : step;
+          if (position < desc->minval) position = maximum;
+          if (position > maximum) position = desc->minval;
+          next = Settings_EnumValueAt(desc, position);
           if (Settings_ValueAvailable(desc, next)) break;
         }
       }

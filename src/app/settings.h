@@ -58,12 +58,6 @@ typedef enum {
 
 enum { kVsyncRefreshHzMax = 1000 };
 
-typedef enum LowEndMode {
-  kLowEnd_Auto,
-  kLowEnd_On,
-  kLowEnd_Off,
-} LowEndMode;
-
 /* The explicit CRT choices reuse RenderResolution with a one-value offset. */
 enum {
   kCrtResolution_MatchGame,
@@ -325,6 +319,8 @@ struct SettingDesc {
   /* Transactional owner preflight for scalar edits. Called before publishing
    * the value; false preserves both the setting and its owner's state. */
   bool (*prepare_change)(const SettingDesc *desc, long value);
+  /* Optional display order for a contiguous enum with stable stored IDs. */
+  const int *enum_order;
 };
 
 typedef enum {
@@ -377,7 +373,7 @@ typedef struct Settings {
   int extended_aspect;
   int pixel_aspect;
   int render_resolution;    /* RenderResolution preset */
-  int low_end;              /* LowEndMode */
+  int low_end;              /* Legacy config input */
   bool scene_supersampling;
   int scene_antialiasing;   /* SceneAntiAliasing */
   int window_scale;         /* windowed client-size multiple */
@@ -829,6 +825,7 @@ const char *Settings_HardwareUnavailableReason(const SettingDesc *desc);
 bool Settings_IsMenuVisible(const SettingDesc *desc);
 /* Whether the menu may select `value` on this row (see value_available). */
 bool Settings_ValueAvailable(const SettingDesc *desc, long value);
+long Settings_EnumValueAt(const SettingDesc *desc, long position);
 /* Platform boot publishes the backends its SDL build can create, one bit per
  * GpuBackend. Automatic is always offered; explicit backends are offered only
  * when at least two are compiled in, so single-backend platforms hide the row. */
@@ -839,7 +836,6 @@ void Settings_SetVsyncRefreshRates(const int *rates, size_t count);
  * means not yet known. */
 void Settings_SetGpuBackendActive(int backend);
 int Settings_GpuBackendActive(void);
-void Settings_ApplyLowEndGpu(bool detected, const char *gpu);
 /* True for a developer-only row: the fine numeric tuning dials of the diorama
  * and town 3D renderers, their internal layer/stage A/B toggles, and the scene
  * inspector tools. Hidden from the menu unless g_settings.show_debug_settings

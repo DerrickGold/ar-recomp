@@ -287,6 +287,24 @@ a different computer requires uninstalling first, which **deletes your saves**
   resumes where you left it. **Exit to desktop** saves and closes the game, and
   removes it from the recent-apps list.
 
+### Android TV
+
+The Builder opens in **Big Screen** from the TV launcher. Use the D-pad or
+left stick to move, the bottom face button or remote Select to confirm, and
+the right face button or remote Back to go back. The Builder's **Mobile view**
+uses the same installation. Open **Builder Settings → Big Screen** or press
+the controller's Menu button to switch back.
+
+Big Screen can browse the Builder's **Imports folder** or open the Android
+file picker. If the TV has no file picker, copy your ROM or mod files to the
+Builder's app-specific `Android/data/io.github.derrickgold.arrecomp.builder/files/Imports/`
+folder and select them with the in-app browser.
+
+Use a gamepad for gameplay. Its left-stick click or Guide button opens the
+settings overlay, as does the TV remote's Back button. The game uses the
+same touch-friendly overlay across Android phones, tablets, and TVs.
+Use the controller's D-pad and shoulders to navigate settings and switch tabs.
+
 ## Your data
 
 Saves, settings and replacement content live in:

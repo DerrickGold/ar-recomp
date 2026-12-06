@@ -12,6 +12,7 @@
 
 typedef struct SimBackgroundVoxelPresetConfig {
   bool enabled;
+  bool billboard_scenery;
   SimBackgroundVoxelDetail detail;
   SimBackgroundVoxelLod lod;
   SimBackgroundVoxelShading shading;

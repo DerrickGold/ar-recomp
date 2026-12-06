@@ -149,7 +149,7 @@ static void OnRuntimeSettingChanged(const SettingDesc *desc,
     return;
   HostDisplay_ApplySetting(desc);
   if (desc->field == &g_settings.hd_mode7 || desc->field == &g_settings.hd_town_filter ||
-      desc->field == &g_settings.low_end || desc->field == &g_settings.display_mode ||
+      desc->field == &g_settings.display_mode ||
       desc->field == &g_settings.extended_aspect || desc->category == kSettingCat_Widescreen)
     HdReplacementHost_BindSurfaces();
 }

@@ -739,9 +739,8 @@ static void QueryDisplayRefreshRate(SDL_DisplayID display_id) {
         rates, SDL_arraysize(rates), &count);
     Settings_SetVsyncRefreshRates(rates, count);
     if (millihz > 0) {
-      HostDisplayRefreshCache_Remember(&s_display_refresh_cache, display_id,
-          (millihz + 500) / 1000,
-          (kNanosecondsPerSecond * 1000 + millihz / 2) / millihz);
+      HostDisplayRefreshCache_RememberMillihertz(
+          &s_display_refresh_cache, display_id, millihz);
       return;
     }
   }
@@ -1263,8 +1262,7 @@ void HostDisplay_ApplySetting(const SettingDesc *desc) {
     HostInput_RequestPausedRedraw();
     return;
   }
-  if (desc->field == &g_settings.window_scale || desc->field == &g_settings.render_resolution ||
-      desc->field == &g_settings.low_end)
+  if (desc->field == &g_settings.window_scale || desc->field == &g_settings.render_resolution)
     HostDisplay_ApplyWindowScale();
   else if (desc->field == &g_settings.display_mode ||
            desc->category == kSettingCat_Widescreen)

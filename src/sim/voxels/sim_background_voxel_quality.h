@@ -12,8 +12,17 @@ typedef enum SimBackgroundVoxelPreset {
   kSimBackgroundVoxelPreset_Balanced,
   kSimBackgroundVoxelPreset_Quality,
   kSimBackgroundVoxelPreset_Custom,
+  kSimBackgroundVoxelPreset_Billboards,
   kSimBackgroundVoxelPreset_Count,
 } SimBackgroundVoxelPreset;
+
+/* Reserve the experimental value in saved settings while scenery billboards
+ * are disabled. Use the same building quality for existing selections. */
+static inline SimBackgroundVoxelPreset SimBackgroundVoxelPreset_PublicValue(
+    SimBackgroundVoxelPreset preset) {
+  return preset == kSimBackgroundVoxelPreset_Billboards
+      ? kSimBackgroundVoxelPreset_Performance : preset;
+}
 
 /* Stable stored values for the player-facing SIM voxel performance target.
  * Append new levels rather than reordering these: settings.ini may store the

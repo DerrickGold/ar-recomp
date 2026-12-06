@@ -23,9 +23,10 @@
     return "";
   }
 
-  window.workshopBigScreenNavigation = (panel, goBack, {isActive=()=>true, toggleView, navigationRoot=panel}={}) => {
+  window.workshopBigScreenNavigation = (panel, goBack, {isActive=()=>true, toggleView, navigationRoot=panel, android=false}={}) => {
     const pressed = new Map();
-    const controls = "button, a[href], input[type=file], input[type=checkbox], input[type=radio], input[type=range], select[data-pad-picker], summary, [data-big-scroll][tabindex='0']";
+    const controls = "button, a[href]:not(.skip-link), input[type=file], input[type=checkbox], input[type=radio], input[type=range], " +
+      (android ? "select" : "select[data-pad-picker]") + ", summary, [data-big-scroll][tabindex='0']";
     const hints = [...panel.querySelectorAll("[data-pad-button]"), ...document.querySelectorAll("dialog [data-pad-button]")];
     const moveHint = panel.querySelector("#big-screen-move");
     const launcherHint = document.body.dataset.controllerHint;
@@ -80,6 +81,7 @@
     const rowSelector = "[data-big-row], [data-big-band]";
     const rowOf = control => control.closest?.(rowSelector) || control;
     const actionOf = control => control?.dataset?.romAction || control?.dataset?.audioControl || control?.dataset?.modControl?.split(":", 1)[0];
+    const navigationScope = () => activeDialog() || (android && !isActive() ? document.body : navigationRoot);
 
     function controlRows(available) {
       const rows = [];
@@ -98,7 +100,7 @@
     }
 
     function move(direction) {
-      const scope = activeDialog() || navigationRoot;
+      const scope = navigationScope();
       const available = [...scope.querySelectorAll(controls)].filter(availableControl);
       if (!available.length) return;
       const focused = document.activeElement;
@@ -148,16 +150,26 @@
     }
 
     function shortcut(action) {
-      const scope = activeDialog() || navigationRoot;
+      const scope = navigationScope();
       const control = scope.querySelector(`[data-pad-action="${action}"]`);
       if (!control || !availableControl(control) || control.getAttribute("aria-disabled") === "true") return false;
       control.click();
       return true;
     }
 
+    function activate() {
+      const target = document.activeElement;
+      if (!navigationScope().contains(target) || !target.matches(controls) || !availableControl(target)) {
+        move("down");
+      } else if (target.type !== "range" && target.getAttribute?.("aria-disabled") !== "true") {
+        if (target.hasAttribute?.("data-pad-picker")) target.dispatchEvent(new Event("workshop:pick"));
+        else target.click();
+      }
+    }
+
     function scrollPage(direction) {
       const dialog = activeDialog();
-      const scope = dialog || navigationRoot;
+      const scope = navigationScope();
       const scrollable = [...scope.querySelectorAll("[data-big-scroll]:not([hidden])")].filter(node=>node.getClientRects().length);
       const log = scrollable.find(node=>node===document.activeElement) ||
         scrollable.find(node=>!node.hasAttribute?.("data-big-scroll-when-focused"));
@@ -261,17 +273,8 @@
         if (!isActive() && !activeDialog()) continue;
         if (scroll && scroll !== previous.scroll) scrollPage(scroll);
         if (cancel && !previous.cancel) back();
-        else if (confirm && !previous.confirm) {
-          const target = document.activeElement;
-          const scope = activeDialog() || navigationRoot;
-          if (scope.contains(target) && target.matches(controls) && availableControl(target)) {
-            if (target.type !== "range" && target.getAttribute?.("aria-disabled") !== "true") {
-              if (target.hasAttribute?.("data-pad-picker")) target.dispatchEvent(new Event("workshop:pick"));
-              else target.click();
-            }
-          }
-          else move("down");
-        } else if (isActive() && (west && !previous.west || north && !previous.north)) {
+        else if (confirm && !previous.confirm) activate();
+        else if (isActive() && (west && !previous.west || north && !previous.north)) {
           shortcut(west && !previous.west ? "west" : "north");
         } else if (direction && (direction !== previous.direction || now >= current.repeatAt)) {
           move(direction);
@@ -290,7 +293,31 @@
       if (shownFamily !== family) showPrompts(family);
     }
 
-    showPrompts(hint || "keyboard");
+    if (android) window.workshopAndroidNavigate = action => {
+      if (document.hidden) return false;
+      if (shownFamily !== "generic") showPrompts("generic");
+      switch (action) {
+        case "up": case "down": case "left": case "right": move(action); break;
+        case "confirm": {
+          const target = document.activeElement;
+          if (navigationScope().contains(target) && target.matches(controls) && availableControl(target) &&
+              !target.hasAttribute("data-pad-picker")) {
+            // A real WebView key event carries the user activation required for file pickers.
+            return target.type === "range" || target.getAttribute("aria-disabled") === "true";
+          }
+          activate();
+          break;
+        }
+        case "back": back(); break;
+        case "menu": toggleView?.(); break;
+        case "west": case "north": if (isActive()) shortcut(action); break;
+        case "page-up": scrollPage(-1); break;
+        case "page-down": scrollPage(1); break;
+        default: return false;
+      }
+      return true;
+    };
+    showPrompts(android ? "generic" : hint || "keyboard");
     const refreshPrompts = () => showPrompts(shownFamily);
     document.addEventListener("keydown", keydown);
     document.addEventListener("workshop:language", refreshPrompts);
@@ -299,12 +326,13 @@
     document.addEventListener("visibilitychange", reset);
     document.addEventListener("workshop:closed", () => {
       cancelAnimationFrame(frame);
+      if (android) delete window.workshopAndroidNavigate;
       dialogObserver.disconnect();
       document.removeEventListener("keydown", keydown);
       document.removeEventListener("workshop:language", refreshPrompts);
       window.removeEventListener("blur", reset);
       document.removeEventListener("visibilitychange", reset);
     }, {once: true});
-    if (typeof navigator.getGamepads === "function") frame = requestAnimationFrame(poll);
+    if (!android && typeof navigator.getGamepads === "function") frame = requestAnimationFrame(poll);
   };
 })();

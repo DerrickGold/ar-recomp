@@ -1,11 +1,12 @@
 (() => {
   "use strict";
 
-  window.workshopFileBrowser = (request, {selectROM, selected, installMod, installed}) => {
+  window.workshopFileBrowser = (request, {selectROM, selected, installMod, installed, systemPicker}) => {
     const $ = id => document.getElementById(id);
     const dialog = $("big-rom-dialog"), entries = $("big-rom-entries");
     const location = $("big-rom-location"), heading = $("big-rom-title");
     const cancelButton = $("big-rom-back"), up = $("big-rom-up"), computer = $("big-rom-computer");
+    const androidPicker = $("big-rom-android-picker");
     const message = $("big-rom-message");
     const ui = window.workshopI18n;
     let sequence = 0, drives = [], current, parent, folderName, returnTo, slot, saving = false, mods;
@@ -138,6 +139,14 @@
     const cancel = () => { if (!saving) close(); };
     dialog.addEventListener("cancel", event => { event.preventDefault(); cancel(); });
     cancelButton.addEventListener("click", cancel);
+    if (systemPicker) {
+      androidPicker.hidden = false;
+      androidPicker.addEventListener("click", () => {
+        if (saving) return;
+        close();
+        systemPicker(slot, mods);
+      });
+    }
     up.addEventListener("click", () => {
       if (!current) return;
       if (!parent) return showComputer(current.location);
@@ -164,7 +173,7 @@
         const reply = await request(endpoint());
         if (attempt !== sequence || !dialog.open) return;
         drives = reply.locations.filter(item => item.drive);
-        const starts = ["downloads", "game", "home"].filter(id => reply.locations.some(item => item.id === id))
+        const starts = ["imports", "downloads", "game", "home"].filter(id => reply.locations.some(item => item.id === id))
           .map(location => ({location, path: "."}));
         if (reply.recent?.location) starts.unshift(reply.recent);
         const openNext = () => {

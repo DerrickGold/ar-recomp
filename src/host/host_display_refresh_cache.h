@@ -26,6 +26,8 @@ typedef struct HostDisplayRefreshCache {
 void HostDisplayRefreshCache_Remember(
     HostDisplayRefreshCache *cache, uint32_t display_id,
     int nominal_refresh_hz, uint64_t interval_ns);
+void HostDisplayRefreshCache_RememberMillihertz(
+    HostDisplayRefreshCache *cache, uint32_t display_id, int refresh_millihz);
 int HostDisplayRefreshCache_Get(
     const HostDisplayRefreshCache *cache, uint32_t display_id);
 uint64_t HostDisplayRefreshCache_IntervalNs(

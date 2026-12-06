@@ -33,6 +33,10 @@ func (app *application) romLocations() []romLocation {
 		locations = append(locations, romLocation{ID: "downloads", path: filepath.Join(home, "Downloads")}, romLocation{ID: "home", path: home})
 	}
 	switch runtime.GOOS {
+	case "android":
+		if imports := os.Getenv("AR_ANDROID_IMPORT_DIR"); filepath.IsAbs(imports) {
+			locations = append(locations, romLocation{ID: "imports", Drive: true, path: imports})
+		}
 	case "linux":
 		if home != "" {
 			locations = append(locations, romLocation{ID: "removable", path: filepath.Join("/run/media", filepath.Base(home))})

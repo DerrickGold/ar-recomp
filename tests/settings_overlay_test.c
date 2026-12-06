@@ -3449,6 +3449,17 @@ int main(int argc, char **argv) {
   CHECK(SettingsOverlay_HandleKey(SDLK_Z, true, false));
   CHECK(!g_settings.sim3d_church);
   RowToKey("sim3d_voxel_preset");
+  long presets[kSimBackgroundVoxelPreset_Count];
+  const int preset_count = OverlayTouch_EnumValues(Settings_Find("sim3d_voxel_preset"),
+      presets, kSimBackgroundVoxelPreset_Count);
+  CHECK(preset_count == kSimBackgroundVoxelPreset_Count - 1);
+  for (int i = 0; i < preset_count; ++i) CHECK(presets[i] != kSimBackgroundVoxelPreset_Billboards);
+  CHECK(g_settings.sim3d_voxel_preset == kSimBackgroundVoxelPreset_Balanced);
+  CHECK(SettingsOverlay_HandleKey(SDLK_LEFT, true, false));
+  CHECK(g_settings.sim3d_voxel_preset == kSimBackgroundVoxelPreset_Performance);
+  CHECK(SettingsOverlay_HandleKey(SDLK_LEFT, true, false));
+  CHECK(g_settings.sim3d_voxel_preset == kSimBackgroundVoxelPreset_Off);
+  for (int i = 0; i < 2; ++i) CHECK(SettingsOverlay_HandleKey(SDLK_RIGHT, true, false));
   CHECK(g_settings.sim3d_voxel_preset == kSimBackgroundVoxelPreset_Balanced);
   CHECK(SettingsOverlay_HandleKey(SDLK_RIGHT, true, false));
   CHECK(SettingsOverlay_HandleKey(SDLK_RIGHT, true, false));

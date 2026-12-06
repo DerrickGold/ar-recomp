@@ -612,6 +612,27 @@ static bool FileContains(const char *path, const char *needle) {
   return strstr(buffer, needle) != NULL;
 }
 
+static void TestDisabledTownBillboards(void) {
+  const char *path = "actraiser-disabled-town-billboards-test.ini";
+  ClearSettingsEnv();
+  CHECK(WriteTextFile(path, "sim3d_voxel_preset = Billboards\n"));
+  Settings_InitWithFile(path);
+  CHECK(g_settings.sim3d_voxel_preset == kSimBackgroundVoxelPreset_Performance);
+  const SettingDesc *preset = Settings_Find("sim3d_voxel_preset");
+  CHECK(!Settings_ValueAvailable(preset, kSimBackgroundVoxelPreset_Billboards));
+  CHECK(Settings_ValueAvailable(preset, kSimBackgroundVoxelPreset_Performance));
+  CHECK(Settings_Save(path));
+  CHECK(FileContains(path, "sim3d_voxel_preset = Performance"));
+  CHECK(WriteTextFile(path, "sim3d_voxel_preset = 5\n"));
+  Settings_InitWithFile(path);
+  CHECK(g_settings.sim3d_voxel_preset == kSimBackgroundVoxelPreset_Performance);
+  Test_SetEnv("AR_SIM3D_VOXEL_PRESET", "Billboards", 1);
+  Settings_Init();
+  CHECK(g_settings.sim3d_voxel_preset == kSimBackgroundVoxelPreset_Performance);
+  ClearSettingsEnv();
+  remove(path);
+}
+
 typedef struct DeferredSettingsProbe {
   char *text;
   size_t size;
@@ -2974,44 +2995,39 @@ static void TestAutoBootPreservesDisplayPreferences(void) {
   remove(path);
 }
 
-static void TestLowEndDisplayDefaults(void) {
+static void TestLegacyLowEndSetting(void) {
   const char *path = "actraiser-settings-low-end-test.ini";
   ClearSettingsEnv();
   Settings_ClearConfigLayer();
   const int previous_render_extra = g_ws_extra;
   const int previous_display_extra = g_ws_display_extra;
   DisplayGeometry_SetHorizontal(43, 43);
-  CHECK(WriteTextFile(path, "low_end = Auto\n"));
+  CHECK(WriteTextFile(path, "low_end = On\n"));
   Settings_InitWithFile(path);
   Settings_FinalizeDisplayMode();
   CHECK(g_settings.render_resolution == kRenderResolution_Native);
+  CHECK(g_settings.crt_resolution == kCrtResolution_MatchGame);
   CHECK(g_settings.hd_mode7);
+  CHECK(!Settings_IsMenuVisible(Settings_Find("low_end")));
   const SettingDesc *display_mode = Settings_Find("display_mode");
   CHECK(Settings_SetLong(display_mode, kDisplayMode_43) == kSettingChange_Applied);
   CHECK(!g_settings.hd_mode7);
   CHECK(Settings_Save(path));
+  CHECK(!FileContains(path, "low_end ="));
+  CHECK(!FileContains(path, "render_resolution ="));
   CHECK(!FileContains(path, "hd_mode7 ="));
   CHECK(Settings_SetLong(display_mode, kDisplayMode_WideFull) == kSettingChange_Applied);
   CHECK(g_settings.hd_mode7);
-  Settings_ApplyLowEndGpu(true, "Mali-G72 MP3");
-  CHECK(g_settings.render_resolution == kRenderResolution_720p);
-  CHECK(g_settings.crt_resolution == kCrtResolution_MatchGame);
-  CHECK(!g_settings.hd_mode7);
-  CHECK(g_settings.refresh_mode == kRefreshMode_Vsync);
-  CHECK(Settings_Save(path));
-  CHECK(!FileContains(path, "render_resolution ="));
-  CHECK(!FileContains(path, "hd_mode7 ="));
 
   CHECK(WriteTextFile(path, "display_mode = 4:3 authentic\n"
                             "low_end = Auto\n"
-                            "render_resolution = Native\n"
+                            "render_resolution = 720p\n"
                             "crt_resolution = 1080p\n"
                             "hd_mode7 = On\n"
                             "refresh_mode = Unlimited\n"));
   Settings_InitWithFile(path);
   Settings_FinalizeDisplayMode();
-  Settings_ApplyLowEndGpu(true, "Mali-G72 MP3");
-  CHECK(g_settings.render_resolution == kRenderResolution_Native);
+  CHECK(g_settings.render_resolution == kRenderResolution_720p);
   CHECK(g_settings.crt_resolution == kCrtResolution_Native + kRenderResolution_1080p);
   CHECK(g_settings.hd_mode7);
   CHECK(g_settings.refresh_mode == kRefreshMode_Unlimited);
@@ -3019,14 +3035,13 @@ static void TestLowEndDisplayDefaults(void) {
   CHECK(Settings_SetLong(display_mode, kDisplayMode_43) == kSettingChange_Applied);
   CHECK(g_settings.hd_mode7);
   CHECK(Settings_Save(path));
-  CHECK(FileContains(path, "render_resolution = Native"));
+  CHECK(FileContains(path, "render_resolution = 720p"));
   CHECK(FileContains(path, "crt_resolution = 1080p"));
   CHECK(FileContains(path, "hd_mode7 = On"));
 
   CHECK(WriteTextFile(path, "display_mode = 4:3 authentic\nlow_end = Off\n"));
   Settings_InitWithFile(path);
   Settings_FinalizeDisplayMode();
-  Settings_ApplyLowEndGpu(true, "Mali-G72 MP3");
   CHECK(g_settings.render_resolution == kRenderResolution_Native);
   CHECK(!g_settings.hd_mode7);
 
@@ -3165,12 +3180,13 @@ int main(int argc, char **argv) {
   TestRememberTownPreference();
   TestConnectedWorldDefaults();
   TestCompletionSettings();
-  TestLowEndDisplayDefaults();
+  TestLegacyLowEndSetting();
   TestVideoSettingAudit();
   TestSceneAntiAliasingBootPreference();
   TestPictureInPictureSettings();
   TestSupportedAspectTransitions();
   TestSim3DEnvironmentLabels();
+  TestDisabledTownBillboards();
   TestLandscapeHeightDefaultAndPersistence();
   TestFogDefaultsAndPersistence();
   TestDeferredSettingsSnapshot();

@@ -737,6 +737,11 @@ static bool RouteMouseToMenu(const SDL_Event *event) {
  * step back out of it. Back is the system key on every Android phone. */
 static bool IsMenuRequest(const SDL_Event *event) {
   if (TouchControls_IsMenuEvent(event)) return true;
+#ifdef __ANDROID__
+  if (event && (event->type == SDL_EVENT_GAMEPAD_BUTTON_DOWN ||
+                event->type == SDL_EVENT_GAMEPAD_BUTTON_UP) &&
+      event->gbutton.button == SDL_GAMEPAD_BUTTON_GUIDE) return true;
+#endif
   return event && (event->type == SDL_EVENT_KEY_DOWN || event->type == SDL_EVENT_KEY_UP) &&
       event->key.key == SDLK_AC_BACK;
 }

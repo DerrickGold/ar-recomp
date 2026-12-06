@@ -71,6 +71,8 @@ game-assets/manifest.ini
 !assets/death-heim/astral-*.png
 !installer/internal/builder/assets/title-logo.png
 !installer/internal/builder/assets/title-logo-ja.png
+!tools/android/project/app/src/main/res/drawable-xhdpi/tv_banner.png
+!tools/android/builder-project/app/src/main/res/drawable-xhdpi/tv_banner.png
 
 # Build output. Root paths are anchored and module-owned paths are explicit;
 # a broad `build*/` glob would also match installer/internal/builder/, which is
@@ -117,6 +119,7 @@ tools/oracle/oracle_trace.jsonl
 # Local editor and agent settings
 .claude/
 .codex/
+.codex-attachments/
 .vscode/
 .idea/
 *.swp

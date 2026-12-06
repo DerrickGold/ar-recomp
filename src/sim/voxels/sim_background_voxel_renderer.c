@@ -156,6 +156,7 @@ static struct {
   bool allocation_failed;
   SimBackgroundVoxelBiome biome;
   SimBackgroundVoxelPalette palettes[kSimBackgroundMaxObjects];
+  Sim3DDepthVertex scenery_vertices[kSimBackgroundMaxObjects * 4];
   SimBackgroundCachedSolidFace *projected_solids;
   size_t projected_solid_count;
   size_t projected_solid_capacity;
@@ -455,9 +456,9 @@ void SimBackgroundVoxelRenderer_Upload(ArRenderDevice *device) {
   }
 
   const SimBackgroundVoxelScene *scene = SimBackgroundVoxels_Scene();
-  bool mountains_required = scene->mountains.cell_count != 0;
+  const bool atlas_required = scene->mountains.cell_count != 0 || scene->billboard_scenery;
   uint32_t atlas_serial = SimBackgroundVoxels_AtlasSerial();
-  if (mountains_required &&
+  if (atlas_required &&
       (!g_renderer_state.mountain_atlas_ready ||
        atlas_serial != g_renderer_state.uploaded_atlas_serial)) {
     ArRenderRectI regions[kSimTownCanvasPixels];
@@ -495,7 +496,7 @@ void SimBackgroundVoxelRenderer_Upload(ArRenderDevice *device) {
             regions, region_count);
     PerformanceMetrics_End(atlas_performance);
     if (!atlas_uploaded) {
-      RuntimeLog_Printf("[sim-bg-voxels] GPU mountain atlas upload failed: %s\n",
+      RuntimeLog_Printf("[sim-bg-voxels] GPU town cutout atlas upload failed: %s\n",
               Sim3DDepthPass_LastError());
       g_renderer_state.allocation_failed = true;
       return;
@@ -513,10 +514,13 @@ void SimBackgroundVoxelRenderer_Upload(ArRenderDevice *device) {
   if (scene_serial != g_renderer_state.uploaded_scene_serial) {
     const PerformanceScope palette_performance = PerformanceMetrics_Begin(kPerformance_VoxelPalette);
     g_renderer_state.biome = SimBackgroundVoxelBiome_ForTown(scene->town);
-    for (uint16_t i = 0; i < scene->object_count; i++)
+    for (uint16_t i = 0; i < scene->object_count; i++) {
+      if (scene->billboard_scenery && SimBackgroundVoxel_IsScenery(scene->objects[i].kind))
+        continue;
       SimBackgroundVoxelPalette_Build(
           &scene->objects[i], g_renderer_state.biome,
           &g_renderer_state.palettes[i]);
+    }
     g_renderer_state.uploaded_scene_serial = scene_serial;
     PerformanceMetrics_End(palette_performance);
   }
@@ -1063,7 +1067,9 @@ static void BuildVisibleModelList(
   SimBackgroundVoxelProject_ResolveAxes(params, axes);
   for (uint16_t i = 0; i < scene->object_count; i++) {
     const SimBackgroundVoxelObject *object = &scene->objects[i];
-    if (object->kind >= kSimBackgroundVoxelKindCount) continue;
+    if (object->kind >= kSimBackgroundVoxelKindCount ||
+        (scene->billboard_scenery && SimBackgroundVoxel_IsScenery(object->kind)))
+      continue;
     SimBackgroundVisibleModel entry = {
       .index = i,
       .axis = axes[object->kind],
@@ -1086,6 +1092,66 @@ static void BuildVisibleModelList(
   }
 }
 
+static void CollectSceneryBillboards(const SimBackgroundVoxelRenderParams *params) {
+  const SimBackgroundVoxelScene *scene = SimBackgroundVoxels_Scene();
+  if (!scene->billboard_scenery) return;
+  const SimBackgroundProjectionAxis axis = SimBackgroundVoxelProject_Axis(params,
+      SimBackgroundVoxelProject_CameraFacingLean(params, 1.0f));
+  const float right_x = params->texture_to_clip[0], right_y = params->texture_to_clip[1];
+  const float right_length = hypotf(right_x, right_y);
+  if (right_length <= 0.0f) return;
+  const float unit_x = right_x / right_length, unit_y = right_y / right_length;
+  const float inverse_atlas = 1.0f / kSimTownCanvasPixels;
+  static const float side[4] = {-0.5f, 0.5f, 0.5f, -0.5f};
+  static const int bottom[4] = {0, 0, 1, 1};
+  const ArRenderRectI viewport = params->viewport;
+  size_t count = 0;
+  for (uint16_t i = 0; i < scene->object_count; i++) {
+    const SimBackgroundVoxelObject *object = &scene->objects[i];
+    if (!SimBackgroundVoxel_IsScenery(object->kind)) continue;
+    const float width = object->source_cells_w * (float)kSimBackgroundCellPixels;
+    const float height = object->source_cells_h * (float)kSimBackgroundCellPixels;
+    const float center_x = ObjectFootprintWidth(object) * 0.5f;
+    const float center_y = ObjectFootprintDepth(object) * 0.5f;
+    const float ground = ObjectModelLiftPixels(object, params, center_x, center_y);
+    const float x = params->town_screen_x0 - (float)params->camera_x + ObjectOriginX(object) + center_x;
+    const float y = ObjectOriginY(object) + center_y - (float)params->camera_y;
+    const float u = object->cell_x * (float)kSimBackgroundCellPixels;
+    const float v = object->cell_y * (float)kSimBackgroundCellPixels;
+    Sim3DDepthVertex *vertices = g_renderer_state.scenery_vertices + count * 4;
+    bool visible = true;
+    float x_min = FLT_MAX, x_max = -FLT_MAX, y_min = FLT_MAX, y_max = -FLT_MAX;
+    for (int corner = 0; corner < 4; corner++) {
+      const float offset = width * side[corner];
+      Scene3DPoint point;
+      float depth;
+      if (!SimBackgroundVoxelProject_GroundedVertex(params, &axis,
+              x + offset * unit_x, y + offset * unit_y,
+              bottom[corner] ? 0.0f : height, ground, &point, &depth)) {
+        visible = false;
+        break;
+      }
+      vertices[corner] = (Sim3DDepthVertex){
+        .x = point.x, .y = point.y, .depth = depth,
+        .color = {1, 1, 1, 1},
+        .uv = {(u + (side[corner] > 0 ? width : 0.0f)) * inverse_atlas,
+               (v + (bottom[corner] ? height : 0.0f)) * inverse_atlas},
+      };
+      x_min = fminf(x_min, point.x);
+      x_max = fmaxf(x_max, point.x);
+      y_min = fminf(y_min, point.y);
+      y_max = fmaxf(y_max, point.y);
+    }
+    if (visible && x_max >= viewport.x && x_min <= viewport.x + viewport.w &&
+        y_max >= viewport.y && y_min <= viewport.y + viewport.h)
+      count++;
+  }
+  /* The mountain layer already binds this atlas and rejects transparent texels
+   * before writing depth, so all visible scenery fits in one batch. */
+  if (count) Sim3DDepthPass_AppendQuads(
+      kSim3DDepthPass_Mountain, g_renderer_state.scenery_vertices, count);
+}
+
 static void CollectTerrainGeometry(
     const SimBackgroundVoxelRenderParams *params,
     int mountain_relief_count) {
@@ -1096,6 +1162,7 @@ static void CollectTerrainGeometry(
   SimBackgroundVoxelTerrainDepth_Append(params);
 #endif
   SimBackgroundMountainRender_SubmitFaces(mountain_relief_count);
+  CollectSceneryBillboards(params);
 }
 
 static void CollectSolidGeometry(
@@ -1783,7 +1850,9 @@ static void DrawShadowMaskResolved(
   batch->index_count = 0;
   for (uint16_t i = 0; i < scene->object_count; i++) {
     const SimBackgroundVoxelObject *object = &scene->objects[i];
-    if (!SimBackgroundVoxelModel_CastsShadow(object)) continue;
+    if (!SimBackgroundVoxelModel_CastsShadow(object) ||
+        (scene->billboard_scenery && SimBackgroundVoxel_IsScenery(object->kind)))
+      continue;
     const SimBackgroundProjectionAxis *axis = &axes[object->kind];
     const float center_x = ObjectFootprintWidth(object) * 0.5f;
     const float center_y = ObjectFootprintDepth(object) * 0.5f;

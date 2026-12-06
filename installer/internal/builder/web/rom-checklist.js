@@ -37,10 +37,14 @@
       if (bigScreen()) {
         browse({...entry, label: ui.text(releaseLabel(entry.id))});
       } else {
-        slot = entry.id;
-        picker.value = "";
-        picker.click();
+        pickFile(entry.id);
       }
+    }
+
+    function pickFile(id) {
+      slot = id;
+      picker.value = "";
+      picker.click();
     }
 
     async function select(options) {
@@ -234,6 +238,7 @@
         browseEntry(inventory.find(entry => entry.id === "us") || {id: "us"});
       },
       upload,
+      pickFile,
       selectLocal,
       render,
       isSelecting: () => selecting,

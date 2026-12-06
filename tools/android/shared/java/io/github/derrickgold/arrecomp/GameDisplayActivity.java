@@ -2,6 +2,8 @@ package io.github.derrickgold.arrecomp;
 
 import android.hardware.display.DisplayManager;
 import android.view.Display;
+import android.view.InputDevice;
+import android.view.KeyEvent;
 import android.view.WindowManager;
 import java.util.TreeSet;
 
@@ -13,6 +15,31 @@ public class GameDisplayActivity extends GameAudioActivity
     private int preferredHz;
 
     private static native void nativeDisplayRefreshChanged(int eventType);
+
+    @Override
+    public boolean dispatchKeyEvent(KeyEvent event) {
+        if (mBrokenLibraries) return super.dispatchKeyEvent(event);
+        int key = event.getKeyCode();
+        InputDevice device = event.getDevice();
+        int sources = device == null ? event.getSource() : device.getSources();
+        boolean gamepad = (sources & InputDevice.SOURCE_GAMEPAD) == InputDevice.SOURCE_GAMEPAD
+                || (sources & InputDevice.SOURCE_JOYSTICK) == InputDevice.SOURCE_JOYSTICK;
+        boolean remote = !gamepad && (isAndroidTV()
+                || event.isFromSource(InputDevice.SOURCE_DPAD));
+
+        // SDL also accepts D-pad remotes as joysticks. Route their navigation
+        // keys to its keyboard path so a remote can work without a pad mapping.
+        if (key == KeyEvent.KEYCODE_BACK || (remote && key == KeyEvent.KEYCODE_MENU)) {
+            key = KeyEvent.KEYCODE_BACK;
+        } else if (!remote || (key != KeyEvent.KEYCODE_DPAD_UP && key != KeyEvent.KEYCODE_DPAD_DOWN
+                && key != KeyEvent.KEYCODE_DPAD_LEFT && key != KeyEvent.KEYCODE_DPAD_RIGHT
+                && key != KeyEvent.KEYCODE_DPAD_CENTER)) {
+            return super.dispatchKeyEvent(event);
+        }
+        if (event.getAction() == KeyEvent.ACTION_DOWN) onNativeKeyDown(key);
+        else if (event.getAction() == KeyEvent.ACTION_UP) onNativeKeyUp(key);
+        return true;
+    }
 
     @SuppressWarnings("deprecation")
     private Display gameDisplay() {

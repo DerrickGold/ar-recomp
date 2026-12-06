@@ -26,6 +26,7 @@ typedef struct SimBackgroundUnmatchedVisual {
 typedef struct SimBackgroundVoxelScene {
   uint8_t town;
   bool overflow;
+  bool billboard_scenery;
   uint16_t object_count;
   uint16_t tree_cell_count;
   uint16_t tree_group_count;
@@ -88,7 +89,9 @@ typedef void (*SimBackgroundRowDispatch)(void *context, size_t count,
 void SimBackgroundVoxels_BuildWithRows(uint8_t town, const uint8_t *wram,
     const uint32_t *canvas_pixels, const uint8_t *canvas_source_opacity,
     uint32_t canvas_serial, uint32_t canvas_layout_serial, bool wind_stops_all,
-    uint8_t artwork_flags, SimBackgroundRowDispatch dispatch, void *context);
+    uint8_t artwork_flags, bool billboard_scenery, SimBackgroundRowDispatch dispatch, void *context);
+
+bool SimBackgroundVoxel_IsScenery(uint8_t kind);
 
 uint32_t SimBackgroundVoxels_Serial(void);
 uint32_t SimBackgroundVoxels_SceneSerial(void);

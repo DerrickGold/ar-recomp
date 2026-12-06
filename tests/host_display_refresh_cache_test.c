@@ -46,6 +46,16 @@ int main(void) {
   CHECK(HostDisplayRefreshCache_Get(&cache, 9) == 60);
   CHECK(HostDisplayRefreshCache_IntervalNs(&cache, 9) == 16683333);
 
+  /* Android supplies millihertz. Scaling nanoseconds to that unit requires
+   * more than 32 bits even for ordinary 60 Hz and 120 Hz modes. */
+  HostDisplayRefreshCache_RememberMillihertz(&cache, 10, 60000);
+  CHECK(HostDisplayRefreshCache_Get(&cache, 10) == 60);
+  CHECK(HostDisplayRefreshCache_IntervalNs(&cache, 10) == 16666667);
+  HostDisplayRefreshCache_RememberMillihertz(&cache, 10, 119880);
+  HostDisplayRefreshCache_RememberMillihertz(&cache, 10, 0);
+  CHECK(HostDisplayRefreshCache_Get(&cache, 10) == 120);
+  CHECK(HostDisplayRefreshCache_IntervalNs(&cache, 10) == 8341675);
+
   /* Capacity overflow evicts one old session entry but always publishes the
    * new display and never creates an invalid zero-ID entry. */
   for (uint32_t id = 100;

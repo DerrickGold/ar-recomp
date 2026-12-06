@@ -59,33 +59,6 @@ static void PublishActiveGpuBackend(void) {
   }
 }
 
-static bool DetectLowEndGpu(const char *gpu) {
-#ifdef __ANDROID__
-  if (!gpu) return false;
-  const char *g72 = SDL_strcasestr(gpu, "Mali-G72");
-  if (g72) {
-    /* The Fire HD 8 Vulkan driver reports the core family without its MP3 suffix. */
-    const char *cores = SDL_strcasestr(g72, "MP");
-    if (!cores || SDL_strtol(cores + 2, NULL, 10) == 3) return true;
-  }
-  if (SDL_strcasestr(gpu, "Mali-G52") ||
-      SDL_strcasestr(gpu, "Mali-G57 MC1") ||
-      SDL_strcasestr(gpu, "Mali-G57 MC2") ||
-      SDL_strcasestr(gpu, "PowerVR GE8"))
-    return true;
-  const char *adreno = SDL_strcasestr(gpu, "Adreno");
-  if (adreno) {
-    adreno += sizeof("Adreno") - 1;
-    while (*adreno && !SDL_isdigit((unsigned char)*adreno)) ++adreno;
-    const long model = SDL_strtol(adreno, NULL, 10);
-    return model >= 100 && model < 600;
-  }
-#else
-  (void)gpu;
-#endif
-  return false;
-}
-
 void HostVideo_Create(const char *title, bool hidden_capture) {
   /* Which backend SDL actually chose. A "dummy"/"offscreen" driver makes
    * every video call succeed while nothing reaches the screen (audio is
@@ -229,8 +202,6 @@ void HostVideo_Create(const char *title, bool hidden_capture) {
   ArSdlRenderBackend_SetPortraitSplit(&g_render_device, true);
 #endif
   PublishActiveGpuBackend();
-  const char *gpu_name = ArSdlRenderBackend_GpuName(&g_render_device);
-  Settings_ApplyLowEndGpu(DetectLowEndGpu(gpu_name), gpu_name);
   const char *indicator_capture = SDL_getenv("AR_PREPARATION_INDICATOR_CAPTURE");
   if (indicator_capture && indicator_capture[0])
     PreparationIndicator_SetCapture(

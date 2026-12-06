@@ -33,6 +33,15 @@ void HostDisplayRefreshCache_Remember(
   *entry = (HostDisplayRefreshCacheEntry){display_id, nominal_refresh_hz, interval_ns};
 }
 
+void HostDisplayRefreshCache_RememberMillihertz(
+    HostDisplayRefreshCache *cache, uint32_t display_id, int refresh_millihz) {
+  if (refresh_millihz <= 0) return;
+  const uint64_t millihz = (uint64_t)refresh_millihz;
+  const int nominal_hz = (int)((millihz + 500) / 1000);
+  const uint64_t interval_ns = (UINT64_C(1000000000000) + millihz / 2) / millihz;
+  HostDisplayRefreshCache_Remember(cache, display_id, nominal_hz, interval_ns);
+}
+
 int HostDisplayRefreshCache_Get(
     const HostDisplayRefreshCache *cache, uint32_t display_id) {
   if (!cache || !display_id) return 0;

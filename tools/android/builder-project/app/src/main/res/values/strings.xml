@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="android_picker_unavailable">This device has no file picker. Put files in the Builder’s Imports folder to browse them here.</string>
     <string name="app_name">ActRaiser Builder</string>
     <string name="game_name">ActRaiser Recomp</string>
 </resources>

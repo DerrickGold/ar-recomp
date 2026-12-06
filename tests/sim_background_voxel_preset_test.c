@@ -27,8 +27,14 @@ int main(void) {
       SimBackgroundVoxelPreset_Resolve(
           kSimBackgroundVoxelPreset_Performance, custom);
   CHECK(performance.enabled);
+  CHECK(!performance.billboard_scenery);
   CHECK(performance.detail == kSimBackgroundVoxelDetail_Low);
   CHECK(performance.render_scale == kSimBackgroundVoxelRenderScale_Native);
+  SimBackgroundVoxelPresetConfig billboards =
+      SimBackgroundVoxelPreset_Resolve(kSimBackgroundVoxelPreset_Billboards, custom);
+  CHECK(billboards.enabled && !billboards.billboard_scenery);
+  CHECK(billboards.detail == performance.detail);
+  CHECK(billboards.render_scale == performance.render_scale);
   SimBackgroundVoxelPresetConfig balanced =
       SimBackgroundVoxelPreset_Resolve(
           kSimBackgroundVoxelPreset_Balanced, custom);

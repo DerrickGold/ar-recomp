@@ -187,6 +187,12 @@ public final class BuilderService extends Service {
                 .directory(files)
                 .redirectErrorStream(true);
         Map<String, String> environment = builder.environment();
+        File external = getExternalFilesDir(null);
+        if (external != null) {
+            File imports = new File(external, "Imports");
+            if (imports.isDirectory() || imports.mkdirs())
+                environment.put("AR_ANDROID_IMPORT_DIR", imports.getPath());
+        }
         environment.put("HOME", files.getPath());
         environment.put("TMPDIR", temporary.getPath());
         environment.put("XDG_CACHE_HOME", getCacheDir().getPath());

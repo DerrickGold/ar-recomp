@@ -44,7 +44,8 @@ const importROMExtras=document.querySelector("#rom-import-selected");
 const romChecklistSection=document.querySelector("#rom-checklist");
 const buildROMChecklist=document.querySelector("#build-rom-checklist");
 const bigScreenROMChecklist=document.querySelector("#big-screen-rom-checklist");
-const startBigScreen=document.body.dataset.bigScreen==="true";
+const androidHost=document.documentElement.dataset?.androidHost==="true";
+const startBigScreen=document.body.dataset.bigScreen==="true" || document.documentElement.dataset?.androidTv==="true";
 const desktopShell=document.body.dataset.desktopShell==="true";
 let bigScreen=false;
 const playSession=document.body.dataset.playSession==="true";
@@ -1660,11 +1661,13 @@ async function switchView(next, destination){
       customize.isBusy()||document.querySelector("dialog[open]")) return;
   switchingView=true;
   try {
-    const response=await fetchResponse("__shell/window-mode",{
-      method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({bigScreen:next}),
-    });
-    // The browser-only Builder can still change layouts without a native window.
-    if(!response.ok&&response.status!==404) throw new Error(ui.text("builder.big_screen.switch_failed"));
+    if(!androidHost){
+      const response=await fetchResponse("__shell/window-mode",{
+        method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({bigScreen:next}),
+      });
+      // The browser-only Builder can still change layouts without a native window.
+      if(!response.ok&&response.status!==404) throw new Error(ui.text("builder.big_screen.switch_failed"));
+    }
     if(!closed) setView(next,destination);
   }catch(error){
     showKey("failed","builder.request_failed",{detail:error.message},error,"Switch Builder view");
@@ -1828,6 +1831,10 @@ const fileBrowser=window.workshopFileBrowser(
   },
   installMod: selection=>modRequests.write(()=>modRequest("mods/install-browsed",window.workshopModPacks.jsonOptions(selection))),
   installed: result=>customize.openAssetPacks(result.installedType,{legacyManual:result.installedLegacyManual,catalog:result}),
+  systemPicker: androidHost ? (entry, mods)=>{
+    if(mods) document.querySelector("#asset-pack-install").click();
+    else romChecklist.pickFile(entry.id);
+  } : null,
   },
 );
 const romChecklist=window.workshopROMChecklist(
@@ -1853,6 +1860,13 @@ document.querySelector("#big-mod-install").addEventListener("click",event=>{
 });
 document.querySelector("#open-big-screen").addEventListener("click",()=>switchView(true));
 document.querySelector("#big-screen-desktop").addEventListener("click",()=>switchView(false));
+if(androidHost){
+  const mobileBigScreen=document.querySelector("#mobile-big-screen");
+  mobileBigScreen.hidden=false;
+  mobileBigScreen.addEventListener("click",()=>switchView(true));
+  ui.set(document.querySelector("#big-screen-desktop [data-i18n]"),"builder.big_screen.mobile_view");
+  ui.set(document.querySelector("#big-customize-desktop"),"builder.big_screen.mobile_view");
+}
 bigRebuild.addEventListener("click",()=>savedROM?startGameBuild(true):openBigROM());
 bigBuildOpen.addEventListener("click",()=>{
   bigBuildDismissed=false;
@@ -1892,10 +1906,14 @@ buildReport.addEventListener("click",async()=>{
     window.workshopFeedback?.show(reportStatus,error,{operation:"Save build report"});
   }finally { savingReport=false; }
 });
-window.workshopBigScreenNavigation(bigPanel,backBigScreen,{
+window.workshopBigScreenNavigation(bigPanel,()=>{
+  if(bigScreen) backBigScreen();
+  else if(androidHost) requestWorkshopClose();
+},{
   navigationRoot:homePanel,
   isActive:()=>bigScreen,
   toggleView:()=>switchView(!bigScreen),
+  android:androidHost,
 });
 if(startBigScreen) setView(true);
 syncROMSelection();

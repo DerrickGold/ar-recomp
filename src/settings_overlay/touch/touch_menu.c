@@ -1036,7 +1036,7 @@ static void DrawStickTester(void) {
 }
 
 static void DrawDialog(const char *title, const char *body, const char *accept,
-                       const char *cancel, bool danger) {
+                       const char *cancel, bool danger, HitKind focus) {
   DrawScrim();
   const int width = s_safe.w - Dp(48) < Dp(440) ? s_safe.w - Dp(48) : Dp(440);
   const int padding = Dp(24);
@@ -1073,12 +1073,12 @@ static void DrawDialog(const char *title, const char *body, const char *accept,
   int right = card.x + card.w - Dp(12);
   const int accept_width = ButtonWidth(accept);
   DrawButton((ArRenderRectI){right - accept_width, buttons_y, accept_width, Dp(48)}, accept,
-             danger ? kDanger : kAccent, kHit_DialogAccept, false);
+             danger ? kDanger : kAccent, kHit_DialogAccept, focus == kHit_DialogAccept);
   right -= accept_width;
   if (cancel) {
     const int cancel_width = ButtonWidth(cancel);
     DrawButton((ArRenderRectI){right - cancel_width, buttons_y, cancel_width, Dp(48)}, cancel,
-               kAccent, kHit_DialogCancel, false);
+               kAccent, kHit_DialogCancel, focus == kHit_DialogCancel);
   }
 }
 
@@ -1708,7 +1708,7 @@ bool TouchMenu_Render(SDL_Window *window, int output_width, int output_height) {
         DrawSheet();
         if (s_sheet.kind == kSheet_ResetSection)
           DrawDialog(s_sheet.title, s_sheet.help, OverlayTouch_Text("overlay.touch.reset"),
-                     OverlayTouch_Text("common.cancel"), true);
+                     OverlayTouch_Text("common.cancel"), true, kHit_None);
         DrawEditor();
         DrawCapture();
         break;
@@ -1721,10 +1721,13 @@ bool TouchMenu_Render(SDL_Window *window, int output_width, int output_height) {
       case kOverlayTouchScreen_Slots: DrawSlots(); break;
       case kOverlayTouchScreen_Decision: {
         const char *title = "", *body = "", *accept = "";
-        bool notice = false;
-        if (OverlayTouch_Decision(&title, &body, &accept, &notice))
+        bool notice = false, accept_selected = false;
+        if (OverlayTouch_Decision(&title, &body, &accept, &notice, &accept_selected)) {
+          const HitKind focus = !s_nav_input ? kHit_None :
+              accept_selected ? kHit_DialogAccept : kHit_DialogCancel;
           DrawDialog(title, body, accept,
-                     notice ? NULL : OverlayTouch_Text("overlay.decision.cancel"), false);
+                     notice ? NULL : OverlayTouch_Text("overlay.decision.cancel"), false, focus);
+        }
         break;
       }
       default: break;

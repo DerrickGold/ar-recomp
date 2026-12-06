@@ -2,18 +2,24 @@ package io.github.derrickgold.arrecomp.builder;
 
 import android.Manifest;
 import android.app.Activity;
+import android.app.UiModeManager;
+import android.content.ActivityNotFoundException;
 import android.content.ClipData;
 import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
 import android.content.ServiceConnection;
 import android.content.pm.PackageManager;
+import android.content.res.Configuration;
 import android.graphics.Color;
 import android.net.Uri;
 import android.os.Bundle;
 import android.os.IBinder;
 import android.util.Log;
 import android.view.Gravity;
+import android.view.InputDevice;
+import android.view.KeyEvent;
+import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.WindowInsets;
@@ -58,6 +64,8 @@ public class BuilderActivity extends Activity implements BuilderService.Listener
     private String origin;
     private ValueCallback<Uri[]> pendingPick;
     private String pendingDownload;
+    private String stickDirection = "";
+    private int stickDevice;
 
     private final ServiceConnection connection = new ServiceConnection() {
         @Override
@@ -78,6 +86,7 @@ public class BuilderActivity extends Activity implements BuilderService.Listener
         FrameLayout frame = new FrameLayout(this);
         frame.setBackgroundColor(Color.rgb(16, 18, 24));
         web = new WebView(this);
+        web.setFocusableInTouchMode(true);
         web.setVisibility(View.INVISIBLE);
         web.setBackgroundColor(Color.rgb(16, 18, 24));
         configureWebView();
@@ -149,7 +158,12 @@ public class BuilderActivity extends Activity implements BuilderService.Listener
         settings.setAllowFileAccess(false);
         settings.setAllowContentAccess(false);
         // Lets the page pick its phone layout and phone wording.
-        settings.setUserAgentString(settings.getUserAgentString() + " ActRaiserBuilderAndroid/1");
+        UiModeManager mode = getSystemService(UiModeManager.class);
+        boolean tv = getPackageManager().hasSystemFeature(PackageManager.FEATURE_LEANBACK)
+                || (mode != null && mode.getCurrentModeType() == Configuration.UI_MODE_TYPE_TELEVISION)
+                || getIntent().hasCategory(Intent.CATEGORY_LEANBACK_LAUNCHER);
+        settings.setUserAgentString(settings.getUserAgentString() + " ActRaiserBuilderAndroid/1"
+                + (tv ? " ActRaiserBuilderTV/1" : ""));
         web.setWebViewClient(new WebViewClient() {
             @Override
             public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
@@ -183,10 +197,17 @@ public class BuilderActivity extends Activity implements BuilderService.Listener
                     intent.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true);
                 }
                 try {
-                    startActivityForResult(intent, PICK_FILES);
+                    try {
+                        startActivityForResult(intent, PICK_FILES);
+                    } catch (ActivityNotFoundException missingDocumentsUi) {
+                        intent.setAction(Intent.ACTION_GET_CONTENT);
+                        startActivityForResult(intent, PICK_FILES);
+                    }
                 } catch (Exception e) {
                     pendingPick = null;
-                    return false;
+                    callback.onReceiveValue(null);
+                    Toast.makeText(BuilderActivity.this, R.string.android_picker_unavailable,
+                            Toast.LENGTH_LONG).show();
                 }
                 return true;
             }
@@ -263,8 +284,11 @@ public class BuilderActivity extends Activity implements BuilderService.Listener
     public void onReady(String url) {
         String base = Uri.parse(url).buildUpon().path("/").build().toString();
         origin = base.endsWith("/") ? base.substring(0, base.length() - 1) : base;
-        if (!url.equals(web.getUrl())) web.loadUrl(url);
         web.setVisibility(View.VISIBLE);
+        if (!url.equals(web.getUrl())) {
+            web.loadUrl(url);
+            web.requestFocus();
+        }
         status.setVisibility(View.GONE);
     }
 
@@ -305,6 +329,7 @@ public class BuilderActivity extends Activity implements BuilderService.Listener
     @Override
     protected void onPause() {
         super.onPause();
+        stickDirection = "";
         // Stop page animations while the Workshop is not visible; a build
         // keeps going in BuilderService.
         web.onPause();
@@ -318,8 +343,76 @@ public class BuilderActivity extends Activity implements BuilderService.Listener
 
     @Override
     public void onBackPressed() {
-        if (web.getVisibility() == View.VISIBLE && web.canGoBack()) web.goBack();
-        else super.onBackPressed();
+        if (web.getVisibility() != View.VISIBLE) {
+            super.onBackPressed();
+            return;
+        }
+        web.evaluateJavascript("window.workshopAndroidNavigate?.('back') ?? false", result -> {
+            if (!"true".equals(result) && !isFinishing() && !isDestroyed()) {
+                if (web.canGoBack()) web.goBack();
+                else super.onBackPressed();
+            }
+        });
+    }
+
+    private void navigate(String action) {
+        String script = "window.workshopAndroidNavigate?.(" + JSONObject.quote(action) + ") ?? false";
+        web.evaluateJavascript(script, action.equals("confirm") ? result -> {
+            if (!"true".equals(result) && !isFinishing() && !isDestroyed()) {
+                web.dispatchKeyEvent(new KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_ENTER));
+                web.dispatchKeyEvent(new KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_ENTER));
+            }
+        } : null);
+    }
+
+    @Override
+    public boolean dispatchKeyEvent(KeyEvent event) {
+        if (web == null || web.getVisibility() != View.VISIBLE) return super.dispatchKeyEvent(event);
+        String action;
+        switch (event.getKeyCode()) {
+            case KeyEvent.KEYCODE_DPAD_UP: action = "up"; break;
+            case KeyEvent.KEYCODE_DPAD_DOWN: action = "down"; break;
+            case KeyEvent.KEYCODE_DPAD_LEFT: action = "left"; break;
+            case KeyEvent.KEYCODE_DPAD_RIGHT: action = "right"; break;
+            case KeyEvent.KEYCODE_DPAD_CENTER:
+            case KeyEvent.KEYCODE_BUTTON_A: action = "confirm"; break;
+            case KeyEvent.KEYCODE_BUTTON_B: action = "back"; break;
+            case KeyEvent.KEYCODE_BUTTON_X: action = "west"; break;
+            case KeyEvent.KEYCODE_BUTTON_Y: action = "north"; break;
+            case KeyEvent.KEYCODE_BUTTON_L1: action = "page-up"; break;
+            case KeyEvent.KEYCODE_BUTTON_R1: action = "page-down"; break;
+            case KeyEvent.KEYCODE_MENU:
+            case KeyEvent.KEYCODE_BUTTON_START: action = "menu"; break;
+            case KeyEvent.KEYCODE_BACK:
+                if (event.getAction() == KeyEvent.ACTION_UP) onBackPressed();
+                return true;
+            default: return super.dispatchKeyEvent(event);
+        }
+        if (event.getAction() == KeyEvent.ACTION_DOWN &&
+                (event.getRepeatCount() == 0 || action.equals("up") || action.equals("down")
+                        || action.equals("left") || action.equals("right"))) navigate(action);
+        return true;
+    }
+
+    @Override
+    public boolean dispatchGenericMotionEvent(MotionEvent event) {
+        if (web == null || web.getVisibility() != View.VISIBLE ||
+                !event.isFromSource(InputDevice.SOURCE_JOYSTICK) || event.getAction() != MotionEvent.ACTION_MOVE)
+            return super.dispatchGenericMotionEvent(event);
+        float x = event.getAxisValue(MotionEvent.AXIS_HAT_X);
+        float y = event.getAxisValue(MotionEvent.AXIS_HAT_Y);
+        if (x == 0 && y == 0) {
+            x = event.getAxisValue(MotionEvent.AXIS_X);
+            y = event.getAxisValue(MotionEvent.AXIS_Y);
+        }
+        String direction = "";
+        if (Math.max(Math.abs(x), Math.abs(y)) >= .55f)
+            direction = Math.abs(x) > Math.abs(y) ? (x < 0 ? "left" : "right") : (y < 0 ? "up" : "down");
+        if ((event.getDeviceId() != stickDevice || !direction.equals(stickDirection)) &&
+                !direction.isEmpty()) navigate(direction);
+        stickDevice = event.getDeviceId();
+        stickDirection = direction;
+        return true;
     }
 
     @Override

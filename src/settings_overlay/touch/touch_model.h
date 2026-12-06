@@ -110,7 +110,7 @@ const char *OverlayTouch_Status(void);
 void OverlayTouch_SetStatus(const char *text);
 
 bool OverlayTouch_Decision(const char **title, const char **body, const char **accept,
-                           bool *notice);
+                           bool *notice, bool *accept_selected);
 void OverlayTouch_AnswerDecision(bool accept);
 
 bool OverlayTouch_Details(const char **title, const char **body);

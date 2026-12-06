@@ -5,6 +5,7 @@
 #include <string.h>
 
 #include "action/action_obj_apron.h"
+#include "actraiser2/ar2_content.h"
 #include "actraiser_game.h"
 #include "render/presentation_options.h"
 #include "regional/presentation/regional_artwork.h"
@@ -19,6 +20,7 @@
 #include "sim/sim_world_map_build.h"
 #include "sim/town/sim_town_canvas.h"
 #include "sim/world_nav/sim_world_navigation_capture.h"
+#include "sim/world_nav/world_navigation_travel.h"
 #include "snesrecomp/game_runtime.h"
 #include "snesrecomp/game/runtime.h"
 
@@ -30,6 +32,14 @@ int snes_frame_counter = 17;
 static SimFrameData frame;
 static uint32_t canvas_serial = 7, voxel_serial = 11;
 static uint8_t active_artwork, available_artwork;
+const Ar2WorldAtlas *Ar2Content_Atlas(void) { return NULL; }
+WorldNavigationTravelFrame WorldNavigationTravel_Capture(
+    const uint8_t *wram, size_t size, const Ar2WorldAtlas *atlas) {
+  (void)wram;
+  (void)size;
+  (void)atlas;
+  return (WorldNavigationTravelFrame){0};
+}
 uint8_t ActRaiserRegional_TownArtworkSnapshot(uint16_t scene) {
   return scene == 0x300 ? active_artwork : 0;
 }

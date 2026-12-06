@@ -54,10 +54,13 @@ static ArRenderExtentI s_output;
 static Uint64 s_last_touch_ms;
 static bool s_physical_input;   /* hides the overlay until the next touch */
 static Uint64 s_physical_input_ms;
+#ifdef __ANDROID__
+static bool s_android_tv;
+#endif
 
 static bool ControlsEnabled(void) {
 #ifdef __ANDROID__
-  const bool platform_touch = true;
+  const bool platform_touch = !s_android_tv;
 #else
   const bool platform_touch = false;
 #endif
@@ -114,6 +117,9 @@ static void RefreshGamepad(void) {
 
 void TouchControls_Init(void) {
   TouchControls_Shutdown();
+#ifdef __ANDROID__
+  s_android_tv = SDL_IsTV();
+#endif
   s_last_touch_ms = SDL_GetTicks();
   RefreshGamepad();
 }

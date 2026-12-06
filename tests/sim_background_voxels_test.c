@@ -62,7 +62,7 @@ static void BuildForTest(uint8_t town, const uint8_t *wram, const uint32_t *pixe
                          bool wind_stops_all) {
   if (s_reverse_rows)
     SimBackgroundVoxels_BuildWithRows(town, wram, pixels, opacity, serial, layout_serial,
-                                      wind_stops_all, 0, DispatchTestRows, NULL);
+                                      wind_stops_all, 0, false, DispatchTestRows, NULL);
   else
     SimBackgroundVoxels_Build(town, wram, pixels, opacity, serial, layout_serial, wind_stops_all);
 }
@@ -364,6 +364,20 @@ static void CheckMarahnaGroundSourceRejectsWaterDuringFade(void) {
                             NULL, 2, 1, true);
   CHECK(SimBackgroundVoxels_SceneSerial() == scene_serial);
   CHECK(SimBackgroundVoxels_GroundPixels()[CellCentre(shrub_x, shrub_y)] == kGroundSourceLand);
+
+  /* Switching quality with the same canvas replaces the original grass
+   * backdrop of the shrub with transparency while retaining its tile art. */
+  static uint8_t opacity[kSimTownCanvasPixels * kSimTownCanvasPixels];
+  const size_t center = CellCentre(shrub_x, shrub_y);
+  opacity[center] = opacity[center + 1] = 1;
+  s_ground_source_fade.pixels[center + 1] = kGroundSourceLand;
+  SimBackgroundVoxels_BuildWithRows(kMarahnaTown, s_ground_source_fade.wram,
+      s_ground_source_fade.pixels, opacity, 2, 1, true, 0, true, NULL, NULL);
+  CHECK(SimBackgroundVoxels_Scene()->billboard_scenery);
+  CHECK(SimBackgroundVoxels_SceneSerial() != scene_serial);
+  CHECK(SimBackgroundVoxels_AtlasPixels()[center] == kGroundSourceObject);
+  CHECK(SimBackgroundVoxels_AtlasPixels()[center + 1] == 0);
+  CHECK(SimBackgroundVoxels_AtlasPixels()[center - 1] == 0);
 }
 
 /* Marahna's plateau walls are a separate authored topology, not part of the
@@ -1118,18 +1132,18 @@ static void CheckRegionalArtworkIdentity(void) {
   /* Art identity changes invalidate scene geometry even without tilemap or
    * record changes. A repeated presentation stays quiet. */
   SimBackgroundVoxels_Reset();
-  SimBackgroundVoxels_BuildWithRows(3, wram, pixels, NULL, 1, 1, false, 0, NULL, NULL);
+  SimBackgroundVoxels_BuildWithRows(3, wram, pixels, NULL, 1, 1, false, 0, false, NULL, NULL);
   uint32_t serial = SimBackgroundVoxels_SceneSerial();
   SimBackgroundVoxels_BuildWithRows(3, wram, pixels, NULL, 1, 1, false,
-                                   kSimBackgroundVoxel_PyramidEye, NULL, NULL);
+                                   kSimBackgroundVoxel_PyramidEye, false, NULL, NULL);
   CHECK(SimBackgroundVoxels_SceneSerial() != serial);
   object = FindKind(SimBackgroundVoxels_Scene(), kSimBackgroundVoxel_Pyramid);
   CHECK(object && (object->flags & kSimBackgroundVoxel_PyramidEye));
   serial = SimBackgroundVoxels_SceneSerial();
   SimBackgroundVoxels_BuildWithRows(3, wram, pixels, NULL, 1, 1, false,
-                                   kSimBackgroundVoxel_PyramidEye, NULL, NULL);
+                                   kSimBackgroundVoxel_PyramidEye, false, NULL, NULL);
   CHECK(SimBackgroundVoxels_SceneSerial() == serial);
-  SimBackgroundVoxels_BuildWithRows(3, wram, pixels, NULL, 1, 1, false, 0, NULL, NULL);
+  SimBackgroundVoxels_BuildWithRows(3, wram, pixels, NULL, 1, 1, false, 0, false, NULL, NULL);
   object = FindKind(SimBackgroundVoxels_Scene(), kSimBackgroundVoxel_Pyramid);
   CHECK(object && !(object->flags & kSimBackgroundVoxel_PyramidEye));
   SimBackgroundVoxels_Reset();

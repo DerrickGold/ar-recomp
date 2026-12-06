@@ -3,6 +3,7 @@
 SimBackgroundVoxelPresetConfig SimBackgroundVoxelPreset_Resolve(
     SimBackgroundVoxelPreset preset,
     SimBackgroundVoxelPresetConfig custom) {
+  preset = SimBackgroundVoxelPreset_PublicValue(preset);
   switch (preset) {
     case kSimBackgroundVoxelPreset_Off:
       return (SimBackgroundVoxelPresetConfig){
@@ -15,8 +16,10 @@ SimBackgroundVoxelPresetConfig SimBackgroundVoxelPreset_Resolve(
         .render_scale = kSimBackgroundVoxelRenderScale_Native,
       };
     case kSimBackgroundVoxelPreset_Performance:
+    case kSimBackgroundVoxelPreset_Billboards:
       return (SimBackgroundVoxelPresetConfig){
         .enabled = true,
+        .billboard_scenery = preset == kSimBackgroundVoxelPreset_Billboards,
         .detail = kSimBackgroundVoxelDetail_Low,
         .lod = kSimBackgroundVoxelLod_Adaptive,
         .shading = kSimBackgroundVoxelShading_Basic,
@@ -46,6 +49,7 @@ SimBackgroundVoxelPresetConfig SimBackgroundVoxelPreset_Resolve(
       };
     case kSimBackgroundVoxelPreset_Custom:
       custom.enabled = true;
+      custom.billboard_scenery = false;
       return custom;
     case kSimBackgroundVoxelPreset_Count:
       break;
