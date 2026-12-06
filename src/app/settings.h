@@ -49,6 +49,8 @@ typedef enum {
   kRefreshMode_Count,
 } RefreshMode;
 
+enum { kVsyncRefreshHzMax = 1000 };
+
 typedef enum LowEndMode {
   kLowEnd_Auto,
   kLowEnd_On,
@@ -378,6 +380,7 @@ typedef struct Settings {
    * Settings_IgnoreAspectRatio(), derived from extended_aspect. */
   bool ignore_aspect_ratio;
   int refresh_mode;         /* RefreshMode */
+  int vsync_refresh_hz;     /* zero follows the display's automatic policy */
   int frame_limit_fps;      /* target FPS when refresh_mode == Limit */
   int gpu_backend;          /* GpuBackend; read once at renderer creation */
   bool show_fps;            /* completed host presents, top-right overlay */
@@ -822,6 +825,7 @@ bool Settings_ValueAvailable(const SettingDesc *desc, long value);
  * GpuBackend. Automatic is always offered; explicit backends are offered only
  * when at least two are compiled in, so single-backend platforms hide the row. */
 void Settings_SetGpuBackendsOffered(uint32_t backend_mask);
+void Settings_SetVsyncRefreshRates(const int *rates, size_t count);
 /* The GpuBackend the renderer actually runs on, published after creation so
  * the menu can name what Automatic, or a fallback, resolved to. Automatic
  * means not yet known. */

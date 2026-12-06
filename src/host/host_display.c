@@ -57,6 +57,9 @@
 #include "host/frame_queue.h"
 #include "sim/sim_frame_capture.h"
 #include "host/frame_playout.h"
+#ifdef __ANDROID__
+#include "platform/android/android_platform.h"
+#endif
 
 const uint64_t kHostDisplayEmulationFrameIntervalNs = RTL_NTSC_FRAME_INTERVAL_NS;
 int g_snes_width = kActRaiserAuthenticWidth,
@@ -662,6 +665,21 @@ static int DisplayModeRefreshHz(const SDL_DisplayMode *mode) {
 
 static void QueryDisplayRefreshRate(SDL_DisplayID display_id) {
   if (!display_id) return;
+#ifdef __ANDROID__
+  if (display_id == s_active_display_id) {
+    int rates[64];
+    size_t count = 0;
+    const int millihz = AndroidPlatform_GetDisplayRefreshRates(
+        rates, SDL_arraysize(rates), &count);
+    Settings_SetVsyncRefreshRates(rates, count);
+    if (millihz > 0) {
+      HostDisplayRefreshCache_Remember(&s_display_refresh_cache, display_id,
+          (millihz + 500) / 1000,
+          (kNanosecondsPerSecond * 1000 + millihz / 2) / millihz);
+      return;
+    }
+  }
+#endif
   const SDL_DisplayMode *mode = SDL_GetCurrentDisplayMode(display_id);
   int refresh_hz = DisplayModeRefreshHz(mode);
   if (refresh_hz <= 0) {
@@ -736,6 +754,18 @@ void HostDisplay_DisplayModeChanged(uint32_t display_id) {
   }
 }
 
+#ifdef __ANDROID__
+void HostDisplay_AndroidRefreshRateChanged(void) {
+  if (!g_window) return;
+  const uint64_t previous = HostDisplayRefreshCache_IntervalNs(
+      &s_display_refresh_cache, s_active_display_id);
+  UpdateRefreshRate(true);
+  if (previous != HostDisplayRefreshCache_IntervalNs(
+          &s_display_refresh_cache, s_active_display_id))
+    HostDisplay_ResetVsyncPacing();
+}
+#endif
+
 void HostDisplay_DisplayRemoved(uint32_t display_id) {
   const SDL_DisplayID id = (SDL_DisplayID)display_id;
   HostDisplayRefreshCache_Forget(&s_display_refresh_cache, id);
@@ -779,6 +809,10 @@ static void SetAllowedFramesInFlight(uint32_t requested) {
 
 void HostDisplay_ApplyRefreshVsync(void) {
   const RefreshMode mode = (RefreshMode)g_settings.refresh_mode;
+#ifdef __ANDROID__
+  AndroidPlatform_SetDisplayRefreshRate(
+      mode == kRefreshMode_Vsync ? g_settings.vsync_refresh_hz : 0);
+#endif
   SetRenderVsync(mode == kRefreshMode_Vsync ? 1 : 0);
   SetAllowedFramesInFlight(
       HostDisplayPacing_AllowedFramesInFlight(mode));
@@ -1133,6 +1167,7 @@ void HostDisplay_ApplySetting(const SettingDesc *desc) {
     HostDisplay_ApplyWindowScale();
   }
   if ((desc->field == &g_settings.refresh_mode ||
+       desc->field == &g_settings.vsync_refresh_hz ||
        desc->field == &g_settings.uncapped_framerate) && g_window)
     HostDisplay_ApplyRefreshVsync();
   if (desc->field == &g_settings.extended_aspect ||

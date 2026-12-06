@@ -894,6 +894,33 @@ static bool FrameLimitActive(void) {
   return g_settings.refresh_mode == kRefreshMode_Limit;
 }
 
+static bool s_vsync_refresh_rates[kVsyncRefreshHzMax + 1];
+static unsigned s_vsync_refresh_rate_count;
+
+void Settings_SetVsyncRefreshRates(const int *rates, size_t count) {
+  memset(s_vsync_refresh_rates, 0, sizeof(s_vsync_refresh_rates));
+  s_vsync_refresh_rate_count = 0;
+  for (size_t i = 0; i < count; ++i) {
+    const int rate = rates[i];
+    if (rate > 0 && rate <= kVsyncRefreshHzMax && !s_vsync_refresh_rates[rate]) {
+      s_vsync_refresh_rates[rate] = true;
+      ++s_vsync_refresh_rate_count;
+    }
+  }
+}
+
+static bool VsyncRefreshRateAvailable(void) {
+  return g_settings.refresh_mode == kRefreshMode_Vsync &&
+      s_vsync_refresh_rate_count > 1;
+}
+
+static bool VsyncRefreshRateOffered(long rate) {
+  return rate == 0 ||
+      (rate > 0 && rate <= kVsyncRefreshHzMax && s_vsync_refresh_rates[rate]);
+}
+
+static const char *const kVsyncRefreshLabels[] = {"Auto"};
+
 bool Diorama_InterpolationIsOn(void) {
   return Diorama_ModeIsOn() && g_settings.gpu_interp_enabled;
 }
@@ -1521,6 +1548,13 @@ const SettingDesc g_setting_descs[] = {
     &g_settings.refresh_mode, kRefreshMode_Vsync,
     kRefreshMode_Vsync, kRefreshMode_Unlimited, 1, false,
     kRefreshModeLabels, kRefreshMode_Count, NULL, NULL, NULL, NULL, .modern_env = true },
+  { "vsync_refresh_hz", "AR_VSYNC_REFRESH_HZ", "Vsync refresh rate",
+    "Choose a refresh rate supported by this display. Auto lets Android choose.",
+    kSettingType_Enum, kApply_Callback, kSettingCat_Display,
+    &g_settings.vsync_refresh_hz, 0, 0, kVsyncRefreshHzMax, 1, false,
+    kVsyncRefreshLabels, 1, VsyncRefreshRateAvailable, NULL, NULL, NULL,
+    .modern_env = true, .value_available = VsyncRefreshRateOffered,
+    .hide_when_unavailable = true },
   { "frame_limit_fps", "AR_FRAME_LIMIT_FPS", "Frame limit",
     "Set the target frames per second used by Refresh rate: Limit.",
     kSettingType_Int, kApply_Callback, kSettingCat_Display,
@@ -3177,6 +3211,7 @@ static bool OffersSeveralValues(const SettingDesc *desc) {
 bool Settings_IsMenuVisible(const SettingDesc *desc) {
   if (!desc || !desc->key) return false;
   if (Settings_IsLoadOnly(desc)) return false;
+  if (desc->hide_when_unavailable && !Settings_IsAvailable(desc)) return false;
   /* A platform-dependent row with nothing to choose between is not a
    * setting on this platform. */
   if (desc->value_available && !OffersSeveralValues(desc)) return false;
@@ -3185,8 +3220,6 @@ bool Settings_IsMenuVisible(const SettingDesc *desc) {
   if (Settings_IsDebugOnly(desc) && !g_settings.show_debug_settings)
     return false;
   if (desc->menu_hidden) return false;
-
-  if (desc->hide_when_unavailable && !Settings_IsAvailable(desc)) return false;
 
   /* The Gamepad row is pointless with nothing plugged in. */
   if (desc->category == kSettingCat_Input)

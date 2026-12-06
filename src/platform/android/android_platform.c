@@ -91,6 +91,71 @@ bool AndroidPlatform_AudioFocusAllowsOutput(void) {
   return SDL_GetAtomicInt(&s_audio_focus_muted) == 0;
 }
 
+static Uint32 s_display_refresh_event;
+
+JNIEXPORT void JNICALL
+Java_io_github_derrickgold_arrecomp_GameDisplayActivity_nativeDisplayRefreshChanged(
+    JNIEnv *env, jclass activity_class, jint event_type) {
+  (void)env;
+  (void)activity_class;
+  SDL_Event event = {.type = (Uint32)event_type};
+  SDL_PushEvent(&event);
+}
+
+bool AndroidPlatform_IsDisplayRefreshEvent(unsigned event_type) {
+  return s_display_refresh_event != 0 && event_type == s_display_refresh_event;
+}
+
+void AndroidPlatform_SetDisplayRefreshRate(int hz) {
+  JNIEnv *env = SDL_GetAndroidJNIEnv();
+  if (!env || (*env)->PushLocalFrame(env, 4) < 0) return;
+  jobject activity = SDL_GetAndroidActivity();
+  jclass type = activity ? (*env)->GetObjectClass(env, activity) : NULL;
+  jmethodID set_rate = type ? (*env)->GetMethodID(
+      env, type, "setGameDisplayRefreshRate", "(II)V") : NULL;
+  if (set_rate) {
+    if (!s_display_refresh_event) s_display_refresh_event = SDL_RegisterEvents(1);
+    if (s_display_refresh_event)
+      (*env)->CallVoidMethod(env, activity, set_rate,
+                            (jint)hz, (jint)s_display_refresh_event);
+  }
+  /* A game built with an older Builder may have no display bridge. */
+  if ((*env)->ExceptionCheck(env)) (*env)->ExceptionClear(env);
+  (*env)->PopLocalFrame(env, NULL);
+}
+
+int AndroidPlatform_GetDisplayRefreshRates(int *rates, size_t capacity,
+                                           size_t *count) {
+  *count = 0;
+  JNIEnv *env = SDL_GetAndroidJNIEnv();
+  if (!env || (*env)->PushLocalFrame(env, 4) < 0) return 0;
+  jobject activity = SDL_GetAndroidActivity();
+  jclass type = activity ? (*env)->GetObjectClass(env, activity) : NULL;
+  jmethodID get_rates = type ? (*env)->GetMethodID(
+      env, type, "getGameDisplayRefreshRates", "()[I") : NULL;
+  jintArray array = get_rates
+      ? (*env)->CallObjectMethod(env, activity, get_rates) : NULL;
+  int active = 0;
+  if (array && !(*env)->ExceptionCheck(env)) {
+    const jsize length = (*env)->GetArrayLength(env, array);
+    if (length > 0) {
+      jint millihz = 0;
+      (*env)->GetIntArrayRegion(env, array, 0, 1, &millihz);
+      size_t available = (size_t)length - 1;
+      if (available > capacity) available = capacity;
+      if (available > 0)
+        (*env)->GetIntArrayRegion(env, array, 1, (jsize)available, rates);
+      if (!(*env)->ExceptionCheck(env)) {
+        active = millihz;
+        *count = available;
+      }
+    }
+  }
+  if ((*env)->ExceptionCheck(env)) (*env)->ExceptionClear(env);
+  (*env)->PopLocalFrame(env, NULL);
+  return active;
+}
+
 static int ReadPreferredAudioSampleRate(JNIEnv *env) {
   jobject activity = SDL_GetAndroidActivity();
   if (!activity) return 0;

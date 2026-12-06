@@ -4,7 +4,7 @@ import android.view.HapticFeedbackConstants;
 
 /* SDLActivity loads these in order, then calls SDL_main in libmain.so. The
  * game links SDL3_ttf unconditionally, so it must load before main. */
-public class ActRaiserActivity extends GameAudioActivity {
+public class ActRaiserActivity extends GameDisplayActivity {
     @Override
     protected String[] getLibraries() {
         return new String[] { "SDL3", "SDL3_ttf", "main" };

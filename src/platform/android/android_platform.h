@@ -39,4 +39,12 @@ int AndroidPlatform_PreferredAudioSampleRate(void);
 void AndroidPlatform_SetAudioFocusWanted(bool wanted);
 bool AndroidPlatform_AudioFocusAllowsOutput(void);
 
+/* The Android display mode preference is independent of the renderer's Vsync.
+ * A zero preference lets Android pick. The query returns the active millihertz
+ * and lists the whole-Hz choices at the current display resolution. */
+void AndroidPlatform_SetDisplayRefreshRate(int hz);
+int AndroidPlatform_GetDisplayRefreshRates(int *rates, size_t capacity,
+                                           size_t *count);
+bool AndroidPlatform_IsDisplayRefreshEvent(unsigned event_type);
+
 #endif /* AR_ANDROID_PLATFORM_H */

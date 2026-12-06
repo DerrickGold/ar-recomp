@@ -50,6 +50,9 @@
 #include "host/frame_playout.h"
 #include "manual/manual_reader.h"
 #include "platform/sdl/render_sdl.h"
+#ifdef __ANDROID__
+#include "platform/android/android_platform.h"
+#endif
 #include "present/display_geometry.h"
 #include "present/present.h"
 #include "present/preparation_indicator.h"
@@ -591,6 +594,13 @@ static void AppLoop_PumpEvents(const GameSessionConfig *config, bool *running,
     VoxelActivation *activation) {
   SDL_Event event;
   while (SDL_PollEvent(&event)) {
+#ifdef __ANDROID__
+    if (AndroidPlatform_IsDisplayRefreshEvent(event.type)) {
+      HostDisplay_AndroidRefreshRateChanged();
+      HostInput_RequestPausedRedraw();
+      continue;
+    }
+#endif
     if (HostComparisonWindow_HandleEvent(&event) ||
         ImportedWorldTravel_HandleEvent(&event) || HostInput_HandleEvent(&event))
       continue;

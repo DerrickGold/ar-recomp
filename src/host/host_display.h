@@ -69,6 +69,9 @@ void HostDisplay_UpdateProperties(void);
 void HostDisplay_WindowDisplayChanged(void);
 void HostDisplay_WindowDisplayScaleChanged(void);
 void HostDisplay_DisplayModeChanged(uint32_t display_id);
+#ifdef __ANDROID__
+void HostDisplay_AndroidRefreshRateChanged(void);
+#endif
 void HostDisplay_DisplayRemoved(uint32_t display_id);
 void HostDisplay_ApplyRefreshVsync(void);
 void HostDisplay_DisableVsync(void);

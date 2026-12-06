@@ -137,6 +137,11 @@ int SettingsOverlay_LocalizedValue(ArUiLocale locale, const SettingDesc *desc,
       snprintf(key,sizeof(key),"interface.autonym.%s",ArUiCatalog_LocaleTag((ArUiLocale)value));
       text = ArUiCatalog_Text(locale,key,NULL);
     }
+  } else if (desc->field == &g_settings.vsync_refresh_hz) {
+    if (g_settings.vsync_refresh_hz > 0 &&
+        Settings_ValueAvailable(desc, g_settings.vsync_refresh_hz))
+      return snprintf(buffer, capacity, "%d Hz", g_settings.vsync_refresh_hz);
+    text = ArUiCatalog_Text(locale, "overlay.value.auto", NULL);
   } else if (desc->field == &g_settings.hud_scale_percent && !g_settings.hud_scale_percent) {
     text = ArUiCatalog_Text(locale, "overlay.value.match_game", NULL);
   } else if (desc->field == &g_settings.menu_scale_percent && !g_settings.menu_scale_percent) {

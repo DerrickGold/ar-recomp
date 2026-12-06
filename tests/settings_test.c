@@ -2722,6 +2722,48 @@ static void TestGpuBackendChoice(void) {
   Settings_Init();
 }
 
+static void TestVsyncRefreshRates(void) {
+  ClearSettingsEnv();
+  Settings_Init();
+  const SettingDesc *rate = Settings_Find("vsync_refresh_hz");
+  CHECK(rate && !Settings_IsMenuVisible(rate));
+  if (!rate) return;
+
+  const int single_rate[] = {60, 60};
+  Settings_SetVsyncRefreshRates(single_rate, 2);
+  CHECK(!Settings_IsMenuVisible(rate));
+
+  const int multiple_rates[] = {120, 60, 96, 120, 0, -1};
+  Settings_SetVsyncRefreshRates(multiple_rates, 6);
+  CHECK(Settings_IsMenuVisible(rate));
+  CHECK(Settings_ValueAvailable(rate, 0));
+  CHECK(Settings_ValueAvailable(rate, 60));
+  CHECK(Settings_ValueAvailable(rate, 96));
+  CHECK(Settings_ValueAvailable(rate, 120));
+  CHECK(!Settings_ValueAvailable(rate, 90));
+  CHECK(Settings_SetText(rate, "120") == kSettingChange_Applied);
+  CHECK(g_settings.vsync_refresh_hz == 120);
+
+  const SettingDesc *refresh = Settings_Find("refresh_mode");
+  CHECK(Settings_SetLong(refresh, kRefreshMode_Limit) == kSettingChange_Applied);
+  CHECK(!Settings_IsMenuVisible(rate));
+  CHECK(Settings_SetLong(refresh, kRefreshMode_Vsync) == kSettingChange_Applied);
+  CHECK(Settings_IsMenuVisible(rate));
+  Settings_SetVsyncRefreshRates(single_rate, 2);
+  CHECK(!Settings_IsMenuVisible(rate));
+  CHECK(g_settings.vsync_refresh_hz == 120);
+
+  Settings_SetPersistenceEnabled(true);
+  const char *path = "actraiser-settings-vsync-refresh-test.ini";
+  CHECK(Settings_Save(path));
+  CHECK(FileContains(path, "vsync_refresh_hz = 120"));
+  remove(path);
+  CHECK(Settings_SetText(rate, "Auto") == kSettingChange_Applied);
+  CHECK(g_settings.vsync_refresh_hz == 0);
+  Settings_SetVsyncRefreshRates(NULL, 0);
+  Settings_Init();
+}
+
 static void TestRandomizerDraftEdits(void) {
   ClearSettingsEnv();
   Settings_Init();
@@ -3114,6 +3156,7 @@ int main(int argc, char **argv) {
   TestSteamDeckInputPolicy();
   TestHardwareCapabilities();
   TestGpuBackendChoice();
+  TestVsyncRefreshRates();
   TestRandomizerDraftEdits();
   TestDeathHeimSettings();
   ClearSettingsEnv();
