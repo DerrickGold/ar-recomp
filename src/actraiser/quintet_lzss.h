@@ -15,9 +15,9 @@ enum {
   kQuintetLzssDictionaryStart = 0xEF,
 };
 
-/* A reader keeps the decoder independent of the source address space. The
- * immutable host users bind it to a byte slice; the $02:C5C9 HLE binds it to
- * the emulated 65816 bus so LoROM mapping and 16-bit address wrap stay native. */
+/* A reader addresses stable bytes by offset. The decoder may reuse a fetched
+ * byte and look one byte ahead for native scratch state. The $02:C5C9 HLE
+ * binds the reader to the 65816 bus for LoROM mapping and 16-bit address wrap. */
 typedef bool (*QuintetLzssReadByte)(void *context, size_t offset,
                                     uint8_t *value);
 

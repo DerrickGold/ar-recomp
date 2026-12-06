@@ -38,7 +38,6 @@ static bool ReadBufferByte(void *context, size_t offset, uint8_t *value) {
 
 static bool ReadSourceByte(QuintetLzssBitReader *reader, size_t offset,
                            uint8_t *value) {
-  if (!reader || !value || !reader->read_byte) return false;
   if (!reader->have_cached_value || reader->cached_offset != offset) {
     if (!reader->read_byte(reader->context, offset, &reader->cached_value))
       return false;
@@ -49,57 +48,58 @@ static bool ReadSourceByte(QuintetLzssBitReader *reader, size_t offset,
   return true;
 }
 
-static bool ReadBits(QuintetLzssBitReader *reader, unsigned count,
-                     unsigned *value) {
-  if (!reader || !value || count > sizeof(*value) * CHAR_BIT ||
-      reader->bit_position > SIZE_MAX - count)
-    return false;
-  unsigned result = 0;
-  for (unsigned i = 0; i < count; i++) {
-    uint8_t byte = 0;
-    const size_t byte_offset = reader->bit_position / CHAR_BIT;
-    const unsigned bit_in_byte = (unsigned)(reader->bit_position % CHAR_BIT);
-    if (!ReadSourceByte(reader, byte_offset, &byte)) return false;
-    result = (result << 1) |
-        ((byte >> (CHAR_BIT - 1 - bit_in_byte)) & 1u);
-    reader->bit_position++;
-  }
-  *value = result;
+static bool ReadBitsInByte(QuintetLzssBitReader *reader, unsigned count,
+                          unsigned *value) {
+  const unsigned available = CHAR_BIT - reader->bit_position % CHAR_BIT;
+  if (count > available || reader->bit_position > SIZE_MAX - count) return false;
+  uint8_t byte;
+  if (!ReadSourceByte(reader, reader->bit_position / CHAR_BIT, &byte)) return false;
+  *value = (byte >> (available - count)) & ((1u << count) - 1u);
+  reader->bit_position += count;
   return true;
 }
 
 /* $02:C639 always reads a 16-bit window even though it returns eight bits.
  * $02:C66C does the same only when its four-bit length crosses a byte. Keep
  * the resulting $B7/$B8 value so the CPU HLE can reproduce that scratch. A
- * missing look-ahead byte is treated as zero for metadata only; the ordinary
- * bit reads still reject a genuinely truncated input. */
-static void CaptureNativeShiftRegister(QuintetLzssBitReader *reader,
-                                       unsigned shift,
-                                       QuintetLzssState *state) {
-  uint8_t first = 0, second = 0;
+ * missing look-ahead byte is treated as zero when all token bits fit in the
+ * first byte. The same window supplies both the token and the scratch value. */
+static bool ReadNativeWindow(QuintetLzssBitReader *reader, unsigned phase,
+                             unsigned count,
+                             QuintetLzssState *state) {
+  if (reader->bit_position > SIZE_MAX - count) return false;
+  const unsigned shift = phase + count - CHAR_BIT;
+  uint8_t first, second = 0;
   const size_t byte_offset = reader->bit_position / CHAR_BIT;
-  (void)ReadSourceByte(reader, byte_offset, &first);
-  (void)ReadSourceByte(reader, byte_offset + 1, &second);
+  if (!ReadSourceByte(reader, byte_offset, &first)) return false;
+  if (!ReadSourceByte(reader, byte_offset + 1, &second) && shift != 0)
+    return false;
   state->native_shift_register =
       (uint16_t)(((uint16_t)first << CHAR_BIT | second) << shift);
+  reader->bit_position += count;
+  return true;
 }
 
 static bool ReadNativeByte(QuintetLzssBitReader *reader, unsigned *value,
                            QuintetLzssState *state) {
   const unsigned phase =
       (unsigned)(reader->bit_position % kLzssByteBits);
-  CaptureNativeShiftRegister(reader, phase, state);
+  if (!ReadNativeWindow(reader, phase, kLzssByteBits, state)) return false;
   state->last_byte_read_phase = (uint8_t)phase;
-  return ReadBits(reader, kLzssByteBits, value);
+  *value = state->native_shift_register >> CHAR_BIT;
+  return true;
 }
 
 static bool ReadNativeLength(QuintetLzssBitReader *reader, unsigned *value,
                              QuintetLzssState *state) {
   const unsigned phase =
       (unsigned)(reader->bit_position % kLzssByteBits);
-  if (phase >= kLzssLengthCodeBits)
-    CaptureNativeShiftRegister(reader, phase - kLzssLengthCodeBits, state);
-  return ReadBits(reader, kLzssLengthCodeBits, value);
+  if (phase < kLzssLengthCodeBits)
+    return ReadBitsInByte(reader, kLzssLengthCodeBits, value);
+  if (!ReadNativeWindow(reader, phase, kLzssLengthCodeBits, state)) return false;
+  *value = (state->native_shift_register >> CHAR_BIT) &
+      ((1u << kLzssLengthCodeBits) - 1u);
+  return true;
 }
 
 bool QuintetLzss_DecompressReader(QuintetLzssReadByte read_byte,
@@ -122,7 +122,7 @@ bool QuintetLzss_DecompressReader(QuintetLzssReadByte read_byte,
   size_t produced = 0;
   while (produced < output_size) {
     unsigned is_literal = 0;
-    if (!ReadBits(&reader, kLzssTokenTypeBits, &is_literal)) return false;
+    if (!ReadBitsInByte(&reader, kLzssTokenTypeBits, &is_literal)) return false;
     if (is_literal) {
       unsigned value = 0;
       if (!ReadNativeByte(&reader, &value, &state)) return false;

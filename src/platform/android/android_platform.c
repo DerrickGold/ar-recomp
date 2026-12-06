@@ -16,6 +16,33 @@
 
 #include <SDL3/SDL.h>
 
+#if defined(__aarch64__)
+/* Zig's compiler runtime can supply scalar memory routines alongside its
+ * arithmetic builtins. Bind these private forwards to Bionic's versioned
+ * entry points so the game uses Android's optimized ARM64 implementations. */
+extern void *ar_bionic_memset(void *dst, int value, size_t size);
+extern void *ar_bionic_memcpy(void *dst, const void *src, size_t size);
+extern int ar_bionic_memcmp(const void *left, const void *right, size_t size);
+__asm__(".symver ar_bionic_memset,memset@LIBC");
+__asm__(".symver ar_bionic_memcpy,memcpy@LIBC");
+__asm__(".symver ar_bionic_memcmp,memcmp@LIBC");
+
+__attribute__((visibility("hidden")))
+void *memset(void *dst, int value, size_t size) {
+  return ar_bionic_memset(dst, value, size);
+}
+
+__attribute__((visibility("hidden")))
+void *memcpy(void *dst, const void *src, size_t size) {
+  return ar_bionic_memcpy(dst, src, size);
+}
+
+__attribute__((visibility("hidden")))
+int memcmp(const void *left, const void *right, size_t size) {
+  return ar_bionic_memcmp(left, right, size);
+}
+#endif
+
 static const char kLogTag[] = "ActRaiser";
 static const char kAssetList[] = "android-assets.txt";
 static const char kStampFile[] = ".android-assets-stamp";
