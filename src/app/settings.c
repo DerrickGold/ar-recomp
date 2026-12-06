@@ -1549,7 +1549,8 @@ const SettingDesc g_setting_descs[] = {
     kRefreshMode_Vsync, kRefreshMode_Unlimited, 1, false,
     kRefreshModeLabels, kRefreshMode_Count, NULL, NULL, NULL, NULL, .modern_env = true },
   { "vsync_refresh_hz", "AR_VSYNC_REFRESH_HZ", "Vsync refresh rate",
-    "Choose a refresh rate supported by this display. Auto lets Android choose.",
+    "Choose a refresh rate supported by this display. On desktop, use exclusive fullscreen. "
+    "Auto follows the system.",
     kSettingType_Enum, kApply_Callback, kSettingCat_Display,
     &g_settings.vsync_refresh_hz, 0, 0, kVsyncRefreshHzMax, 1, false,
     kVsyncRefreshLabels, 1, VsyncRefreshRateAvailable, NULL, NULL, NULL,

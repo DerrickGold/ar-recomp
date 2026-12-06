@@ -628,27 +628,6 @@ static void ResolveVideoGeometry(bool apply_runtime_changes,
           kActRaiserAuthenticHeight + 2 * extra_rows);
 }
 
-void HostDisplay_ApplyWindowMode(void) {
-  if (!g_window) return;
-  switch (g_settings.window_mode) {
-    case kWindowMode_Windowed:
-      SDL_SetWindowFullscreen(g_window, false);
-      break;
-    case kWindowMode_Exclusive: {
-      const SDL_DisplayID display = SDL_GetDisplayForWindow(g_window);
-      SDL_SetWindowFullscreenMode(
-          g_window, SDL_GetDesktopDisplayMode(display));
-      SDL_SetWindowFullscreen(g_window, true);
-      break;
-    }
-    case kWindowMode_Borderless:
-    default:
-      SDL_SetWindowFullscreenMode(g_window, NULL);
-      SDL_SetWindowFullscreen(g_window, true);
-      break;
-  }
-}
-
 static int DisplayModeRefreshHz(const SDL_DisplayMode *mode) {
   if (!mode) return 0;
   if (mode->refresh_rate_numerator > 0 &&
@@ -661,6 +640,93 @@ static int DisplayModeRefreshHz(const SDL_DisplayMode *mode) {
   return mode->refresh_rate > 0.0f
       ? (int)(mode->refresh_rate + 0.5f)
       : 0;
+}
+
+#ifndef __ANDROID__
+static bool SameFullscreenMode(const SDL_DisplayMode *a, const SDL_DisplayMode *b) {
+  return a == b || (a && b && a->displayID == b->displayID &&
+      a->format == b->format && a->w == b->w && a->h == b->h &&
+      a->pixel_density == b->pixel_density && a->refresh_rate == b->refresh_rate &&
+      a->refresh_rate_numerator == b->refresh_rate_numerator &&
+      a->refresh_rate_denominator == b->refresh_rate_denominator);
+}
+
+static void UpdateDesktopVsyncModes(SDL_DisplayID display_id, bool apply_mode) {
+  if (g_settings.window_mode != kWindowMode_Exclusive || !display_id) {
+    Settings_SetVsyncRefreshRates(NULL, 0);
+    return;
+  }
+  const SDL_DisplayMode *desktop = SDL_GetDesktopDisplayMode(display_id);
+  const SDL_DisplayMode *selected = desktop;
+  const char *driver = SDL_GetCurrentVideoDriver();
+  SDL_DisplayMode **modes = NULL;
+  int rates[kVsyncRefreshHzMax] = {0};
+
+  /* Wayland emulates exclusive modes. Gamescope owns output mode selection. */
+  if (desktop && driver && strcmp(driver, "wayland") != 0 && !RunningUnderGamescope()) {
+    const int requested = g_settings.refresh_mode == kRefreshMode_Vsync
+        ? g_settings.vsync_refresh_hz : 0;
+    const int desktop_hz = DisplayModeRefreshHz(desktop);
+    if (desktop_hz > 0 && desktop_hz <= kVsyncRefreshHzMax)
+      rates[desktop_hz - 1] = desktop_hz;
+    int count = 0;
+    modes = SDL_GetFullscreenDisplayModes(display_id, &count);
+    double best_difference = 1.0;
+    for (int i = 0; modes && i < count; ++i) {
+      const SDL_DisplayMode *mode = modes[i];
+      if (mode->w != desktop->w || mode->h != desktop->h ||
+          mode->pixel_density != desktop->pixel_density || mode->format != desktop->format)
+        continue;
+      const int hz = DisplayModeRefreshHz(mode);
+      if (hz <= 0 || hz > kVsyncRefreshHzMax) continue;
+      rates[hz - 1] = hz;
+      if (hz == requested) {
+        const double refresh_rate = mode->refresh_rate_numerator > 0 &&
+            mode->refresh_rate_denominator > 0
+            ? (double)mode->refresh_rate_numerator / mode->refresh_rate_denominator
+            : mode->refresh_rate;
+        const double difference = SDL_fabs(refresh_rate - hz);
+        if (difference < best_difference) {
+          best_difference = difference;
+          selected = mode;
+        }
+      }
+    }
+  }
+  Settings_SetVsyncRefreshRates(rates, SDL_arraysize(rates));
+
+  if (apply_mode && !SameFullscreenMode(selected, SDL_GetWindowFullscreenMode(g_window)) &&
+      !SDL_SetWindowFullscreenMode(g_window, selected)) {
+    RuntimeLog_Printf("[display] fullscreen mode request rejected: %s\n", SDL_GetError());
+    if (selected == desktop || !SDL_SetWindowFullscreenMode(g_window, desktop))
+      SDL_SetWindowFullscreenMode(g_window, NULL);
+  }
+  SDL_free(modes);
+}
+#endif
+
+void HostDisplay_ApplyWindowMode(void) {
+  if (!g_window) return;
+  switch (g_settings.window_mode) {
+    case kWindowMode_Windowed:
+      SDL_SetWindowFullscreen(g_window, false);
+      break;
+    case kWindowMode_Exclusive: {
+      const SDL_DisplayID display = SDL_GetDisplayForWindow(g_window);
+#ifdef __ANDROID__
+      SDL_SetWindowFullscreenMode(g_window, SDL_GetDesktopDisplayMode(display));
+#else
+      UpdateDesktopVsyncModes(display, true);
+#endif
+      SDL_SetWindowFullscreen(g_window, true);
+      break;
+    }
+    case kWindowMode_Borderless:
+    default:
+      SDL_SetWindowFullscreenMode(g_window, NULL);
+      SDL_SetWindowFullscreen(g_window, true);
+      break;
+  }
 }
 
 static void QueryDisplayRefreshRate(SDL_DisplayID display_id) {
@@ -703,12 +769,17 @@ static void QueryDisplayRefreshRate(SDL_DisplayID display_id) {
 static void UpdateRefreshRate(bool force_query) {
   if (!g_window) {
     s_active_display_id = 0;
+    Settings_SetVsyncRefreshRates(NULL, 0);
     HostDisplayStatus_SetNominalRefreshHz(0);
     return;
   }
   const SDL_DisplayID display_id = SDL_GetDisplayForWindow(g_window);
   if (!display_id) return;  /* Transient SDL failure: preserve known state. */
 
+#ifndef __ANDROID__
+  const bool display_changed = display_id != s_active_display_id;
+  if (force_query || display_changed) UpdateDesktopVsyncModes(display_id, false);
+#endif
   s_active_display_id = display_id;
   int refresh_hz = HostDisplayRefreshCache_Get(
       &s_display_refresh_cache, display_id);
@@ -735,7 +806,15 @@ void HostDisplay_UpdateProperties(void) {
 
 void HostDisplay_WindowDisplayChanged(void) {
   HostDisplay_ResetVsyncPacing();
+#ifndef __ANDROID__
+  const SDL_DisplayID previous = s_active_display_id;
+#endif
   UpdateRefreshRate(false);
+#ifndef __ANDROID__
+  if (s_active_display_id != previous && g_window &&
+      (SDL_GetWindowFlags(g_window) & SDL_WINDOW_FULLSCREEN))
+    UpdateDesktopVsyncModes(s_active_display_id, true);
+#endif
   UpdatePixelDensity();
 }
 
@@ -747,6 +826,9 @@ void HostDisplay_DisplayModeChanged(uint32_t display_id) {
   const SDL_DisplayID id = (SDL_DisplayID)display_id;
   QueryDisplayRefreshRate(id);
   if (id == s_active_display_id) {
+#ifndef __ANDROID__
+    UpdateDesktopVsyncModes(id, false);
+#endif
     HostDisplay_ResetVsyncPacing();
     HostDisplayStatus_SetNominalRefreshHz(
         HostDisplayRefreshCache_Get(&s_display_refresh_cache, id));
@@ -772,6 +854,7 @@ void HostDisplay_DisplayRemoved(uint32_t display_id) {
   if (id != s_active_display_id) return;
   HostDisplay_ResetVsyncPacing();
   s_active_display_id = 0;
+  Settings_SetVsyncRefreshRates(NULL, 0);
   HostDisplayStatus_SetNominalRefreshHz(0);
   /* SDL may already have reassigned the window to another connected display.
    * Select its cached value immediately if so; its window-change event remains
@@ -812,6 +895,9 @@ void HostDisplay_ApplyRefreshVsync(void) {
 #ifdef __ANDROID__
   AndroidPlatform_SetDisplayRefreshRate(
       mode == kRefreshMode_Vsync ? g_settings.vsync_refresh_hz : 0);
+#else
+  if (g_window && (SDL_GetWindowFlags(g_window) & SDL_WINDOW_FULLSCREEN))
+    UpdateDesktopVsyncModes(SDL_GetDisplayForWindow(g_window), true);
 #endif
   SetRenderVsync(mode == kRefreshMode_Vsync ? 1 : 0);
   SetAllowedFramesInFlight(

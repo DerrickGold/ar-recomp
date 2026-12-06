@@ -141,7 +141,7 @@ int SettingsOverlay_LocalizedValue(ArUiLocale locale, const SettingDesc *desc,
     if (g_settings.vsync_refresh_hz > 0 &&
         Settings_ValueAvailable(desc, g_settings.vsync_refresh_hz))
       return snprintf(buffer, capacity, "%d Hz", g_settings.vsync_refresh_hz);
-    text = ArUiCatalog_Text(locale, "overlay.value.auto", NULL);
+    text = DescriptorText(locale, desc, "value.0", desc->enum_labels[0]);
   } else if (desc->field == &g_settings.hud_scale_percent && !g_settings.hud_scale_percent) {
     text = ArUiCatalog_Text(locale, "overlay.value.match_game", NULL);
   } else if (desc->field == &g_settings.menu_scale_percent && !g_settings.menu_scale_percent) {
