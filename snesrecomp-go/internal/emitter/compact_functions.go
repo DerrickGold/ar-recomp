@@ -108,7 +108,7 @@ func compactFunctionCallsKnown(body string) bool {
 		name := match[1]
 		switch name {
 		case "if", "switch", "return", "WatchdogCheck", "RecompStackPop",
-			"sr_return_native", "sr_function_enter", "sr_entry_mx_check", "sr_missing_mx_variant_warn":
+			"sr_return_native", "sr_tail_transfer", "sr_function_enter", "sr_entry_mx_check", "sr_missing_mx_variant_warn":
 			continue
 		}
 		if strings.HasPrefix(name, "cpu_") || strings.HasPrefix(name, "sr_compact_") {

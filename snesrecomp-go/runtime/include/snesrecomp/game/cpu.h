@@ -445,6 +445,9 @@ RecompReturn cpu_dispatch_pc_from(CpuState *cpu, uint32 pc24,
  * Retains its paired caller context, and reuses a driver only at the same
  * CPU, hardware entry stack and generated activation depth. Ordinary nested
  * JSR/JSL calls must keep their own driver/return boundary. */
+/* Outlined generated tail: low 16 entry bits carry S and bits 16-23
+ * carry inherited host-return validity. Target bit 24 selects the live PB. */
+RecompReturn sr_tail_transfer(CpuState *cpu, uint32 entry, uint32 target, uint32 source_pc24);
 RecompReturn cpu_dispatch_paired_tail_from(CpuState *cpu, uint32 pc24,
         uint16 entry_stack, uint8 hrv, uint32 source_pc24);
 /** Queue a branch-only HLE continuation from inside its generated wrapper.

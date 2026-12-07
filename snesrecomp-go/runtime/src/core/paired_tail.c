@@ -26,6 +26,24 @@ RecompReturn cpu_finish_hle_return(CpuState *cpu, RecompReturn result,
 
 /* Keep dispatch-dependent code in its own archive member. Device-only SDK
  * consumers must not acquire a generated dispatch-table link dependency. */
+NOINLINE RecompReturn sr_tail_transfer(CpuState *cpu, uint32 entry, uint32 target, uint32 source_pc24) {
+    const uint16 entry_stack = (uint16)entry;
+    const uint8 hrv = (uint8)(entry >> 16);
+    if (!hrv) {
+        cpu->host_return_valid = hrv;
+        cpu_tailcall_inherit_return_context(entry_stack, hrv);
+        if (target & 0x1000000u)
+            target = ((uint32)cpu->PB << 16) | (uint16)target;
+        cpu_tailcall_request(target, entry_stack, source_pc24);
+        RecompStackPop();
+        return RECOMP_RETURN_TAILCALL;
+    }
+    RecompStackPop();
+    if (target & 0x1000000u)
+        target = ((uint32)cpu->PB << 16) | (uint16)target;
+    return cpu_dispatch_paired_tail_from(cpu, target, entry_stack, hrv, source_pc24);
+}
+
 RecompReturn cpu_dispatch_paired_tail_from(CpuState *cpu, uint32 pc24,
         uint16 entry_stack, uint8 hrv, uint32 source_pc24) {
     PairedTailDriver *owner = g_sr_paired_tail_driver;

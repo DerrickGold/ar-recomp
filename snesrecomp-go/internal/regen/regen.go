@@ -44,6 +44,7 @@ type Options struct {
 	// Explicit global inference experiment, not implied by proven entry or
 	// dispatch facts. False retains live-M/X direct-call selection.
 	ExperimentalExactDirectCallMX bool
+	OutlineTailTransfers          bool
 	ShipHooks                     bool
 	CompactCode                   bool
 	ShareReturnBlocks             bool
@@ -77,6 +78,7 @@ type Report struct {
 	SharedRegionContinuationFallbacks   int
 	SharedContinuationBodies            int
 	SharedContinuationEdges             int
+	TailTransferSites                   int
 	SharedContinuationCalls             int
 	StaticEntryDiscoveries              []analysis.EntryFact
 	StaticCanonicalPromotions           int
@@ -120,6 +122,7 @@ type repository struct {
 	sharedContinuationEdges   int
 	sharedContinuationCalls   int
 	exactDirectCallMX         bool
+	outlineTailTransfers      bool
 	shipHooks                 bool
 	compactCode               bool
 	compactCatalog            *codegen.CompactCatalog
@@ -155,6 +158,9 @@ const (
 )
 
 func Run(options Options) (Report, error) {
+	if options.OutlineTailTransfers && !options.CompactCode {
+		return Report{}, fmt.Errorf("--outline-tail-transfers requires --compact-code")
+	}
 	if options.ShipHooks && !options.CompactCode {
 		return Report{}, fmt.Errorf("--ship-hooks requires --compact-code")
 	}
@@ -219,6 +225,7 @@ func Run(options Options) (Report, error) {
 	}
 	repo.exactDirectCallMX = options.ExperimentalExactDirectCallMX
 	repo.compactCode = options.CompactCode
+	repo.outlineTailTransfers = options.OutlineTailTransfers
 	repo.shipHooks = options.ShipHooks
 	if options.CompactCode {
 		repo.compactHotBlocks, err = loadCompactProfile(options.ConfigDir)
@@ -361,6 +368,16 @@ func Run(options Options) (Report, error) {
 				report.DecodeBudgetStubs++
 			}
 		}
+	}
+	for _, context := range contexts {
+		report.TailTransferSites += context.TailTransferSites
+	}
+	if options.CompactCode {
+		form := "inline"
+		if options.OutlineTailTransfers {
+			form = "outlined"
+		}
+		logf("paired-tail transfers: %d candidate site(s) in final emission (%s)", report.TailTransferSites, form)
 	}
 	if report.DecodeBudgetStubs != 0 {
 		logf("%d exact variants exceeded the decode budget and remain hard AOT stubs (experimental --allow-stubs)", report.DecodeBudgetStubs)
@@ -1299,6 +1316,7 @@ func (repo *repository) functionOptions(bank *bankState, entry config.Entry) emi
 	context.ValidVariants = repo.validVariants
 	context.ProvenEquivalent = repo.provenEquivalent
 	context.Compact = repo.compactCatalog
+	context.OutlineTailTransfers = repo.outlineTailTransfers
 	context.ExactDirectCallMX = repo.exactDirectCallMX
 	excludes := make([][2]uint16, 0, len(bank.Config.ExcludeRanges))
 	for _, r := range bank.Config.ExcludeRanges {

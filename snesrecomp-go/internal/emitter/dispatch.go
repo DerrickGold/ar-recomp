@@ -99,7 +99,7 @@ func emitIndirectDispatch(context *codegen.Context, instruction *cpu65816.Instru
 				demandAllVariants(context, target)
 			}
 		}
-		return emitRuntimeIndirectJumpWithLocals(instruction, local)
+		return emitRuntimeIndirectJumpWithLocals(context, instruction, local)
 	}
 	if instruction.DispatchIndexReg != "A" {
 		return emitIndexedIndirectDispatch(context, instruction, local)
@@ -206,7 +206,7 @@ func dispatchReturnTransfer(context *codegen.Context, instruction *cpu65816.Inst
 	}
 	context.Demands[codegen.Variant{Address: address, M: m & 1, X: x & 1}] = struct{}{}
 	comment := fmt.Sprintf("/* dispatch-ret tail-call: $%04X is registered func %s_M%dX%d */", *instruction.DispatchReturn, name, m&1, x&1)
-	return []string{"  " + tailCallStatement("", comment, &address)}
+	return []string{"  " + tailCallStatement(context, "", comment, &address)}
 }
 
 func emitIndexedIndirectDispatch(context *codegen.Context, instruction *cpu65816.Instruction, local map[decoder.DecodeKey]struct{}) []string {

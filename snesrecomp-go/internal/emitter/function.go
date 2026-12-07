@@ -445,7 +445,7 @@ func EmitFunction(image rom.Image, bank byte, start uint16, entryM, entryX uint8
 						suffixName := fmt.Sprintf("%s_M%dX%d", targetName, m, x)
 						lines = append(lines,
 							fmt.Sprintf("cpu->PB = 0x%02X; /* JML into bank $%02X */", byte(targetAddress>>16), byte(targetAddress>>16)),
-							tailCallStatement(suffixName+"(cpu)", fmt.Sprintf("/* tail-call cross-bank into %s at $%06X (JML unresolved successor) */", suffixName, targetAddress), nil),
+							tailCallStatement(context, suffixName+"(cpu)", fmt.Sprintf("/* tail-call cross-bank into %s at $%06X (JML unresolved successor) */", suffixName, targetAddress), nil),
 						)
 					} else {
 						lines = append(lines, fmt.Sprintf("return cpu_trace_unresolved_goto_trap(cpu, 0x%06X, 0x%06X, \"%s\", \"unknown\");", key.PC&0xffffff, instruction.Operand&0xffffff, name))
@@ -457,7 +457,7 @@ func EmitFunction(image rom.Image, bank byte, start uint16, entryM, entryX uint8
 					} else if helper := options.HLEDispatch[uint16(instruction.Address)]; helper != "" {
 						lines = append(lines, fmt.Sprintf("{ extern RecompReturn %s(CpuState *cpu); RecompReturn _r = %s(cpu); RecompStackPop(); return _r; } /* hle_dispatch $%06X — host-side dispatcher */", helper, helper, instruction.Address&0xffffff))
 					} else {
-						lines = append(lines, emitRuntimeIndirectJump(instruction)...)
+						lines = append(lines, emitRuntimeIndirectJumpWithLocals(context, instruction, nil)...)
 					}
 					terminated = true
 				case ir.Stop:
@@ -498,7 +498,7 @@ func EmitFunction(image rom.Image, bank byte, start uint16, entryM, entryX uint8
 						}
 						lines = append(lines, emitted...)
 						lines = append(lines, fmt.Sprintf("{ uint32 _handler = 0x%06xu | (uint32)cpu->A; /* native return-table: open target prefix, live M/X */", instruction.Address&0xff0000))
-						lines = append(lines, runtimeTailStatement("_handler", fmt.Sprintf("0x%06xu", instruction.NativeReturnTable.ReturnPC), "/* replace this caller's continuation, never enter inline table data */"), "}")
+						lines = append(lines, runtimeTailStatement(context, "_handler", fmt.Sprintf("0x%06xu", instruction.NativeReturnTable.ReturnPC), "/* replace this caller's continuation, never enter inline table data */", false), "}")
 						for _, target := range instruction.NativeReturnTable.Targets {
 							demandAllVariants(context, target)
 						}
@@ -524,7 +524,7 @@ func EmitFunction(image rom.Image, bank byte, start uint16, entryM, entryX uint8
 						helper := options.Decode.CopDispatch
 						lines = append(lines, fmt.Sprintf("{ extern RecompReturn %s(CpuState *cpu, uint32 source_pc24, uint32 *resume_pc24); uint32 _resume; RecompReturn _interrupt = %s(cpu, ((uint32)cpu->PB << 16) | 0x%04xu, &_resume);", helper, helper, uint16(instruction.Address)),
 							"  if (_interrupt != RECOMP_RETURN_NORMAL) { RecompStackPop(); return _interrupt; } /* retain native scheduler/unwind results */")
-						lines = append(lines, runtimeTailStatement("_resume", fmt.Sprintf("0x%06xu", instruction.Address&0xffffff), "/* game-owned COP continuation, live M/X and hardware frame */"), "}")
+						lines = append(lines, runtimeTailStatement(context, "_resume", fmt.Sprintf("0x%06xu", instruction.Address&0xffffff), "/* game-owned COP continuation, live M/X and hardware frame */", false), "}")
 						terminated = true
 					} else {
 						emitted, emitErr := codegen.EmitOperation(context, op)
@@ -794,11 +794,7 @@ func emitBlockStatements(key decoder.DecodeKey, lines []string) []string {
 // emitRuntimeIndirectJump computes the native target and either resumes its
 // exact active owner or enters an existing AOT body at live M/X. A missing body
 // is still a hard diagnostic, with its actual target visible to the census.
-func emitRuntimeIndirectJump(instruction *cpu65816.Instruction) []string {
-	return emitRuntimeIndirectJumpWithLocals(instruction, nil)
-}
-
-func emitRuntimeIndirectJumpWithLocals(instruction *cpu65816.Instruction, local map[decoder.DecodeKey]struct{}) []string {
+func emitRuntimeIndirectJumpWithLocals(context *codegen.Context, instruction *cpu65816.Instruction, local map[decoder.DecodeKey]struct{}) []string {
 	site := instruction.Address & 0xffffff
 	operand := uint16(instruction.Operand)
 	lines := []string{"{ /* runtime IndirectGoto — live target, AOT registry, hard missing-body guard */"}
@@ -860,7 +856,7 @@ func emitRuntimeIndirectJumpWithLocals(instruction *cpu65816.Instruction, local 
 		fmt.Sprintf("    cpu_trace_resolved_dispatch(cpu, _trap_target, 0x%06xu);", site),
 		"#endif",
 		"    cpu->PB = (uint8)(_trap_target >> 16);",
-		runtimeTailStatement("_trap_target", fmt.Sprintf("0x%06xu", site), "/* sparse AOT registry, live M/X; no interpreter */"),
+		runtimeTailStatement(context, "_trap_target", fmt.Sprintf("0x%06xu", site), "/* sparse AOT registry, live M/X; no interpreter */", false),
 		"  }",
 		fmt.Sprintf("  cpu_trace_trapped_dispatch(cpu, _trap_target, 0x%06xu);", site),
 		fmt.Sprintf("  return cpu_trace_unresolved_indirect_jump(cpu, 0x%06x);", site),
@@ -953,7 +949,7 @@ func gotoOrTail(context *codegen.Context, functionName string, bank byte, source
 		if options.TailCallPC != nil && *options.TailCallPC == pc {
 			comment = fmt.Sprintf("/* tail_call into sibling fn at $%04X (cfg tail_call: directive) */", pc)
 		}
-		return tailCallStatement(suffixName+"(cpu)", comment, &targetAddress)
+		return tailCallStatement(context, suffixName+"(cpu)", comment, &targetAddress)
 	}
 	return fmt.Sprintf("return cpu_trace_unresolved_goto_trap(cpu, 0x%06X, 0x%06X, \"%s\", \"%s\");", source.PC&0xffffff, targetAddress, functionName, label(target))
 }
@@ -965,18 +961,28 @@ func gotoOrTail(context *codegen.Context, functionName string, bank byte, source
 // tails in that same activation yield to the loop rather than nesting it.
 // Cross-bank JML transfers use a direct C call because the JSL
 // wrapper above the chain owns restoring PB.
-func tailCallStatement(callExpression, comment string, trampolinePC *uint32) string {
+func tailCallStatement(context *codegen.Context, callExpression, comment string, trampolinePC *uint32) string {
 	if trampolinePC == nil {
 		return fmt.Sprintf("{ cpu->host_return_valid = _hrv; cpu_tailcall_inherit_return_context(_entry_s, _hrv); RecompReturn _tc = %s; RecompStackPop(); return _tc; }  %s", callExpression, comment)
 	}
 	// A split body is not a bank-changing instruction. The registry may name
 	// the canonical mirror, but the transfer must retain the live native PB.
-	target := fmt.Sprintf("(((uint32)cpu->PB << 16) | 0x%04xu)", uint16(*trampolinePC))
+	target := fmt.Sprintf("0x%04xu", uint16(*trampolinePC))
 	source := fmt.Sprintf("0x%06xu", *trampolinePC&0xffffff)
-	return runtimeTailStatement(target, source, comment)
+	return runtimeTailStatement(context, target, source, comment, true)
 }
 
-func runtimeTailStatement(target, source, comment string) string {
+func runtimeTailStatement(context *codegen.Context, target, source, comment string, useLiveBank bool) string {
+	context.TailTransferSites++
+	if context.OutlineTailTransfers {
+		if useLiveBank {
+			target = "(0x1000000u | " + target + ")"
+		}
+		return fmt.Sprintf("{ return sr_tail_transfer(cpu, (uint32)_entry_s | ((uint32)_hrv << 16), %s, %s); }  %s", target, source, comment)
+	}
+	if useLiveBank {
+		target = "(((uint32)cpu->PB << 16) | " + target + ")"
+	}
 	return fmt.Sprintf("{ if (!_hrv) { cpu->host_return_valid = _hrv; cpu_tailcall_inherit_return_context(_entry_s, _hrv); cpu_tailcall_request(%s, _entry_s, %s); RecompStackPop(); return RECOMP_RETURN_TAILCALL; } RecompStackPop(); return cpu_dispatch_paired_tail_from(cpu, %s, _entry_s, _hrv, %s); }  %s", target, source, target, source, comment)
 }
 

@@ -10,20 +10,22 @@ import (
 // Context owns all state that was module-global in Python codegen.py. Keeping
 // it per emit job makes concurrent function emission race-free.
 type Context struct {
-	ROMSize           int
-	ROMMapper         rom.Mapper
-	Names             map[uint32]string
-	ValidVariants     map[uint32]map[[2]uint8]struct{}
-	ProvenEquivalent  map[uint32]map[[2]uint8]map[[2]uint8]struct{}
-	ForceVariantAt    map[uint32][2]uint8
-	CurrentName       string
-	CurrentSite       uint32
-	CurrentExitM      *uint8
-	CurrentExitX      *uint8
-	Compact           *CompactCatalog
-	ExactDirectCallMX bool
-	Demands           map[Variant]struct{}
-	Rejected          map[uint32]struct{}
+	ROMSize              int
+	ROMMapper            rom.Mapper
+	Names                map[uint32]string
+	ValidVariants        map[uint32]map[[2]uint8]struct{}
+	ProvenEquivalent     map[uint32]map[[2]uint8]map[[2]uint8]struct{}
+	ForceVariantAt       map[uint32][2]uint8
+	CurrentName          string
+	CurrentSite          uint32
+	CurrentExitM         *uint8
+	CurrentExitX         *uint8
+	Compact              *CompactCatalog
+	OutlineTailTransfers bool
+	TailTransferSites    int
+	ExactDirectCallMX    bool
+	Demands              map[Variant]struct{}
+	Rejected             map[uint32]struct{}
 }
 
 type Variant struct {

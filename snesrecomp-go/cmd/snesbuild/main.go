@@ -153,6 +153,7 @@ type regenFlags struct {
 	toolchainDir, goCommand                                            string
 	jobs, maxUnitKiB                                                   int
 	allowStubs, runTests, noTests                                      bool
+	outlineTailTransfers                                               bool
 	shipHooks                                                          bool
 	compactCode                                                        bool
 	shareReturnBlocks, outlineFunctionEntry                            bool
@@ -174,6 +175,7 @@ func addRegenFlags(flags *flag.FlagSet) *regenFlags {
 	flags.StringVar(&values.rtsReport, "rts-report", "saves/rts_webs.txt", "current RTS-web census")
 	flags.StringVar(&values.rtsPrevious, "rts-previous", "saves/rts_webs.prev.txt", "previous RTS-web census")
 	flags.StringVar(&values.analysisDB, "analysis-db", "", "ROM-hashed static-analysis database, relative to project root")
+	flags.BoolVar(&values.outlineTailTransfers, "outline-tail-transfers", false, "share generated paired-tail transfers (requires --compact-code)")
 	flags.BoolVar(&values.shipHooks, "ship-hooks", false, "strip optional RTS dispatch diagnostics (requires --compact-code)")
 	flags.BoolVar(&values.compactCode, "compact-code", false, "opt in to size-oriented native code generation")
 	flags.BoolVar(&values.shareReturnBlocks, "share-return-blocks", false, "merge equivalent terminal blocks in each emitted C unit")
@@ -202,6 +204,7 @@ func (values *regenFlags) options() project.RegenOptions {
 		ExperimentalProvenAnalysis: values.provenAnalysis, ExperimentalStoredTargets: values.storedTargets, ExperimentalInternalTails: values.internalTails,
 		AnalysisDBPath: values.analysisDB, ExperimentalExactDirectCallMX: values.exactDirectCallMX,
 		CompactCode:          values.compactCode,
+		OutlineTailTransfers: values.outlineTailTransfers,
 		ShipHooks:            values.shipHooks,
 		ShareReturnBlocks:    values.shareReturnBlocks,
 		OutlineFunctionEntry: values.outlineFunctionEntry,
