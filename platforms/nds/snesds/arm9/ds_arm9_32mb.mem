@@ -1,0 +1,16 @@
+/* snes-ds layout for the melonDS-bigram 32 MB mode (DS mode, contiguous at 0x0C000000).
+ * Derived from BlocksDS sys/crts/ds_arm9.mem (MPL-2.0).
+ *
+ *   0x0C000000-0x0C7FFFFF  what the DS's 0x02 window shows: ARM7 binary (0x02380000),
+ *                          the 0x027FF000 boot page. Left to libnds/ARM7.
+ *   0x0C800000-0x0CFFEFFF  heap (main.c sets fake_heap_start/end; crt0 sizes it for 4 MB)
+ *   0x0CFFF000             the 0x02FFF000 boot page / libnds transfer region. Keep free.
+ *   0x0D000000-0x0DFFFFFF  this program: code, data, bss.
+ *
+ * libnds's DS-mode MPU setup gives 0x08000000-0x0FFFFFFF to its GBA-slot region (read,
+ * write, execute; uncached), so the program runs there unchanged. */
+MEMORY {
+	ewram	: ORIGIN = 0x0D000000, LENGTH = 16M
+	dtcm	: ORIGIN = 0x02ff4000, LENGTH = 16K
+	itcm	: ORIGIN = 0x01ff0000, LENGTH = 32K
+}

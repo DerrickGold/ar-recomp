@@ -1,0 +1,14 @@
+/* Retail DS main memory. The audio reservation ends at the ARM7 load address.
+ * 0x022fe000 - 0x0237ffff: shared APU ring and ARM7 audio working buffers.
+ * 0x02380000 - 0x0238ffff: ARM7 image.
+ * 0x02390000 - 0x0239ffff: ARM9 tilemap staging.
+ * 0x023a0000 - 0x023dffff: ROM page cache.
+ * 0x023e0000 - 0x023fffff: retail boot/transfer area and game stack.
+ * The packed-IR profile starts audio at 0x0230e000. It divides the area
+ * above video staging into 192 KiB ROM cache, 128 KiB packed-IR cache,
+ * 48 KiB game stack and 16 KiB retail transfer area. */
+MEMORY {
+    ewram : ORIGIN = 0x02000000, LENGTH = DEFINED(ards_stock_packed_ir) ? 0x30e000 : 0x2fe000
+    dtcm  : ORIGIN = 0x02ff4000, LENGTH = 16K
+    itcm  : ORIGIN = 0x01ff0000, LENGTH = 32K
+}

@@ -20,13 +20,9 @@ CODE_ORIGIN = 0x023B8000
 
 
 def find_snesds(explicit_path):
-    candidates = [explicit_path] if explicit_path else [
-        PLATFORM / "snesds",
-        ROOT.parent / "ActRaiserDS" / "snesds",
-    ]
-    for candidate in candidates:
-        if (candidate / "tools" / "code_pages.py").is_file():
-            return candidate.resolve()
+    package = explicit_path or PLATFORM / "snesds"
+    if (package / "tools" / "code_pages.py").is_file():
+        return package.resolve()
     raise ValueError("set --snesds or SNESDS_ROOT to the shared snesds package with tools/code_pages.py")
 
 

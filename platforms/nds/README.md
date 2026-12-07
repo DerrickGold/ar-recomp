@@ -18,9 +18,10 @@ The cartridge is `build-nds/nds/ActRaiserDS.nds`. The build generates the banks,
 links the ARM9 and ARM7 programs, and packages the ROM and overlays into NitroFS.
 Generated code, the ROM, saves and replay packs stay in the local build.
 
-The build looks for the shared snesds checkout at `platforms/nds/snesds` or
-`../ActRaiserDS/snesds`. Set `AR_NDS_SNESDS_ROOT` or `SNESDS_ROOT` to use
-another checkout. The shared package must include `tools/code_pages.py`.
+The build uses the shared [snesds package](snesds/) included at
+`platforms/nds/snesds`. A checkout of ActRaiserRecomp includes both shared
+packages needed by the port. Set `AR_NDS_SNESDS_ROOT` or `SNESDS_ROOT` to
+use another copy of snesds that includes `tools/code_pages.py`.
 The build uses ActRaiserRecomp's nested `snesrecomp-go` for generation and its
 runtime. Enable `AR_NDS_FAT_SAVES` to try native SRAM persistence with DLDI
 on a flashcart or emulator that supports it.
@@ -33,8 +34,9 @@ on a flashcart or emulator that supports it.
 - `stock/pages.json` groups cold ActRaiser functions for the stock cache.
 - `runtime-sources.txt` selects the portable runtime translation units for
   this port. `../../cmake/StockUsCoreSources.txt` selects the reusable game core.
-- The shared snesds package supplies video, audio, ROM paging, overlay loading,
-  the page linker, and cartridge packaging.
+- `snesds/` supplies video, audio, ROM paging, overlay loading, the page
+  linker, and cartridge packaging. Other games can point `SNESDS_ROOT`
+  at this directory.
 
 Other ports can use `actraiser/game.c` and `build.py` as worked examples of the
 descriptor and build. Supply your own game core, ROM, and overlay policy.
