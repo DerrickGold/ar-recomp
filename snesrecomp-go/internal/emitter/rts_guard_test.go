@@ -11,7 +11,7 @@ import (
 // buildGuard renders emitRTSDispatchGuard for a bank-03 RTS-trick dispatch at
 // $03:A119 whose single target is $9EF4, with the given set of decoded local
 // variants of that target.
-func buildGuard(localVariants [][2]uint8) []string {
+func buildGuard(localVariants [][2]uint8, shipHooks bool) []string {
 	ins := &cpu65816.Instruction{
 		Address:         0x03A119,
 		Mnemonic:        "RTS",
@@ -22,14 +22,14 @@ func buildGuard(localVariants [][2]uint8) []string {
 	for _, mx := range localVariants {
 		local[decoder.DecodeKey{PC: 0x03_9EF4, M: mx[0], X: mx[1]}] = struct{}{}
 	}
-	return emitRTSDispatchGuard(ins, local)
+	return emitRTSDispatchGuard(ins, local, shipHooks)
 }
 
 // TestRTSGuardSelectsRuntimeVariant is the details.md scenario: the target
 // $9EF4 was decoded at both M0X0 and M1X0 in the enclosing function. The guard
 // must offer BOTH labels gated on runtime m/x, not hardcode one.
 func TestRTSGuardSelectsRuntimeVariant(t *testing.T) {
-	src := strings.Join(buildGuard([][2]uint8{{0, 0}, {1, 0}}), "\n")
+	src := strings.Join(buildGuard([][2]uint8{{0, 0}, {1, 0}}, false), "\n")
 	for _, want := range []string{
 		"case 0x9EF4:",
 		"if (_rts_mx == 0) {",
@@ -53,7 +53,7 @@ func TestRTSGuardSelectsRuntimeVariant(t *testing.T) {
 // decoded (the original bug's exact input), a runtime m=1 dispatch does NOT
 // jump into the M0X0 body — it falls through to the width-refusal return.
 func TestRTSGuardRefusesWrongWidth(t *testing.T) {
-	src := strings.Join(buildGuard([][2]uint8{{0, 0}}), "\n")
+	src := strings.Join(buildGuard([][2]uint8{{0, 0}}, false), "\n")
 	if !strings.Contains(src, "if (_rts_mx == 0) {") ||
 		!strings.Contains(src, "cpu->S = (uint16)(_rts_s + 2); goto L_9EF4_M0X0;") {
 		t.Errorf("guard should still jump for the decoded M0X0 case:\n%s", src)
@@ -73,7 +73,7 @@ func TestRTSGuardRefusesWrongWidth(t *testing.T) {
 // variant of which was decoded locally: a comment, no goto, and the unknown
 // default path is still present.
 func TestRTSGuardNoVariantDecoded(t *testing.T) {
-	src := strings.Join(buildGuard(nil), "\n")
+	src := strings.Join(buildGuard(nil, false), "\n")
 	if strings.Contains(src, "goto L_9EF4") {
 		t.Errorf("guard must not goto an undecoded target:\n%s", src)
 	}
@@ -86,7 +86,7 @@ func TestRTSGuardNoVariantDecoded(t *testing.T) {
 }
 
 func TestRTSGuardKeepsDiagnosticsCold(t *testing.T) {
-	src := strings.Join(buildGuard([][2]uint8{{0, 0}, {1, 0}}), "\n")
+	src := strings.Join(buildGuard([][2]uint8{{0, 0}, {1, 0}}, false), "\n")
 	for _, forbidden := range []string{"fprintf(", "stderr", "[rts_dispatch_"} {
 		if strings.Contains(src, forbidden) {
 			t.Fatalf("cold logging leaked into generated body: %s", src)
@@ -108,5 +108,18 @@ func TestRTSGuardKeepsDiagnosticsCold(t *testing.T) {
 	if strings.Index(src, "sr_rts_dispatch_width") < strings.LastIndex(src, "goto L_") ||
 		strings.Index(src, "sr_rts_dispatch_miss") < strings.Index(src, "default:") {
 		t.Fatal("successful goto does not bypass diagnostics")
+	}
+}
+
+func TestRTSShipHooksOnlyRemovesDiagnostics(t *testing.T) {
+	variants := [][2]uint8{{0, 0}, {1, 0}}
+	var expected []string
+	for _, line := range buildGuard(variants, false) {
+		if !strings.Contains(line, "getenv(") {
+			expected = append(expected, line)
+		}
+	}
+	if got, want := strings.Join(buildGuard(variants, true), "\n"), strings.Join(expected, "\n"); got != want {
+		t.Fatalf("ship hooks changed RTS dispatch beyond its diagnostics:\n%s", got)
 	}
 }

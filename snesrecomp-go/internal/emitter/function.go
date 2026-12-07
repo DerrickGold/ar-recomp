@@ -32,6 +32,7 @@ type FunctionOptions struct {
 	ExitMX               *decoder.MX
 	UnresolvedAllowed    bool
 	PruneProvenCallMX    bool
+	ShipHooks            bool
 	ShareReturnBlocks    bool
 	OutlineFunctionEntry bool
 	// ParkClosedWaits opts into the runner's non-returning WAI contract.
@@ -535,7 +536,7 @@ func EmitFunction(image rom.Image, bank byte, start uint16, entryM, entryX uint8
 				case ir.Return:
 					op.OwnFrameWord = wordShuttle != nil
 					if instruction.DispatchKind == "rts_trick" {
-						lines = append(lines, emitRTSDispatchGuard(instruction, local)...)
+						lines = append(lines, emitRTSDispatchGuard(instruction, local, options.ShipHooks)...)
 					}
 					emitted, emitErr := codegen.EmitOperation(context, op)
 					if emitErr != nil {
@@ -1011,7 +1012,7 @@ func flagExpression(register ir.Reg) string {
 //
 // Each case collects the target's decoded variants and emits per-variant
 // runtime m/x guards, refusing to jump into any wrong-width sibling.
-func emitRTSDispatchGuard(instruction *cpu65816.Instruction, local map[decoder.DecodeKey]struct{}) []string {
+func emitRTSDispatchGuard(instruction *cpu65816.Instruction, local map[decoder.DecodeKey]struct{}, shipHooks bool) []string {
 	bank := byte(instruction.Address >> 16)
 	site := instruction.Address & 0xffffff
 	lines := []string{
@@ -1049,13 +1050,16 @@ func emitRTSDispatchGuard(instruction *cpu65816.Instruction, local map[decoder.D
 				fmt.Sprintf("        cpu->S = (uint16)(_rts_s + 2); goto %s;", label(key)),
 				"      }")
 		}
-		lines = append(lines,
-			fmt.Sprintf("      if (getenv(\"AR_RTSDISP_MISS\")) sr_rts_dispatch_width(cpu, 0x%06xu, 0x%04xu);", site, uint16(entry)),
-			"      break;  /* wrong-width -> normal return */")
+		if !shipHooks {
+			lines = append(lines, fmt.Sprintf("      if (getenv(\"AR_RTSDISP_MISS\")) sr_rts_dispatch_width(cpu, 0x%06xu, 0x%04xu);", site, uint16(entry)))
+		}
+		lines = append(lines, "      break;  /* wrong-width -> normal return */")
+	}
+	lines = append(lines, "    default:")
+	if !shipHooks {
+		lines = append(lines, fmt.Sprintf("      if (getenv(\"AR_RTSDISP_MISS\")) sr_rts_dispatch_miss(cpu, 0x%06xu, _rts_t);", site))
 	}
 	return append(lines,
-		"    default:",
-		fmt.Sprintf("      if (getenv(\"AR_RTSDISP_MISS\")) sr_rts_dispatch_miss(cpu, 0x%06xu, _rts_t);", site),
 		"      break;  /* unknown -> normal return */",
 		"  } }",
 	)

@@ -812,6 +812,7 @@ func regenerate(args []string) error {
 	funcsOut := flags.String("funcs-out", "", "optional generated funcs.h path; omit to keep regen output-only")
 	provenAnalysis := flags.Bool("experimental-proven-analysis", false, "apply closed static dispatch facts and exact continuation regions in memory, retaining live direct-call M/X (requires an isolated --out-dir)")
 	compactCode := flags.Bool("compact-code", false, "opt in to size-oriented native code generation")
+	shipHooks := flags.Bool("ship-hooks", false, "strip optional RTS dispatch diagnostics (requires --compact-code)")
 	shareReturnBlocks := flags.Bool("share-return-blocks", false, "merge equivalent terminal blocks in each emitted C unit")
 	outlineFunctionEntry := flags.Bool("outline-function-entry", false, "move generated function entry bookkeeping into the runtime")
 	pruneProvenCallMX := flags.Bool("prune-proven-call-mx", false, "prune impossible direct-call M/X cases using block-local proofs")
@@ -912,6 +913,7 @@ func regenerate(args []string) error {
 		AllowMatchingAuthoredFacts:    strings.TrimSpace(*analysisDB) != "",
 		ExperimentalExactDirectCallMX: *exactDirectCallMX,
 		CompactCode:                   *compactCode,
+		ShipHooks:                     *shipHooks,
 		ShareReturnBlocks:             *shareReturnBlocks,
 		OutlineFunctionEntry:          *outlineFunctionEntry,
 		PruneProvenCallMX:             *pruneProvenCallMX,

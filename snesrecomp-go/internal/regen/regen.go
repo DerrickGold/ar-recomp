@@ -44,6 +44,7 @@ type Options struct {
 	// Explicit global inference experiment, not implied by proven entry or
 	// dispatch facts. False retains live-M/X direct-call selection.
 	ExperimentalExactDirectCallMX bool
+	ShipHooks                     bool
 	CompactCode                   bool
 	ShareReturnBlocks             bool
 	OutlineFunctionEntry          bool
@@ -119,6 +120,7 @@ type repository struct {
 	sharedContinuationEdges   int
 	sharedContinuationCalls   int
 	exactDirectCallMX         bool
+	shipHooks                 bool
 	compactCode               bool
 	compactCatalog            *codegen.CompactCatalog
 	compactMacroSelection     map[string]bool
@@ -153,6 +155,9 @@ const (
 )
 
 func Run(options Options) (Report, error) {
+	if options.ShipHooks && !options.CompactCode {
+		return Report{}, fmt.Errorf("--ship-hooks requires --compact-code")
+	}
 	started := time.Now()
 	if options.OnlyBanks != nil {
 		_, headerErr := os.Stat(filepath.Join(options.OutputDir, codegen.CompactHeader))
@@ -214,6 +219,7 @@ func Run(options Options) (Report, error) {
 	}
 	repo.exactDirectCallMX = options.ExperimentalExactDirectCallMX
 	repo.compactCode = options.CompactCode
+	repo.shipHooks = options.ShipHooks
 	if options.CompactCode {
 		repo.compactHotBlocks, err = loadCompactProfile(options.ConfigDir)
 		if err != nil {
@@ -1307,6 +1313,7 @@ func (repo *repository) functionOptions(bank *bankState, entry config.Entry) emi
 	return emitter.FunctionOptions{
 		Name: entry.Name, End: entry.End, EntrySOffset: entry.EntrySOffset,
 		Decode: repo.decodeOptions(bank, entry), Codegen: context,
+		ShipHooks:            repo.shipHooks,
 		ShareReturnBlocks:    repo.shareReturnBlocks,
 		OutlineFunctionEntry: repo.outlineFunctionEntry,
 		PruneProvenCallMX:    repo.pruneProvenCallMX,

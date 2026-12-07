@@ -25,6 +25,7 @@ type RegenOptions struct {
 	// database path also enabled globally inferred direct-call widths; retain
 	// that experimental behavior only when explicitly requested.
 	ExperimentalExactDirectCallMX                        bool
+	ShipHooks                                            bool
 	CompactCode                                          bool
 	ShareReturnBlocks                                    bool
 	OutlineFunctionEntry                                 bool
@@ -132,6 +133,7 @@ func Regenerate(options RegenOptions) (RegenReport, error) {
 		AllowMatchingAuthoredFacts:    strings.TrimSpace(options.AnalysisDBPath) != "",
 		ExperimentalExactDirectCallMX: options.ExperimentalExactDirectCallMX,
 		CompactCode:                   options.CompactCode,
+		ShipHooks:                     options.ShipHooks,
 		ShareReturnBlocks:             options.ShareReturnBlocks,
 		OutlineFunctionEntry:          options.OutlineFunctionEntry,
 		PruneProvenCallMX:             options.PruneProvenCallMX,
