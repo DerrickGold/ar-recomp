@@ -530,6 +530,7 @@ static void test_registration_and_initialization(void) {
         const RtlRdnmiReadContext context = {
             RTL_RDNMI_READ_CONTEXT_V2_SIZE,
             RTL_RDNMI_FORCE_NMI | RTL_RDNMI_AVAILABLE,
+            RTL_RDNMI_UNKNOWN_READ_SITE,
         };
         check(g_snes_rdnmi_read_hook(&context) == 1 && rdnmi_context_valid,
               "RDNMI fixed-width callback context");
@@ -1223,6 +1224,25 @@ RecompReturn cpu_dispatch_pc_from(CpuState *cpu, uint32 pc24,
     return result;
 }
 
+static void test_outlined_tail_transfer(void) {
+    CpuState cpu = {0};
+    cpu.PB = 0x95u;
+    cpu.host_return_valid = 1u;
+    cpu.S = 0x1fa0u;
+    RecompStackPush("generated-split-tail");
+    const uint32 source = 0x159002u;
+    check(sr_tail_transfer(&cpu, 0x1fa2u, 0x10090f0u, source) == RECOMP_RETURN_TAILCALL,
+          "outlined unpaired tail yields to its existing driver");
+    check(g_tailcall_pc24 == 0x9590f0u && g_tailcall_src24 == source &&
+              g_tailcall_miss_s == 0x1fa2u && g_recomp_stack_top == 0 &&
+              cpu.host_return_valid == 0u && cpu.S == 0x1fa0u,
+          "outlined unpaired tail uses live PB and retains inherited S");
+    uint16 stack;
+    uint8 hrv;
+    check(cpu_take_tailcall_return_context(&stack, &hrv) && stack == 0x1fa2u && hrv == 0u,
+          "outlined unpaired tail publishes the original return context");
+}
+
 static void test_paired_tail_driver(void) {
     CpuState cpu = {0};
     WatchdogFrameStart();
@@ -1232,8 +1252,10 @@ static void test_paired_tail_driver(void) {
     tail_expected_hrv = 1;
     /* A split after a temporary push must inherit entry S, not current S. */
     --cpu.S;
-    check(cpu_dispatch_paired_tail_from(&cpu, 0x009000u, tail_expected_entry, 1u, 0x008000u) == RECOMP_RETURN_NORMAL,
-          "split-tail chain returns normally to the active caller");
+    RecompStackPush("generated-split-tail");
+    check(sr_tail_transfer(&cpu, 0x10000u | tail_expected_entry, 0x1009000u, 0x008000u) ==
+              RECOMP_RETURN_NORMAL,
+          "outlined paired tail returns the chain to the active caller");
     check(tail_steps == 10001u && tail_child_calls == 1u && tail_max_depth == 2u &&
               tail_dispatch_depth == 0u && g_recomp_stack_top == 1 &&
               cpu.S == (uint16)(tail_expected_entry + 3u) && native_yields == 20002u,
@@ -1717,6 +1739,7 @@ int main(void) {
     test_ancestor_skip();
     test_execution_checkpoint();
     test_poll_wait();
+    test_outlined_tail_transfer();
     test_paired_tail_driver();
     test_hle_tail_return();
     test_paired_tail_adopts_owner_after_dropped_frame();

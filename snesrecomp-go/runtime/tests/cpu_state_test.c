@@ -142,6 +142,18 @@ const unsigned g_dispatch_table_count =
     sizeof(g_dispatch_table) / sizeof(g_dispatch_table[0]);
 const RtlGameExecutionApi *g_rtl_game_execution;
 
+static uint16 rdnmi_register_reads[4];
+static uint32 rdnmi_guest_pc;
+static unsigned rdnmi_register_count;
+
+uint8 snes_readReg_at(Snes *snes, uint16 address, uint32 read_site_pc24) {
+    (void)snes;
+    if (rdnmi_register_count < 4u)
+        rdnmi_register_reads[rdnmi_register_count++] = address;
+    rdnmi_guest_pc = read_site_pc24;
+    return (uint8)address;
+}
+
 uint8 ReadReg(uint16 reg) {
     last_register = reg;
     return 0x5au;
@@ -214,6 +226,16 @@ static void test_memory(void) {
     check(cpu_read8(&cpu, 0x80u, 0x2100u) == 0x5au &&
               last_register == 0x2100u,
           "mirrored hardware read");
+    check(cpu_read8_at(&cpu, 0x80u, 0x4210u, 0x019293u) == 0x10u &&
+              rdnmi_register_count == 1u && rdnmi_register_reads[0] == 0x4210u &&
+              rdnmi_guest_pc == 0x019293u, "mirrored RDNMI keeps the guest read PC");
+    check(cpu_read16_at(&cpu, 0x00u, 0x420fu, 0x019290u) == 0x100fu &&
+              rdnmi_register_count == 3u && rdnmi_register_reads[1] == 0x420fu &&
+              rdnmi_register_reads[2] == 0x4210u &&
+              rdnmi_guest_pc == 0x019290u, "word read reaches RDNMI in byte order");
+    g_ram[0x4210] = 0xb6u;
+    check(cpu_read8_at(&cpu, 0x7eu, 0x4210u, 0x019293u) == 0xb6u &&
+              rdnmi_register_count == 3u, "read-site metadata preserves WRAM routing");
     cpu_write8(&cpu, 0x70u, 0x0010u, 0x66u);
     check(cpu_read8(&cpu, 0xf0u, 0x0010u) == 0x66u,
           "LoROM SRAM mirrors");

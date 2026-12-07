@@ -140,6 +140,28 @@ disabled removes the compact support files.
 Measure both linked code size and target runtime speed. Sharing trades some
 inlined code for helper calls and read-only operands.
 
+### Additional opt-in size passes
+
+Use `--ship-hooks` with compact generation to omit optional RTS dispatch
+diagnostics. The live-width check and normal return fallback remain active.
+
+Use `--outline-tail-transfers` with compact generation to share paired-tail
+transfer code. The regeneration log counts the candidate sites. The runtime
+uses the inherited return frame and samples the live program bank at the same
+point as inline emission. Compare size and cadence on the target.
+
+Use `--rdnmi-read-sites` to pass the guest instruction PC to the RDNMI callback
+for fixed-address reads that reach $4210. It works with compact and ordinary
+generation. Other reads still use normal bus mapping. A game adapter that
+uses this metadata must pass guest PCs for its equivalent native reads and
+check the callback struct size before reading the V3 field.
+
+[Native families](CFG_FORMAT.md#native-families)
+let a project opt into omitting decoded fallback bodies when its native
+replacement covers every reachable entry state. The family manifest lists
+the wrappers retained for linking. Prove complete admission and test the
+game with the selected family before enabling it in a release build.
+
 ## Interpreting comparisons
 
 | Result | Meaning |

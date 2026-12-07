@@ -68,9 +68,12 @@ static void observe_read(uint16_t address, uint8_t value) {
     last_hardware_read = address;
 }
 static bool rdnmi_context_valid;
+static uint32 rdnmi_site = RTL_RDNMI_UNKNOWN_READ_SITE;
 static int override_rdnmi(const RtlRdnmiReadContext *context) {
     rdnmi_context_valid = context != NULL &&
-        context->struct_size == RTL_RDNMI_READ_CONTEXT_V2_SIZE &&
+        context->struct_size == (rdnmi_site == RTL_RDNMI_UNKNOWN_READ_SITE
+            ? RTL_RDNMI_READ_CONTEXT_V2_SIZE : RTL_RDNMI_READ_CONTEXT_V3_SIZE) &&
+        (rdnmi_site == RTL_RDNMI_UNKNOWN_READ_SITE || context->read_site_pc24 == rdnmi_site) &&
         context->flags == (RTL_RDNMI_FORCE_NMI | RTL_RDNMI_IN_NMI |
                            RTL_RDNMI_AVAILABLE);
     return 0x91;
@@ -109,6 +112,10 @@ static void test_internal_registers(Snes *snes) {
     g_snes_rdnmi_read_hook = override_rdnmi;
     check(snes_readReg(snes, 0x4210u) == 0x91u && rdnmi_context_valid,
           "game pacing RDNMI fixed-width context");
+    rdnmi_site = 0x019293u;
+    check(snes_readReg_at(snes, 0x4210u, rdnmi_site) == 0x91u && rdnmi_context_valid,
+          "RDNMI read-site context retains the original V2 flags");
+    rdnmi_site = RTL_RDNMI_UNKNOWN_READ_SITE;
     g_snes_rdnmi_read_hook = NULL;
     snes->input1_currentState = 0x0001u;
     check(SwapInputBits(0x0001u) == 0x8000u && snes_readReg(snes, 0x4219u) == 0x80u,

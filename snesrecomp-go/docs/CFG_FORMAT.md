@@ -143,6 +143,8 @@ hle_func_if 8123 HostFoo HostFooEnabled source
 Hooks without the qualifier retain the one-argument ABI. Other qualifiers are
 errors; source-aware mode is recorded in JSON only when enabled.
 
+#### Native families
+
 A last `family=NAME` qualifier, valid only after `source` and at most once,
 makes the entry a member of a native family. `NAME` matches
 `^[a-z][a-z0-9_]*$`. Every compiled width of the entry keeps its signature

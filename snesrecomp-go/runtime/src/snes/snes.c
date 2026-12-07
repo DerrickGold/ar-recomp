@@ -396,7 +396,8 @@ uint8_t snes_readReg_at(Snes *snes, uint16_t address, uint32_t read_site_pc24) {
         case 0x4210u:
             if (g_snes_rdnmi_read_hook != NULL) {
                 const RtlRdnmiReadContext context = {
-                    RTL_RDNMI_READ_CONTEXT_V3_SIZE,
+                    read_site_pc24 == RTL_RDNMI_UNKNOWN_READ_SITE
+                        ? RTL_RDNMI_READ_CONTEXT_V2_SIZE : RTL_RDNMI_READ_CONTEXT_V3_SIZE,
                     (snes->forceNmi ? RTL_RDNMI_FORCE_NMI : 0u) |
                         (snes->inNmi ? RTL_RDNMI_IN_NMI : 0u) |
                         (snes->nmiAvail ? RTL_RDNMI_AVAILABLE : 0u),
