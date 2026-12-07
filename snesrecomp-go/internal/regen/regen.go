@@ -49,6 +49,9 @@ type Options struct {
 	ShipHooks                     bool
 	CompactCode                   bool
 	ShareReturnBlocks             bool
+	ShareIRRoutines               bool
+	ShareResolvedDispatch         bool
+	ShareIntersections            bool
 	OutlineFunctionEntry          bool
 	PruneProvenCallMX             bool
 	ExperimentalStoredTargets     bool
@@ -56,6 +59,9 @@ type Options struct {
 	ExperimentalInternalTails     bool
 	compactShipping               bool
 	ObservedDispatchCensus        []string
+	RegionReport                  string
+	RegionRoots                   []RegionRoot
+	RegionDispatch                []RegionDispatch
 	Progress                      func(string, ...any)
 }
 
@@ -76,11 +82,15 @@ type Report struct {
 	AnalysisEntryFactsRediscovered      int
 	AnalysisEntryTemplatesSynthesized   int
 	SharedRegionBodies                  int
+	SharedIRRoutineBodies               int
+	SharedIRRoutineEntries              int
 	SharedRegionContinuationWrappers    int
 	SharedRegionContinuationFallbacks   int
 	SharedContinuationBodies            int
 	SharedContinuationEdges             int
 	TailTransferSites                   int
+	SharedDispatchSites                 int
+	SharedIntersections                 emitter.IntersectionStats
 	SharedContinuationCalls             int
 	StaticEntryDiscoveries              []analysis.EntryFact
 	StaticCanonicalPromotions           int
@@ -129,6 +139,11 @@ type repository struct {
 	shipHooks                 bool
 	compactShipping           bool
 	compactCode               bool
+	inventoryRegions          bool
+	shareIRRoutines           bool
+	shareResolvedDispatch     bool
+	sharedIRRoutineStats      emitter.CompactIRFunctionStats
+	sharedIntersectionStats   emitter.IntersectionStats
 	compactCatalog            *codegen.CompactCatalog
 	compactMacroSelection     map[string]bool
 	compactHotBlocks          map[uint32]struct{}
@@ -162,6 +177,33 @@ const (
 )
 
 func Run(options Options) (Report, error) {
+	if len(options.RegionRoots) > 0 && options.RegionReport == "" {
+		return Report{}, fmt.Errorf("--region-root requires --region-report")
+	}
+	for _, condition := range options.RegionDispatch {
+		hasRoot := false
+		for _, root := range options.RegionRoots {
+			if root.Group == condition.Group {
+				hasRoot = true
+				break
+			}
+		}
+		if !hasRoot {
+			return Report{}, fmt.Errorf("--region-dispatch group %q requires a matching --region-root", condition.Group)
+		}
+	}
+	if options.RegionReport != "" && options.OnlyBanks != nil {
+		return Report{}, fmt.Errorf("--region-report requires whole-ROM regeneration")
+	}
+	if options.ShareIntersections && !options.CompactCode {
+		return Report{}, fmt.Errorf("--share-intersections requires --compact-code")
+	}
+	if options.ShareResolvedDispatch && !options.CompactCode {
+		return Report{}, fmt.Errorf("--share-resolved-dispatch requires --compact-code")
+	}
+	if options.ShareIRRoutines && !options.CompactCode {
+		return Report{}, fmt.Errorf("--share-ir-routines requires --compact-code")
+	}
 	if options.OutlineTailTransfers && !options.CompactCode {
 		return Report{}, fmt.Errorf("--outline-tail-transfers requires --compact-code")
 	}
@@ -182,9 +224,12 @@ func Run(options Options) (Report, error) {
 		}
 		options.compactShipping = shipping
 		if shipping {
-			options.OutlineTailTransfers = true
 			options.ShipHooks = true
 		}
+		options.OutlineTailTransfers = true
+		options.ShareIntersections = true
+		options.ShareIRRoutines = true
+		options.ShareResolvedDispatch = true
 		options.ShareReturnBlocks = true
 		options.OutlineFunctionEntry = true
 		options.PruneProvenCallMX = true
@@ -238,6 +283,9 @@ func Run(options Options) (Report, error) {
 	}
 	repo.exactDirectCallMX = options.ExperimentalExactDirectCallMX
 	repo.compactCode = options.CompactCode
+	repo.inventoryRegions = options.RegionReport != ""
+	repo.shareIRRoutines = options.ShareIRRoutines
+	repo.shareResolvedDispatch = options.ShareResolvedDispatch
 	repo.compactShipping = options.compactShipping
 	repo.outlineTailTransfers = options.OutlineTailTransfers
 	repo.rdnmiReadSites = options.RdnmiReadSites
@@ -386,6 +434,7 @@ func Run(options Options) (Report, error) {
 	}
 	for _, context := range contexts {
 		report.TailTransferSites += context.TailTransferSites
+		report.SharedDispatchSites += context.SharedDispatchSites
 	}
 	if options.CompactCode {
 		form := "inline"
@@ -425,6 +474,15 @@ func Run(options Options) (Report, error) {
 		return report, err
 	}
 	report.Files, report.ChangedFiles = files, changed
+	report.SharedIRRoutineBodies = repo.sharedIRRoutineStats.Bodies
+	report.SharedIRRoutineEntries = repo.sharedIRRoutineStats.Entries
+	report.SharedIntersections = repo.sharedIntersectionStats
+	if options.RegionReport != "" {
+		if err := repo.writeRegionReport(options.RegionReport, options.RegionRoots, options.RegionDispatch, results); err != nil {
+			return report, fmt.Errorf("write region report: %w", err)
+		}
+		logf("wrote lowered IR region report to %s", options.RegionReport)
+	}
 	report.OversizedUnits = oversized
 	for _, unit := range oversized {
 		logf("unit over the size limit: %s", unit)
@@ -1332,6 +1390,7 @@ func (repo *repository) functionOptions(bank *bankState, entry config.Entry) emi
 	context.ProvenEquivalent = repo.provenEquivalent
 	context.Compact = repo.compactCatalog
 	context.OutlineTailTransfers = repo.outlineTailTransfers
+	context.ShareResolvedDispatch = repo.shareResolvedDispatch
 	context.ExactDirectCallMX = repo.exactDirectCallMX
 	excludes := make([][2]uint16, 0, len(bank.Config.ExcludeRanges))
 	for _, r := range bank.Config.ExcludeRanges {
@@ -1352,9 +1411,12 @@ func (repo *repository) functionOptions(bank *bankState, entry config.Entry) emi
 		ShipHooks:            repo.shipHooks,
 		ShareReturnBlocks:    repo.shareReturnBlocks,
 		OutlineFunctionEntry: repo.outlineFunctionEntry,
+		InventoryRegions:     repo.inventoryRegions,
+		ShareIRRoutines:      repo.shareIRRoutines,
 		PruneProvenCallMX:    repo.pruneProvenCallMX,
 		ExcludeRanges:        excludes, TailCallPC: entry.TailCallPC, HLESPCUpload: hleSPC,
-		HLEFunction: bank.Config.HLEFunctions[entry.Start], HLEDispatch: bank.Config.HLEDispatch,
+		SPCUploadReturn: bank.Config.HLESPCUploadReturns[entry.Start],
+		HLEFunction:     bank.Config.HLEFunctions[entry.Start], HLEDispatch: bank.Config.HLEDispatch,
 		HLEFunctionIf: bank.Config.HLEFunctionsIf[entry.Start], ExitMX: exit, UnresolvedAllowed: true,
 		ParkClosedWaits: repo.parkClosedWaits,
 	}

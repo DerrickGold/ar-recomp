@@ -43,6 +43,19 @@ func TestConditionalHLEKeepsNativeFallback(t *testing.T) {
 	}
 }
 
+func TestGeneratedEntryKeepsOwnershipSeparateFromLiveHint(t *testing.T) {
+	for _, source := range []string{
+		emitTestFunction(t, []byte{0x60}, FunctionOptions{Name: "Continuation"}),
+		EmitColdRegionEntry(0, RegionEntry{PC: 0x8000, M: 1, X: 1}, "Region", 0x8100),
+	} {
+		if !strings.Contains(source, "cpu_take_tailcall_entry_context(cpu, &_entry_s, &_hrv)") ||
+			strings.Contains(source, "cpu_take_tailcall_return_context(&_entry_s, &_hrv)") ||
+			strings.Contains(source, "cpu->host_return_valid = _hrv;") {
+			t.Fatal("generated entry still overwrites independent live hint:\n" + source)
+		}
+	}
+}
+
 func TestLinearFunction(t *testing.T) {
 	source := emitTestFunction(t, []byte{0xA9, 0x05, 0x85, 0x00, 0x60}, FunctionOptions{Name: "Linear"})
 	for _, fragment := range []string{

@@ -80,7 +80,7 @@ snesrecomp-go/build/v2regen regen \
   --rom game.sfc --cfg-dir recomp --out-dir src/gen --jobs 8
 
 snesrecomp-go/build/v2regen sync-funcs \
-  --cfg-dir recomp --out recomp/funcs.h
+  --cfg-dir recomp --gen-dir src/gen --out recomp/funcs.h
 
 snesrecomp-go/build/v2regen stub-census --gen-dir src/gen
 ```
@@ -256,6 +256,10 @@ Generated C includes only the public `snesrecomp/game/cpu.h`,
 generated unit declares the generated functions it uses itself. The
 project-owned `funcs.h` (from `sync-funcs`) is the declaration surface for
 authored game code, so editing it rebuilds that code but no generated unit.
+It includes configured names and actual exported definitions from `--gen-dir`,
+including discovered entries with sparse width variants. Private region helpers
+stay local to their generated unit. Pass `--gen-dir ''` only for the standalone
+configuration-only declaration operation; game builds need the generated exports.
 The game target uses the include directories exported by `runtime/runner.cmake`
 plus its own `recomp` directory for authored sources. A minimal CMake pattern
 is:
@@ -345,7 +349,7 @@ v2regen xref 00:9DE1 --rom game.sfc --cfg-dir recomp --kind branch
 v2regen xref 0295 --rom game.sfc --cfg-dir recomp --kind write --wram-mirrors
 v2regen xref 01:9CD6 --rom game.sfc --cfg-dir recomp \
   --data-words --target-minus-one
-v2regen sync-funcs --cfg-dir recomp --out recomp/funcs.h
+v2regen sync-funcs --cfg-dir recomp --gen-dir src/gen --out recomp/funcs.h
 v2regen metadata --gen-dir src/gen --cfg-dir recomp --out build/gen_meta.json
 v2regen rts-webs --rom game.sfc --cfg-dir recomp --suggest --yield-helpers
 v2regen trace-inspect runs/example.jsonl --summary

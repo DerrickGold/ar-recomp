@@ -78,6 +78,9 @@ type HLEFunctionIf struct {
 	Predicate string `json:"predicate"`
 	// SourceAware passes immutable compiled entry facts to both hook functions.
 	SourceAware bool `json:"source_aware,omitempty"`
+	// StandaloneEntry guards only the explicitly declared wrapper; inherited
+	// inline ROM regions keep their original decode and return ownership.
+	StandaloneEntry bool `json:"standalone_entry,omitempty"`
 	// Family names the native family this entry belongs to (`family=<name>`
 	// after `source`). Every compiled width then also carries an
 	// unconditional-hook shim that the C macro NativeFamilyMacro(Family)
@@ -93,23 +96,33 @@ func NativeFamilyMacro(family string) string {
 	return "SNESRECOMP_NATIVE_FAMILY_" + strings.ToUpper(family)
 }
 
+// SPCUploadReturn is the verified physical return convention of an upload stub.
+// An omitted convention preserves the legacy game callback's stack policy.
+type SPCUploadReturn string
+
+const (
+	SPCUploadReturnShort SPCUploadReturn = "short"
+	SPCUploadReturnLong  SPCUploadReturn = "long"
+)
+
 type Config struct {
-	Bank             byte                     `json:"bank"`
-	Includes         []string                 `json:"includes,omitempty"`
-	Entries          []Entry                  `json:"entries"`
-	Names            []NameDecl               `json:"names,omitempty"`
-	ExcludeRanges    []Range                  `json:"exclude_ranges,omitempty"`
-	DataRegions      []DataRegion             `json:"data_regions,omitempty"`
-	ExitMXAt         []ExitMXAt               `json:"exit_mx_at,omitempty"`
-	AutoVectors      bool                     `json:"auto_vectors,omitempty"`
-	IndirectDispatch []IndirectDispatch       `json:"indirect_dispatch,omitempty"`
-	RTSDispatch      []RTSDispatch            `json:"rts_dispatch,omitempty"`
-	HLESPCUpload     []uint16                 `json:"hle_spc_upload,omitempty"`
-	HLEFunctions     map[uint16]string        `json:"hle_functions,omitempty"`
-	HLEFunctionsIf   map[uint16]HLEFunctionIf `json:"hle_functions_if,omitempty"`
-	HLEDispatch      map[uint16]string        `json:"hle_dispatch,omitempty"`
-	CopDispatch      string                   `json:"cop_dispatch,omitempty"`
-	ForceVariantAt   map[uint32]MX            `json:"force_variant_at,omitempty"`
+	Bank                byte                       `json:"bank"`
+	Includes            []string                   `json:"includes,omitempty"`
+	Entries             []Entry                    `json:"entries"`
+	Names               []NameDecl                 `json:"names,omitempty"`
+	ExcludeRanges       []Range                    `json:"exclude_ranges,omitempty"`
+	DataRegions         []DataRegion               `json:"data_regions,omitempty"`
+	ExitMXAt            []ExitMXAt                 `json:"exit_mx_at,omitempty"`
+	AutoVectors         bool                       `json:"auto_vectors,omitempty"`
+	IndirectDispatch    []IndirectDispatch         `json:"indirect_dispatch,omitempty"`
+	RTSDispatch         []RTSDispatch              `json:"rts_dispatch,omitempty"`
+	HLESPCUpload        []uint16                   `json:"hle_spc_upload,omitempty"`
+	HLESPCUploadReturns map[uint16]SPCUploadReturn `json:"hle_spc_upload_returns,omitempty"`
+	HLEFunctions        map[uint16]string          `json:"hle_functions,omitempty"`
+	HLEFunctionsIf      map[uint16]HLEFunctionIf   `json:"hle_functions_if,omitempty"`
+	HLEDispatch         map[uint16]string          `json:"hle_dispatch,omitempty"`
+	CopDispatch         string                     `json:"cop_dispatch,omitempty"`
+	ForceVariantAt      map[uint32]MX              `json:"force_variant_at,omitempty"`
 }
 
 func Load(path string) (*Config, error) {
@@ -120,12 +133,14 @@ func Load(path string) (*Config, error) {
 	defer file.Close()
 
 	cfg := &Config{
-		HLEFunctions:   make(map[uint16]string),
-		HLEFunctionsIf: make(map[uint16]HLEFunctionIf),
-		HLEDispatch:    make(map[uint16]string),
-		ForceVariantAt: make(map[uint32]MX),
+		HLESPCUploadReturns: make(map[uint16]SPCUploadReturn),
+		HLEFunctions:        make(map[uint16]string),
+		HLEFunctionsIf:      make(map[uint16]HLEFunctionIf),
+		HLEDispatch:         make(map[uint16]string),
+		ForceVariantAt:      make(map[uint32]MX),
 	}
 	bankSeen := false
+	conditionalLines := make(map[uint16]int)
 	scanner := bufio.NewScanner(file)
 	lineNo := 0
 	for scanner.Scan() {
@@ -170,12 +185,22 @@ func Load(path string) (*Config, error) {
 			}
 			cfg.CopDispatch = fields[1]
 		case "hle_spc_upload":
-			if len(fields) != 2 {
-				return nil, fail("hle_spc_upload needs exactly one <pc> argument")
+			if len(fields) != 2 && len(fields) != 3 {
+				return nil, fail("hle_spc_upload needs <pc> [short|long]")
 			}
 			pc, parseErr := parseHex(fields[1], 16)
 			if parseErr != nil {
 				return nil, fail("hle_spc_upload bad pc %q: %v", fields[1], parseErr)
+			}
+			if len(fields) == 3 {
+				convention := SPCUploadReturn(fields[2])
+				if convention != SPCUploadReturnShort && convention != SPCUploadReturnLong {
+					return nil, fail("hle_spc_upload return must be short or long")
+				}
+				if previous, found := cfg.HLESPCUploadReturns[uint16(pc)]; found && previous != convention {
+					return nil, fail("hle_spc_upload conflicting return convention at %04X", pc)
+				}
+				cfg.HLESPCUploadReturns[uint16(pc)] = convention
 			}
 			cfg.HLESPCUpload = append(cfg.HLESPCUpload, uint16(pc))
 		case "hle_func", "hle_dispatch":
@@ -196,21 +221,26 @@ func Load(path string) (*Config, error) {
 			}
 		case "hle_func_if":
 			if len(fields) < 4 || len(fields) > 6 {
-				return nil, fail("hle_func_if needs <pc> <c_function_name> <c_predicate_name> [source [family=<name>]]")
+				return nil, fail("hle_func_if needs <pc> <c_function_name> <c_predicate_name> [source [family=<name>|entry=standalone]]")
 			}
 			if len(fields) >= 5 && fields[4] != "source" {
 				return nil, fail("hle_func_if unknown qualifier %q, want source", fields[4])
 			}
 			family := ""
+			standalone := false
 			if len(fields) == 6 {
-				name, found := strings.CutPrefix(fields[5], "family=")
-				if !found {
-					return nil, fail("hle_func_if unknown qualifier %q after source, want family=<name>", fields[5])
+				if fields[5] == "entry=standalone" {
+					standalone = true
+				} else {
+					name, found := strings.CutPrefix(fields[5], "family=")
+					if !found {
+						return nil, fail("hle_func_if unknown qualifier %q after source, want family=<name> or entry=standalone", fields[5])
+					}
+					if !familyNameRE.MatchString(name) {
+						return nil, fail("hle_func_if family name %q must match %s", name, familyNameRE)
+					}
+					family = name
 				}
-				if !familyNameRE.MatchString(name) {
-					return nil, fail("hle_func_if family name %q must match %s", name, familyNameRE)
-				}
-				family = name
 			}
 			pc, parseErr := parseHex(fields[1], 16)
 			if parseErr != nil {
@@ -219,9 +249,13 @@ func Load(path string) (*Config, error) {
 			if !isCIdentifier(fields[2]) || !isCIdentifier(fields[3]) {
 				return nil, fail("hle_func_if requires valid C identifiers, got %q and %q", fields[2], fields[3])
 			}
+			if _, repeated := conditionalLines[uint16(pc)]; repeated && (standalone || cfg.HLEFunctionsIf[uint16(pc)].StandaloneEntry) {
+				return nil, fail("hle_func_if repeated/conflicting standalone entry at %04X", pc)
+			}
+			conditionalLines[uint16(pc)] = lineNo
 			cfg.HLEFunctionsIf[uint16(pc)] = HLEFunctionIf{
 				Function: fields[2], Predicate: fields[3], SourceAware: len(fields) >= 5,
-				Family: family,
+				Family: family, StandaloneEntry: standalone,
 			}
 		case "force_variant_at":
 			if len(fields) != 4 {
@@ -318,6 +352,35 @@ func Load(path string) (*Config, error) {
 	}
 	if !bankSeen {
 		return nil, fmt.Errorf("%s: missing 'bank = NN' line", path)
+	}
+	// A name promoted below (or a later discovery) is not an authored root.
+	for pc, hook := range cfg.HLEFunctionsIf {
+		if !hook.StandaloneEntry {
+			continue
+		}
+		declarations := 0
+		for _, entry := range cfg.Entries {
+			if entry.Start == pc {
+				declarations++
+			}
+		}
+		fail := func(reason string) (*Config, error) {
+			return nil, fmt.Errorf("%s:%d: hle_func_if standalone entry at %04X %s", path, conditionalLines[pc], pc, reason)
+		}
+		if declarations != 1 {
+			return fail("requires exactly one explicit func declaration")
+		}
+		if _, found := cfg.HLEFunctions[pc]; found {
+			return fail("conflicts with hle_func")
+		}
+		if _, found := cfg.HLEDispatch[pc]; found {
+			return fail("conflicts with hle_dispatch")
+		}
+		for _, upload := range cfg.HLESPCUpload {
+			if upload == pc {
+				return fail("conflicts with hle_spc_upload")
+			}
+		}
 	}
 
 	// Match Python's in-bank name auto-promotion.

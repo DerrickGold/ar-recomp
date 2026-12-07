@@ -134,7 +134,7 @@ func run(options Options, generate func(regen.Options) (regen.Report, error)) (M
 		if err != nil {
 			return report, err
 		}
-		_, err = tooling.SyncFuncsWithEntryFacts(cfg, filepath.Join(out, "funcs.h"), database.EntryFacts)
+		_, err = tooling.SyncFuncsWithGeneratedSources(cfg, filepath.Join(out, "funcs.h"), database.EntryFacts, out)
 		return report, err
 	}
 	controlGen := filepath.Join(stage, "control-gen")

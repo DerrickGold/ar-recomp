@@ -141,7 +141,7 @@ func TestBuildXrefUsesDecodedBoundariesAndDistinguishesWidths(t *testing.T) {
 	if err := WriteXrefReport(&output, table, "text"); err != nil {
 		t.Fatal(err)
 	}
-	for _, fragment := range []string{"xref v2", "$00:8009", "pointer_read", "owners=$00:8000", "bytes=7C 0C 80"} {
+	for _, fragment := range []string{"xref v3", "$00:8009", "pointer_read", "owners=$00:8000", "bytes=7C 0C 80"} {
 		if !strings.Contains(output.String(), fragment) {
 			t.Fatalf("xref output missing %q:\n%s", fragment, output.String())
 		}

@@ -28,7 +28,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-enum { kRecompStackCapacity = 64 };
+enum { kRecompStackCapacity = 64, kNativeContinuationPcMask = 0xffffff };
 
 Snes *g_snes;
 Cpu *g_snes_cpu;
@@ -49,10 +49,21 @@ unsigned g_sr_block_index;
 uint32 g_tailcall_pc24;
 uint16 g_tailcall_miss_s;
 uint32 g_tailcall_src24;
-static uint16 g_tailcall_entry_s;
-static uint8 g_tailcall_hrv;
+static SrTailcallEntryContext g_tailcall_context;
+/* The slot's one-shot identity; consumers only compare it for equality. An
+ * install the generated code also performs takes the next generated serial.
+ * An HLE physical-footer request stands for a native RTS, which installs
+ * nothing, so it takes a tagged serial instead: the generated count stays the
+ * reference's and every live serial stays unique (neither counter can reach
+ * the tag bit in practice, as neither can wrap). */
+static uint64 g_tailcall_context_serial;
+static uint64 g_tailcall_generated_serials;
+static uint64 g_tailcall_footer_serials;
+#define SR_HLE_FOOTER_SERIAL_TAG (UINT64_C(1) << 63)
 static bool g_tailcall_context_valid;
 static int g_hle_tail_request_depth;
+/* Serial the pending HLE request installed; meaningful only with its depth. */
+static uint64 g_hle_tail_request_serial;
 PairedTailDriver *g_sr_paired_tail_driver;
 PairedTailDriver *g_sr_paired_tail_owner;
 
@@ -715,27 +726,115 @@ int sr_block_history(uint32 *output, int maximum) {
     return count;
 }
 
-void cpu_tailcall_inherit_return_context(uint16 entry_stack, uint8 hrv) {
-    g_tailcall_entry_s = entry_stack;
-    g_tailcall_hrv = hrv;
+static void install_tailcall_context(SrTailcallEntryContext context, bool hle_footer) {
+    uint64 *serials = hle_footer ? &g_tailcall_footer_serials : &g_tailcall_generated_serials;
+    if (!++*serials) ++*serials;
+    g_tailcall_context = context;
+    g_tailcall_context_serial = hle_footer ? *serials | SR_HLE_FOOTER_SERIAL_TAG : *serials;
     g_tailcall_context_valid = true;
+}
+
+static SrTailcallEntryContext tailcall_context(uint16 entry_stack, uint8 inherited_hrv,
+        bool preserve_live_transport, bool physical_footer, uint8 live_hrv, uint8 live_pb) {
+    if (!preserve_live_transport && !physical_footer)
+        return (SrTailcallEntryContext){
+            .entry_stack = entry_stack, .inherited_hrv = inherited_hrv, .live_hrv = inherited_hrv};
+    return (SrTailcallEntryContext){
+        .entry_stack = entry_stack, .inherited_hrv = inherited_hrv, .live_hrv = live_hrv,
+        .live_pb = live_pb, .preserve_live_transport = true, .physical_footer = physical_footer};
+}
+
+void cpu_tailcall_inherit_return_context(uint16 entry_stack, uint8 hrv) {
+    install_tailcall_context(tailcall_context(entry_stack, hrv, false, false, hrv, 0), false);
+}
+
+void sr_inherit_native_continuation_context(uint16 entry_stack, uint8 inherited_hrv,
+                                           uint8 live_hrv, uint8 live_pb) {
+    install_tailcall_context(
+        tailcall_context(entry_stack, inherited_hrv, true, false, live_hrv, live_pb), false);
+}
+
+void sr_inherit_physical_footer_context(uint16 entry_stack, uint8 inherited_hrv,
+                                       uint8 live_hrv, uint8 live_pb) {
+    install_tailcall_context(
+        tailcall_context(entry_stack, inherited_hrv, true, true, live_hrv, live_pb), false);
+}
+
+void sr_reinstall_hle_tail_context(uint64 request_serial, uint16 entry_stack,
+        uint8 inherited_hrv, bool preserve_live_transport, bool physical_footer,
+        uint8 live_hrv, uint8 live_pb) {
+    const SrTailcallEntryContext context = tailcall_context(entry_stack, inherited_hrv,
+        preserve_live_transport, physical_footer, live_hrv, live_pb);
+    /* Keep the serial only while the slot still holds the request's own
+     * install; any other context in between gets a fresh install, as before. */
+    if (request_serial != 0 && g_tailcall_context_valid &&
+        g_tailcall_context_serial == request_serial)
+        g_tailcall_context = context;
+    else
+        install_tailcall_context(context, false);
+}
+
+void sr_apply_native_continuation_transport(CpuState *cpu) {
+    if (cpu != NULL && g_tailcall_context_valid &&
+        g_tailcall_context.preserve_live_transport && !g_tailcall_context.transport_applied) {
+        cpu->PB = g_tailcall_context.live_pb;
+        cpu->host_return_valid = g_tailcall_context.live_hrv;
+        g_tailcall_context.transport_applied = true;
+    }
 }
 
 int cpu_take_tailcall_return_context(uint16 *entry_stack, uint8 *hrv) {
     if (!g_tailcall_context_valid) return 0;
-    if (entry_stack != NULL) *entry_stack = g_tailcall_entry_s;
-    if (hrv != NULL) *hrv = g_tailcall_hrv;
+    if (entry_stack != NULL) *entry_stack = g_tailcall_context.entry_stack;
+    if (hrv != NULL) *hrv = g_tailcall_context.inherited_hrv;
     g_tailcall_context_valid = false;
     g_hle_tail_request_depth = 0;
     return 1;
 }
 
+int cpu_take_tailcall_entry_context(CpuState *cpu, uint16 *entry_stack, uint8 *hrv) {
+    if (cpu == NULL || !g_tailcall_context_valid) return 0;
+    const bool native = g_tailcall_context.preserve_live_transport;
+    const uint8 legacy_hrv = g_tailcall_context.live_hrv;
+    sr_apply_native_continuation_transport(cpu);
+    (void)cpu_take_tailcall_return_context(entry_stack, hrv);
+    /* Native transport was applied before entry probes, or above for direct
+     * consumers. Do not overwrite an entry observer's later live mutation. */
+    if (!native) cpu->host_return_valid = legacy_hrv;
+    return 1;
+}
+
+void sr_set_native_continuation_leaf(uint32 pc24, SrNativeContinuationLeaf leaf) {
+    if (!g_tailcall_context_valid) return;
+    g_tailcall_context.native_leaf_pc = pc24 & kNativeContinuationPcMask;
+    g_tailcall_context.native_leaf = leaf;
+}
+
+SrNativeContinuationLeaf sr_take_native_continuation_leaf(uint32 pc24) {
+    if (!g_tailcall_context_valid || g_tailcall_context.native_leaf == NULL) return NULL;
+    const SrNativeContinuationLeaf leaf =
+        (pc24 & kNativeContinuationPcMask) == g_tailcall_context.native_leaf_pc
+            ? g_tailcall_context.native_leaf : NULL;
+    /* Taking the first dispatch clears only selection. The real prologue still
+     * consumes independent ownership and retains entry-observer live edits. */
+    g_tailcall_context.native_leaf = NULL;
+    g_tailcall_context.native_leaf_pc = 0;
+    return leaf;
+}
+
+uint64 sr_tailcall_context_token(void) {
+    return g_tailcall_context_valid ? g_tailcall_context_serial : 0;
+}
+
+void sr_discard_tailcall_context(uint64 token) {
+    if (token && token == sr_tailcall_context_token())
+        (void)cpu_take_tailcall_return_context(NULL, NULL);
+}
+
 static inline uint32 function_entry_context(CpuState *cpu, uint16 stack_offset) {
     uint16 entry_s = (uint16)(cpu->S + stack_offset);
     uint8 hrv = cpu->host_return_valid;
-    if (cpu_take_tailcall_return_context(&entry_s, &hrv)) {
-        cpu->host_return_valid = hrv;
-    }
+    (void)cpu_take_tailcall_entry_context(cpu, &entry_s, &hrv);
     if (g_recomp_stack_top >= 1) {
         g_cpu_entry_s[g_recomp_stack_top - 1] = entry_s;
         g_cpu_entry_hrv[g_recomp_stack_top - 1] = hrv;
@@ -769,21 +868,60 @@ void cpu_tailcall_request(uint32 pc24, uint16 miss_stack,
     g_tailcall_src24 = source_pc24 & 0xffffffu;
 }
 
+/* The request's install is the transfer's own; record its depth and serial. */
+static void record_hle_tail_request(uint32 pc24, uint16 entry_stack, uint32 source_pc24) {
+    cpu_tailcall_request(pc24, entry_stack, source_pc24);
+    g_hle_tail_request_depth = g_recomp_stack_top;
+    g_hle_tail_request_serial = g_tailcall_context_serial;
+}
+
 int cpu_hle_tailcall_request(uint32 pc24, uint32 source_pc24) {
     if (g_recomp_stack_top <= 0 || g_recomp_stack_top > kRecompStackCapacity)
         return 0;
     const unsigned owner = (unsigned)(g_recomp_stack_top - 1);
     const uint16 entry_stack = g_cpu_entry_s[owner];
     cpu_tailcall_inherit_return_context(entry_stack, g_cpu_entry_hrv[owner]);
-    cpu_tailcall_request(pc24, entry_stack, source_pc24);
-    g_hle_tail_request_depth = g_recomp_stack_top;
+    record_hle_tail_request(pc24, entry_stack, source_pc24);
     return 1;
 }
 
-int sr_take_hle_tail_request(int activation_depth) {
+static int hle_native_request(CpuState *cpu, uint32 pc24,
+        RecompReturn (*leaf)(CpuState *cpu), bool physical_footer, uint32 source_pc24) {
+    if (cpu == NULL || g_recomp_stack_top <= 0 ||
+        g_recomp_stack_top > kRecompStackCapacity) return 0;
+    const unsigned owner = (unsigned)(g_recomp_stack_top - 1);
+    const uint16 entry_stack = g_cpu_entry_s[owner];
+    install_tailcall_context(tailcall_context(entry_stack, g_cpu_entry_hrv[owner], true,
+        physical_footer, cpu->host_return_valid, cpu->PB), physical_footer);
+    if (leaf != NULL) sr_set_native_continuation_leaf(pc24, leaf);
+    record_hle_tail_request(pc24, entry_stack, source_pc24);
+    return 1;
+}
+
+int cpu_hle_native_continuation_request(CpuState *cpu, uint32 pc24,
+                                       uint32 source_pc24) {
+    return hle_native_request(cpu, pc24, NULL, false, source_pc24);
+}
+
+int cpu_hle_native_continuation_leaf_request(CpuState *cpu, uint32 pc24,
+        RecompReturn (*leaf)(CpuState *cpu), uint32 source_pc24) {
+    return leaf != NULL && hle_native_request(cpu, pc24, leaf, false, source_pc24);
+}
+
+/* The generated reference completes this body by a native RTS and installs no
+ * context, so the request takes a tagged serial (see g_tailcall_context_serial). */
+int cpu_hle_physical_footer_request(CpuState *cpu, uint32 pc24,
+        RecompReturn (*footer)(CpuState *cpu), uint32 source_pc24) {
+    return footer != NULL && hle_native_request(cpu, pc24, footer, true, source_pc24);
+}
+
+int sr_take_hle_tail_request(int activation_depth, SrTailcallEntryContext *context,
+                             uint64 *request_serial) {
     if (!g_tailcall_context_valid || !g_hle_tail_request_depth ||
         g_hle_tail_request_depth != activation_depth) return 0;
     g_hle_tail_request_depth = 0;
+    if (context != NULL) *context = g_tailcall_context;
+    if (request_serial != NULL) *request_serial = g_hle_tail_request_serial;
     return 1;
 }
 

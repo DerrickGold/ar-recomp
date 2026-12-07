@@ -11,18 +11,19 @@ import (
 )
 
 type BankOptions struct {
-	Header            string
-	Context           *codegen.Context
-	Decode            decoder.Options
-	ExcludeRanges     [][2]uint16
-	HLESPCUpload      map[uint16]struct{}
-	HLEFunctions      map[uint16]string
-	HLEFunctionsIf    map[uint16]config.HLEFunctionIf
-	HLEDispatch       map[uint16]string
-	ExitMX            map[uint32]decoder.MX
-	UnresolvedAllowed bool
-	ParkClosedWaits   bool
-	CollectFunction   func(config.Entry, *FunctionResult)
+	Header              string
+	Context             *codegen.Context
+	Decode              decoder.Options
+	ExcludeRanges       [][2]uint16
+	HLESPCUpload        map[uint16]struct{}
+	HLESPCUploadReturns map[uint16]config.SPCUploadReturn
+	HLEFunctions        map[uint16]string
+	HLEFunctionsIf      map[uint16]config.HLEFunctionIf
+	HLEDispatch         map[uint16]string
+	ExitMX              map[uint32]decoder.MX
+	UnresolvedAllowed   bool
+	ParkClosedWaits     bool
+	CollectFunction     func(config.Entry, *FunctionResult)
 }
 
 func EmitBank(image rom.Image, bank byte, entries []config.Entry, options BankOptions) (string, error) {
@@ -40,8 +41,21 @@ func EmitBank(image rom.Image, bank byte, entries []config.Entry, options BankOp
 	for pc := range options.HLEFunctions {
 		hleEntries[pc] = struct{}{}
 	}
-	for pc := range options.HLEFunctionsIf {
-		hleEntries[pc] = struct{}{}
+	for pc, hook := range options.HLEFunctionsIf {
+		if !hook.StandaloneEntry {
+			hleEntries[pc] = struct{}{}
+			continue
+		}
+		if _, intercepted := options.Decode.HLEEntryPCs[pc]; intercepted {
+			return "", fmt.Errorf("bank $%02X: standalone entry $%04X conflicts with Decode.HLEEntryPCs", bank, pc)
+		}
+		declared := false
+		for _, entry := range entries {
+			declared = declared || entry.Start == pc
+		}
+		if !declared {
+			return "", fmt.Errorf("bank $%02X: standalone entry $%04X requires an existing entry", bank, pc)
+		}
 	}
 	for pc := range options.HLESPCUpload {
 		hleEntries[pc] = struct{}{}
@@ -96,6 +110,7 @@ func EmitBank(image rom.Image, bank byte, entries []config.Entry, options BankOp
 			TailCallPC:        entry.TailCallPC,
 			TailCallTarget:    tailName,
 			HLESPCUpload:      hleSPC,
+			SPCUploadReturn:   options.HLESPCUploadReturns[entry.Start],
 			HLEFunction:       options.HLEFunctions[entry.Start],
 			HLEFunctionIf:     options.HLEFunctionsIf[entry.Start],
 			HLEDispatch:       options.HLEDispatch,

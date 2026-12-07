@@ -11,17 +11,67 @@ struct PairedTailDriver {
     int activation_depth;
 };
 
+static RecompReturn dispatch_paired_tail(CpuState *cpu, uint32 pc24,
+    uint16 entry_stack, uint8 hrv, uint32 source_pc24,
+    bool preserve_live_transport, uint8 live_hrv, uint8 live_pb,
+    uint32 native_leaf_pc, SrNativeContinuationLeaf native_leaf,
+    uint64 hle_request_serial);
+
+/* Physical completion is a one-body boundary, even for inherited HRV0. Keep
+ * the real C caller/scopes alive until the selected leaf's RTS/RTL decides all
+ * onward control. Generic continuation adoption below remains unchanged.
+ * A nonzero hle_request_serial names the HLE request that already installed
+ * this completion; it is rewritten in place under that serial. */
+static RecompReturn dispatch_physical_footer(CpuState *cpu, uint32 pc24,
+        uint32 source_pc24, const SrTailcallEntryContext *context,
+        uint64 hle_request_serial) {
+    if (hle_request_serial != 0)
+        sr_reinstall_hle_tail_context(hle_request_serial, context->entry_stack,
+            context->inherited_hrv, true, true, context->live_hrv, context->live_pb);
+    else
+        sr_inherit_physical_footer_context(context->entry_stack, context->inherited_hrv,
+                                           context->live_hrv, context->live_pb);
+    sr_set_native_continuation_leaf(context->native_leaf_pc, context->native_leaf);
+    const uint64 token = sr_tailcall_context_token();
+    const RecompReturn result = sr_dispatch_once_from(cpu, pc24, context->entry_stack,
+                                                     source_pc24);
+    /* An outward leaf may have replaced the context. Never erase its token. */
+    sr_discard_tailcall_context(token);
+    return result;
+}
+
+RecompReturn cpu_dispatch_physical_footer_from(CpuState *cpu, uint32 pc24,
+        RecompReturn (*footer)(CpuState *cpu), uint16 entry_stack, uint8 inherited_hrv,
+        uint32 source_pc24) {
+    if (cpu == NULL || footer == NULL) return RECOMP_RETURN_NORMAL;
+    const SrTailcallEntryContext context = {
+        .entry_stack = entry_stack, .inherited_hrv = inherited_hrv,
+        .live_hrv = cpu->host_return_valid, .live_pb = cpu->PB,
+        .preserve_live_transport = true, .physical_footer = true,
+        .native_leaf_pc = pc24, .native_leaf = footer};
+    return dispatch_physical_footer(cpu, pc24, source_pc24, &context, 0);
+}
+
 RecompReturn cpu_finish_hle_return(CpuState *cpu, RecompReturn result,
         uint16 entry_stack, uint8 hrv) {
-    if (!sr_take_hle_tail_request(g_recomp_stack_top + 1)) return result;
+    SrTailcallEntryContext context;
+    uint64 request_serial = 0;
+    if (!sr_take_hle_tail_request(g_recomp_stack_top + 1, &context, &request_serial))
+        return result;
     if (result != RECOMP_RETURN_TAILCALL) {
         /* Invalid HLE implementations must not poison a later unrelated call. */
         (void)cpu_take_tailcall_return_context(NULL, NULL);
         return result;
     }
+    /* The request already installed this transfer's context; the driver
+     * rewrites it in place so the transfer keeps the request's single token. */
+    if (context.physical_footer)
+        return dispatch_physical_footer(cpu, g_tailcall_pc24, g_tailcall_src24, &context,
+                                        request_serial);
     if (!hrv) return result;
-    return cpu_dispatch_paired_tail_from(cpu, g_tailcall_pc24,
-                                         entry_stack, hrv, g_tailcall_src24);
+    return dispatch_paired_tail(cpu, g_tailcall_pc24, entry_stack, hrv,
+        g_tailcall_src24, context.preserve_live_transport, context.live_hrv, context.live_pb,
+        context.native_leaf_pc, context.native_leaf, request_serial);
 }
 
 /* Keep dispatch-dependent code in its own archive member. Device-only SDK
@@ -46,6 +96,49 @@ NOINLINE RecompReturn sr_tail_transfer(CpuState *cpu, uint32 entry, uint32 targe
 
 RecompReturn cpu_dispatch_paired_tail_from(CpuState *cpu, uint32 pc24,
         uint16 entry_stack, uint8 hrv, uint32 source_pc24) {
+    return dispatch_paired_tail(cpu, pc24, entry_stack, hrv, source_pc24, false, hrv, 0, 0, NULL,
+                                0);
+}
+
+RecompReturn cpu_dispatch_native_continuation_from(CpuState *cpu, uint32 pc24,
+        uint16 entry_stack, uint8 inherited_hrv, uint32 source_pc24) {
+    const uint8 live_hrv = cpu->host_return_valid;
+    const uint8 live_pb = cpu->PB;
+    if (inherited_hrv)
+        return dispatch_paired_tail(cpu, pc24, entry_stack, inherited_hrv,
+                                    source_pc24, true, live_hrv, live_pb, 0, NULL, 0);
+    sr_inherit_native_continuation_context(entry_stack, inherited_hrv, live_hrv, live_pb);
+    const uint64 token = sr_tailcall_context_token();
+    /* Return an outward native tail before the prepared parent unwinds. A
+     * looping driver here would run that target inside the stale parent. */
+    const RecompReturn result = sr_dispatch_once_from(cpu, pc24, entry_stack,
+                                                     source_pc24);
+    sr_discard_tailcall_context(token);
+    return result;
+}
+
+RecompReturn cpu_dispatch_native_continuation_leaf_from(CpuState *cpu, uint32 pc24,
+        RecompReturn (*leaf)(CpuState *cpu), uint16 entry_stack, uint8 inherited_hrv,
+        uint32 source_pc24) {
+    if (cpu == NULL || leaf == NULL) return RECOMP_RETURN_NORMAL;
+    const uint8 live_hrv = cpu->host_return_valid;
+    const uint8 live_pb = cpu->PB;
+    if (inherited_hrv)
+        return dispatch_paired_tail(cpu, pc24, entry_stack, inherited_hrv,
+                                    source_pc24, true, live_hrv, live_pb, pc24, leaf, 0);
+    sr_inherit_native_continuation_context(entry_stack, inherited_hrv, live_hrv, live_pb);
+    sr_set_native_continuation_leaf(pc24, leaf);
+    const uint64 token = sr_tailcall_context_token();
+    const RecompReturn result = sr_dispatch_once_from(cpu, pc24, entry_stack, source_pc24);
+    sr_discard_tailcall_context(token);
+    return result;
+}
+
+static RecompReturn dispatch_paired_tail(CpuState *cpu, uint32 pc24,
+        uint16 entry_stack, uint8 hrv, uint32 source_pc24,
+        bool preserve_live_transport, uint8 live_hrv, uint8 live_pb,
+        uint32 native_leaf_pc, SrNativeContinuationLeaf native_leaf,
+        uint64 hle_request_serial) {
     PairedTailDriver *owner = g_sr_paired_tail_driver;
     int adopted = 0;
     /* A requester whose context lies below native S has already discarded
@@ -75,7 +168,15 @@ RecompReturn cpu_dispatch_paired_tail_from(CpuState *cpu, uint32 pc24,
             }
         }
     }
-    cpu_tailcall_inherit_return_context(entry_stack, hrv);
+    if (hle_request_serial != 0)
+        sr_reinstall_hle_tail_context(hle_request_serial, entry_stack, hrv,
+                                      preserve_live_transport, false, live_hrv, live_pb);
+    else if (preserve_live_transport)
+        sr_inherit_native_continuation_context(entry_stack, hrv, live_hrv, live_pb);
+    else
+        cpu_tailcall_inherit_return_context(entry_stack, hrv);
+    if (native_leaf != NULL) sr_set_native_continuation_leaf(native_leaf_pc, native_leaf);
+    const uint64 token = sr_tailcall_context_token();
     if (owner != NULL && owner->cpu == cpu && owner->entry_stack == entry_stack &&
         (adopted || owner->activation_depth == g_recomp_stack_top)) {
         cpu_tailcall_request(pc24, entry_stack, source_pc24);
@@ -95,7 +196,9 @@ RecompReturn cpu_dispatch_paired_tail_from(CpuState *cpu, uint32 pc24,
     /* A missing body or an HLE without a generated prologue must not leak
      * this one-shot context into an unrelated later function. An adopted
      * transfer still unwinding outward keeps its context for the owner. */
-    if (result != RECOMP_RETURN_TAILCALL || g_sr_paired_tail_owner == NULL)
+    if (preserve_live_transport)
+        sr_discard_tailcall_context(token);
+    else if (result != RECOMP_RETURN_TAILCALL || g_sr_paired_tail_owner == NULL)
         (void)cpu_take_tailcall_return_context(NULL, NULL);
     return result;
 }

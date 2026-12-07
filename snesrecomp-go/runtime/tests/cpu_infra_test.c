@@ -167,6 +167,75 @@ static void check(int condition, const char *message) {
     fprintf(stderr, "runtime CPU infra failed: %s\n", message);
 }
 
+/* Real call/return helpers use a bank-zero memory model. The fixture owns
+ * observation only; production scope/arbitration and frame reads stay linked. */
+static bool physical_active, physical_recording;
+static unsigned physical_reads, physical_writes, physical_sequence;
+static unsigned physical_end_order, physical_leave_order;
+static uint16 physical_read_address[3];
+static uint8 physical_read_value[3];
+int g_sr_exit_mx_check_enabled;
+int g_sr_exit_stack_check_enabled;
+int g_sr_call_mx_check_enabled;
+
+/* This isolated contract test has no diagnostic or trace backend. */
+int g_sr_entry_mx_check_enabled;
+int g_sr_mx_history_enabled;
+const char *g_sr_trap_function;
+void cpu_dbg_funcname(const char *name) { (void)name; }
+void sr_entry_mx_fail(CpuState *cpu, int expected_m, int expected_x,
+                      const char *name, uint32 pc24) {
+    (void)cpu; (void)expected_m; (void)expected_x; (void)name; (void)pc24;
+    abort();
+}
+void sr_mx_history_record(uint32 pc24, int m, int x) {
+    (void)pc24; (void)m; (void)x;
+}
+void sr_entry_trap_function(CpuState *cpu, const char *name, uint32 pc24) {
+    (void)cpu; (void)name; (void)pc24;
+}
+
+uint8 cpu_read8(CpuState *cpu, uint8 bank, uint16 address) {
+    (void)cpu;
+    check(bank == 0, "PF_MEMORY_BANK: physical frame reads bank zero");
+    if (physical_recording) {
+        check(physical_reads < 3u, "PF_READ_COUNT: bounded physical frame");
+        if (physical_reads < 3u) {
+            physical_read_address[physical_reads] = address;
+            physical_read_value[physical_reads] = g_ram[address];
+        }
+        ++physical_reads;
+        ++physical_sequence;
+    }
+    return g_ram[address];
+}
+void cpu_write8(CpuState *cpu, uint8 bank, uint16 address, uint8 value) {
+    (void)cpu;
+    check(bank == 0, "PF_MEMORY_BANK: physical frame writes bank zero");
+    g_ram[address] = value;
+    if (physical_recording) ++physical_writes;
+}
+void sr_exit_mx_fail(CpuState *cpu, int m, int x, const char *name, uint32 pc) {
+    (void)cpu; (void)m; (void)x; (void)name; (void)pc;
+    check(0, "PF_UNEXPECTED_EXIT_MX");
+}
+void sr_exit_s_fail(CpuState *cpu, uint32 entry, uint32 stack,
+                    const char *name, uint32 pc) {
+    (void)cpu; (void)entry; (void)stack; (void)name; (void)pc;
+    check(0, "PF_UNEXPECTED_EXIT_S");
+}
+void sr_call_mx_fail(CpuState *cpu, int m, int x, const char *name, uint32 pc) {
+    (void)cpu; (void)m; (void)x; (void)name; (void)pc;
+    check(0, "PF_UNEXPECTED_CALL_MX");
+}
+int cpu_dispatch_has_entry(CpuState *cpu, uint32 pc) {
+    (void)cpu; (void)pc;
+    return 0;
+}
+void cpu_trace_resolved_dispatch(CpuState *cpu, uint32 pc, uint32 source) {
+    (void)cpu; (void)pc; (void)source;
+}
+
 Snes *snes_init(uint8 *ram) {
     memset(&test_snes, 0, sizeof(test_snes));
     memset(&test_cpu, 0, sizeof(test_cpu));
@@ -861,6 +930,78 @@ static void test_stack_and_tailcalls(void) {
           g_tailcall_pc24 == 0x009e0eu, "rejected HLE tail leaves state alone");
 }
 
+static void test_native_continuation_context(void) {
+    CpuState cpu = {0};
+    enum { kOwnerStack = 0x1ff0, kLiveStack = 0x1fed, kLiveBank = 0x80, kObservedBank = 1,
+           kFooter = 0x00a100, kSource = 0x008100 };
+    WatchdogFrameStart();
+    check(!cpu_hle_native_continuation_request(&cpu, kFooter, kSource),
+          "native continuation requires a generated wrapper");
+    RecompStackPush("native-continuation-owner");
+    for (uint8 inherited = 0; inherited < 2; ++inherited) {
+        for (uint8 live = 0; live < 2; ++live) {
+            uint16 entry = 0;
+            uint8 hrv = 0;
+            cpu.S = kLiveStack;
+            cpu.host_return_valid = live;
+            cpu.PB = kLiveBank;
+            g_cpu_entry_s[0] = kOwnerStack;
+            g_cpu_entry_hrv[0] = inherited;
+            check(cpu_hle_native_continuation_request(&cpu, kFooter, kSource),
+                  "native continuation request accepted");
+            check(cpu.S == kLiveStack && cpu.host_return_valid == live && cpu.PB == kLiveBank &&
+                  g_tailcall_miss_s == kOwnerStack && g_recomp_stack_top == 1,
+                  "request captures ownership without changing native transport");
+            cpu.host_return_valid = !live; /* dispatcher publication is displaced */
+            cpu.PB = 0;
+            sr_apply_native_continuation_transport(&cpu);
+            check(cpu.PB == kLiveBank && cpu.host_return_valid == live &&
+                  sr_tailcall_context_token() != 0,
+                  "entry transport restores PB/hint without consuming ownership");
+            cpu.PB = kObservedBank;
+            cpu.host_return_valid = !live;
+            check(cpu_take_tailcall_entry_context(&cpu, &entry, &hrv) &&
+                  entry == kOwnerStack && hrv == inherited &&
+                  cpu.host_return_valid == !live && cpu.PB == kObservedBank,
+                  "ownership consumption preserves later entry-observer transport edits");
+            check(!cpu_take_tailcall_entry_context(&cpu, &entry, &hrv),
+                  "native continuation context is one-shot");
+            cpu.PB = kLiveBank;
+            cpu.host_return_valid = live;
+            check(cpu_hle_native_continuation_request(&cpu, kFooter, kSource),
+                  "direct entry-consumer context queued");
+            cpu.PB = 0;
+            cpu.host_return_valid = !live;
+            check(cpu_take_tailcall_entry_context(&cpu, &entry, &hrv) &&
+                  entry == kOwnerStack && hrv == inherited &&
+                  cpu.host_return_valid == live && cpu.PB == kLiveBank,
+                  "direct entry consumer applies native transport before consuming ownership");
+            cpu_tailcall_inherit_return_context(kOwnerStack, inherited);
+            cpu.host_return_valid = live;
+            cpu.PB = kObservedBank;
+            sr_apply_native_continuation_transport(&cpu);
+            check(cpu.PB == kObservedBank && cpu.host_return_valid == live,
+                  "legacy context leaves dispatcher transport untouched before entry");
+            check(cpu_take_tailcall_entry_context(&cpu, &entry, &hrv) &&
+                  cpu.host_return_valid == inherited && cpu.PB == kObservedBank,
+                  "legacy entry context keeps ownership-as-live behavior");
+        }
+    }
+    check(!cpu_hle_native_continuation_request(NULL, kFooter, kSource) &&
+          !cpu_take_tailcall_return_context(NULL, NULL),
+          "null request is rejected without creating context");
+    check(cpu_hle_native_continuation_request(&cpu, kFooter, kSource),
+          "native request for cleanup");
+    const uint64 token = sr_tailcall_context_token();
+    check(!cpu_take_tailcall_entry_context(NULL, NULL, NULL) &&
+          sr_tailcall_context_token() == token, "null consumer leaves context intact");
+    sr_inherit_native_continuation_context(kLiveStack, 0, 1, kLiveBank);
+    sr_discard_tailcall_context(token);
+    check(cpu_take_tailcall_return_context(NULL, NULL),
+          "stale cleanup token cannot erase an escaping new request");
+    RecompStackPop();
+}
+
 static void test_ancestor_skip(void) {
     g_recomp_stack_top = 4;
     g_cpu_entry_s[0] = 0x01ffu;
@@ -1060,6 +1201,109 @@ static uint16 adopt_owner_entry, adopt_stale_entry;
 static unsigned adopt_continuations, adopt_nested, adopt_outer_continuations;
 static unsigned hle_steps, hle_child_returns, hle_parent_resumes;
 static unsigned native_yields;
+/* First body of a transferred target: the token its prologue finds. */
+enum { kTokenProbe = 0x009e00 };
+static uint64 token_probe_seen;
+static uint16 token_probe_entry;
+static uint8 token_probe_hrv;
+enum { kContinuationFooter = 0x00a100, kContinuationOutward = 0x00a200,
+       kContinuationNoEntry = 0x00a300, kContinuationEscape = 0x00a400,
+       kContinuationSource = 0x008100, kShortReturnBytes = 2 };
+static unsigned continuation_bodies, continuation_outward_calls;
+static uint16 continuation_expected_entry;
+static uint8 continuation_expected_hrv, continuation_expected_live, continuation_expected_bank;
+static int continuation_expected_depth;
+static bool continuation_adoption;
+enum { kSelectedContinuationPc = 0x00a500, kSelectedMirrorPc = 0x80a500,
+       kSelectedLiveBank = 0x80, kSelectedWidths = 4,
+       kSelectedLiteralStatus = CPU_P_D | CPU_P_I };
+static unsigned selected_leaf_calls;
+static uint8 selected_expected_width, selected_frame_bytes = kShortReturnBytes;
+static bool selected_leaf_adoption, selected_deep_adoption;
+static RecompReturn selected_result = RECOMP_RETURN_NORMAL;
+static RecompReturn selected_leaf(CpuState *cpu);
+static RecompReturn run_selected_leaf(CpuState *cpu, uint32 pc24,
+        SrNativeContinuationLeaf leaf) {
+    cpu->PB = (uint8)(pc24 >> 16);
+    cpu->host_return_valid = 0;
+    sr_apply_native_continuation_transport(cpu);
+    return leaf(cpu);
+}
+static RecompReturn selected_leaf(CpuState *cpu) {
+    check(cpu->PB == continuation_expected_bank &&
+          cpu->host_return_valid == continuation_expected_live &&
+          (((cpu->m_flag & 1u) << 1) | (cpu->x_flag & 1u)) == selected_expected_width &&
+          cpu->P == kSelectedLiteralStatus,
+          "selected source body entry retains contradictory live width and literal P");
+    uint16 entry = cpu->S;
+    uint8 hrv = cpu->host_return_valid;
+    RecompStackPush("borrowed-source-footer-M1X1");
+    check(cpu_take_tailcall_entry_context(cpu, &entry, &hrv) &&
+          entry == continuation_expected_entry && hrv == continuation_expected_hrv &&
+          g_recomp_stack_top == continuation_expected_depth,
+          "borrowed source prologue consumes independent original ownership once");
+    check(sr_take_native_continuation_leaf(kSelectedContinuationPc) == NULL,
+          "borrowed selection was consumed before entry and cannot recurse");
+    ++selected_leaf_calls;
+    RecompStackPop();
+    if (selected_result != RECOMP_RETURN_NORMAL) return selected_result;
+    cpu->S = (uint16)(cpu->S + selected_frame_bytes);
+    if (hrv) return RECOMP_RETURN_NORMAL;
+    cpu_tailcall_request(kContinuationOutward, cpu->S, kContinuationSource);
+    return RECOMP_RETURN_TAILCALL;
+}
+static RecompReturn selected_without_prologue(CpuState *cpu) {
+    (void)cpu;
+    ++selected_leaf_calls;
+    return RECOMP_RETURN_NORMAL;
+}
+static RecompReturn selected_escape(CpuState *cpu) {
+    ++selected_leaf_calls;
+    sr_inherit_native_continuation_context(cpu->S, 0, 1, cpu->PB);
+    sr_set_native_continuation_leaf(kContinuationOutward, selected_without_prologue);
+    cpu_tailcall_request(kContinuationOutward, cpu->S, kContinuationSource);
+    return RECOMP_RETURN_TAILCALL;
+}
+/* One actual body only: a prepared unpaired caller must receive its outward
+ * token before any dispatch can execute the target under that caller. */
+RecompReturn sr_dispatch_once_from(CpuState *cpu, uint32 pc24,
+        uint16 miss_stack, uint32 source_pc24) {
+    (void)miss_stack; (void)source_pc24;
+    SrNativeContinuationLeaf leaf = sr_take_native_continuation_leaf(pc24);
+    if (leaf != NULL) return run_selected_leaf(cpu, pc24, leaf);
+    if (pc24 == kContinuationNoEntry) return RECOMP_RETURN_NORMAL;
+    if (pc24 == kContinuationEscape) {
+        sr_inherit_native_continuation_context(cpu->S, 0, 1, cpu->PB);
+        cpu_tailcall_request(kContinuationOutward, cpu->S, kContinuationSource);
+        return RECOMP_RETURN_TAILCALL;
+    }
+    if (pc24 == kContinuationOutward) {
+        ++continuation_outward_calls;
+        return RECOMP_RETURN_NORMAL;
+    }
+    check(pc24 == kContinuationFooter, "native continuation target");
+    uint16 entry = cpu->S;
+    uint8 hrv = 0;
+    cpu->host_return_valid = 0;
+    cpu->PB = 0;
+    sr_apply_native_continuation_transport(cpu);
+    check(cpu->PB == continuation_expected_bank &&
+          cpu->host_return_valid == continuation_expected_live,
+          "native footer entry observers see live PB/hint before prologue consumption");
+    RecompStackPush("native-footer");
+    check(cpu_take_tailcall_entry_context(cpu, &entry, &hrv) &&
+          entry == continuation_expected_entry && hrv == continuation_expected_hrv &&
+          cpu->host_return_valid == continuation_expected_live &&
+          cpu->PB == continuation_expected_bank &&
+          g_recomp_stack_top == continuation_expected_depth,
+          "footer entry inherits ownership and independently restores live hint");
+    ++continuation_bodies;
+    cpu->S += kShortReturnBytes;
+    RecompStackPop();
+    if (hrv) return RECOMP_RETURN_NORMAL;
+    cpu_tailcall_request(kContinuationOutward, cpu->S, kContinuationSource);
+    return RECOMP_RETURN_TAILCALL;
+}
 static void native_frame_yield(void *context) {
     const int depth = g_recomp_stack_top;
     PairedTailDriver *driver = g_sr_paired_tail_driver;
@@ -1070,20 +1314,215 @@ static void native_frame_yield(void *context) {
     if (context != NULL) cpu_yield_execution(native_frame_yield, NULL);
     ++native_yields;
 }
+enum { kPhysicalDriver = 0x00b000u, kPhysicalFooter = 0x00b010u,
+       kPhysicalChildDriver = 0x00b020u,
+       kPhysicalOuterReturn = 0x80b3u, kPhysicalInnerReturn = 0xeacau };
+/* These scopes belong to real linked call envelopes. No fixture-created scope
+ * or desired ownership token substitutes for a physical return decision. */
+static CpuReturnScope *physical_outer, *physical_inner;
+static uint16 physical_base, physical_captured;
+static RecompReturn physical_control;
+static unsigned physical_calls;
+static bool physical_changed, physical_prepared, physical_deep, physical_long;
+static uint8 physical_live_hrv, physical_live_pb;
+
+static RecompReturn physical_footer(CpuState *cpu) {
+    uint16 entry = cpu->S;
+    uint8 hrv = cpu->host_return_valid;
+    check(cpu->host_return_valid == physical_live_hrv && cpu->PB == physical_live_pb &&
+          cpu->P == 0xf5 && cpu->m_flag == 1 && cpu->x_flag == 0,
+          "PF_SELECTED_BODY: exact body retains independent live transport/status/width");
+    RecompStackPush("physical-child");
+    check(cpu_take_tailcall_entry_context(cpu, &entry, &hrv), "PF_ENTRY_CONTEXT");
+    check(g_cpu_return_scope == physical_inner &&
+          g_cpu_return_scope->previous == physical_outer && g_recomp_stack_top == 3,
+          "PF_NESTED_SCOPE: physical RTS precedes parent scope retirement");
+    check(entry == physical_captured, "PF_CAPTURED_ENTRY: no surviving-driver substitution");
+    check(hrv == 1, "PF_CAPTURED_HRV: retained child call pairing");
+    check(sr_take_native_continuation_leaf(kPhysicalFooter) == NULL,
+          "PF_SELECTOR_ONCE: consumed before physical entry");
+    ++physical_calls;
+    physical_control = sr_return_native(cpu, entry, hrv, kPhysicalFooter,
+        "physical-child", -1, NULL, physical_long ? SR_RETURN_LONG : 0u);
+    physical_end_order = ++physical_sequence;
+    return physical_control;
+}
+
+static RecompReturn physical_complete(CpuState *cpu) {
+    /* Change only live S after the real call captured ownership. */
+    if (physical_changed) cpu->S = physical_outer->entry_stack;
+    cpu->host_return_valid = physical_live_hrv;
+    cpu->P = 0xf5;
+    cpu->m_flag = 1;
+    cpu->x_flag = 0;
+    if (physical_prepared)
+        return cpu_dispatch_physical_footer_from(cpu, kPhysicalFooter, physical_footer,
+                                                  physical_captured, 1, kPhysicalFooter);
+    RecompStackPush("physical-child");
+    g_cpu_entry_s[g_recomp_stack_top - 1] = physical_captured;
+    g_cpu_entry_hrv[g_recomp_stack_top - 1] = 1;
+    check(cpu_hle_physical_footer_request(cpu, kPhysicalFooter,
+          physical_footer, kPhysicalFooter), "PF_ROOT_REQUEST");
+    RecompStackPop();
+    return cpu_finish_hle_return(cpu, RECOMP_RETURN_TAILCALL, physical_captured, 1);
+}
+
+/* A real immediate call under a paired scan driver. The deep variant places
+ * one more real dispatch driver below live S, without adding a fake call scope. */
+static RecompReturn physical_parent(CpuState *cpu) {
+    CpuReturnScope inner;
+    uint16 parent_entry = cpu->S;
+    uint8 parent_hrv = cpu->host_return_valid;
+    uint8 saved_pb = 0;
+    check(cpu_take_tailcall_entry_context(cpu, &parent_entry, &parent_hrv),
+          "PF_PARENT_CONTEXT");
+    RecompStackPush("physical-parent");
+    physical_inner = &inner;
+    const uint16 before = physical_long
+        ? sr_call_enter_long(cpu, &inner, &saved_pb, 0x34, kPhysicalInnerReturn,
+            kPhysicalInnerReturn + 1u, parent_entry, 0, 0, "physical-parent", kPhysicalDriver)
+        : sr_call_enter(cpu, &inner, kPhysicalInnerReturn, kPhysicalInnerReturn + 1u,
+            parent_entry, 0, 0, "physical-parent", kPhysicalDriver);
+    physical_captured = cpu->S;
+    physical_live_pb = cpu->PB;
+    const RecompReturn result = physical_deep
+        ? cpu_dispatch_paired_tail_from(cpu, kPhysicalChildDriver, physical_captured,
+                                        1, kPhysicalDriver)
+        : physical_complete(cpu);
+    physical_leave_order = ++physical_sequence;
+    const int leave = physical_long
+        ? sr_call_leave_long(cpu, &inner, result, before, saved_pb)
+        : sr_call_leave(cpu, &inner, result, before);
+    check(physical_calls == 1 && physical_end_order < physical_leave_order,
+          "PF_ROOT_COMPLETION: real RTS completes before child call leave");
+    check(cpu->PB == (physical_long ? (physical_changed ? 0x23 : 0x12) : 0),
+          "PF_LEAVE_BANK: ordinary long leave restores PB; owned propagation preserves PB");
+    /* All following parent reads are separate from the selected child footer. */
+    physical_recording = false;
+    if (leave >= 0) {
+        RecompStackPop();
+        return (RecompReturn)leave;
+    }
+    return sr_return_native(cpu, parent_entry, parent_hrv, kPhysicalDriver,
+        "physical-parent", -1, NULL, physical_long ? SR_RETURN_LONG : 0u);
+}
+
+static RecompReturn physical_dispatch(CpuState *cpu, uint32 pc24) {
+    RecompReturn result;
+    do {
+        SrNativeContinuationLeaf leaf = sr_take_native_continuation_leaf(pc24);
+        if (leaf != NULL) result = run_selected_leaf(cpu, pc24, leaf);
+        else if (pc24 == kPhysicalChildDriver) {
+            uint16 entry;
+            uint8 hrv;
+            check(cpu_take_tailcall_entry_context(cpu, &entry, &hrv) &&
+                  entry == physical_captured && hrv == 1, "PF_DEEP_DRIVER_CONTEXT");
+            result = physical_complete(cpu);
+        } else {
+            check(pc24 == kPhysicalDriver, "PF_DISPATCH_TARGET");
+            if (pc24 != kPhysicalDriver) return RECOMP_RETURN_NORMAL;
+            result = physical_parent(cpu);
+        }
+        if (result == RECOMP_RETURN_TAILCALL && g_sr_paired_tail_owner != NULL) break;
+        pc24 = g_tailcall_pc24;
+    } while (result == RECOMP_RETURN_TAILCALL);
+    return result;
+}
+
+static void test_physical_footer_nested(void) {
+    for (unsigned row = 0; row < 128; ++row) {
+        CpuState cpu = {0};
+        CpuReturnScope outer;
+        uint8 saved_pb = 0;
+        WatchdogFrameStart();
+        physical_active = physical_recording = true;
+        physical_changed = !(row & 1u);
+        physical_prepared = (row & 2u) != 0;
+        physical_deep = (row & 4u) != 0;
+        physical_long = (row & 8u) != 0;
+        physical_live_hrv = (row >> 4) & 1u;
+        physical_base = row & 32u ? 0x01edu : 0x1efdu;
+        physical_reads = physical_writes = physical_sequence = 0;
+        physical_calls = physical_end_order = physical_leave_order = 0;
+        physical_outer = &outer;
+        cpu.S = physical_base;
+        cpu.PB = physical_long ? 0x23 : 0;
+        cpu.host_return_valid = (row >> 6) & 1u;
+        RecompStackPush("physical-outer");
+        g_cpu_entry_s[0] = physical_base;
+        g_cpu_entry_hrv[0] = cpu.host_return_valid;
+        const uint16 before = physical_long
+            ? sr_call_enter_long(&cpu, &outer, &saved_pb, 0x12, kPhysicalOuterReturn,
+                kPhysicalOuterReturn + 1u, cpu.S, 0, 0, "physical-outer", 0x0080b1u)
+            : sr_call_enter(&cpu, &outer, kPhysicalOuterReturn, kPhysicalOuterReturn + 1u,
+                cpu.S, 0, 0, "physical-outer", 0x0080b1u);
+        const RecompReturn result = cpu_dispatch_paired_tail_from(&cpu, kPhysicalDriver,
+            cpu.S, 1, kPhysicalDriver);
+        const unsigned bytes = physical_long ? 3u : 2u;
+        const uint16 return_s = physical_changed ? outer.entry_stack : physical_captured;
+        const uint16 word = physical_changed ? kPhysicalOuterReturn : kPhysicalInnerReturn;
+        check(physical_calls == 1 && physical_reads == bytes && physical_writes == 2u * bytes &&
+              physical_read_address[0] == (uint16)(return_s + 1u) &&
+              physical_read_address[1] == (uint16)(return_s + 2u) &&
+              physical_read_value[0] == (uint8)word && physical_read_value[1] == (uint8)(word >> 8) &&
+              (!physical_long || (physical_read_address[2] == (uint16)(return_s + 3u) &&
+                physical_read_value[2] == (physical_changed ? 0x23 : 0x12))),
+              "PF_ACTUAL_READS: real selected RTS/RTL frame bytes exactly once");
+        const RecompReturn expected = physical_changed
+            ? RECOMP_RETURN_OWNED_UNWIND : RECOMP_RETURN_NORMAL;
+        check(physical_control == expected && result == expected &&
+              g_cpu_owned_unwind_scope == (physical_changed ? &outer : NULL),
+              "PF_PHYSICAL_OWNER: RTS/RTL selects real scope or immediate return");
+        const int leave = physical_long
+            ? sr_call_leave_long(&cpu, &outer, result, before, saved_pb)
+            : sr_call_leave(&cpu, &outer, result, before);
+        check(leave == -1 && cpu.S == physical_base &&
+              outer.adjusted_return == physical_changed &&
+              cpu.PB == (physical_long ? 0x23 : 0) &&
+              g_cpu_owned_unwind_scope == NULL && g_cpu_return_scope == NULL &&
+              g_recomp_stack_top == 1 && sr_tailcall_context_token() == 0 &&
+              g_sr_paired_tail_driver == NULL && g_sr_paired_tail_owner == NULL &&
+              g_cpu_entry_s[0] == physical_base && g_cpu_entry_hrv[0] == ((row >> 6) & 1u),
+              "PF_OUTER_CONSUME: exactly one owning call resumes; root metadata survives");
+        RecompStackPop();
+        physical_active = physical_recording = false;
+    }
+}
+
 RecompReturn cpu_dispatch_pc_from(CpuState *cpu, uint32 pc24,
         uint16 miss_stack, uint32 source_pc24) {
+    if (physical_active) return physical_dispatch(cpu, pc24);
+    SrNativeContinuationLeaf leaf = sr_take_native_continuation_leaf(pc24);
+    if (leaf != NULL) return run_selected_leaf(cpu, pc24, leaf);
+    if (pc24 >= kContinuationFooter && pc24 <= kContinuationEscape)
+        return sr_dispatch_once_from(cpu, pc24, miss_stack, source_pc24);
+    if (pc24 == kTokenProbe) {
+        token_probe_seen = sr_tailcall_context_token();
+        uint16 entry = cpu->S;
+        uint8 hrv = 0;
+        cpu->host_return_valid = 0;
+        check(cpu_take_tailcall_entry_context(cpu, &entry, &hrv) == 1,
+              "token probe inherits return context");
+        token_probe_entry = entry;
+        token_probe_hrv = hrv;
+        return RECOMP_RETURN_NORMAL;
+    }
     (void)miss_stack; (void)source_pc24;
     ++tail_dispatch_depth;
     if (tail_dispatch_depth > tail_max_depth) tail_max_depth = tail_dispatch_depth;
     RecompReturn result = RECOMP_RETURN_NORMAL;
     do {
+        leaf = sr_take_native_continuation_leaf(pc24);
+        if (leaf != NULL) {
+            result = run_selected_leaf(cpu, pc24, leaf);
+            break;
+        }
         if (pc24 == 0x00deadu) break; /* registry miss: no prologue consumes context */
         uint16 entry = cpu->S;
         uint8 hrv = 0; /* registry dispatch deliberately clears host_return_valid */
         cpu->host_return_valid = 0;
-        check(cpu_take_tailcall_return_context(&entry, &hrv) == 1,
+        check(cpu_take_tailcall_entry_context(cpu, &entry, &hrv) == 1,
               "paired registry entry inherits return context");
-        cpu->host_return_valid = hrv;
         RecompStackPush("split-body");
         if (pc24 == 0x009c00u) {
             /* A conditional HLE's branch must complete a nested paired call
@@ -1145,7 +1584,19 @@ RecompReturn cpu_dispatch_pc_from(CpuState *cpu, uint32 pc24,
             RecompStackPush("child");
             cpu->S += 2u; /* the child PLA discards that word, then jumps into caller code */
             unsigned depth = tail_dispatch_depth;
-            result = cpu_dispatch_paired_tail_from(cpu, 0x009500u, child_entry, 1u, 0x009400u);
+            if (selected_leaf_adoption) {
+                cpu->host_return_valid = 0;
+                cpu->PB = kSelectedLiveBank;
+                result = cpu_dispatch_native_continuation_leaf_from(cpu, 0x009500u,
+                    selected_leaf, child_entry, 1u, 0x009400u);
+            } else if (continuation_adoption) {
+                cpu->host_return_valid = 0;
+                result = cpu_dispatch_native_continuation_from(cpu, 0x009500u,
+                    child_entry, 1u, 0x009400u);
+            } else {
+                result = cpu_dispatch_paired_tail_from(cpu, 0x009500u,
+                    child_entry, 1u, 0x009400u);
+            }
             check(result == RECOMP_RETURN_TAILCALL && tail_dispatch_depth == depth &&
                       g_tailcall_pc24 == 0x009500u && cpu->S == adopt_owner_entry,
                   "a stale requester at the owner's native S transfers without nesting");
@@ -1155,6 +1606,9 @@ RecompReturn cpu_dispatch_pc_from(CpuState *cpu, uint32 pc24,
         } else if (pc24 == 0x009500u) {
             check(entry == adopt_owner_entry && hrv == 1u,
                   "the adopted transfer restores the owner's entry S and host pairing");
+            if (continuation_adoption)
+                check(cpu->host_return_valid == 0,
+                      "adoption preserves live hint independently of surviving ownership");
             ++adopt_continuations;
             RecompStackPop();
             cpu->S = (uint16)(entry + 3u); /* the owner's single RTL */
@@ -1182,7 +1636,15 @@ RecompReturn cpu_dispatch_pc_from(CpuState *cpu, uint32 pc24,
             check(entry == (uint16)(adopt_owner_entry - 2u), "the callee continuation runs under its own driver");
             RecompStackPop();
             cpu->S += 2u; /* PLA drops the callee's JSR frame; code jumps into its caller */
-            result = cpu_dispatch_paired_tail_from(cpu, 0x009b00u, entry, hrv, 0x009a00u);
+            if (selected_deep_adoption) {
+                cpu->host_return_valid = 0;
+                cpu->PB = kSelectedLiveBank;
+                result = cpu_dispatch_native_continuation_leaf_from(cpu, 0x009b00u,
+                    selected_leaf, entry, hrv, 0x009a00u);
+            } else {
+                result = cpu_dispatch_paired_tail_from(cpu, 0x009b00u,
+                    entry, hrv, 0x009a00u);
+            }
         } else if (pc24 == 0x009b00u) {
             check(entry == adopt_owner_entry && hrv == 1u,
                   "the adopted outer transfer restores the owner's entry S and host pairing");
@@ -1316,6 +1778,168 @@ static void test_hle_tail_return(void) {
     RecompStackPop();
 }
 
+/* Serial of a fresh install, so each leg is measured from its own start. */
+static uint64 token_probe_baseline(void) {
+    cpu_tailcall_inherit_return_context(0x1f00u, 0);
+    const uint64 base = sr_tailcall_context_token();
+    (void)cpu_take_tailcall_return_context(NULL, NULL);
+    return base;
+}
+
+/* The token the target sees for one transfer, as installs since the baseline.
+ * HLE: the hook requests, then its wrapper finishes. Generated: the emitted
+ * runtimeTailStatement shape (or the native continuation call). HRV0 returns
+ * the tail to the outer dispatcher, which runs the target. */
+static uint64 probe_transfer_token(bool hle, bool native, uint8 hrv) {
+    CpuState cpu = {0};
+    cpu.S = 0x1fe0u;
+    RecompStackPush("probe-host-caller");
+    const uint64 base = token_probe_baseline();
+    token_probe_seen = 0;
+    token_probe_entry = 0;
+    token_probe_hrv = 0xff;
+    RecompStackPush(hle ? "probe-hle-wrapper" : "probe-generated-body");
+    g_cpu_entry_s[g_recomp_stack_top - 1] = cpu.S;
+    g_cpu_entry_hrv[g_recomp_stack_top - 1] = hrv;
+    RecompReturn result;
+    if (hle) {
+        check(native ? cpu_hle_native_continuation_request(&cpu, kTokenProbe, 0x008000u)
+                     : cpu_hle_tailcall_request(kTokenProbe, 0x008000u),
+              "token probe HLE request queued");
+        RecompStackPop();
+        result = cpu_finish_hle_return(&cpu, RECOMP_RETURN_TAILCALL, cpu.S, hrv);
+    } else if (native) {
+        RecompStackPop();
+        result = cpu_dispatch_native_continuation_from(&cpu, kTokenProbe, cpu.S, hrv,
+                                                       0x008000u);
+    } else if (!hrv) {
+        cpu.host_return_valid = hrv;
+        cpu_tailcall_inherit_return_context(cpu.S, hrv);
+        cpu_tailcall_request(kTokenProbe, cpu.S, 0x008000u);
+        RecompStackPop();
+        result = RECOMP_RETURN_TAILCALL;
+    } else {
+        RecompStackPop();
+        result = cpu_dispatch_paired_tail_from(&cpu, kTokenProbe, cpu.S, hrv, 0x008000u);
+    }
+    if (result == RECOMP_RETURN_TAILCALL)
+        result = cpu_dispatch_pc_from(&cpu, g_tailcall_pc24, g_tailcall_miss_s,
+                                      g_tailcall_src24);
+    check(result == RECOMP_RETURN_NORMAL && token_probe_entry == 0x1fe0u &&
+          token_probe_hrv == hrv && g_recomp_stack_top == 1 &&
+          !cpu_take_tailcall_return_context(NULL, NULL),
+          "token probe transfer completes once with the entry context");
+    RecompStackPop();
+    return token_probe_seen ? token_probe_seen - base : 0;
+}
+
+static void test_hle_tail_single_install(void) {
+    check(probe_transfer_token(true, false, 1) == 1 &&
+          probe_transfer_token(false, false, 1) == 1,
+          "paired HLE root tail installs one context, as the generated paired tail");
+    check(probe_transfer_token(true, false, 0) == 1 &&
+          probe_transfer_token(false, false, 0) == 1,
+          "unpaired HLE root tail installs one context, as the generated tail");
+    check(probe_transfer_token(true, true, 1) == 1 &&
+          probe_transfer_token(false, true, 1) == 1,
+          "paired HLE native continuation installs one context, as the generated call");
+}
+
+/* Physical footer of a token probe: consumes its completion context once and
+ * returns natively, installing nothing (the generated body's own RTS). */
+enum { kTokenFooter = 0x009f00 };
+static uint64 token_footer_seen;
+static unsigned token_footer_calls;
+static RecompReturn token_probe_footer(CpuState *cpu) {
+    uint16 entry = cpu->S;
+    uint8 hrv = cpu->host_return_valid;
+    token_footer_seen = sr_tailcall_context_token();
+    ++token_footer_calls;
+    check(cpu_take_tailcall_entry_context(cpu, &entry, &hrv) == 1,
+          "token footer consumes its completion context");
+    return RECOMP_RETURN_NORMAL;
+}
+
+/* The token the next generated paired transfer sees after one body returns,
+ * as installs since the baseline. HLE: ReturnActivation's physical-footer
+ * request, then its wrapper's finish runs the footer. Generated: the body's
+ * plain RTS, which installs no context. */
+static uint64 probe_footer_next_token(bool hle, uint8 hrv) {
+    CpuState cpu = {0};
+    cpu.S = 0x1fe0u;
+    RecompStackPush("footer-host-caller");
+    const uint64 base = token_probe_baseline();
+    const unsigned footers = token_footer_calls;
+    token_footer_seen = 0;
+    if (hle) {
+        RecompStackPush("footer-hle-wrapper");
+        g_cpu_entry_s[g_recomp_stack_top - 1] = cpu.S;
+        g_cpu_entry_hrv[g_recomp_stack_top - 1] = hrv;
+        check(cpu_hle_physical_footer_request(&cpu, kTokenFooter, token_probe_footer,
+                                              0x008000u), "token footer request queued");
+        const uint64 requested = sr_tailcall_context_token();
+        RecompStackPop();
+        check(cpu_finish_hle_return(&cpu, RECOMP_RETURN_TAILCALL, cpu.S, hrv) ==
+                  RECOMP_RETURN_NORMAL &&
+              token_footer_calls == footers + 1u && token_footer_seen == requested &&
+              requested != 0 && sr_tailcall_context_token() == 0,
+              "HLE physical footer runs once under the request's own serial");
+    }
+    token_probe_seen = 0;
+    token_probe_entry = 0;
+    token_probe_hrv = 0xff;
+    check(cpu_dispatch_paired_tail_from(&cpu, kTokenProbe, cpu.S, 1, 0x008000u) ==
+              RECOMP_RETURN_NORMAL && token_probe_entry == 0x1fe0u && token_probe_hrv == 1 &&
+              g_recomp_stack_top == 1 && !cpu_take_tailcall_return_context(NULL, NULL),
+          "next paired transfer after the footer completes once");
+    RecompStackPop();
+    return token_probe_seen ? token_probe_seen - base : 0;
+}
+
+static void test_hle_footer_single_install(void) {
+    for (uint8 hrv = 0; hrv <= 1; ++hrv) {
+        check(probe_footer_next_token(true, hrv) == 1 &&
+              probe_footer_next_token(false, hrv) == 1,
+              "HLE physical footer advances no serial, as the generated RTS");
+    }
+}
+
+/* The request's serial survives only while the slot still holds the
+ * request's own install; a context installed in between is never adopted. */
+static void test_hle_tail_serial_guard(void) {
+    CpuState cpu = {0};
+    cpu.S = 0x1fe0u;
+    for (unsigned footer = 0; footer <= 1; ++footer) {
+        RecompStackPush("guard-host-caller");
+        RecompStackPush("guard-hle-wrapper");
+        g_cpu_entry_s[g_recomp_stack_top - 1] = cpu.S;
+        g_cpu_entry_hrv[g_recomp_stack_top - 1] = 1;
+        check(footer ? cpu_hle_physical_footer_request(&cpu, kTokenFooter, token_probe_footer,
+                                                       0x008000u)
+                     : cpu_hle_tailcall_request(kTokenProbe, 0x008000u),
+              "guard HLE request queued");
+        const uint64 requested = sr_tailcall_context_token();
+        if (footer) {
+            sr_inherit_physical_footer_context(cpu.S, 1, 1, 0);
+            sr_set_native_continuation_leaf(kTokenFooter, token_probe_footer);
+        } else {
+            cpu_tailcall_inherit_return_context(cpu.S, 1);
+        }
+        const uint64 replaced = sr_tailcall_context_token();
+        RecompStackPop();
+        token_probe_seen = token_footer_seen = 0;
+        check(cpu_finish_hle_return(&cpu, RECOMP_RETURN_TAILCALL, cpu.S, 1) ==
+                  RECOMP_RETURN_NORMAL && sr_tailcall_context_token() == 0,
+              "guard transfer completes");
+        const uint64 seen = footer ? token_footer_seen : token_probe_seen;
+        check(requested != 0 && replaced != 0 && replaced != requested &&
+              seen != 0 && seen != requested && seen != replaced,
+              footer ? "footer keep-serial guard refuses a different installed context"
+                     : "paired keep-serial guard refuses a different installed context");
+        RecompStackPop();
+    }
+}
+
 static void test_paired_tail_adopts_owner_after_dropped_frame(void) {
     CpuState cpu = {0};
     WatchdogFrameStart();
@@ -1342,6 +1966,521 @@ static void test_paired_tail_adopts_owner_after_dropped_frame(void) {
     check(cpu_take_tailcall_return_context(NULL, NULL) == 0,
           "the outer adoption leaves no pending context");
     RecompStackPop();
+}
+
+static void test_native_continuation_driver(void) {
+    enum { kChildEntry = 0x1fe0, kLiveBank = 0x80 };
+    CpuState cpu = {0};
+    for (unsigned prepared = 0; prepared < 2; ++prepared) {
+        for (uint8 inherited = 0; inherited < 2; ++inherited) {
+            for (uint8 live = 0; live < 2; ++live) {
+                WatchdogFrameStart();
+                RecompStackPush("prepared-parent");
+                cpu.S = kChildEntry;
+                cpu.host_return_valid = live;
+                cpu.PB = kLiveBank;
+                continuation_expected_entry = kChildEntry;
+                continuation_expected_hrv = inherited;
+                continuation_expected_live = live;
+                continuation_expected_bank = kLiveBank;
+                continuation_expected_depth = 2;
+                const unsigned bodies = continuation_bodies;
+                const unsigned outward = continuation_outward_calls;
+                RecompReturn result;
+                if (prepared) {
+                    result = cpu_dispatch_native_continuation_from(&cpu,
+                        kContinuationFooter, kChildEntry, inherited, kContinuationSource);
+                } else {
+                    RecompStackPush("conditional-root");
+                    g_cpu_entry_s[1] = kChildEntry;
+                    g_cpu_entry_hrv[1] = inherited;
+                    check(cpu_hle_native_continuation_request(&cpu,
+                        kContinuationFooter, kContinuationSource), "root continuation queued");
+                    RecompStackPop();
+                    result = cpu_finish_hle_return(&cpu, RECOMP_RETURN_TAILCALL,
+                                                  kChildEntry, inherited);
+                    if (!inherited) {
+                        check(result == RECOMP_RETURN_TAILCALL &&
+                              continuation_bodies == bodies && g_recomp_stack_top == 1,
+                              "unpaired root retires before its continuation is driven");
+                        result = sr_dispatch_once_from(&cpu, g_tailcall_pc24,
+                            g_tailcall_miss_s, g_tailcall_src24);
+                    }
+                }
+                check(result == (inherited ? RECOMP_RETURN_NORMAL : RECOMP_RETURN_TAILCALL) &&
+                      continuation_bodies == bodies + 1 &&
+                      continuation_outward_calls == outward &&
+                      cpu.host_return_valid == live && cpu.PB == kLiveBank &&
+                      cpu.S == kChildEntry + kShortReturnBytes &&
+                      g_recomp_stack_top == 1 && !cpu_take_tailcall_return_context(NULL, NULL),
+                      "direct/prepared footer pops once and preserves exact outward control");
+                if (!inherited)
+                    check(g_tailcall_pc24 == kContinuationOutward,
+                          "prepared unpaired footer returns the actual outward request");
+                RecompStackPop();
+            }
+        }
+    }
+    WatchdogFrameStart();
+    RecompStackPush("invalid-root");
+    g_cpu_entry_s[0] = kChildEntry;
+    g_cpu_entry_hrv[0] = 1;
+    for (unsigned result = RECOMP_RETURN_NORMAL; result <= RECOMP_RETURN_OWNED_UNWIND;
+         ++result) {
+        if (result == RECOMP_RETURN_TAILCALL) continue;
+        cpu.host_return_valid = 0;
+        check(cpu_hle_native_continuation_request(&cpu,
+            kContinuationFooter, kContinuationSource), "interrupted root request queued");
+        RecompStackPop();
+        check(cpu_finish_hle_return(&cpu, (RecompReturn)result, kChildEntry, 1) ==
+              (RecompReturn)result && !cpu_take_tailcall_return_context(NULL, NULL),
+              "invalid/interrupted root result discards only its pending request");
+        RecompStackPush("invalid-root");
+    }
+    cpu.S = kChildEntry;
+    for (uint8 inherited = 0; inherited < 2; ++inherited) {
+        check(cpu_dispatch_native_continuation_from(&cpu, kContinuationNoEntry,
+            kChildEntry, inherited, kContinuationSource) == RECOMP_RETURN_NORMAL &&
+            !cpu_take_tailcall_return_context(NULL, NULL),
+            "no-prologue completion cannot leak a native continuation context");
+        check(cpu_dispatch_native_continuation_from(&cpu, kContinuationEscape,
+            kChildEntry, inherited, kContinuationSource) == RECOMP_RETURN_TAILCALL,
+            "escaping child preserves its outward token");
+        uint16 entry = 0;
+        uint8 hrv = 1;
+        cpu.host_return_valid = 0;
+        check(cpu_take_tailcall_entry_context(&cpu, &entry, &hrv) &&
+              entry == kChildEntry && hrv == 0 && cpu.host_return_valid == 1,
+              "completion cleanup cannot steal an escaping new context");
+    }
+    cpu.host_return_valid = 0;
+    check(cpu_hle_native_continuation_request(&cpu,
+        kContinuationFooter, kContinuationSource), "yielding native request queued");
+    const uint64 token = sr_tailcall_context_token();
+    cpu_yield_execution(native_frame_yield, NULL);
+    check(sr_tailcall_context_token() == token,
+          "synchronous yield preserves a native continuation context");
+    WatchdogFrameStart();
+    check(g_recomp_stack_top == 0 && !cpu_take_tailcall_return_context(NULL, NULL),
+          "terminal abandonment clears native continuation context and owner");
+    RecompStackPush("adopted-native-parent");
+    cpu.S = kChildEntry;
+    adopt_owner_entry = kChildEntry;
+    continuation_adoption = true;
+    const unsigned adopted = adopt_continuations;
+    check(cpu_dispatch_native_continuation_from(&cpu, 0x009400u, kChildEntry, 1,
+        kContinuationSource) == RECOMP_RETURN_NORMAL &&
+        adopt_continuations == adopted + 1 && cpu.host_return_valid == 0 &&
+        g_recomp_stack_top == 1 && !cpu_take_tailcall_return_context(NULL, NULL),
+        "native continuation reuses the established flat driver adoption");
+    continuation_adoption = false;
+    RecompStackPop();
+}
+
+static void test_selected_native_continuation(void) {
+    enum { kChildEntry = 0x1fe0, kAuthoredPcMask = 0xffffff };
+    CpuState cpu = {0};
+    for (unsigned prepared = 0; prepared < 2; ++prepared) {
+        for (uint8 inherited = 0; inherited < 2; ++inherited) {
+            for (uint8 live = 0; live < 2; ++live) {
+                for (uint8 width = 0; width < kSelectedWidths; ++width) {
+                    WatchdogFrameStart();
+                    RecompStackPush("selected-prepared-parent");
+                    cpu.S = kChildEntry;
+                    cpu.host_return_valid = live;
+                    cpu.PB = kSelectedLiveBank;
+                    cpu.m_flag = width >> 1;
+                    cpu.x_flag = width & 1u;
+                    cpu.P = kSelectedLiteralStatus;
+                    continuation_expected_entry = kChildEntry;
+                    continuation_expected_hrv = inherited;
+                    continuation_expected_live = live;
+                    continuation_expected_bank = kSelectedLiveBank;
+                    continuation_expected_depth = 2;
+                    selected_expected_width = width;
+                    const unsigned calls = selected_leaf_calls;
+                    const unsigned outward = continuation_outward_calls;
+                    RecompReturn result;
+                    if (prepared) {
+                        result = cpu_dispatch_native_continuation_leaf_from(&cpu,
+                            kSelectedContinuationPc, selected_leaf,
+                            kChildEntry, inherited, kContinuationSource);
+                    } else {
+                        RecompStackPush("selected-conditional-root");
+                        g_cpu_entry_s[1] = kChildEntry;
+                        g_cpu_entry_hrv[1] = inherited;
+                        check(cpu_hle_native_continuation_leaf_request(&cpu,
+                            kSelectedContinuationPc, selected_leaf, kContinuationSource),
+                            "exact native root leaf request queued");
+                        RecompStackPop();
+                        result = cpu_finish_hle_return(&cpu, RECOMP_RETURN_TAILCALL,
+                            kChildEntry, inherited);
+                        if (!inherited) {
+                            check(result == RECOMP_RETURN_TAILCALL &&
+                                  selected_leaf_calls == calls && g_recomp_stack_top == 1,
+                                  "unpaired selected root retires before body dispatch");
+                            result = sr_dispatch_once_from(&cpu, g_tailcall_pc24,
+                                g_tailcall_miss_s, g_tailcall_src24);
+                        }
+                    }
+                    check(result == (inherited ? RECOMP_RETURN_NORMAL :
+                          RECOMP_RETURN_TAILCALL) && selected_leaf_calls == calls + 1 &&
+                          continuation_outward_calls == outward &&
+                          cpu.S == kChildEntry + kShortReturnBytes &&
+                          cpu.PB == kSelectedLiveBank && cpu.host_return_valid == live &&
+                          g_recomp_stack_top == 1 && sr_tailcall_context_token() == 0,
+                          "selected root/prepared footer returns once without outward dispatch");
+                    if (!inherited)
+                        check(g_tailcall_pc24 == kContinuationOutward,
+                              "selected unpaired body preserves real outward target");
+                    RecompStackPop();
+                }
+            }
+        }
+    }
+    WatchdogFrameStart();
+    RecompStackPush("selected-invalid-parent");
+    cpu.S = kChildEntry;
+    cpu.PB = kSelectedLiveBank;
+    cpu.host_return_valid = 1;
+    cpu.P = kSelectedLiteralStatus;
+    cpu.m_flag = 0;
+    cpu.x_flag = 0;
+    selected_expected_width = 0;
+    g_cpu_entry_s[0] = kChildEntry;
+    g_cpu_entry_hrv[0] = 1;
+    check(cpu_hle_native_continuation_leaf_request(&cpu, kSelectedContinuationPc,
+        selected_leaf, kContinuationSource), "valid context before invalid attempts");
+    const uint64 token = sr_tailcall_context_token();
+    const CpuState before = cpu;
+    const uint32 pc_before = g_tailcall_pc24, source_before = g_tailcall_src24;
+    const uint16 miss_before = g_tailcall_miss_s;
+    check(!cpu_hle_native_continuation_leaf_request(NULL, kSelectedContinuationPc,
+              selected_leaf, kContinuationSource) &&
+          !cpu_hle_native_continuation_leaf_request(&cpu, kSelectedContinuationPc,
+              NULL, kContinuationSource) &&
+          cpu_dispatch_native_continuation_leaf_from(NULL, kSelectedContinuationPc,
+              selected_leaf, kChildEntry, 1, kContinuationSource) == RECOMP_RETURN_NORMAL &&
+          cpu_dispatch_native_continuation_leaf_from(&cpu, kSelectedContinuationPc,
+              NULL, kChildEntry, 1, kContinuationSource) == RECOMP_RETURN_NORMAL &&
+          memcmp(&cpu, &before, sizeof(cpu)) == 0 && sr_tailcall_context_token() == token &&
+          g_tailcall_pc24 == pc_before && g_tailcall_src24 == source_before &&
+          g_tailcall_miss_s == miss_before && g_recomp_stack_top == 1,
+          "invalid root/prepared arguments leave CPU/context/dispatch untouched");
+    check(sr_take_native_continuation_leaf(kSelectedContinuationPc) == selected_leaf &&
+          sr_tailcall_context_token() == token &&
+          sr_take_native_continuation_leaf(kSelectedContinuationPc) == NULL,
+          "selector consumed once without prematurely consuming return ownership");
+    sr_discard_tailcall_context(token);
+    check(cpu_hle_native_continuation_leaf_request(&cpu, kSelectedContinuationPc,
+        selected_leaf, kContinuationSource), "mirror mismatch request queued");
+    check(sr_take_native_continuation_leaf(kSelectedMirrorPc) == NULL &&
+          sr_take_native_continuation_leaf(kSelectedContinuationPc) == NULL &&
+          sr_tailcall_context_token() != 0,
+          "mirrored first PC clears only leaf and preserves ownership context");
+    (void)cpu_take_tailcall_return_context(NULL, NULL);
+    check(cpu_hle_native_continuation_leaf_request(&cpu,
+        kSelectedContinuationPc | ~kAuthoredPcMask, selected_leaf, kContinuationSource),
+        "authored PC normalizes consistently with ordinary dispatch");
+    check(sr_take_native_continuation_leaf(kSelectedContinuationPc) == selected_leaf,
+          "upper non-address bits do not prevent exact 24-bit selection");
+    (void)cpu_take_tailcall_return_context(NULL, NULL);
+    for (uint8 inherited = 0; inherited < 2; ++inherited) {
+        check(cpu_dispatch_native_continuation_leaf_from(&cpu, kSelectedContinuationPc,
+            selected_without_prologue, kChildEntry, inherited, kContinuationSource) ==
+            RECOMP_RETURN_NORMAL && sr_tailcall_context_token() == 0,
+            "selected no-prologue body does not leak entry context");
+        const unsigned calls = selected_leaf_calls;
+        check(cpu_dispatch_native_continuation_leaf_from(&cpu, kSelectedContinuationPc,
+            selected_escape, kChildEntry, inherited, kContinuationSource) ==
+            RECOMP_RETURN_TAILCALL && selected_leaf_calls == calls + 1 &&
+            sr_take_native_continuation_leaf(kContinuationOutward) == selected_without_prologue,
+            "generation cleanup preserves escaped child's new selector");
+        (void)cpu_take_tailcall_return_context(NULL, NULL);
+    }
+    RecompStackPush("selected-owned-root");
+    g_cpu_entry_s[1] = kChildEntry;
+    g_cpu_entry_hrv[1] = 1;
+    const unsigned owned_calls = selected_leaf_calls;
+    check(cpu_hle_native_continuation_leaf_request(&cpu, kSelectedContinuationPc,
+        selected_leaf, kContinuationSource), "selected owned request queued");
+    check(cpu_finish_hle_return(&cpu, RECOMP_RETURN_TAILCALL, kChildEntry, 1) ==
+          RECOMP_RETURN_TAILCALL && selected_leaf_calls == owned_calls &&
+          sr_tailcall_context_token() != 0,
+          "different activation cannot consume a selected owned request");
+    RecompStackPop();
+    check(cpu_finish_hle_return(&cpu, RECOMP_RETURN_OWNED_UNWIND, kChildEntry, 1) ==
+          RECOMP_RETURN_OWNED_UNWIND && selected_leaf_calls == owned_calls &&
+          sr_tailcall_context_token() == 0 &&
+          sr_take_native_continuation_leaf(kSelectedContinuationPc) == NULL,
+          "aborted selected root clears selector without running its body");
+    const RecompReturn interrupted[] = {RECOMP_RETURN_SKIP_1, RECOMP_RETURN_SKIP_3,
+        RECOMP_RETURN_PARKED_WAIT, RECOMP_RETURN_OWNED_UNWIND};
+    for (unsigned i = 0; i < sizeof(interrupted) / sizeof(*interrupted); ++i) {
+        cpu.S = kChildEntry;
+        continuation_expected_hrv = 1;
+        continuation_expected_live = cpu.host_return_valid;
+        selected_result = interrupted[i];
+        check(cpu_dispatch_native_continuation_leaf_from(&cpu, kSelectedContinuationPc,
+            selected_leaf, kChildEntry, 1, kContinuationSource) == interrupted[i] &&
+            cpu.S == kChildEntry && sr_tailcall_context_token() == 0,
+            "selected interrupted body preserves raw native control without cleanup");
+    }
+    selected_result = RECOMP_RETURN_NORMAL;
+    check(cpu_hle_native_continuation_leaf_request(&cpu, kSelectedContinuationPc,
+        selected_leaf, kContinuationSource), "selected request before synchronous yield");
+    const uint64 yield_token = sr_tailcall_context_token();
+    cpu_yield_execution(native_frame_yield, NULL);
+    check(sr_tailcall_context_token() == yield_token,
+          "synchronous yield retains the selected continuation");
+    WatchdogFrameStart();
+    check(sr_tailcall_context_token() == 0 &&
+          sr_take_native_continuation_leaf(kSelectedContinuationPc) == NULL &&
+          !cpu_hle_native_continuation_leaf_request(&cpu, kSelectedContinuationPc,
+              selected_leaf, kContinuationSource),
+          "terminal context reset clears selection and absent root rejects unchanged");
+    for (unsigned deep = 0; deep < 2; ++deep) {
+        WatchdogFrameStart();
+        RecompStackPush("selected-adoption-parent");
+        cpu.S = kChildEntry;
+        cpu.P = kSelectedLiteralStatus;
+        cpu.m_flag = 0;
+        cpu.x_flag = 0;
+        adopt_owner_entry = kChildEntry;
+        continuation_expected_entry = kChildEntry;
+        continuation_expected_hrv = 1;
+        continuation_expected_live = 0;
+        continuation_expected_bank = kSelectedLiveBank;
+        continuation_expected_depth = 2;
+        selected_expected_width = 0;
+        selected_frame_bytes = 3;
+        selected_leaf_adoption = !deep;
+        selected_deep_adoption = deep != 0;
+        const unsigned calls = selected_leaf_calls;
+        check(cpu_dispatch_paired_tail_from(&cpu, deep ? 0x009800u : 0x009400u,
+            kChildEntry, 1, kContinuationSource) == RECOMP_RETURN_NORMAL &&
+            selected_leaf_calls == calls + 1 && cpu.S == kChildEntry + 3u &&
+            cpu.PB == kSelectedLiveBank && cpu.host_return_valid == 0 &&
+            g_recomp_stack_top == 1 && g_sr_paired_tail_owner == NULL &&
+            sr_tailcall_context_token() == 0,
+            "surviving owner receives selected leaf once across dropped/dead frames");
+        selected_leaf_adoption = false;
+        selected_deep_adoption = false;
+        selected_frame_bytes = kShortReturnBytes;
+        RecompStackPop();
+    }
+}
+
+/* ABI rows independently configure inherited/live HRV, including an unpaired
+ * host entry with a real machine frame. They do not claim Northwall ancestry. */
+static uint16 raw_footer_entry;
+static uint8 raw_footer_hrv, raw_footer_live, raw_footer_pb;
+static bool raw_footer_long;
+static unsigned raw_footer_calls;
+static RecompReturn raw_physical_footer(CpuState *cpu) {
+    uint16 entry = cpu->S;
+    uint8 hrv = cpu->host_return_valid;
+    check(cpu->host_return_valid == raw_footer_live && cpu->PB == raw_footer_pb &&
+          cpu->P == 0xf5 && cpu->m_flag == 1 && cpu->x_flag == 0,
+          "PF_RAW_TRANSPORT: independent live transport before prologue");
+    /* An entry observer may change live transport before context consumption. */
+    cpu->host_return_valid ^= 1u;
+    RecompStackPush("physical-raw-footer");
+    check(cpu_take_tailcall_entry_context(cpu, &entry, &hrv) &&
+          entry == raw_footer_entry && hrv == raw_footer_hrv &&
+          cpu->host_return_valid == (raw_footer_live ^ 1u) &&
+          g_recomp_stack_top == 2 && g_cpu_return_scope != NULL,
+          "PF_RAW_OWNERSHIP: captured HRV and observer edits remain independent");
+    ++raw_footer_calls;
+    return sr_return_native(cpu, entry, hrv, kPhysicalFooter, "physical-raw-footer",
+                             -1, NULL, raw_footer_long ? SR_RETURN_LONG : 0u);
+}
+
+static void test_physical_footer_unpaired(void) {
+    for (unsigned row = 0; row < 16; ++row) {
+        CpuState cpu = {0};
+        CpuReturnScope scope;
+        uint8 saved_pb = 0;
+        WatchdogFrameStart();
+        cpu.S = 0x1efdu;
+        cpu.PB = 0x56;
+        raw_footer_hrv = row & 1u;
+        raw_footer_live = (row >> 1) & 1u;
+        raw_footer_long = (row & 4u) != 0;
+        const bool root = (row & 8u) != 0;
+        RecompStackPush("physical-raw-caller");
+        const uint16 before = raw_footer_long
+            ? sr_call_enter_long(&cpu, &scope, &saved_pb, 0x34, 0x8122, 0x8123,
+                cpu.S, 0, 0, "physical-raw-caller", kPhysicalDriver)
+            : sr_call_enter(&cpu, &scope, 0x8122, 0x8123, cpu.S, 0, 0,
+                "physical-raw-caller", kPhysicalDriver);
+        raw_footer_entry = cpu.S;
+        raw_footer_pb = cpu.PB;
+        cpu.host_return_valid = raw_footer_live;
+        cpu.P = 0xf5;
+        cpu.m_flag = 1;
+        cpu.x_flag = 0;
+        physical_reads = 0;
+        physical_recording = true;
+        const unsigned calls = raw_footer_calls;
+        RecompReturn result;
+        if (root) {
+            RecompStackPush("physical-raw-wrapper");
+            g_cpu_entry_s[g_recomp_stack_top - 1] = raw_footer_entry;
+            g_cpu_entry_hrv[g_recomp_stack_top - 1] = raw_footer_hrv;
+            check(cpu_hle_physical_footer_request(&cpu, kPhysicalFooter,
+                  raw_physical_footer, kPhysicalDriver), "PF_UNPAIRED_ROOT_REQUEST");
+            RecompStackPop();
+            result = cpu_finish_hle_return(&cpu, RECOMP_RETURN_TAILCALL,
+                                           raw_footer_entry, raw_footer_hrv);
+            check(cpu_finish_hle_return(&cpu, result, raw_footer_entry, raw_footer_hrv) == result,
+                  "PF_ROOT_FINISH_ONCE: same-depth repeat cannot execute another footer");
+        } else {
+            result = cpu_dispatch_physical_footer_from(&cpu, kPhysicalFooter,
+                raw_physical_footer, raw_footer_entry, raw_footer_hrv, kPhysicalDriver);
+        }
+        physical_recording = false;
+        check(raw_footer_calls == calls + 1u && physical_reads == (raw_footer_long ? 3u : 2u) &&
+              result == (raw_footer_hrv ? RECOMP_RETURN_NORMAL : RECOMP_RETURN_TAILCALL) &&
+              cpu.S == before && cpu.PB == raw_footer_pb &&
+              (!raw_footer_hrv ? g_tailcall_pc24 == 0x568123u : true) &&
+              sr_tailcall_context_token() == 0 && g_recomp_stack_top == 1,
+              "PF_SINGLE_COMPLETION: unpaired physical body returns outward before caller unwinds");
+        const int leave = raw_footer_long
+            ? sr_call_leave_long(&cpu, &scope, result, before, saved_pb)
+            : sr_call_leave(&cpu, &scope, result, before);
+        check(leave == (raw_footer_hrv ? -1 : (int)RECOMP_RETURN_TAILCALL) &&
+              g_cpu_return_scope == NULL && cpu.S == before && cpu.PB == 0x56,
+              "PF_RAW_CALL_LEAVE: existing short/long call semantics unchanged");
+        RecompStackPop();
+    }
+}
+
+static void test_physical_footer_context_lifecycle(void) {
+    enum { kPhysicalContextEntry = 0x1fe0 };
+    CpuState cpu = {0};
+    SrTailcallEntryContext context;
+    WatchdogFrameStart();
+    cpu.S = kPhysicalContextEntry;
+    cpu.PB = kSelectedLiveBank;
+    cpu.host_return_valid = 0;
+    RecompStackPush("physical-context-wrapper");
+    g_cpu_entry_s[0] = kPhysicalContextEntry;
+    g_cpu_entry_hrv[0] = 1;
+    check(cpu_hle_physical_footer_request(&cpu, kSelectedContinuationPc,
+          selected_without_prologue, kContinuationSource), "PF_CONTEXT_REQUEST");
+    const uint64 token = sr_tailcall_context_token();
+    check(!sr_take_hle_tail_request(2, &context, NULL) && sr_tailcall_context_token() == token,
+          "PF_REQUEST_DEPTH: another activation cannot take physical completion");
+    check(sr_take_hle_tail_request(1, &context, NULL) && context.physical_footer &&
+          context.entry_stack == kPhysicalContextEntry && context.inherited_hrv == 1 &&
+          context.live_hrv == 0 && context.live_pb == kSelectedLiveBank &&
+          !sr_take_hle_tail_request(1, NULL, NULL) && sr_tailcall_context_token() == token,
+          "PF_REQUEST_TAKE_ONCE: mode survives request-depth consumption");
+    (void)cpu_take_tailcall_return_context(NULL, NULL);
+    check(cpu_hle_physical_footer_request(&cpu, kSelectedContinuationPc,
+          selected_without_prologue, kContinuationSource), "PF_ABORT_REQUEST");
+    RecompStackPop();
+    const unsigned before_abort = selected_leaf_calls;
+    check(cpu_finish_hle_return(&cpu, RECOMP_RETURN_OWNED_UNWIND, kPhysicalContextEntry, 1) ==
+          RECOMP_RETURN_OWNED_UNWIND && selected_leaf_calls == before_abort &&
+          sr_tailcall_context_token() == 0 &&
+          sr_take_native_continuation_leaf(kSelectedContinuationPc) == NULL,
+          "PF_ABORT_CLEANUP: raw nonnormal result discards only this request");
+
+    RecompStackPush("physical-same-depth-wrapper");
+    g_cpu_entry_s[0] = kPhysicalContextEntry;
+    g_cpu_entry_hrv[0] = 1;
+    check(cpu_hle_physical_footer_request(&cpu, kSelectedContinuationPc,
+          selected_without_prologue, kContinuationSource), "PF_REUSE_PHYSICAL_REQUEST");
+    const uint64 stale = sr_tailcall_context_token();
+    check(cpu_hle_native_continuation_leaf_request(&cpu, kSelectedContinuationPc,
+          selected_without_prologue, kContinuationSource), "PF_REUSE_GENERIC_REQUEST");
+    sr_discard_tailcall_context(stale);
+    check(sr_take_hle_tail_request(1, &context, NULL) && !context.physical_footer &&
+          context.native_leaf == selected_without_prologue && sr_tailcall_context_token() != 0,
+          "PF_ORDINARY_REUSE: generic replacement clears mode and survives stale token");
+    (void)cpu_take_tailcall_return_context(NULL, NULL);
+    cpu_tailcall_inherit_return_context(kPhysicalContextEntry, 1);
+    check(cpu_hle_tailcall_request(kSelectedContinuationPc, kContinuationSource) &&
+          sr_take_hle_tail_request(1, &context, NULL) && !context.physical_footer &&
+          !context.preserve_live_transport && context.native_leaf == NULL,
+          "PF_ORDINARY_INITIALIZER: ordinary request clears mode/transport/selector");
+    (void)cpu_take_tailcall_return_context(NULL, NULL);
+
+    check(cpu_hle_physical_footer_request(&cpu, kSelectedContinuationPc,
+          selected_without_prologue, kContinuationSource), "PF_INVALID_CONTROL_REQUEST");
+    const uint64 valid = sr_tailcall_context_token();
+    check(!cpu_hle_physical_footer_request(NULL, kSelectedContinuationPc,
+              selected_without_prologue, kContinuationSource) &&
+          !cpu_hle_physical_footer_request(&cpu, kSelectedContinuationPc, NULL,
+              kContinuationSource) &&
+          cpu_dispatch_physical_footer_from(NULL, kSelectedContinuationPc,
+              selected_without_prologue, kPhysicalContextEntry, 1, kContinuationSource) ==
+              RECOMP_RETURN_NORMAL &&
+          cpu_dispatch_physical_footer_from(&cpu, kSelectedContinuationPc, NULL,
+              kPhysicalContextEntry, 1, kContinuationSource) == RECOMP_RETURN_NORMAL &&
+          sr_tailcall_context_token() == valid,
+          "PF_INVALID_UNCHANGED: invalid physical requests preserve pending context");
+    check(sr_take_native_continuation_leaf(kSelectedMirrorPc) == NULL &&
+          sr_take_native_continuation_leaf(kSelectedContinuationPc) == NULL,
+          "PF_SELECTION_MISMATCH: mirrored first target clears exact selector");
+    (void)cpu_take_tailcall_return_context(NULL, NULL);
+    check(cpu_hle_physical_footer_request(&cpu, kContinuationNoEntry,
+          selected_without_prologue, kContinuationSource), "PF_MISSING_REQUEST");
+    check(sr_take_native_continuation_leaf(kSelectedContinuationPc) == NULL,
+          "PF_UNRELATED_FIRST: unrelated dispatch clears selection");
+    RecompStackPop();
+    check(cpu_finish_hle_return(&cpu, RECOMP_RETURN_TAILCALL, kPhysicalContextEntry, 1) ==
+          RECOMP_RETURN_NORMAL && sr_tailcall_context_token() == 0,
+          "PF_MISSING_CLEANUP: no-prologue registry miss leaves no mode or selector");
+    const unsigned no_prologue = selected_leaf_calls;
+    check(cpu_dispatch_physical_footer_from(&cpu, kSelectedContinuationPc,
+          selected_without_prologue, kPhysicalContextEntry, 1, kContinuationSource) ==
+          RECOMP_RETURN_NORMAL && selected_leaf_calls == no_prologue + 1u &&
+          sr_tailcall_context_token() == 0,
+          "PF_NO_PROLOGUE: unconsumed physical context is cleaned exactly once");
+    check(cpu_dispatch_physical_footer_from(&cpu, kSelectedContinuationPc,
+          selected_escape, kPhysicalContextEntry, 0, kContinuationSource) == RECOMP_RETURN_TAILCALL &&
+          sr_take_native_continuation_leaf(kContinuationOutward) == selected_without_prologue &&
+          sr_tailcall_context_token() != 0,
+          "PF_REPLACEMENT_CONTEXT: completion cannot erase outward replacement generation");
+    (void)cpu_take_tailcall_return_context(NULL, NULL);
+
+    continuation_expected_entry = kPhysicalContextEntry;
+    continuation_expected_hrv = 1;
+    continuation_expected_live = cpu.host_return_valid;
+    continuation_expected_bank = cpu.PB;
+    continuation_expected_depth = 1;
+    selected_expected_width = 0;
+    cpu.P = kSelectedLiteralStatus;
+    const RecompReturn raw[] = {RECOMP_RETURN_SKIP_1, RECOMP_RETURN_SKIP_3,
+        RECOMP_RETURN_PARKED_WAIT, RECOMP_RETURN_OWNED_UNWIND};
+    for (unsigned i = 0; i < sizeof(raw) / sizeof(*raw); ++i) {
+        selected_result = raw[i];
+        const uint16 stack = cpu.S;
+        const uint8 bank = cpu.PB;
+        check(cpu_dispatch_physical_footer_from(&cpu, kSelectedContinuationPc,
+              selected_leaf, kPhysicalContextEntry, 1, kContinuationSource) == raw[i] &&
+              cpu.S == stack && cpu.PB == bank && sr_tailcall_context_token() == 0,
+              "PF_RAW_CONTROL: completion preserves nonnormal body control without restoration");
+    }
+    selected_result = RECOMP_RETURN_NORMAL;
+    RecompStackPush("physical-yield-wrapper");
+    g_cpu_entry_s[0] = kPhysicalContextEntry;
+    g_cpu_entry_hrv[0] = 1;
+    check(cpu_hle_physical_footer_request(&cpu, kSelectedContinuationPc,
+          selected_without_prologue, kContinuationSource), "PF_YIELD_REQUEST");
+    const uint64 yield = sr_tailcall_context_token();
+    cpu_yield_execution(native_frame_yield, NULL);
+    check(sr_tailcall_context_token() == yield && sr_take_hle_tail_request(1, &context, NULL) &&
+          context.physical_footer, "PF_SYNCHRONOUS_YIELD: physical mode remains borrowed");
+    WatchdogFrameStart();
+    check(sr_tailcall_context_token() == 0 && g_recomp_stack_top == 0 &&
+          !cpu_hle_physical_footer_request(&cpu, kSelectedContinuationPc,
+              selected_without_prologue, kContinuationSource) &&
+          sr_take_native_continuation_leaf(kSelectedContinuationPc) == NULL,
+          "PF_ABANDON: terminal reset clears physical request and absent owner rejects");
 }
 
 static void test_stacked_result_return(void) {
@@ -1736,13 +2875,22 @@ int main(void) {
     test_indirect_pointer();
     test_block_history();
     test_stack_and_tailcalls();
+    test_native_continuation_context();
     test_ancestor_skip();
     test_execution_checkpoint();
     test_poll_wait();
     test_outlined_tail_transfer();
     test_paired_tail_driver();
     test_hle_tail_return();
+    test_hle_tail_single_install();
+    test_hle_footer_single_install();
+    test_hle_tail_serial_guard();
     test_paired_tail_adopts_owner_after_dropped_frame();
+    test_native_continuation_driver();
+    test_selected_native_continuation();
+    test_physical_footer_nested();
+    test_physical_footer_unpaired();
+    test_physical_footer_context_lifecycle();
     test_stacked_result_return();
     test_abandoned_continuation_cleanup();
     test_return_ownership();

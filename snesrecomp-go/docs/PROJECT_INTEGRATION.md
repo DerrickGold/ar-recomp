@@ -412,6 +412,14 @@ Capture near the failure if the title swaps sample banks while running.
 
 `hle_spc_upload` normally parses the source returned by
 `spc_upload_source` as `[length16, destination16, payload...]` IPL blocks.
+With an explicit `short` or `long` return convention, the generated stub also
+supplies immutable entry address and compiled M/X facts in the V3 upload context.
+Callbacks must check `struct_size` before reading `compiled_entry`; a zero entry
+address means no provenance was supplied; legacy runtime calls continue reporting
+the V2 context extent. Use these facts instead of
+diagnostic function names. The explicit physical return replaces only the
+legacy `spc_upload_stack_pop` callback for that invocation; source parsing,
+customization, commit, locking and completion callbacks retain their order.
 Cartridges that implement the standard port handshake but store a raw
 bootstrap payload can instead publish `RTL_GAME_AUDIO_API_V3_SIZE` and provide
 `spc_upload_prepare_raw`. That callback runs inside the same APU-locked upload

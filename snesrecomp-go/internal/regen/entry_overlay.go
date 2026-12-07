@@ -346,6 +346,9 @@ func entryHLEObligations(cfg *config.Config, pc uint16) []string {
 		if conditional.SourceAware {
 			obligation += ":source"
 		}
+		if conditional.StandaloneEntry {
+			obligation += ":entry=standalone"
+		}
 		result = append(result, obligation)
 	}
 	for _, candidate := range cfg.HLESPCUpload {

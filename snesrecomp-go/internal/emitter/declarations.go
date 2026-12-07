@@ -76,6 +76,19 @@ func (table *SymbolTable) DeclareDefinitions(source string) error {
 	return nil
 }
 
+// ExternalDeclarations returns the exported definitions in stable order for
+// authored callers. Translation-unit-private region helpers stay in their unit.
+func (table *SymbolTable) ExternalDeclarations() []string {
+	var declarations []string
+	for _, declaration := range table.declarations {
+		if !strings.HasPrefix(declaration, "static ") {
+			declarations = append(declarations, declaration)
+		}
+	}
+	sort.Strings(declarations)
+	return declarations
+}
+
 // Declarations returns, one per line, the declaration of every table symbol
 // source uses outside comments and literals. A definition's own name is not a
 // use, but any other occurrence is, even when source also defines the symbol,

@@ -12,6 +12,7 @@ INPUT                  = "@CMAKE_CURRENT_SOURCE_DIR@/docs/api-main.dox" \
                          "@CMAKE_CURRENT_SOURCE_DIR@/include/snesrecomp/game_runtime.h" \
                          "@CMAKE_CURRENT_SOURCE_DIR@/include/snesrecomp/game_audio.h" \
                          "@CMAKE_CURRENT_SOURCE_DIR@/include/snesrecomp/spc_upload.h" \
+                         "@CMAKE_CURRENT_SOURCE_DIR@/include/snesrecomp/game/compiled_entry.h" \
                          "@CMAKE_CURRENT_SOURCE_DIR@/include/snesrecomp/host" \
                          "@CMAKE_CURRENT_SOURCE_DIR@/include/snesrecomp/support"
 FILE_PATTERNS          = *.h *.dox *.md

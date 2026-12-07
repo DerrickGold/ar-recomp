@@ -136,9 +136,24 @@ func emitIndirectDispatch(context *codegen.Context, instruction *cpu65816.Instru
 	} else {
 		lines = append(lines, "  cpu->host_return_valid = _hrv;  /* JMP/JML indirect tail dispatch */")
 	}
+	// Collapsing a word PHA/RTS removes the temporary stack displacement, not
+	// the two writes. A handler can inspect those consumed bytes before pushing
+	// its own frame. Preserve the pre-SEP width and the native high/low order.
+	wordPHA := instruction.Mnemonic == "PHA" && instruction.M&1 == 0
+	if wordPHA {
+		lines = append(lines, "  uint16 _target_push_s = cpu->S;",
+			"  cpu_write8(cpu, 0x00, cpu->S, (uint8)(cpu->A >> 8));",
+			"  cpu->S = (uint16)(cpu->S - 1);",
+			"  cpu_write8(cpu, 0x00, cpu->S, (uint8)cpu->A);",
+			"  cpu->S = (uint16)(cpu->S - 1);",
+			"  cpu_trace_stack_op(cpu, 0, CPU_STACK_OP_PHA, _target_push_s, -2);")
+	}
 	if instruction.DispatchSEP != 0 {
 		lines = append(lines, fmt.Sprintf("  { /* SEP #$%02X (sat between PHA and dispatching RTS in the original code) */", instruction.DispatchSEP))
 		lines = append(lines, "    uint8 _old_p = cpu->P;", "    cpu_mirrors_to_p(cpu);", fmt.Sprintf("    cpu->P = (uint8)(cpu->P | 0x%02x);", instruction.DispatchSEP), "    cpu_p_to_mirrors(cpu);", "    cpu_trace_px_record(cpu, 0, 1 /*SEP*/, _old_p, cpu->P);", "  }")
+	}
+	if wordPHA {
+		lines = append(lines, "  cpu->S = (uint16)(cpu->S + 2);  /* dispatch RTS consumes target, retaining its RAM */")
 	}
 	lines = append(lines, "  uint16 _val = (uint16)(cpu->A & 0xFFFF);  /* PHA'd handler-1 value */", "  switch (_val) {")
 	seen := make(map[uint16]struct{})
@@ -225,6 +240,9 @@ func emitIndexedIndirectDispatch(context *codegen.Context, instruction *cpu65816
 		if instruction.DispatchSEP&0x10 != 0 {
 			x = 1
 		}
+	}
+	if shared := emitSharedIndexedDispatch(context, instruction, local, m, x); shared != nil {
+		return shared
 	}
 	comment := "indirect dispatch terminator: cfg-resolved target list"
 	if isJSR {
@@ -350,6 +368,62 @@ func emitIndexedIndirectDispatch(context *codegen.Context, instruction *cpu65816
 		lines = append(lines, "  /* fall through to post-JSR block */")
 	} else {
 		lines = append(lines, fmt.Sprintf("  return cpu_trace_dispatch_oob(cpu, 0x%06x, _idx);", site))
+	}
+	return append(lines, "}")
+}
+
+func emitSharedIndexedDispatch(context *codegen.Context, instruction *cpu65816.Instruction, local map[decoder.DecodeKey]struct{}, m, x uint8) []string {
+	if !context.ShareResolvedDispatch || context.Compact == nil || instruction.DispatchTerminal || instruction.DispatchOpen ||
+		(instruction.Mode == cpu65816.INDIR && len(instruction.DispatchTableBase) == 1) {
+		return nil
+	}
+	site := codegen.CompactDispatchSite{
+		SourcePC: instruction.Address & 0xffffff,
+		TracePC:  dispatchTransferPC(instruction),
+		UseY:     instruction.DispatchIndexReg == "Y",
+		Divisor:  2,
+	}
+	if instruction.DispatchKind == "long" {
+		site.Divisor = 3
+	}
+	if len(instruction.DispatchTableBase) >= 2 {
+		site.Divisor = 1
+	}
+	tailContext := "0u"
+	if instruction.DispatchReturn != nil {
+		site.Frame = codegen.CompactDispatchPushed16
+		if instruction.X&1 != 0 {
+			site.Frame = codegen.CompactDispatchPushed8
+		}
+	} else if instruction.Mnemonic == "JSR" {
+		site.Frame = codegen.CompactDispatchJSR
+	} else {
+		site.Frame = codegen.CompactDispatchTail
+		tailContext = "((uint32)_entry_s | ((uint32)_hrv << 16))"
+	}
+	targets := make([]string, len(instruction.DispatchEntries))
+	for i, address := range instruction.DispatchEntries {
+		if address != 0 {
+			address &= 0xffffff
+			demandAllVariants(context, address)
+			targets[i] = dispatchBaseName(context, address)
+		}
+	}
+	table := context.CompactDispatchTable(site, instruction.DispatchEntries, targets)
+	if table == "" {
+		return nil
+	}
+	context.SharedDispatchSites++
+	lines := []string{
+		"{ /* shared resolved indexed dispatch */",
+		fmt.Sprintf("  int _dispatch_result = sr_compact_dispatch_indexed(cpu, &%s, %s);", table, tailContext),
+		"  if (_dispatch_result == RECOMP_RETURN_PARKED_WAIT || _dispatch_result == RECOMP_RETURN_OWNED_UNWIND) { RecompStackPop(); }",
+		"  if (_dispatch_result >= 0) { return (RecompReturn)_dispatch_result; }",
+	}
+	if instruction.DispatchReturn != nil {
+		lines = append(lines, dispatchReturnTransfer(context, instruction, local, m, x)...)
+	} else if site.Frame == codegen.CompactDispatchTail {
+		lines = append(lines, "  return RECOMP_RETURN_NORMAL;")
 	}
 	return append(lines, "}")
 }

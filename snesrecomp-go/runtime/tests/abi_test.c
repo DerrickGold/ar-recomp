@@ -3487,6 +3487,8 @@ int main(void) {
     obj_capture_request.range_pixel_byte_size = sizeof(s_overlay_surface);
 
     {
+        /* The runtime requires 4-byte-aligned companion surfaces; a uint8_t array
+         * is only byte-aligned, so its address (and this check) depended on link layout. */
         static uint32_t overlay[384u * kPpuBufHeight];
         static uint32_t companion[4][384u * kPpuBufHeight];
         SrPpuObjAttributeCapture attributes = {0};

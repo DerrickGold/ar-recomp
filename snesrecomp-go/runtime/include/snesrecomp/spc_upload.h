@@ -6,6 +6,8 @@
 #ifndef SNESRECOMP_SPC_UPLOAD_H
 #define SNESRECOMP_SPC_UPLOAD_H
 
+#include "snesrecomp/game/compiled_entry.h"
+
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
@@ -53,11 +55,19 @@ typedef struct SrSpcUploadContext {
     uint16_t stop_pc[SR_SPC_UPLOAD_STOP_PC_MAX];
     uint8_t stop_pc_count;
     uint8_t reserved8[3];
+    /** Immutable wrapper facts for this synchronous upload. Zero entry_pc24
+     * means no compiled provenance was supplied by the legacy entry point.
+     * Available only when struct_size is at least the V3 size; legacy runtime
+     * entry points continue reporting the V2 extent. */
+    RecompCompiledEntry compiled_entry;
 } SrSpcUploadContext;
 
 #define SR_SPC_UPLOAD_CONTEXT_V2_SIZE                                    \
     ((uint32_t)(offsetof(SrSpcUploadContext, reserved8) +                 \
                 sizeof(((SrSpcUploadContext *)0)->reserved8)))
+#define SR_SPC_UPLOAD_CONTEXT_V3_SIZE                                    \
+    ((uint32_t)(offsetof(SrSpcUploadContext, compiled_entry) +             \
+                sizeof(((SrSpcUploadContext *)0)->compiled_entry)))
 
 /**
  * @brief Parses an IPL block stream into ARAM.

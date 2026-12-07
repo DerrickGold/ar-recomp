@@ -946,7 +946,8 @@ static bool apply_spc_upload_control(
     return true;
 }
 
-static bool upload_spc_image(CpuState *cpu, bool update_result) {
+static bool upload_spc_image(CpuState *cpu, bool update_result,
+                             const RecompCompiledEntry *source) {
     uint32 source24;
     size_t source_offset;
     SrSpcUploadResult parsed;
@@ -967,7 +968,9 @@ static bool upload_spc_image(CpuState *cpu, bool update_result) {
 
     RtlApuLock();
     memset(&upload, 0, sizeof(upload));
-    upload.struct_size = SR_SPC_UPLOAD_CONTEXT_V2_SIZE;
+    upload.struct_size = source != NULL ? SR_SPC_UPLOAD_CONTEXT_V3_SIZE :
+                                         SR_SPC_UPLOAD_CONTEXT_V2_SIZE;
+    if (source != NULL) upload.compiled_entry = *source;
     upload.rom_data = g_rom;
     upload.apu_ram = g_snes->apu->ram;
     upload.rom_byte_size = rom_size();
@@ -1076,7 +1079,7 @@ static bool upload_spc_image(CpuState *cpu, bool update_result) {
 }
 
 bool RtlUploadSpcImageFromDp(CpuState *cpu) {
-    bool success = upload_spc_image(cpu, false);
+    bool success = upload_spc_image(cpu, false, NULL);
     int pop = g_rtl_game_audio != NULL &&
                       g_rtl_game_audio->spc_upload_stack_pop != NULL ?
                   g_rtl_game_audio->spc_upload_stack_pop(cpu) : 0;
@@ -1084,8 +1087,20 @@ bool RtlUploadSpcImageFromDp(CpuState *cpu) {
     return success;
 }
 
+bool RtlUploadSpcImageFromEntry(CpuState *cpu, RecompCompiledEntry source,
+                              unsigned return_bytes) {
+    enum { kAddress24Mask = 0xffffffu, kByteMode = 1 };
+    if (source.entry_pc24 == 0u || source.entry_pc24 > kAddress24Mask ||
+        source.compiled_m > kByteMode || source.compiled_x > kByteMode ||
+        (return_bytes != RTL_SPC_UPLOAD_RETURN_SHORT &&
+         return_bytes != RTL_SPC_UPLOAD_RETURN_LONG)) return false;
+    const bool success = upload_spc_image(cpu, false, &source);
+    if (cpu != NULL) cpu->S = (uint16)(cpu->S + return_bytes);
+    return success;
+}
+
 bool RtlHandleSpcUpload(CpuState *cpu) {
-    return upload_spc_image(cpu, true);
+    return upload_spc_image(cpu, true, NULL);
 }
 
 void RtlRenderAudio(int16 *audio_buffer, int samples, int channels) {

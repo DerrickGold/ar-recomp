@@ -3,6 +3,7 @@
 
 #include "snesrecomp/game/apu_sync.h"
 #include "snesrecomp/game/types.h"
+#include "snesrecomp/game/generated_support.h"
 
 #include <stddef.h>
 #include <string.h>
@@ -93,6 +94,16 @@ void RtlFinishSynchronousApuTransfer(void);
 uint64_t RtlApuCycleCount(void);
 void RtlSetApuCatchupSuppressed(bool suppressed);
 bool RtlUploadSpcImageFromDp(CpuState *cpu);
+/** Physical return bytes consumed by a verified SPC replacement stub. */
+enum {
+    RTL_SPC_UPLOAD_RETURN_SHORT = 2,
+    RTL_SPC_UPLOAD_RETURN_LONG = 3
+};
+/** Upload with immutable wrapper provenance and an explicit physical return.
+ * Applies the return bytes even when the upload fails. Malformed provenance
+ * or a return value outside the two conventions rejects without mutation. */
+bool RtlUploadSpcImageFromEntry(CpuState *cpu, RecompCompiledEntry source,
+                              unsigned return_bytes);
 bool RtlHandleSpcUpload(CpuState *cpu);
 
 enum { kSaveLoad_Save = 1, kSaveLoad_Load = 2 };

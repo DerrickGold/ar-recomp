@@ -120,7 +120,7 @@ then verify each shape before adding it.
 
 Replaces the function at a 16-bit PC with a project-provided C function.
 
-### `hle_func_if PC C_FUNCTION C_PREDICATE [source [family=NAME]]`
+### `hle_func_if PC C_FUNCTION C_PREDICATE [source [family=NAME|entry=standalone]]`
 
 Calls the project-provided C function only when the predicate returns true for
 the live `CpuState`; otherwise the decoded native body executes. The predicate
@@ -129,7 +129,8 @@ domains that still need an exact native fallback.
 
 The optional final `source` qualifier changes both hook signatures from
 `(CpuState *cpu)` to `(CpuState *cpu, RecompCompiledEntry source)`. Include
-`snesrecomp/game/generated_support.h` for the value type. Its `entry_pc24`,
+`snesrecomp/game/compiled_entry.h` for the value type (`generated_support.h`
+also provides it). Its `entry_pc24`,
 `compiled_m` and `compiled_x` are constant facts about this generated wrapper,
 independent of the live CPU widths, current instruction PC or diagnostic name.
 A child or tail entering another wrapper receives that wrapper's own facts.
@@ -140,8 +141,44 @@ For example:
 hle_func_if 8123 HostFoo HostFooEnabled source
 ```
 
-Hooks without the qualifier retain the one-argument ABI. Other qualifiers are
-errors; source-aware mode is recorded in JSON only when enabled.
+Hooks without the qualifier retain the one-argument ABI. Source-aware mode is
+recorded in JSON only when enabled.
+
+The default policy intercepts the whole entry: incoming decoded edges must enter
+its wrapper. The explicit `source entry=standalone` policy instead guards only
+an already declared standalone wrapper:
+
+```text
+func Suffix 8123 entry_mx:0,0
+hle_func_if 8123 Hook Admit source entry=standalone
+```
+
+Exactly one explicit `func` at that PC must appear in the same cfg, before or
+after the hook. A `name`, auto-promotion, discovery or hook alone does not declare
+it. Its width, end, exit, stack and tail options remain authoritative. Repeated
+or conflicting standalone declarations and same-PC `hle_func`, `hle_spc_upload`
+or `hle_dispatch` replacements are errors. The qualifiers must appear exactly
+as `source entry=standalone`; other entry values, missing/repeated/reordered
+qualifiers and mixtures with `family=NAME` are errors.
+
+Standalone refusal executes the authentic decoded fallback. Admission uses the
+same immutable compiled tuple, predicate, hook and pop/finish return envelope
+as ordinary source-aware hooks. Inherited inline regions retain their original
+instructions, blocks, producer/callback context, physical returns and supplied
+return ownership, without a new activation, hook, frame, tail or width dispatch.
+Live M/X, S, host-return hints and diagnostic names do not define compiled entry
+identity. Existing sibling, end, resume, width and successor rules still apply;
+the qualifier creates no root or demanded variant.
+
+This guard remains an authored ownership and native-return/body-override safety
+barrier. Omitting its hard predecessor interception never permits raw-ROM helper
+mining, sharing or pruning to erase the standalone guard. Its obligation identity
+adds `:entry=standalone`, and JSON records `standalone_entry` only when true.
+Direct `EmitBank` callers must supply the existing root and must not also list it
+in `Decode.HLEEntryPCs`; that contradictory policy is rejected. A direct
+`EmitFunction` call declares its root but still requires Function, Predicate and
+SourceAware and rejects family or competing replacements. All existing syntax,
+ABI, default interception and omitted-false JSON remain unchanged.
 
 #### Native families
 
@@ -204,9 +241,14 @@ not pop generated frames, repair the stack or call wrapper epilogue helpers.
 
 Routes a dispatch site to a project-provided C function.
 
-### `hle_spc_upload PC`
+### `hle_spc_upload PC [short|long]`
 
-Marks a verified SPC upload routine for the bundled upload HLE path.
+Marks a verified SPC upload routine for the bundled upload HLE path. The
+optional `short` (RTS) or `long` (RTL) convention records the routine's physical
+return: the stub passes immutable compiled entry facts to the upload context and
+consumes two or three return bytes after the upload, including on upload failure.
+Verify the convention against the native routine and its callers. The original
+one-argument form retains the legacy upload API and game stack-pop callback.
 
 ### `cop_dispatch C_FUNCTION`
 

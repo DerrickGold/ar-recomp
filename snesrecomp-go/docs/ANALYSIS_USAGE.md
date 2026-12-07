@@ -78,6 +78,37 @@ diagnostics, and game replays. Use the block-local option on its own for this
 comparison. The experimental global inference flag takes precedence when both
 are enabled.
 
+## Inventorying code regions before paging
+
+`v2regen regen --region-report FILE` writes an optional JSON report from the
+lowered IR. The report has per-variant basic blocks, local loop components,
+known cross-entry references, and opaque boundaries. It also reports cyclic
+groups of guest entries and matching typed-IR shapes at distinct addresses.
+These matches are candidates for code sharing. Outlining still requires proof
+of entry, exit, and guest-PC-sensitive behavior.
+
+Use repeated `--region-root GROUP=BB:AAAA` to walk from known entry points and
+inventory the overlap between groups. For a conditional view of an external
+table dispatch, repeat `--region-dispatch GROUP=SITE,TARGET` with the targets
+assumed for that group. Assume an entire table when no condition is supplied.
+The report records unused assumptions, missing entry points, and opaque calls
+or exits. Root and target inputs are guest ROM addresses. A port can use a
+mode or scene table to choose these inputs.
+
+The group graph uses guest entry addresses and admits the linked variants at
+each reached address. The local CFG retains M/X. The report can overestimate
+paths through decoded branches and can miss targets of open runtime transfers.
+An IR loop's entries are relative to its containing routine. Compare the
+result with replay coverage and linker sizes before choosing overlay contents.
+
+```sh
+v2regen regen --rom game.sfc --cfg-dir recomp --out-dir build/gen \
+  --region-report build/regions.json
+```
+
+The report requires whole-ROM regeneration and is independent of
+`--compact-code`. It makes no changes to generated C or the runtime.
+
 ## Reducing repeated generated code
 
 Use `--compact-code` with either `v2regen regen` or `snesbuild regen` to
@@ -120,8 +151,11 @@ gameplay replays, then regenerate with the same `--compact-code` flag. The
 listed blocks retain native execution. The emitter can store eligible
 straight-line runs from other blocks as shared read-only instruction and
 operand records, including simple instructions that would otherwise be inlined.
-A shared executor applies those records in order and records the original
-guest block PC. Native code still owns branches, calls and returns. Instructions
+A shared executor applies those records in order and checks the watchdog at
+block entry. The call site supplies the guest PC to tracing, so records can
+share bytes across addresses. The generator sizes each operand slot by the
+values it carries and pools exact records and suffixes. Native code owns
+branches, calls and returns. Instructions
 with multiple unsequenced indirect bus reads retain their original emission.
 
 Packing adds runtime dispatch work in blocks that the profile missed.
@@ -130,9 +164,10 @@ the profile coverage. Without the optional profile, compact mode uses its
 native sharing passes. Authored call-width overrides retain precedence, and
 the runtime entry registry still exposes its usual variants.
 
-The flag also enables `--share-return-blocks`, `--outline-function-entry`,
-and `--prune-proven-call-mx`. These remain available individually for
-comparison. Compact helpers are shared across banks, so this flag requires
+The flag enables shared return blocks, outlined entries and paired-tail
+transfers, block-local call-width pruning, and the sharing passes described
+below. A follow-up sharing pass checks the rewritten banks and helpers for
+new matches. Compact helpers are shared across banks, so this flag requires
 full regeneration. Include the generated `compact_v2.c` in the build along
 with the generated bank units. Regenerating the full project with the flag
 disabled removes the compact support files.
@@ -145,7 +180,7 @@ inlined code for helper calls and read-only operands.
 Put a JSON string containing `"shipping"` in `compact-code.json` in the
 configuration directory to select the shipping profile with `--compact-code`.
 The same configuration can still generate a regular build with the flag off.
-The profile outlines paired tails, removes entry and call-site diagnostics
+The profile removes entry and call-site diagnostics
 and specializes transfers whose complete 8-bit or 16-bit address range
 resolves to WRAM. It retains guest return addresses, dispatch entries and
 hard missing-width guards.
@@ -159,15 +194,46 @@ events. The shipping runtime rejects memory subscriptions that could observe
 WRAM. Projects that rely on these capabilities can use compact mode without
 the profile file.
 
-### Additional opt-in size passes
+### Sharing across routines and banks
+
+When a region appears in more than one routine, compact mode joins
+identical guest states and decoded successors across the ROM and checks the
+emitted blocks for exact equality. The original entry labels keep their
+activation, and exits can resume at the owning routine's local labels.
+This requires matching existing block boundaries. The `--region-report`
+field `interior_landings` ranks additional candidates where the same guest
+state starts a block in one owner and sits inside a block in another.
+Its incoming-site counts describe decoded edges.
+
+Compact mode stores closed, nonterminal indexed dispatches as tables of the
+existing live-M/X routes. Exact four-slot vectors can borrow the corresponding
+slots from the runtime registry. A shared helper runs the original guest stack setup, index calculation,
+bounds check, and target call. The calling function owns its continuation and
+handles parked and owned-unwind returns. Open transfers, absolute pointer
+dispatches, and fixed-width terminal dispatches retain their existing lowering.
+The pass keeps the usual M/X entry demands and safety guards.
+
+Compact mode also shares closed routines across guest entry addresses.
+The generator plans matches from
+typed IR and verifies that the emitted bodies agree after relocating trace
+and return PCs. A second match can carry varying typed operands in a compact
+record. Every public entry keeps its original guest PC, M/X, and dispatch
+identity. Routines with opaque exits, calls, or native replacements retain
+their ordinary lowering. `--region-report` emits analysis independently of sharing.
 
 Use `--ship-hooks` with compact generation to omit optional RTS dispatch
 diagnostics. The live-width check and normal return fallback remain active.
 
-Use `--outline-tail-transfers` with compact generation to share paired-tail
-transfer code. The regeneration log counts the candidate sites. The runtime
-uses the inherited return frame and samples the live program bank at the same
-point as inline emission. Compare size and cadence on the target.
+The earlier `--share-intersections`, `--share-resolved-dispatch`,
+`--share-ir-routines`, and `--outline-tail-transfers` switches remain accepted
+with `--compact-code`. Counted BRK runs retain the trace PC, watchdog check,
+and hook call at each guest instruction.
+
+Matching conditional branches can share their private fall-through work
+across routines. The helper preserves each guest trace PC and watchdog check.
+The caller keeps both exit labels. The pass skips branches with too little
+guest work to justify a helper call, and it keeps each M/X entry available
+to runtime dispatch.
 
 Use `--rdnmi-read-sites` to pass the guest instruction PC to the RDNMI callback
 for fixed-address reads that reach $4210. It works with compact and ordinary

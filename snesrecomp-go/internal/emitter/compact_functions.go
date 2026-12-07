@@ -12,6 +12,7 @@ type compactFunctionSite struct {
 	file, name, entry string
 	begin, end        int
 	body              string
+	operands          []string
 }
 
 var (
@@ -33,6 +34,21 @@ func ShareCompactFunctions(units map[string]string) (declarations, definitions s
 }
 
 func ShareCompactFunctionsWithOptions(units map[string]string, stripEntryNames bool) (declarations, definitions string) {
+	declarations, definitions, _ = ShareCompactIRFunctions(units, stripEntryNames, nil)
+	return
+}
+
+// CompactIRFunctionStats counts distinct native helpers and the entries they
+// serve when the pre-C routine graph and relocated C both match.
+type CompactIRFunctionStats struct {
+	Bodies, Entries int
+}
+
+func ShareCompactIRFunctions(units map[string]string, stripEntryNames bool, shapes CompactRoutineIndex) (declarations, definitions string, stats CompactIRFunctionStats) {
+	return make(CompactDefinitions).ShareIRFunctions(units, stripEntryNames, shapes)
+}
+
+func (known CompactDefinitions) ShareIRFunctions(units map[string]string, stripEntryNames bool, shapes CompactRoutineIndex) (declarations, definitions string, stats CompactIRFunctionStats) {
 	files := make([]string, 0, len(units))
 	for file := range units {
 		files = append(files, file)
@@ -40,7 +56,9 @@ func ShareCompactFunctionsWithOptions(units map[string]string, stripEntryNames b
 	sort.Strings(files)
 	index := make(map[string][]compactFunctionSite)
 	modeGroups := make(map[string][]compactFunctionSite)
-	var order, modeOrder []string
+	relocated := make(map[string][]compactFunctionSite)
+	templates := make(map[string][]compactFunctionSite)
+	var order, modeOrder, relocatedOrder, templateOrder []string
 	for _, file := range files {
 		source := units[file]
 		for _, match := range compactFunction.FindAllStringSubmatchIndex(source, -1) {
@@ -62,8 +80,33 @@ func ShareCompactFunctionsWithOptions(units map[string]string, stripEntryNames b
 			if len(index[key]) == 0 {
 				order = append(order, key)
 			}
-			site := compactFunctionSite{file, name, raw[entry[4]:entry[5]], match[1], match[1] + end + 1, body}
+			site := compactFunctionSite{
+				file: file, name: name, entry: raw[entry[4]:entry[5]], begin: match[1], end: match[1] + end + 1, body: body,
+			}
 			index[key] = append(index[key], site)
+			if shape := shapes[name]; shape.exact != "" {
+				if relative, ok := relocateCompactFunction(body, site.entry); ok {
+					key := shape.exact + "\n" + relative
+					if len(relocated[key]) == 0 {
+						relocatedOrder = append(relocatedOrder, key)
+					}
+					relocatedSite := site
+					relocatedSite.body = relative
+					relocated[key] = append(relocated[key], relocatedSite)
+					if shape.template != "" {
+						operandBody, operands := bindCompactRoutineOperands(relative)
+						if len(operands) > 0 {
+							key := shape.template + "\n" + operandBody
+							if len(templates[key]) == 0 {
+								templateOrder = append(templateOrder, key)
+							}
+							operandSite := relocatedSite
+							operandSite.body, operandSite.operands = operandBody, operands
+							templates[key] = append(templates[key], operandSite)
+						}
+					}
+				}
+			}
 			family := name[:len(name)-5] + "@" + raw[entry[6]:entry[7]]
 			if shape := compactModeShape(family, body); shape != "" {
 				if len(modeGroups[shape]) == 0 {
@@ -76,25 +119,50 @@ func ShareCompactFunctionsWithOptions(units map[string]string, stripEntryNames b
 	var header, support strings.Builder
 	edits := make(map[string][]compactEdit)
 	folded := make(map[string]bool)
-	write := func(name, body string, sites []compactFunctionSite) {
-		declaration := fmt.Sprintf("RecompReturn %s(CpuState *cpu, const char *owner_name, uint32 owner_entry)", name)
+	write := func(name, body string, sites []compactFunctionSite, preserveEntryPC bool, record string, fields []compactField) {
+		parameters := "CpuState *cpu, const char *owner_name, uint32 owner_entry"
 		if stripEntryNames {
-			declaration = fmt.Sprintf("RecompReturn %s(CpuState *cpu, uint32 owner_entry)", name)
+			parameters = "CpuState *cpu, uint32 owner_entry"
 			body = strings.ReplaceAll(body, "owner_name", `"(unnamed)"`)
 		}
-
-		fmt.Fprintf(&header, "%s;\n", declaration)
-		fmt.Fprintf(&support, "\nNOINLINE %s {\n%s}\n", declaration, body)
+		if len(fields) > 0 {
+			if known.add(record) {
+				fmt.Fprintf(&header, "typedef struct %s {\n", record)
+				for _, field := range fields {
+					fmt.Fprintf(&header, "    uint%d v%d;\n", field.width*8, field.slot)
+				}
+				fmt.Fprintf(&header, "} %s;\n", record)
+			}
+			parameters += ", const " + record + " *args"
+		}
+		if known.add(name) {
+			declaration := fmt.Sprintf("RecompReturn %s(%s)", name, parameters)
+			fmt.Fprintf(&header, "%s;\n", declaration)
+			fmt.Fprintf(&support, "\nNOINLINE %s {\n%s}\n", declaration, body)
+		}
 		for _, site := range sites {
-			call := fmt.Sprintf("  return %s(cpu, %q, %s);\n", name, site.name, site.entry)
+			arguments := fmt.Sprintf("cpu, %q, %s", site.name, site.entry)
 			if stripEntryNames {
 				word, err := strconv.ParseUint(strings.TrimSuffix(site.entry, "u"), 0, 32)
 				if err != nil {
 					panic(err) // compactEntry recognizes only hexadecimal words
 				}
-				call = fmt.Sprintf("  return %s(cpu, 0x%08Xu);\n", name, word&0x03000000)
+				if !preserveEntryPC {
+					word &= 0x03000000
+				}
+				arguments = fmt.Sprintf("cpu, 0x%08Xu", word)
 			}
 
+			var setup string
+			if len(fields) != 0 {
+				var values []string
+				for _, field := range fields {
+					values = append(values, site.operands[field.slot])
+				}
+				setup = fmt.Sprintf("  static const %s routine_args = {%s};\n", record, strings.Join(values, ", "))
+				arguments += ", &routine_args"
+			}
+			call := setup + fmt.Sprintf("  return %s(%s);\n", name, arguments)
 			edits[site.file] = append(edits[site.file], compactEdit{site.begin, site.end, call})
 			folded[site.name] = true
 		}
@@ -102,7 +170,44 @@ func ShareCompactFunctionsWithOptions(units map[string]string, stripEntryNames b
 	for _, key := range modeOrder {
 		sites := modeGroups[key]
 		if body, ok := mergeCompactModes(sites); ok {
-			write(compactBodyName("function", key+body), body, sites)
+			write(compactBodyName("function", key+body), body, sites, false, "", nil)
+		}
+	}
+	unfolded := func(candidates []compactFunctionSite) []compactFunctionSite {
+		var sites []compactFunctionSite
+		distinctEntries := make(map[string]bool)
+		for _, site := range candidates {
+			if !folded[site.name] {
+				sites = append(sites, site)
+				distinctEntries[site.entry[len(site.entry)-7:len(site.entry)-1]] = true
+			}
+		}
+		if len(distinctEntries) < 2 {
+			return nil
+		}
+		return sites
+	}
+	for _, key := range relocatedOrder {
+		if sites := unfolded(relocated[key]); len(sites) != 0 {
+			write(compactBodyName("ir_function", key), sites[0].body, sites, true, "", nil)
+			stats.Bodies++
+			stats.Entries += len(sites)
+		}
+	}
+	for _, key := range templateOrder {
+		sites := unfolded(templates[key])
+		if len(sites) == 0 {
+			continue
+		}
+		group := compactBlockGroup{body: sites[0].body}
+		for _, site := range sites {
+			group.sites = append(group.sites, compactSite{operands: site.operands})
+		}
+		record, fields, body := compactRecord(group)
+		if len(fields) != 0 {
+			write(compactBodyName("ir_template", key+body+record), body, sites, true, record, fields)
+			stats.Bodies++
+			stats.Entries += len(sites)
 		}
 	}
 	for _, key := range order {
@@ -113,11 +218,11 @@ func ShareCompactFunctionsWithOptions(units map[string]string, stripEntryNames b
 			}
 		}
 		if len(sites) >= 2 {
-			write(compactBodyName("function", key), sites[0].body, sites)
+			write(compactBodyName("function", key), sites[0].body, sites, false, "", nil)
 		}
 	}
 	applyCompactEdits(units, edits)
-	return header.String(), support.String()
+	return header.String(), support.String(), stats
 }
 
 func compactFunctionCallsKnown(body string) bool {

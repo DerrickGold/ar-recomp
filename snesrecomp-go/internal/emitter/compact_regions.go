@@ -49,6 +49,10 @@ func ShareCompactRegions(units map[string]string) (declarations, definitions str
 // closed-region pass. Source matching locates the already verified blocks
 // in their split unit after the whole-function and terminal-block passes.
 func ShareCompactFlowRegions(units map[string]string, flows CompactFlowIndex) (declarations, definitions string) {
+	return make(CompactDefinitions).ShareFlowRegions(units, flows)
+}
+
+func (known CompactDefinitions) ShareFlowRegions(units map[string]string, flows CompactFlowIndex) (declarations, definitions string) {
 	files := make([]string, 0, len(units))
 	for file := range units {
 		files = append(files, file)
@@ -95,7 +99,7 @@ func ShareCompactFlowRegions(units map[string]string, flows CompactFlowIndex) (d
 		if len(sites) < 2 {
 			continue
 		}
-		writeCompactRegion(group, sites, &h, &c, edits)
+		known.writeCompactRegion(group, sites, &h, &c, edits)
 		for _, site := range sites {
 			recordCompactRegion(used, site)
 		}
@@ -104,7 +108,7 @@ func ShareCompactFlowRegions(units map[string]string, flows CompactFlowIndex) (d
 	return h.String(), c.String()
 }
 
-func writeCompactRegion(group *compactRegionGroup, sites []compactRegionSite, h, c *strings.Builder, edits map[string][]compactEdit) {
+func (known CompactDefinitions) writeCompactRegion(group *compactRegionGroup, sites []compactRegionSite, h, c *strings.Builder, edits map[string][]compactEdit) {
 	prefix := "region"
 	if group.typed {
 		prefix = "flow"
@@ -116,17 +120,19 @@ func writeCompactRegion(group *compactRegionGroup, sites []compactRegionSite, h,
 		parameters = "uint32 entry_context, const char *owner_name, unsigned selector"
 	}
 	signature := fmt.Sprintf("RecompReturn %s(CpuState *cpu, %s)", name, parameters)
-	fmt.Fprintf(h, "%s;\n", signature)
-	fmt.Fprintf(c, "\nNOINLINE %s {\n", signature)
-	if multiple {
-		c.WriteString("    uint16 _entry_s = (uint16)entry_context;\n    uint8 _hrv = (uint8)(entry_context >> 16);\n    switch (selector) {\n")
-		for _, id := range sites[0].entries[1:] {
-			fmt.Fprintf(c, "    case %d: goto L_shared_%d;\n", id, id)
+	if known.add(name) {
+		fmt.Fprintf(h, "%s;\n", signature)
+		fmt.Fprintf(c, "\nNOINLINE %s {\n", signature)
+		if multiple {
+			c.WriteString("    uint16 _entry_s = (uint16)entry_context;\n    uint8 _hrv = (uint8)(entry_context >> 16);\n    switch (selector) {\n")
+			for _, id := range sites[0].entries[1:] {
+				fmt.Fprintf(c, "    case %d: goto L_shared_%d;\n", id, id)
+			}
+			c.WriteString("    default: goto L_shared_0;\n    }\n")
 		}
-		c.WriteString("    default: goto L_shared_0;\n    }\n")
+		c.WriteString(group.body)
+		c.WriteString("}\n")
 	}
-	c.WriteString(group.body)
-	c.WriteString("}\n")
 	for _, site := range sites {
 		for i, block := range site.blocks {
 			if i != 0 && !containsEntry(site.entries, i) {

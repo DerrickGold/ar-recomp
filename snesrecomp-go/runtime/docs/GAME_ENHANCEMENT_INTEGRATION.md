@@ -27,6 +27,7 @@ All supported integration headers are under `runtime/include/snesrecomp`:
 | `snesrecomp/game/cpu.h` | `CpuState` and the generated 65816 function ABI |
 | `snesrecomp/game/runtime.h` | Generated-code memory, register, frame, and audio entry points |
 | `snesrecomp/game/bootstrap.h` | Frontend runner lifecycle and `RtlGameModule` registration |
+| `snesrecomp/game/compiled_entry.h` | `RecompCompiledEntry`, the compiled wrapper facts passed to `source` HLE hooks and SPC upload contexts |
 | `snesrecomp/game/generated_support.h` | Watchdog, recompiled-call-stack, block-history, and tail-call support emitted C depends on |
 | `snesrecomp/game/snes_regs.h` | Stable SNES MMIO addresses used by decompiled/HLE game code |
 | `snesrecomp/game/apu_sync.h` | Generated-code APU synchronization constants and entry points |

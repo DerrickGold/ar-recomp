@@ -1,6 +1,7 @@
 #include "snesrecomp/game.h"
 #include "snesrecomp/game/apu_sync.h"
 #include "snesrecomp/game/bootstrap.h"
+#include "snesrecomp/game/compiled_entry.h"
 #include "snesrecomp/game/cpu.h"
 #include "snesrecomp/game/generated_support.h"
 #include "snesrecomp/game/required_symbols.h"

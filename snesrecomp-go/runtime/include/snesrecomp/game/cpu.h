@@ -490,6 +490,59 @@ RecompReturn cpu_dispatch_paired_tail_from(CpuState *cpu, uint32 pc24,
  * outside an active generated wrapper. Not for JSR/JSL calls or raw HLE bodies
  * lacking a generated prologue. */
 int cpu_hle_tailcall_request(uint32 pc24, uint32 source_pc24);
+/** Queue an actual native continuation from a conditional HLE wrapper.
+ * Inherits the wrapper's original S/return ownership, independently retaining
+ * the borrowed CPU's current live PB and host-return hint. The authored target
+ * selects the body; entry observers and native operations retain live transport.
+ * Neither pops nor dispatches;
+ * success requires immediate TAILCALL return. Returns zero unchanged for a null
+ * CPU or outside a generated wrapper. Not an ordinary JSR/JSL call. */
+int cpu_hle_native_continuation_request(CpuState *cpu, uint32 pc24,
+                                       uint32 source_pc24);
+/** Complete a prepared child through its actual generated continuation.
+ * entry_stack/inherited_hrv describe that child, independently of the borrowed
+ * CPU's current live PB/hint. Paired ownership uses the flat driver. Unpaired
+ * ownership dispatches one body and propagates its outward token before the
+ * prepared parent unwinds. No native call frame is pushed; the target's native
+ * return boundary consumes its real bytes and owns its generated pop. */
+RecompReturn cpu_dispatch_native_continuation_from(CpuState *cpu, uint32 pc24,
+    uint16 entry_stack, uint8 inherited_hrv, uint32 source_pc24);
+/** Queue a native continuation with a borrowed exact first body. The leaf must
+ * implement a native generated entry/return envelope at the authored pc24; it
+ * is independent of live M/X and does not change live CPU flags/bank/hint.
+ * Only the first exact target may use it. Later/mirrored targets use normal
+ * lookup. Lifetime extends through synchronous completion or outward dispatch.
+ * Inherits the issuing generated wrapper exactly like the ordinary request.
+ * A null CPU/leaf or absent generated owner returns zero without mutation.
+ * Success requires immediate TAILCALL so the issuing wrapper retires first. */
+int cpu_hle_native_continuation_leaf_request(CpuState *cpu, uint32 pc24,
+    RecompReturn (*leaf)(CpuState *cpu), uint32 source_pc24);
+/** Complete a prepared child through a borrowed exact first native body. Uses
+ * the existing paired driver, or one-body outward dispatch for inherited HRV0.
+ * Live transport and incoming ownership remain independent. No call frame or
+ * return bytes are synthesized. The leaf has the same entry/return contract
+ * and lifetime as the root request above. Null CPU/leaf returns NORMAL without
+ * mutation; this invalid invocation performs no child completion. */
+RecompReturn cpu_dispatch_native_continuation_leaf_from(CpuState *cpu, uint32 pc24,
+    RecompReturn (*leaf)(CpuState *cpu), uint16 entry_stack, uint8 inherited_hrv,
+    uint32 source_pc24);
+/** Queue an exact physical RTS/RTL footer from a conditional generated wrapper.
+ * Captures the wrapper's original S/HRV and independent live PB/HRV. After that
+ * wrapper retires, completion executes one selected body synchronously, keeping
+ * actual caller scopes alive until its physical return arbitrates ownership.
+ * Unlike a generic native continuation, this never adopts a surviving driver
+ * before the footer runs. Null CPU/leaf or absent owner fails unchanged. The
+ * caller must immediately return TAILCALL; only its wrapper may finish it. */
+int cpu_hle_physical_footer_request(CpuState *cpu, uint32 pc24,
+    RecompReturn (*footer)(CpuState *cpu), uint32 source_pc24);
+/** Complete a prepared physical footer with captured ownership and independent
+ * live transport. Executes exactly one selected body; its real return decides
+ * ordinary, owned-unwind, skip or outward control before the caller unwinds.
+ * No hardware frame/return bytes are synthesized. Null CPU/footer returns NORMAL
+ * unchanged. This is not a generic branch/continuation adoption API. */
+RecompReturn cpu_dispatch_physical_footer_from(CpuState *cpu, uint32 pc24,
+    RecompReturn (*footer)(CpuState *cpu), uint16 entry_stack, uint8 inherited_hrv,
+    uint32 source_pc24);
 /* Synchronous, balanced RTS leaf call from a game-owned HLE controller.
  * Creates a paired two-byte call frame and return scope; the continuation is
  * an ownership/diagnostic label, not a synthesized instruction or resume PC.

@@ -25,6 +25,7 @@ type FunctionOptions struct {
 	ExcludeRanges        [][2]uint16
 	TailCallPC           *uint16
 	TailCallTarget       string
+	SPCUploadReturn      config.SPCUploadReturn
 	HLESPCUpload         bool
 	HLEFunction          string
 	HLEFunctionIf        config.HLEFunctionIf
@@ -38,6 +39,8 @@ type FunctionOptions struct {
 	ShipHooks            bool
 	ShareReturnBlocks    bool
 	OutlineFunctionEntry bool
+	InventoryRegions     bool
+	ShareIRRoutines      bool
 	// ParkClosedWaits opts into the runner's non-returning WAI contract.
 	ParkClosedWaits   bool
 	RegionBody        *RegionBodyOptions
@@ -97,6 +100,8 @@ type FunctionResult struct {
 	DispatchTargetsSuppressed []decoder.DispatchTargetSuppressed
 	UnresolvedIndirects       []decoder.UnresolvedIndirect
 	RegionCallsEmitted        int
+	RegionInventory           *RegionInventory
+	ClosedRoutineShape        compactRoutineShape
 	compactFlowRegions        []compactIRRegion
 	returnBlockFunction       string
 	returnBlocks              []returnBlock
@@ -269,6 +274,23 @@ func EmitFunction(image rom.Image, bank byte, start uint16, entryM, entryX uint8
 	}
 	name := fmt.Sprintf("%s_M%dX%d", baseName, entryM&1, entryX&1)
 	entryPC := decoder.Address24(bank, start)
+	if options.HLEFunctionIf.StandaloneEntry {
+		hook := options.HLEFunctionIf
+		if hook.Function == "" || hook.Predicate == "" || !hook.SourceAware {
+			return nil, fmt.Errorf("%s standalone entry requires Function, Predicate and SourceAware", name)
+		}
+		if hook.Family != "" {
+			return nil, fmt.Errorf("%s standalone entry cannot have a native family", name)
+		}
+		_, dispatch := options.HLEDispatch[start]
+		_, decodeDispatch := options.Decode.HLEDispatch[start]
+		if options.HLEFunction != "" || options.HLESPCUpload || dispatch || decodeDispatch {
+			return nil, fmt.Errorf("%s standalone entry conflicts with an unconditional, SPC or instruction-site HLE replacement", name)
+		}
+		if _, intercepted := options.Decode.HLEEntryPCs[start]; intercepted {
+			return nil, fmt.Errorf("%s standalone entry conflicts with Decode.HLEEntryPCs", name)
+		}
+	}
 	if options.RegionBody != nil && options.RegionWrapper != nil {
 		return nil, fmt.Errorf("%s cannot be both a resumable-region body and wrapper", name)
 	}
@@ -280,7 +302,10 @@ func EmitFunction(image rom.Image, bank byte, start uint16, entryM, entryX uint8
 		return nil, err
 	}
 	if options.HLESPCUpload {
-		return &FunctionResult{Source: emitSPCStub(name, baseName, entryPC)}, nil
+		if options.SPCUploadReturn != "" && options.SPCUploadReturn != config.SPCUploadReturnShort && options.SPCUploadReturn != config.SPCUploadReturnLong {
+			return nil, fmt.Errorf("invalid SPC upload return convention %q", options.SPCUploadReturn)
+		}
+		return &FunctionResult{Source: emitSPCStub(name, baseName, entryPC, entryM, entryX, options.SPCUploadReturn)}, nil
 	}
 	decodeOptions := options.Decode
 	decodeOptions.End = options.End
@@ -365,12 +390,28 @@ func EmitFunction(image rom.Image, bank byte, start uint16, entryM, entryX uint8
 	} else {
 		context.CurrentExitM, context.CurrentExitX = nil, nil
 	}
+	planSharing := context.Compact != nil && options.OutlineFunctionEntry && result.GarbageBRK == nil &&
+		options.RegionBody == nil && options.RegionWrapper == nil &&
+		options.HLEFunction == "" && options.HLEFunctionIf.Function == ""
+	inventory := options.InventoryRegions && options.HLEFunction == "" && options.RegionWrapper == nil
 	var flow ir.RoutineFlow
 	var flowRegions []compactIRPlan
-	if context.Compact != nil && options.OutlineFunctionEntry && result.GarbageBRK == nil &&
+	shareRoutine := options.ShareIRRoutines && result.GarbageBRK == nil &&
 		options.RegionBody == nil && options.RegionWrapper == nil &&
-		options.HLEFunction == "" && options.HLEFunctionIf.Function == "" {
+		options.HLEFunction == "" && options.HLEFunctionIf.Function == "" && options.TailCallPC == nil
+	if planSharing || inventory || shareRoutine {
 		flow = lowerFlow(order, controlFlow, lowered, shuttles)
+	}
+	if inventory {
+		result.RegionInventory = inventoryRegions(flow, order, controlFlow, options.HLEFunctionIf.Function != "" || options.TailCallPC != nil)
+	}
+	if shareRoutine {
+		result.ClosedRoutineShape.exact = ir.ClosedRoutineFingerprint(flow)
+		if result.ClosedRoutineShape.exact != "" {
+			result.ClosedRoutineShape.template = ir.ClosedRoutineTemplateFingerprint(flow)
+		}
+	}
+	if planSharing {
 		flowRegions = planCompactIRRegions(flow, order)
 	}
 	blockLines := make(map[decoder.DecodeKey][]string, len(order))
@@ -620,6 +661,9 @@ func EmitFunction(image rom.Image, bank byte, start uint16, entryM, entryX uint8
 		result.compactFlowRegions = verifyCompactIRRegions(flowRegions, flow, order, blockLines)
 	}
 
+	if planSharing {
+		order = compactBreakRuns(flow, order, blockLines)
+	}
 	decodedBody := emitDecodedBody(order, blockLines)
 	switch {
 	case options.RegionBody != nil:
@@ -745,9 +789,7 @@ func emitFunctionEntry(name string, entryPC uint32, entryM, entryX uint8, option
 		}
 		source = append(source,
 			"  uint8 _hrv = cpu->host_return_valid;",
-			"  if (cpu_take_tailcall_return_context(&_entry_s, &_hrv)) {",
-			"    cpu->host_return_valid = _hrv;",
-			"  }",
+			"  (void)cpu_take_tailcall_entry_context(cpu, &_entry_s, &_hrv);",
 			"  (void)_entry_s;  /* used by trampoline balance check */",
 			"  (void)_hrv;",
 			"  if (g_recomp_stack_top >= 1) { g_cpu_entry_s[g_recomp_stack_top - 1] = _entry_s; g_cpu_entry_hrv[g_recomp_stack_top - 1] = _hrv; }",
@@ -846,7 +888,7 @@ func emitDecodedBody(order []decoder.DecodeKey, blockLines map[decoder.DecodeKey
 
 func emitBlockStatements(key decoder.DecodeKey, lines []string) []string {
 	var statements []string
-	if len(lines) == 0 || !strings.HasPrefix(lines[0], "sr_compact_run_block(cpu, ") {
+	if len(lines) == 0 || !(strings.HasPrefix(lines[0], "sr_compact_run_block(cpu, ") || strings.HasPrefix(lines[0], "for (uint32 _brk_pc = ")) {
 		statements = []string{fmt.Sprintf("    cpu_trace_block(cpu, 0x%06X);", key.PC&0xffffff), "    WatchdogCheck();"}
 	}
 	for _, line := range lines {
@@ -1138,8 +1180,18 @@ func emitRTSDispatchGuard(instruction *cpu65816.Instruction, local map[decoder.D
 	)
 }
 
-func emitSPCStub(name, baseName string, pc uint32) string {
-	return fmt.Sprintf("RecompReturn %s(CpuState *cpu) {\n  extern const char *g_last_recomp_func;\n  extern bool RtlUploadSpcImageFromDp(CpuState *cpu);\n  g_last_recomp_func = \"%s\";\n  RecompStackPush(\"%s\");\n  cpu_dbg_funcname(\"%s\");\n  cpu_trace_func_entry(cpu, 0x%06X, \"%s\");\n  cpu_trace_block(cpu, 0x%06X);\n  WatchdogCheck();\n  if (!RtlUploadSpcImageFromDp(cpu)) {\n    fprintf(stderr, \"[apu] %s HLE upload failed\\n\");\n  }\n  RecompStackPop();\n  return RECOMP_RETURN_NORMAL;\n}\n", name, name, name, name, pc, name, pc, baseName)
+func emitSPCStub(name, baseName string, pc uint32, m, x uint8, convention config.SPCUploadReturn) string {
+	declaration := "  extern bool RtlUploadSpcImageFromDp(CpuState *cpu);\n"
+	call := "RtlUploadSpcImageFromDp(cpu)"
+	if convention != "" {
+		returnBytes := 2
+		if convention == config.SPCUploadReturnLong {
+			returnBytes = 3
+		}
+		declaration = fmt.Sprintf("  const RecompCompiledEntry _compiled_entry = {0x%06Xu, %d, %d};\n  extern bool RtlUploadSpcImageFromEntry(CpuState *cpu, RecompCompiledEntry source, unsigned return_bytes);\n", pc, m&1, x&1)
+		call = fmt.Sprintf("RtlUploadSpcImageFromEntry(cpu, _compiled_entry, %du)", returnBytes)
+	}
+	return fmt.Sprintf("RecompReturn %s(CpuState *cpu) {\n  extern const char *g_last_recomp_func;\n%s  g_last_recomp_func = \"%s\";\n  RecompStackPush(\"%s\");\n  cpu_dbg_funcname(\"%s\");\n  cpu_trace_func_entry(cpu, 0x%06X, \"%s\");\n  cpu_trace_block(cpu, 0x%06X);\n  WatchdogCheck();\n  if (!%s) {\n    fprintf(stderr, \"[apu] %s HLE upload failed\\n\");\n  }\n  RecompStackPop();\n  return RECOMP_RETURN_NORMAL;\n}\n", name, declaration, name, name, name, pc, name, pc, call, baseName)
 }
 
 func emitHLEStub(name, helper string, pc uint32) string {

@@ -8,13 +8,20 @@ import (
 	"github.com/DerrickGold/snesrecomp-go/internal/ir"
 )
 
+// DispatchRow describes the published slots at one guest entry point.
+type DispatchRow struct {
+	Address uint32
+	Name    string
+	Slots   [4]string
+}
+
 type compactRoute struct {
 	address uint32
 	slots   [4]string
 	missing [4]string
 }
 
-func (context *Context) compactCall(op ir.Call, address uint32, baseName string) []string {
+func (context *Context) compactCallRoute(address uint32, baseName string) string {
 	route := compactRoute{address: address}
 	survivors := context.variantsAt(address)
 	for i, pair := range allVariants {
@@ -29,6 +36,11 @@ func (context *Context) compactCall(op ir.Call, address uint32, baseName string)
 	context.Compact.mu.Lock()
 	context.Compact.routes[name] = route
 	context.Compact.mu.Unlock()
+	return name
+}
+
+func (context *Context) compactCall(op ir.Call, address uint32, baseName string) []string {
+	name := context.compactCallRoute(address, baseName)
 	packed := *op.SourcePC&0xffffff | uint32(op.EntryM&1)<<24 | uint32(op.EntryX&1)<<25
 	caller := fmt.Sprintf("%q", context.CurrentName)
 	if context.StripEntryNames {
@@ -48,7 +60,7 @@ func (context *Context) compactCall(op ir.Call, address uint32, baseName string)
 	}
 }
 
-func (catalog *CompactCatalog) writeCompactRoutes(h, c *strings.Builder, used map[string]bool) {
+func (catalog *CompactCatalog) writeCompactRoutes(h, c *strings.Builder, used map[string]bool, registry []DispatchRow) {
 	routes := make(map[string]compactRoute)
 	for name, route := range catalog.routes {
 		if used == nil || used[name] {
@@ -58,7 +70,13 @@ func (catalog *CompactCatalog) writeCompactRoutes(h, c *strings.Builder, used ma
 	if len(routes) == 0 {
 		return
 	}
-	h.WriteString(`
+	registryIndex := make(map[[4]string]int, len(registry))
+	for i, row := range registry {
+		if _, exists := registryIndex[row.Slots]; !exists {
+			registryIndex[row.Slots] = i
+		}
+	}
+	layout := `
 typedef RecompReturn (*SrCompactCallee)(CpuState *cpu);
 typedef struct SrCompactRoute {
     uint32 address;
@@ -70,7 +88,11 @@ typedef struct SrCompactCallSite {
     uint32 pc_flags;
 } SrCompactCallSite;
 int sr_compact_call(CpuState *cpu, uint16 entry_s, const char *caller, const SrCompactCallSite *site);
-`)
+`
+	if len(registryIndex) != 0 {
+		layout = strings.Replace(layout, "SrCompactCallee slots[4];", "const SrCompactCallee *slots;", 1)
+	}
+	h.WriteString(layout)
 	c.WriteString(`
 NOINLINE int sr_compact_call(CpuState *cpu, uint16 entry_s, const char *caller, const SrCompactCallSite *site) {
     const SrCompactRoute *route = site->route;
@@ -128,7 +150,13 @@ NOINLINE int sr_compact_call(CpuState *cpu, uint16 entry_s, const char *caller, 
 		if missingName != "NULL" {
 			fmt.Fprintf(c, "static const char *const %s[4] = {%s};\n", missingName, strings.Join(missing[:], ", "))
 		}
-		fmt.Fprintf(c, "const SrCompactRoute %s = {0x%06xu, {%s}, %s};\n",
-			name, route.address, strings.Join(slots[:], ", "), missingName)
+		vector := "{" + strings.Join(slots[:], ", ") + "}"
+		if index, found := registryIndex[route.slots]; found {
+			vector = fmt.Sprintf("g_dispatch_table[%d].variant", index)
+		} else if len(registryIndex) != 0 {
+			fmt.Fprintf(c, "static const SrCompactCallee %s_slots[4] = %s;\n", name, vector)
+			vector = name + "_slots"
+		}
+		fmt.Fprintf(c, "const SrCompactRoute %s = {0x%06xu, %s, %s};\n", name, route.address, vector, missingName)
 	}
 }

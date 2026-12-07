@@ -80,15 +80,16 @@ func TestCompactModeOutputAndCleanup(t *testing.T) {
 	profiled := read("bank00_v2.c")
 	if !bytes.Contains(profiled, []byte("cpu_trace_block(cpu, 0x008000)")) ||
 		!bytes.Contains(profiled, []byte("sr_compact_run_block(cpu, sr_compact_sequence_")) ||
+		!bytes.Contains(profiled, []byte(", 0x008010u);")) ||
 		bytes.Contains(profiled, []byte("cpu_trace_block(cpu, 0x008010)")) {
 		t.Fatalf("expected native hot block and packed cold block:\n%s", profiled)
 	}
 	packed := read(codegen.CompactSource)
-	if !bytes.Contains(packed, []byte("0x01,0x10,0x80,0x00,")) ||
+	if !bytes.Contains(packed, []byte("const uint8 sr_compact_run_data[7]")) ||
 		!bytes.Contains(packed, []byte("0xa5,")) ||
 		!bytes.Contains(packed, []byte("0x3f,")) ||
-		!bytes.Contains(packed, []byte("cpu_trace_block(cpu, pc);\n            WatchdogCheck();")) {
-		t.Fatalf("packed block lost its guest PC, operands or history update:\n%s", packed)
+		!bytes.Contains(packed, []byte("case 1: WatchdogCheck();")) {
+		t.Fatalf("packed block lost its operands or watchdog record:\n%s", packed)
 	}
 	if !bytes.Equal(dispatchWithCold, read("dispatch_v2.c")) {
 		t.Fatal("profiled compact mode changed the registry")

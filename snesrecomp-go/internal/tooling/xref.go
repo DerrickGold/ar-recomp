@@ -9,13 +9,17 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
 
 	"github.com/DerrickGold/snesrecomp-go/internal/analysis"
+	"github.com/DerrickGold/snesrecomp-go/internal/config"
 	"github.com/DerrickGold/snesrecomp-go/internal/cpu65816"
+	"github.com/DerrickGold/snesrecomp-go/internal/decoder"
+	"github.com/DerrickGold/snesrecomp-go/internal/emitter"
 	romimage "github.com/DerrickGold/snesrecomp-go/internal/rom"
 )
 
-const xrefReportVersion = 2
+const xrefReportVersion = 3
 
 type XrefOptions struct {
 	ROMPath               string
@@ -73,6 +77,12 @@ type XrefReference struct {
 	LiveMX           analysis.MXState `json:"live_mx"`
 	FunctionEntries  []uint32         `json:"function_entries"`
 	Reachability     string           `json:"reachability"`
+	// InHookedBody is set when any owner in FunctionEntries is an HLE hook
+	// entry: the site is ROM code a native hook may replace at run time. The
+	// site is kept, because the ROM body still runs when a conditional hook
+	// declines and decomp work needs every original caller.
+	InHookedBody bool     `json:"in_hooked_body"`
+	HookedOwners []uint32 `json:"hooked_owners,omitempty"`
 }
 
 type XrefReport struct {
@@ -150,12 +160,13 @@ func BuildXref(options XrefOptions) (XrefReport, error) {
 		return XrefReport{}, err
 	}
 	regions := collectShadowDataRegions(banks)
-	results, stats, err := discoverShadowDecodeResults(
+	results, stats, err := discoverXrefDecodeResults(
 		image, banks, regions, collectShadowExitMX(banks), options.Jobs)
 	if err != nil {
 		return XrefReport{}, err
 	}
 	references, issues := collectXrefReferences(image, results, options.Query, options.QueryEnd, accessFilter, options.IncludeWRAMMirrors)
+	markXrefHookedOwners(references, banks)
 	rawWords := collectXrefRawWords(image, options.Query, options.QueryEnd, options.OnlyBank, options.IncludeRawWords, options.IncludeTargetMinusOne)
 	hash := sha256.Sum256(image)
 	uniquePCs := make(map[uint32]struct{})
@@ -174,6 +185,8 @@ func BuildXref(options XrefOptions) (XrefReport, error) {
 		References: references, RawWords: rawWords, DecodeIssues: issues,
 		Limitations: []string{
 			"references are limited to configuration- or static-call-rooted decoded instruction boundaries",
+			"authored dispatch declarations (indirect_dispatch, rts_dispatch) are decode facts here, as in regen; automatically discovered dispatch helpers and stored-target roots are not",
+			"in_hooked_body marks sites decoded inside a routine whose entry is an HLE hook (hle_func, hle_func_if, hle_spc_upload); the ROM body is still reported",
 			"raw word evidence scans every byte offset and does not imply code/data ownership or reachability",
 			"direct-page operands are offsets from live D; absolute data operands are relative to live DB unless the resolution says otherwise",
 			"indexed references identify a base operand, not a proven runtime effective address",
@@ -190,7 +203,154 @@ type xrefReferenceKey struct {
 	resolution  string
 }
 
-func collectXrefReferences(image romimage.Image, results []shadowDecodeResult, query XrefQuery, queryEnd *XrefQuery, accessFilter string, includeWRAMMirrors bool) ([]XrefReference, []ShadowDecodeIssue) {
+// xrefDecodeResult is one decoded root variant of the configured program.
+type xrefDecodeResult struct {
+	entry        decoder.Variant
+	instructions []shadowDecodedInstruction
+	issue        *ShadowDecodeIssue
+}
+
+// discoverXrefDecodeResults decodes the program the way regen sees it: from
+// the cfg roots, with the authored dispatch declarations applied, closing over
+// the M/X variants that direct calls and dispatch tables demand. The shadow
+// analysis withholds authored dispatch on purpose (it measures inference);
+// xref must not, or every routine reached only through an authored table, and
+// every call inside it, is invisible. Hooked entries need no special rooting:
+// the decoder decodes a hook's ROM body when that hook is the root, and
+// callers demand the hook's variants like any other callee.
+func discoverXrefDecodeResults(image romimage.Image, banks []shadowBank, regions []decoder.DataRegion, calleeExitMX map[decoder.Variant]decoder.MX, jobs int) ([]xrefDecodeResult, shadowInferenceStats, error) {
+	entries := make(map[byte][]config.Entry, len(banks))
+	bankConfigs := make(map[byte]*config.Config, len(banks))
+	stats := shadowInferenceStats{}
+	for _, bank := range banks {
+		entries[bank.ID] = append([]config.Entry(nil), bank.Config.Entries...)
+		bankConfigs[bank.ID] = bank.Config
+		stats.initialVariants += len(bank.Config.Entries)
+		if bank.ID == 0 && bank.Config.AutoVectors {
+			entries[bank.ID] = appendShadowAutoVectorEntries(image, entries[bank.ID])
+		}
+	}
+	var results []xrefDecodeResult
+	const passLimit = 32
+	for pass := 1; pass <= passLimit; pass++ {
+		stats.passes = pass
+		var demands map[decoder.Variant]struct{}
+		results, demands = runXrefDecodePass(image, banks, entries, regions, calleeExitMX, jobs)
+		if applyShadowDemands(image, entries, bankConfigs, regions, demands) == 0 {
+			break
+		}
+		if pass == passLimit {
+			return nil, stats, fmt.Errorf("xref variant discovery did not converge in %d passes", passLimit)
+		}
+	}
+	for _, bankEntries := range entries {
+		stats.finalVariants += len(bankEntries)
+	}
+	return results, stats, nil
+}
+
+func runXrefDecodePass(image romimage.Image, banks []shadowBank, entries map[byte][]config.Entry, regions []decoder.DataRegion, calleeExitMX map[decoder.Variant]decoder.MX, jobs int) ([]xrefDecodeResult, map[decoder.Variant]struct{}) {
+	type task struct {
+		bank     shadowBank
+		base     decoder.Options
+		entry    config.Entry
+		siblings map[uint16]struct{}
+	}
+	var tasks []task
+	for _, bank := range banks {
+		base := emitter.DecodeOptionsFromConfig(bank.ID, bank.Config)
+		base.DataRegions = regions
+		base.CalleeExitMX = calleeExitMX
+		bankEntries := entries[bank.ID]
+		starts := make(map[uint16]struct{}, len(bankEntries))
+		for _, entry := range bankEntries {
+			starts[entry.Start] = struct{}{}
+		}
+		for _, entry := range bankEntries {
+			siblings := make(map[uint16]struct{}, len(starts))
+			for pc := range starts {
+				if pc != entry.Start {
+					siblings[pc] = struct{}{}
+				}
+			}
+			tasks = append(tasks, task{bank: bank, base: base, entry: entry, siblings: siblings})
+		}
+	}
+	input := make(chan task)
+	type output struct {
+		result  xrefDecodeResult
+		demands map[decoder.Variant][]string
+	}
+	outputs := make(chan output)
+	var workers sync.WaitGroup
+	for range max(1, jobs) {
+		workers.Add(1)
+		go func() {
+			defer workers.Done()
+			for item := range input {
+				entryVariant := decoder.Variant{
+					Address: decoder.Address24(item.bank.ID, item.entry.Start),
+					M:       item.entry.EntryMX.M & 1, X: item.entry.EntryMX.X & 1,
+				}
+				options := item.base
+				options.End = item.entry.End
+				options.SiblingEntryPCs = item.siblings
+				graph, err := decoder.DecodeFunction(image, item.bank.ID, item.entry.Start, item.entry.EntryMX.M, item.entry.EntryMX.X, options)
+				if err != nil {
+					outputs <- output{result: xrefDecodeResult{entry: entryVariant, issue: &ShadowDecodeIssue{
+						FunctionEntry: entryVariant.Address,
+						EntryMX:       analysis.MXState{M: entryVariant.M, X: entryVariant.X}, Error: err.Error(),
+					}}}
+					continue
+				}
+				outputs <- output{
+					result: xrefDecodeResult{
+						entry:        entryVariant,
+						instructions: shadowDecodedInstructions(item.bank.ID, item.entry.Start, graph),
+					},
+					demands: discoverShadowDemandEvidence(item.bank.ID, graph, item.siblings),
+				}
+			}
+		}()
+	}
+	go func() {
+		for _, item := range tasks {
+			input <- item
+		}
+		close(input)
+		workers.Wait()
+		close(outputs)
+	}()
+	var results []xrefDecodeResult
+	demands := make(map[decoder.Variant]struct{})
+	for item := range outputs {
+		results = append(results, item.result)
+		for demand := range item.demands {
+			demands[demand] = struct{}{}
+		}
+	}
+	return results, demands
+}
+
+// markXrefHookedOwners flags references owned by an HLE hook entry.
+func markXrefHookedOwners(references []XrefReference, banks []shadowBank) {
+	hooked := make(map[uint32]struct{})
+	for _, bank := range banks {
+		for pc := range config.HLEEntryPoints(bank.Config) {
+			hooked[decoder.Address24(bank.ID, pc)] = struct{}{}
+		}
+	}
+	for index := range references {
+		for _, owner := range references[index].FunctionEntries {
+			if _, found := hooked[owner&0xffffff]; found {
+				references[index].HookedOwners = append(references[index].HookedOwners, owner&0xffffff)
+			}
+		}
+		references[index].InHookedBody = len(references[index].HookedOwners) > 0
+	}
+}
+
+func collectXrefReferences(image romimage.Image, results []xrefDecodeResult, query XrefQuery, queryEnd *XrefQuery, accessFilter string, includeWRAMMirrors bool) ([]XrefReference, []ShadowDecodeIssue) {
 	owners := make(map[xrefReferenceKey]map[uint32]struct{})
 	var issues []ShadowDecodeIssue
 	for _, result := range results {
@@ -412,8 +572,11 @@ func collectXrefRawWords(image romimage.Image, query XrefQuery, queryEnd *XrefQu
 			value := uint16(image[bankOffset+relative]) | uint16(image[bankOffset+relative+1])<<8
 			adjustment := 0
 			matchedTarget := target
-			if !xrefQueryMatches(query, queryEnd, uint32(value)) {
-				if !includeMinusOne || !xrefQueryMatches(query, queryEnd, uint32(value+1)) {
+			// A 24-bit query scans only its own bank, so a word there means
+			// bank:word. Comparing the bare word with the 24-bit address
+			// matched only bank $00 queries.
+			if !xrefQueryMatches(query, queryEnd, xrefRawWordAddress(query, queryBank, value)) {
+				if !includeMinusOne || !xrefQueryMatches(query, queryEnd, xrefRawWordAddress(query, queryBank, value+1)) {
 					continue
 				}
 				adjustment = -1
@@ -430,6 +593,13 @@ func collectXrefRawWords(image romimage.Image, query XrefQuery, queryEnd *XrefQu
 		}
 	}
 	return words
+}
+
+func xrefRawWordAddress(query XrefQuery, queryBank byte, word uint16) uint32 {
+	if query.Bits == 24 {
+		return uint32(queryBank)<<16 | uint32(word)
+	}
+	return uint32(word)
 }
 
 func xrefAccess(instruction *cpu65816.Instruction) string {
@@ -494,11 +664,15 @@ func WriteXrefReport(output io.Writer, report XrefReport, format string) error {
 			report.Summary.UniqueSourcePCs, report.Summary.RawWordEvidence, report.Summary.InitialVariants,
 			report.Summary.FinalVariants, report.Summary.VariantPasses)
 		for _, reference := range report.References {
-			fmt.Fprintf(output, "  $%02X:%04X %-11s %-5s %-10s M%dX%d %-28s owners=%s bytes=%s\n",
+			hooked := ""
+			if reference.InHookedBody {
+				hooked = " in_hooked_body=" + shadowAddresses(reference.HookedOwners)
+			}
+			fmt.Fprintf(output, "  $%02X:%04X %-11s %-5s %-10s M%dX%d %-28s owners=%s bytes=%s%s\n",
 				byte(reference.PC>>16), uint16(reference.PC), reference.Access,
 				reference.Mnemonic, reference.AddressingMode,
 				reference.LiveMX.M, reference.LiveMX.X, reference.Resolution,
-				shadowAddresses(reference.FunctionEntries), reference.InstructionBytes)
+				shadowAddresses(reference.FunctionEntries), reference.InstructionBytes, hooked)
 		}
 		for _, word := range report.RawWords {
 			tag := "word"

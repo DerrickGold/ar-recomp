@@ -135,6 +135,26 @@ func TestSymbolTableRejectsConflictingDeclarations(t *testing.T) {
 	}
 }
 
+func TestExternalDeclarationsExcludePrivateHelpers(t *testing.T) {
+	symbols := NewSymbolTable()
+	source := `static inline RecompReturn private_region(CpuState *cpu, uint16 entry) {
+  return RECOMP_RETURN_NORMAL;
+}
+RecompReturn bank_00_84C0_M0X0(CpuState *cpu) {
+  return private_region(cpu, 0);
+}
+void Named(CpuState *cpu) {
+}
+`
+	if err := symbols.DeclareDefinitions(source); err != nil {
+		t.Fatal(err)
+	}
+	want := "RecompReturn bank_00_84C0_M0X0(CpuState *cpu);\nvoid Named(CpuState *cpu);"
+	if got := strings.Join(symbols.ExternalDeclarations(), "\n"); got != want {
+		t.Fatalf("exported declarations:\n%s\nwant:\n%s", got, want)
+	}
+}
+
 func TestDefaultBankHeaderDoesNotIncludeFuncsHeader(t *testing.T) {
 	header := defaultBankHeader(0x03)
 	if strings.Contains(header, "funcs.h") {

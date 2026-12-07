@@ -694,11 +694,12 @@ func linkAudit(args []string) error {
 func syncFuncs(args []string) error {
 	flags := flag.NewFlagSet("sync-funcs", flag.ContinueOnError)
 	cfgDir := flags.String("cfg-dir", "recomp", "directory containing bankXX.cfg")
+	genDir := flags.String("gen-dir", "src/gen", "generated translation units; empty for configuration-only declarations")
 	output := flags.String("out", "recomp/funcs.h", "generated header path")
 	if err := flags.Parse(args); err != nil {
 		return err
 	}
-	count, err := tooling.SyncFuncs(*cfgDir, *output)
+	count, err := tooling.SyncFuncsWithGeneratedSources(*cfgDir, *output, nil, *genDir)
 	if err != nil {
 		return err
 	}
@@ -798,6 +799,15 @@ func censusStubs(args []string) error {
 	return nil
 }
 
+func parseRegionPC(address string) (uint32, bool) {
+	address = strings.TrimSpace(address)
+	if len(address) == 7 && address[2] == ':' {
+		address = address[:2] + address[3:]
+	}
+	pc, err := strconv.ParseUint(address, 16, 24)
+	return uint32(pc), len(address) == 6 && err == nil
+}
+
 func regenerate(args []string) error {
 	flags := flag.NewFlagSet("regen", flag.ContinueOnError)
 	romPath := flags.String("rom", "game.sfc", "headered or headerless LoROM/HiROM image")
@@ -815,6 +825,9 @@ func regenerate(args []string) error {
 	outlineTailTransfers := flags.Bool("outline-tail-transfers", false, "share generated paired-tail transfers (requires --compact-code)")
 	rdnmiReadSites := flags.Bool("rdnmi-read-sites", false, "supply guest PCs for fixed RDNMI reads")
 	shipHooks := flags.Bool("ship-hooks", false, "strip optional RTS dispatch diagnostics (requires --compact-code)")
+	shareIntersections := flags.Bool("share-intersections", false, "share exact guest regions at overlapping entries (requires --compact-code)")
+	shareResolvedDispatch := flags.Bool("share-resolved-dispatch", false, "share resolved jump-table dispatch across owners (requires --compact-code)")
+	shareIRRoutines := flags.Bool("share-ir-routines", false, "share matching closed IR routine bodies across guest PCs (requires --compact-code)")
 	shareReturnBlocks := flags.Bool("share-return-blocks", false, "merge equivalent terminal blocks in each emitted C unit")
 	outlineFunctionEntry := flags.Bool("outline-function-entry", false, "move generated function entry bookkeeping into the runtime")
 	pruneProvenCallMX := flags.Bool("prune-proven-call-mx", false, "prune impossible direct-call M/X cases using block-local proofs")
@@ -822,6 +835,31 @@ func regenerate(args []string) error {
 	storedTargets := flags.Bool("experimental-stored-targets", false, "emit open literal handler-slot address references as cold AOT roots; not a closed target proof (use isolated output)")
 	parkedWaits := flags.Bool("experimental-parked-waits", false, "park closed WAI loops; requires a host adapter handling RECOMP_RETURN_PARKED_WAIT and isolated output")
 	internalTails := flags.Bool("experimental-internal-tails", false, "expose existing decoded jump destinations as cold resumable-region entries; no new code discovery (isolated output required)")
+	regionReport := flags.String("region-report", "", "write a report of lowered IR regions and known paths to this JSON file")
+	var regionRoots []regen.RegionRoot
+	flags.Func("region-root", "group and hexadecimal guest entry GROUP=BB:AAAA (repeatable, requires --region-report)", func(value string) error {
+		group, address, found := strings.Cut(value, "=")
+		group = strings.TrimSpace(group)
+		pc, valid := parseRegionPC(address)
+		if !found || group == "" || !valid {
+			return fmt.Errorf("invalid --region-root %q, expected GROUP=BB:AAAA", value)
+		}
+		regionRoots = append(regionRoots, regen.RegionRoot{Group: group, PC: pc})
+		return nil
+	})
+	var regionDispatch []regen.RegionDispatch
+	flags.Func("region-dispatch", "assume a dispatch target for a named group GROUP=SITE,TARGET (repeatable)", func(value string) error {
+		group, pair, groupFound := strings.Cut(value, "=")
+		site, target, pairFound := strings.Cut(pair, ",")
+		sitePC, siteValid := parseRegionPC(site)
+		targetPC, targetValid := parseRegionPC(target)
+		group = strings.TrimSpace(group)
+		if !groupFound || !pairFound || group == "" || !siteValid || !targetValid {
+			return fmt.Errorf("invalid --region-dispatch %q, expected GROUP=BB:AAAA,BB:AAAA", value)
+		}
+		regionDispatch = append(regionDispatch, regen.RegionDispatch{Group: group, Site: sitePC, Target: targetPC})
+		return nil
+	})
 	var observedCensus []string
 	flags.Func("observed-dispatches", "ROM-hashed dispatch-census JSON for experimental native AOT roots, not static proofs (repeatable; isolated output required)", func(path string) error {
 		if strings.TrimSpace(path) == "" {
@@ -899,7 +937,7 @@ func regenerate(args []string) error {
 	}
 	if *exactDirectCallMX {
 		fmt.Println("v2regen: direct-call M/X: experimental global inference (not per-site proof)")
-	} else if *pruneProvenCallMX {
+	} else if *pruneProvenCallMX || *compactCode {
 		fmt.Println("v2regen: direct-call M/X: block-local status proofs with live-state fallback")
 	} else {
 		fmt.Println("v2regen: direct-call M/X: live-state dispatch (authored force_variant_at overrides retained)")
@@ -919,14 +957,32 @@ func regenerate(args []string) error {
 		RdnmiReadSites:                *rdnmiReadSites,
 		ShipHooks:                     *shipHooks,
 		ShareReturnBlocks:             *shareReturnBlocks,
+		ShareIRRoutines:               *shareIRRoutines,
+		ShareResolvedDispatch:         *shareResolvedDispatch,
+		ShareIntersections:            *shareIntersections,
 		OutlineFunctionEntry:          *outlineFunctionEntry,
 		PruneProvenCallMX:             *pruneProvenCallMX,
 		ExperimentalStoredTargets:     *storedTargets,
 		ExperimentalParkedWaits:       *parkedWaits,
 		ExperimentalInternalTails:     *internalTails,
+		RegionReport:                  *regionReport,
+		RegionRoots:                   regionRoots,
+		RegionDispatch:                regionDispatch,
 		ObservedDispatchCensus:        observedCensus,
 		Progress:                      func(format string, values ...any) { fmt.Printf("v2regen: "+format+"\n", values...) },
 	})
+	if *compactCode && err == nil {
+		stats := report.SharedIntersections
+		fmt.Printf("v2regen: shared %d intersecting regions in %d helpers, replacing %d repeated block bodies across %d owner occurrences\n",
+			stats.Regions, stats.Helpers, stats.Blocks, stats.Owners)
+		fmt.Printf("v2regen: found %d exact guest states that start a block in one owner and fall inside a block in another\n", stats.InteriorLandings)
+	}
+	if *compactCode && err == nil {
+		fmt.Printf("v2regen: shared dispatch at %d emitted sites\n", report.SharedDispatchSites)
+	}
+	if *compactCode && err == nil {
+		fmt.Printf("v2regen: shared %d IR routine entries in %d relocated bodies\n", report.SharedIRRoutineEntries, report.SharedIRRoutineBodies)
+	}
 	fmt.Printf("v2regen: %d banks, %d -> %d variants, %d files (%d changed), %s\n", report.Banks, report.InitialEntries, report.FinalEntries, report.Files, report.ChangedFiles, report.Elapsed.Round(time.Millisecond))
 	if report.UnresolvedIndirects > 0 {
 		fmt.Printf("v2regen: %d unresolved indirect sites emitted as traps\n", report.UnresolvedIndirects)
@@ -938,14 +994,14 @@ func regenerate(args []string) error {
 		return err
 	}
 	if strings.TrimSpace(*funcsOut) != "" {
-		count, syncErr := tooling.SyncFuncsWithEntryFacts(*cfgDir, *funcsOut, provenEntryFacts)
+		count, syncErr := tooling.SyncFuncsWithGeneratedSources(*cfgDir, *funcsOut, provenEntryFacts, *outDir)
 		if syncErr != nil {
 			return syncErr
 		}
 		fmt.Printf("sync-funcs: wrote %d function declarations to %s\n", count, *funcsOut)
 	} else {
-		fmt.Printf("v2regen: next: run `v2regen sync-funcs --cfg-dir %s --out %s` before compiling, or pass --funcs-out to regen\n",
-			*cfgDir, filepath.Join(*cfgDir, "funcs.h"))
+		fmt.Printf("v2regen: next: run `v2regen sync-funcs --cfg-dir %s --gen-dir %s --out %s` before compiling, or pass --funcs-out to regen\n",
+			*cfgDir, *outDir, filepath.Join(*cfgDir, "funcs.h"))
 	}
 	return nil
 }

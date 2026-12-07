@@ -87,6 +87,75 @@ func TestSyncFuncsDeclaresAutomaticVectorVariants(t *testing.T) {
 	}
 }
 
+func TestSyncFuncsIncludesDiscoveredExports(t *testing.T) {
+	root := t.TempDir()
+	cfg, gen, output := filepath.Join(root, "cfg"), filepath.Join(root, "gen"), filepath.Join(root, "funcs.h")
+	writeTestFile(t, filepath.Join(cfg, "bank00.cfg"), "bank = 00\nfunc Named 8000 entry_mx:0,0\n")
+	writeTestFile(t, filepath.Join(gen, "bank00_v2.c"), `RecompReturn Named_M0X0(CpuState *cpu) {
+  return RECOMP_RETURN_NORMAL;
+}
+static inline RecompReturn private_region(CpuState *cpu, uint16 entry) {
+  return RECOMP_RETURN_NORMAL;
+}
+RecompReturn bank_00_84C0_M0X0(CpuState *cpu) {
+  return private_region(cpu, 0);
+}
+`)
+	if _, err := SyncFuncsWithGeneratedSources(cfg, output, nil, gen); err != nil {
+		t.Fatal(err)
+	}
+	data, err := os.ReadFile(output)
+	if err != nil {
+		t.Fatal(err)
+	}
+	source := string(data)
+	if !strings.Contains(source, "RecompReturn bank_00_84C0_M0X0(CpuState *cpu);") ||
+		strings.Contains(source, "private_region") || strings.Contains(source, "bank_00_84C0_M1X1") ||
+		strings.Count(source, "RecompReturn Named_M0X0(CpuState *cpu);") != 1 {
+		t.Fatalf("missing, private, invented or duplicate export in header:\n%s", source)
+	}
+	// An unchanged export set preserves the existing incremental-build contract.
+	old := time.Unix(1000, 0)
+	if err := os.Chtimes(output, old, old); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := SyncFuncsWithGeneratedSources(cfg, output, nil, gen); err != nil {
+		t.Fatal(err)
+	}
+	info, err := os.Stat(output)
+	if err != nil || !info.ModTime().Equal(old) {
+		t.Fatalf("unchanged export header rewritten: %v", err)
+	}
+	// Removing a generated entry must remove its declaration on the next sync.
+	writeTestFile(t, filepath.Join(gen, "bank00_v2.c"), "void Named(CpuState *cpu) {\n}\n")
+	if _, err := SyncFuncsWithGeneratedSources(cfg, output, nil, gen); err != nil {
+		t.Fatal(err)
+	}
+	data, err = os.ReadFile(output)
+	if err != nil || strings.Contains(string(data), "bank_00_84C0") {
+		t.Fatalf("stale export retained: %v\n%s", err, data)
+	}
+}
+
+func TestSyncFuncsRejectsConflictingOrMissingExports(t *testing.T) {
+	root := t.TempDir()
+	cfg, gen, output := filepath.Join(root, "cfg"), filepath.Join(root, "gen"), filepath.Join(root, "funcs.h")
+	writeTestFile(t, filepath.Join(cfg, "bank00.cfg"), "bank = 00\nfunc Named 8000 entry_mx:0,0\n")
+	writeTestFile(t, output, "previous valid header\n")
+	if _, err := SyncFuncsWithGeneratedSources(cfg, output, nil, gen); err == nil {
+		t.Fatal("missing generated sources accepted")
+	}
+	writeTestFile(t, filepath.Join(gen, "bank00_v2.c"), "RecompReturn Named(CpuState *cpu) {\n}\n")
+	if _, err := SyncFuncsWithGeneratedSources(cfg, output, nil, gen); err == nil ||
+		!strings.Contains(err.Error(), "conflicting declarations") {
+		t.Fatalf("conflicting generated ABI accepted: %v", err)
+	}
+	data, err := os.ReadFile(output)
+	if err != nil || string(data) != "previous valid header\n" {
+		t.Fatalf("failed synchronization replaced previous header: %v\n%s", err, data)
+	}
+}
+
 func TestGenerateMetadata(t *testing.T) {
 	root := t.TempDir()
 	genDir, cfgDir := filepath.Join(root, "gen"), filepath.Join(root, "recomp")

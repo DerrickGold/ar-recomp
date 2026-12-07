@@ -413,6 +413,7 @@ if(BUILD_TESTING)
 
     add_executable(snesrecomp_runtime_cpu_infra_test
         tests/cpu_infra_test.c src/core/common_cpu_infra.c src/core/paired_tail.c
+        src/core/call_boundary.c src/core/return_boundary.c
         src/runner/runner_game_module.c src/snes/saveload.c)
     target_include_directories(snesrecomp_runtime_cpu_infra_test PRIVATE
         ${SNESRECOMP_RUNNER_PUBLIC_INCLUDE_DIRS}
@@ -432,6 +433,7 @@ if(BUILD_TESTING)
     # loop-header budget so its trip is exercised.
     add_executable(snesrecomp_runtime_cpu_infra_watchdog_test
         tests/cpu_infra_test.c src/core/common_cpu_infra.c src/core/paired_tail.c
+        src/core/call_boundary.c src/core/return_boundary.c
         src/runner/runner_game_module.c src/snes/saveload.c)
     target_include_directories(snesrecomp_runtime_cpu_infra_watchdog_test PRIVATE
         ${SNESRECOMP_RUNNER_PUBLIC_INCLUDE_DIRS}

@@ -209,3 +209,113 @@ func TestConditionalHLEWithoutFamilyKeepsJSON(t *testing.T) {
 		t.Fatalf("JSON changed:\n got %s\nwant %s", data, want)
 	}
 }
+
+func TestConditionalHLEStandaloneEntryQualifier(t *testing.T) {
+	const declaration = "func Suffix 8123 end:8130 entry_mx:0,1 exit_mx:1,0 tail_call:9000 entry_s_offset:-2\n"
+	const hook = "hle_func_if 8123 Hook Admit source entry=standalone\n"
+	load := func(t *testing.T, text string) (*Config, error) {
+		t.Helper()
+		path := filepath.Join(t.TempDir(), "bank00.cfg")
+		if err := os.WriteFile(path, []byte("bank = 00\n"+text), 0600); err != nil {
+			t.Fatal(err)
+		}
+		return Load(path)
+	}
+	for _, tc := range []struct{ name, text string }{
+		{"func before", declaration + hook},
+		{"func after", hook + declaration},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			cfg, err := load(t, tc.text)
+			if err != nil {
+				t.Fatal(err)
+			}
+			want := HLEFunctionIf{Function: "Hook", Predicate: "Admit", SourceAware: true, StandaloneEntry: true}
+			if cfg.HLEFunctionsIf[0x8123] != want || len(cfg.Entries) != 1 {
+				t.Fatal("standalone hook changed authored declarations", cfg)
+			}
+			entry := cfg.Entries[0]
+			if entry.Name != "Suffix" || entry.Start != 0x8123 || entry.End == nil || *entry.End != 0x8130 ||
+				entry.EntryMX != (MX{M: 0, X: 1}) || entry.ExitMX == nil || *entry.ExitMX != (MX{M: 1, X: 0}) ||
+				entry.TailCallPC == nil || *entry.TailCallPC != 0x9000 || entry.EntrySOffset != -2 {
+				t.Fatalf("lost explicit func options: %+v", entry)
+			}
+			data, err := json.Marshal(want)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if string(data) != `{"function":"Hook","predicate":"Admit","source_aware":true,"standalone_entry":true}` {
+				t.Fatal(string(data))
+			}
+			var round HLEFunctionIf
+			if err := json.Unmarshal(data, &round); err != nil || round != want {
+				t.Fatal("lost standalone entry JSON round trip", round, err)
+			}
+			if _, intercepted := HLEEntryPoints(cfg)[0x8123]; intercepted {
+				t.Fatal("standalone guard is a hard interception")
+			}
+		})
+	}
+	for _, suffix := range []string{
+		"entry=standalone", "entry=standalone source", "source entry", "source entry=", "source entry=inline",
+		"source entry=Standalone", "source source entry=standalone", "source entry=standalone entry=standalone",
+		"source family=test entry=standalone", "source entry=standalone family=test",
+	} {
+		t.Run(suffix, func(t *testing.T) {
+			if _, err := load(t, declaration+"hle_func_if 8123 Hook Admit "+suffix+"\n"); err == nil {
+				t.Fatal("accepted malformed standalone qualifier")
+			}
+		})
+	}
+	for _, tc := range []struct{ name, text string }{
+		{"missing func", hook},
+		{"name only", "name 008123 Named\n" + hook},
+		{"different func", "func Other 8124\n" + hook},
+		{"repeated func", declaration + declaration + hook},
+		{"conflicting func", declaration + "func Other 8123 entry_mx:1,0\n" + hook},
+		{"repeated hook", declaration + hook + hook},
+		{"default then standalone", declaration + "hle_func_if 8123 Other When\n" + hook},
+		{"standalone then default", declaration + hook + "hle_func_if 8123 Other When\n"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if _, err := load(t, tc.text); err == nil || !strings.Contains(err.Error(), ".cfg:") {
+				t.Fatalf("expected line-specific standalone declaration error, got %v", err)
+			}
+		})
+	}
+	for _, replacement := range []string{"hle_func 8123 Other\n", "hle_spc_upload 8123 short\n", "hle_dispatch 8123 Other\n"} {
+		for _, before := range []bool{false, true} {
+			t.Run(strings.TrimSpace(replacement)+map[bool]string{false: " after", true: " before"}[before], func(t *testing.T) {
+				text := declaration + hook + replacement
+				if before {
+					text = replacement + hook + declaration
+				}
+				if _, err := load(t, text); err == nil {
+					t.Fatal("accepted competing standalone replacement")
+				}
+			})
+		}
+	}
+	// Existing default/source/family encodings and declaration permissiveness stay.
+	for _, tc := range []struct{ suffix, json string }{
+		{"", `{"function":"Hook","predicate":"Admit"}`},
+		{" source", `{"function":"Hook","predicate":"Admit","source_aware":true}`},
+		{" source family=test", `{"function":"Hook","predicate":"Admit","source_aware":true,"family":"test"}`},
+	} {
+		cfg, err := load(t, "hle_func_if 8123 Hook Admit"+tc.suffix+"\n")
+		if err != nil {
+			t.Fatal(err)
+		}
+		data, err := json.Marshal(cfg.HLEFunctionsIf[0x8123])
+		if err != nil || string(data) != tc.json {
+			t.Fatalf("default JSON changed: %s (%v)", data, err)
+		}
+		var round HLEFunctionIf
+		if err := json.Unmarshal(data, &round); err != nil || round.StandaloneEntry {
+			t.Fatal("omitted false standalone mode did not round trip", err)
+		}
+		if _, intercepted := HLEEntryPoints(cfg)[0x8123]; !intercepted {
+			t.Fatal("default hook lost its hard interception")
+		}
+	}
+}

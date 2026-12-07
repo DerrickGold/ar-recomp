@@ -1,20 +1,12 @@
 #ifndef SNESRECOMP_GAME_GENERATED_SUPPORT_H
 #define SNESRECOMP_GAME_GENERATED_SUPPORT_H
 
+#include "snesrecomp/game/compiled_entry.h"
 #include "snesrecomp/game/types.h"
 
 #ifdef __cplusplus
 extern "C" {
 #endif
-
-/** Immutable facts passed by value from a compiled wrapper to its HLE hooks.
- * entry_pc24 is the original bank-qualified byte address. compiled_m/compiled_x
- * are 65816 mode bits: zero selects 16 bits, one selects 8 bits. These facts are
- * independent of live CPU widths/PC and are never saved CPU state. */
-typedef struct RecompCompiledEntry {
-  uint32 entry_pc24;
-  uint8 compiled_m, compiled_x;
-} RecompCompiledEntry;
 
 uint8 *SnesRomPtr(uint32 address);
 void SnesEnterNativeMode(void);
@@ -59,6 +51,12 @@ void cpu_tailcall_request(uint32_t pc24, uint16_t miss_stack,
                           uint32_t source_pc24);
 void cpu_tailcall_inherit_return_context(uint16_t entry_stack, uint8_t hrv);
 int cpu_take_tailcall_return_context(uint16_t *entry_stack, uint8_t *hrv);
+struct CpuState;
+/** Generated entry envelope only. Consumes inherited return ownership and
+ * restores the separately captured live PB/hint for a native continuation.
+ * Legacy contexts retain their original ownership-as-live-hint behavior. */
+int cpu_take_tailcall_entry_context(struct CpuState *cpu, uint16_t *entry_stack,
+                                   uint8_t *inherited_hrv);
 
 #ifdef __cplusplus
 }

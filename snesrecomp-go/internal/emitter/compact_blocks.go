@@ -45,6 +45,22 @@ var (
 // local control-flow labels and only carries the varying values in a record.
 // Helpers have external linkage because a pattern can span multiple banks.
 func ShareCompactBlocks(units map[string]string) (declarations, definitions string) {
+	return make(CompactDefinitions).ShareBlocks(units)
+}
+
+// CompactDefinitions allows successive sharing passes to emit each immutable
+// helper or record type once, while routing additional sites to it.
+type CompactDefinitions map[string]bool
+
+func (definitions CompactDefinitions) add(name string) bool {
+	if definitions[name] {
+		return false
+	}
+	definitions[name] = true
+	return true
+}
+
+func (known CompactDefinitions) ShareBlocks(units map[string]string) (declarations, definitions string) {
 	files := make([]string, 0, len(units))
 	for file := range units {
 		files = append(files, file)
@@ -65,7 +81,6 @@ func ShareCompactBlocks(units map[string]string) (declarations, definitions stri
 	}
 	var header, support strings.Builder
 	edits := make(map[string][]compactEdit)
-	declared := make(map[string]bool)
 	for _, group := range groups {
 		record, fields, body := compactRecord(group)
 		if len(fields) == 0 {
@@ -78,8 +93,7 @@ func ShareCompactBlocks(units map[string]string) (declarations, definitions stri
 			params = "CpuState *cpu, uint16 _entry_s, uint8 _hrv, const char *owner_name, const " + record + " *args"
 		}
 		fn := strings.Replace(record, "args", "block", 1)
-		if !declared[record] {
-			declared[record] = true
+		if known.add(fn) {
 			fmt.Fprintf(&header, "typedef struct %s {\n", record)
 			for _, field := range fields {
 				fmt.Fprintf(&header, "    uint%d v%d;\n", field.width*8, field.slot)

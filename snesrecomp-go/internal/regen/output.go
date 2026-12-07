@@ -18,7 +18,7 @@ var (
 	topLevelFunctionRE      = regexp.MustCompile(`(?m)^(?:RecompReturn|void)\s+([A-Za-z_]\w*)\(CpuState \*cpu\) \{`)
 	variantSuffixRE         = regexp.MustCompile(`_M[01]X[01]$`)
 	syntheticNameRE         = regexp.MustCompile(`^bank_([0-9A-Fa-f]{2})_([0-9A-Fa-f]{4})$`)
-	compactSupportReference = regexp.MustCompile(`\bsr_compact_(?:op|macro|decimal|route|sequence)_[0-9a-f]{24}\b`)
+	compactSupportReference = regexp.MustCompile(`\bsr_compact_(?:op|macro|decimal|route|sequence|dispatch)_[0-9a-f]{24}\b`)
 	regionOwnerPCRE         = regexp.MustCompile(`/\*\s*resumable-region owner_pc:\$([0-9A-Fa-f]{4})\s*\*/`)
 )
 
@@ -37,6 +37,7 @@ func (repo *repository) writeOutputs(options Options, results map[byte][]*emitte
 	generated := make(map[string]string)
 	terminalPasses := make(map[string]func(string) string)
 	var flowIndex emitter.CompactFlowIndex
+	var routineShapes emitter.CompactRoutineIndex
 	var obsolete []string
 	for _, bank := range repo.banks {
 		bankResults, selected := results[bank.ID]
@@ -60,6 +61,7 @@ func (repo *repository) writeOutputs(options Options, results map[byte][]*emitte
 		oversized = append(oversized, bankOversized...)
 		returnBlocks := emitter.IndexReturnBlocks(bankResults)
 		flowIndex = emitter.IndexCompactFlow(flowIndex, bankResults)
+		routineShapes = emitter.IndexClosedRoutines(routineShapes, bankResults)
 		wanted := make(map[string]struct{}, len(outputs))
 		for name, content := range outputs {
 			wanted[name] = struct{}{}
@@ -84,17 +86,49 @@ func (repo *repository) writeOutputs(options Options, results map[byte][]*emitte
 	// Give whole functions first choice of sharing. The terminal pass
 	// compares its original body ranges and will skip rewritten wrappers.
 	var functionDeclarations, functions string
+	known := make(emitter.CompactDefinitions)
 	if repo.compactCatalog != nil {
-		functionDeclarations, functions = emitter.ShareCompactFunctionsWithOptions(generated, options.compactShipping)
+		functionDeclarations, functions, repo.sharedIRRoutineStats = known.ShareIRFunctions(generated, options.compactShipping, routineShapes)
 	}
 	for name, share := range terminalPasses {
 		generated[name] = share(generated[name])
 	}
 
 	if options.OnlyBanks == nil {
+		dispatchRows := repo.dispatchRows()
 		if repo.compactCatalog != nil {
-			blockDeclarations, blocks := emitter.ShareCompactBlocks(generated)
-			regionDeclarations, regions := emitter.ShareCompactFlowRegions(generated, flowIndex)
+			blockDeclarations, blocks := known.ShareBlocks(generated)
+			regionDeclarations, regions := known.ShareFlowRegions(generated, flowIndex)
+			routines := make([]*emitter.FunctionResult, 0)
+			for _, bank := range repo.banks {
+				routines = append(routines, results[bank.ID]...)
+			}
+			if options.ShareIntersections {
+				var declarations, definitions string
+				declarations, definitions, repo.sharedIntersectionStats = emitter.ShareIntersections(generated, routines)
+				regionDeclarations += declarations
+				regions += definitions
+			}
+			// The first round can expose matches that span previously
+			// different bodies. Reconsider the rewritten banks and helpers
+			// with the same eligibility checks and definition identities.
+			const intermediate = "compact_helpers"
+			generated[intermediate] = blocks + functions + regions
+			moreFunctionDecls, moreFunctions, extra := known.ShareIRFunctions(generated, options.compactShipping, routineShapes)
+			moreBlockDecls, moreBlocks := known.ShareBlocks(generated)
+			moreRegionDecls, moreRegions := known.ShareFlowRegions(generated, flowIndex)
+			functionDeclarations += moreFunctionDecls + moreBlockDecls + moreRegionDecls
+			repo.sharedIRRoutineStats.Bodies += extra.Bodies
+			repo.sharedIRRoutineStats.Entries += extra.Entries
+			functions = generated[intermediate] + moreFunctions + moreBlocks + moreRegions
+			delete(generated, intermediate)
+			blocks, regions = "", ""
+			branchDecls, branches, branchSites := known.ShareBranchRegions(generated, routines)
+			regionDeclarations += branchDecls
+			functions += branches
+			if options.Progress != nil && branchSites != 0 {
+				options.Progress("shared branch regions across %d owner sites", branchSites)
+			}
 			used := make(map[string]bool)
 			mark := func(source string) {
 				for _, name := range compactSupportReference.FindAllString(source, -1) {
@@ -107,7 +141,7 @@ func (repo *repository) writeOutputs(options Options, results map[byte][]*emitte
 			mark(blocks)
 			mark(functions)
 			mark(regions)
-			header, source := repo.compactCatalog.Sources(used)
+			header, source := repo.compactCatalog.SourcesWithRegistry(used, dispatchRows)
 			header = strings.TrimSuffix(header, "#endif\n") + blockDeclarations + functionDeclarations + regionDeclarations + "#endif\n"
 			source += blocks + functions + regions
 			const marker = "#include \"snesrecomp/game/generated_support.h\""
@@ -122,7 +156,7 @@ func (repo *repository) writeOutputs(options Options, results map[byte][]*emitte
 				filepath.Join(options.OutputDir, codegen.CompactSource))
 		}
 		generated["unresolved_stubs_v2.c"] = repo.unresolvedStubsSource()
-		generated["dispatch_v2.c"] = repo.dispatchSource()
+		generated["dispatch_v2.c"] = dispatchSource(dispatchRows)
 	}
 
 	var contract string
@@ -712,7 +746,7 @@ func (repo *repository) unresolvedStubsSource() string {
 	return strings.Join(lines, "\n") + "\n"
 }
 
-func (repo *repository) dispatchSource() string {
+func (repo *repository) dispatchRows() []codegen.DispatchRow {
 	variants := make(map[uint32]map[[2]uint8]struct{})
 	for _, bank := range repo.banks {
 		for _, entry := range bank.Config.Entries {
@@ -734,18 +768,28 @@ func (repo *repository) dispatchSource() string {
 		addresses = append(addresses, address)
 	}
 	sort.Slice(addresses, func(i, j int) bool { return addresses[i] < addresses[j] })
+	rows := make([]codegen.DispatchRow, 0, len(addresses))
+	for _, address := range addresses {
+		base := repo.nameAt(address)
+		row := codegen.DispatchRow{Address: address, Name: base}
+		for pair := range variants[address] {
+			row.Slots[int(pair[0])<<1|int(pair[1])] = fmt.Sprintf("%s_M%dX%d", base, pair[0], pair[1])
+		}
+		rows = append(rows, row)
+	}
+	return rows
+}
+
+func (repo *repository) dispatchSource() string { return dispatchSource(repo.dispatchRows()) }
+
+func dispatchSource(rows []codegen.DispatchRow) string {
 	lines := []string{
 		"/* Auto-generated by snesrecomp v2 v2_regen. Do NOT hand-edit.", " *", " * PEI-trampoline dispatch table — runtime cpu_dispatch_pc() looks", " * up function entries here when an RTS/RTL on a trampoline-flagged", " * function hits the unbalanced-cpu->S branch in _emit_return.", " *", " * Sorted by pc24 for binary search. variant[] holds fnptrs for", " * (M0X0, M0X1, M1X0, M1X1) — NULL when that variant wasn't emitted.", " */", "", "#include \"snesrecomp/game/cpu.h\"", "",
 	}
 	seen := make(map[string]struct{})
-	for _, address := range addresses {
-		base := repo.nameAt(address)
-		for _, pair := range [][2]uint8{{0, 0}, {0, 1}, {1, 0}, {1, 1}} {
-			if _, found := variants[address][pair]; !found {
-				continue
-			}
-			name := fmt.Sprintf("%s_M%dX%d", base, pair[0], pair[1])
-			if _, found := seen[name]; found {
+	for _, row := range rows {
+		for _, name := range row.Slots {
+			if _, found := seen[name]; name == "" || found {
 				continue
 			}
 			seen[name] = struct{}{}
@@ -753,16 +797,17 @@ func (repo *repository) dispatchSource() string {
 		}
 	}
 	lines = append(lines, "", "const DispatchEntry g_dispatch_table[] = {")
-	if len(addresses) == 0 {
+	if len(rows) == 0 {
 		lines = append(lines, "    { 0xFFFFFFu, { NULL, NULL, NULL, NULL } },  /* sentinel — empty cfg */")
 	}
-	for _, address := range addresses {
-		base := repo.nameAt(address)
-		slots := [4]string{"NULL", "NULL", "NULL", "NULL"}
-		for pair := range variants[address] {
-			slots[int(pair[0]&1)<<1|int(pair[1]&1)] = fmt.Sprintf("%s_M%dX%d", base, pair[0]&1, pair[1]&1)
+	for _, row := range rows {
+		slots := row.Slots
+		for i, slot := range slots {
+			if slot == "" {
+				slots[i] = "NULL"
+			}
 		}
-		lines = append(lines, fmt.Sprintf("    { 0x%06Xu, { %s, %s, %s, %s } },  /* %s */", address&0xffffff, slots[0], slots[1], slots[2], slots[3], base))
+		lines = append(lines, fmt.Sprintf("    { 0x%06Xu, { %s, %s, %s, %s } },  /* %s */", row.Address&0xffffff, slots[0], slots[1], slots[2], slots[3], row.Name))
 	}
 	lines = append(lines, "};", "", "const unsigned g_dispatch_table_count = (unsigned)(sizeof(g_dispatch_table) / sizeof(g_dispatch_table[0]));", "")
 	return strings.Join(lines, "\n")

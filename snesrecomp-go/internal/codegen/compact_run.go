@@ -2,6 +2,7 @@ package codegen
 
 import (
 	"fmt"
+	"math/bits"
 	"sort"
 	"strconv"
 	"strings"
@@ -75,7 +76,7 @@ func (catalog *CompactCatalog) CompactRun(ops []CompactRunOp, pc *uint32) string
 	catalog.runs[name] = compactRun{ops, pc}
 	catalog.mu.Unlock()
 	if pc != nil {
-		return fmt.Sprintf("sr_compact_run_block(cpu, %s);", name)
+		return fmt.Sprintf("sr_compact_run_block(cpu, %s, 0x%06Xu);", name, *pc&0xffffff)
 	}
 	return fmt.Sprintf("sr_compact_run(cpu, %s);", name)
 }
@@ -84,6 +85,7 @@ func (catalog *CompactCatalog) writeCompactRuns(h, c *strings.Builder, used map[
 	var names []string
 	operations := make(map[string]CompactRunOp)
 	counts := make(map[string]int)
+	operandWidths := make(map[string][]int)
 	for name, run := range catalog.runs {
 		if used != nil && !used[name] {
 			continue
@@ -92,6 +94,14 @@ func (catalog *CompactCatalog) writeCompactRuns(h, c *strings.Builder, used map[
 		for _, op := range run.ops {
 			operations[op.key] = op
 			counts[op.key]++
+			widths, found := operandWidths[op.key]
+			if !found {
+				widths = make([]int, len(op.args))
+				operandWidths[op.key] = widths
+			}
+			for i, operand := range op.args {
+				widths[i] = max(widths[i], (bits.Len32(operand.value)+7)/8)
+			}
 		}
 	}
 	if len(names) == 0 {
@@ -116,14 +126,18 @@ func (catalog *CompactCatalog) writeCompactRuns(h, c *strings.Builder, used map[
 	for i, key := range keys {
 		ids[key] = uint32(i + 2)
 	}
-	h.WriteString("void sr_compact_run(CpuState *cpu, const uint8 *code);\n")
-	h.WriteString("#define sr_compact_run_block sr_compact_run\n")
+	h.WriteString(`void sr_compact_run(CpuState *cpu, const uint8 *code);
+#define sr_compact_run_block(cpu, code, pc) do { \
+    cpu_trace_block((cpu), (pc)); \
+    sr_compact_run((cpu), (code)); \
+} while (0)
+`)
+	records := make(map[string]string, len(names))
 	for _, name := range names {
 		run := catalog.runs[name]
 		var bytes []byte
 		if run.pc != nil {
-			pc := *run.pc
-			bytes = append(bytes, 1, byte(pc), byte(pc>>8), byte(pc>>16))
+			bytes = append(bytes, 1)
 		}
 		for _, operation := range run.ops {
 			id := ids[operation.key]
@@ -132,23 +146,34 @@ func (catalog *CompactCatalog) writeCompactRuns(h, c *strings.Builder, used map[
 			} else {
 				bytes = append(bytes, 255, byte(id), byte(id>>8))
 			}
-			for _, operand := range operation.args {
-				for i := 0; i < operand.width; i++ {
+			for slot, operand := range operation.args {
+				for i := 0; i < operandWidths[operation.key][slot]; i++ {
 					bytes = append(bytes, byte(operand.value>>uint(8*i)))
 				}
 			}
 		}
-		bytes = append(bytes, 0)
-		fmt.Fprintf(h, "extern const uint8 %s[%d];\n", name, len(bytes))
-		fmt.Fprintf(c, "const uint8 %s[%d] = {", name, len(bytes))
-		for i, value := range bytes {
-			if i%16 == 0 {
-				c.WriteString("\n    ")
-			}
-			fmt.Fprintf(c, "0x%02x,", value)
-		}
-		c.WriteString("\n};\n")
+		records[name] = string(append(bytes, 0))
 	}
+	data, offsets := poolCompactRuns(records)
+	fmt.Fprintf(h, "extern const uint8 sr_compact_run_data[%d];\n", len(data))
+	for _, name := range names {
+		pc := uint32(0xffffff)
+		if run := catalog.runs[name]; run.pc != nil {
+			pc = *run.pc & 0xffffff
+		}
+		// Stable per-site aliases describe the range to target backends
+		// that materialize records in a different storage class.
+		fmt.Fprintf(h, "#define %s (sr_compact_run_data + %du) /* %d bytes, pc $%06X */\n",
+			name, offsets[records[name]], len(records[name]), pc)
+	}
+	fmt.Fprintf(c, "const uint8 sr_compact_run_data[%d] = {", len(data))
+	for i, value := range data {
+		if i%16 == 0 {
+			c.WriteString("\n    ")
+		}
+		fmt.Fprintf(c, "0x%02x,", value)
+	}
+	c.WriteString("\n};\n")
 	c.WriteString(`
 static inline uint32 sr_compact_read_operand(const uint8 *p, unsigned bytes) {
     uint32 value = p[0];
@@ -171,21 +196,19 @@ NOINLINE void sr_compact_run(CpuState *cpu, const uint8 *code) {
 	}
 	c.WriteString(`        switch (opcode) {
         case 0: return;
-        case 1: {
-            uint32 pc = sr_compact_read_operand(code, 3);
-            code += 3;
-            cpu_trace_block(cpu, pc);
-            WatchdogCheck();
-            break;
-        }
+        case 1: WatchdogCheck(); break;
 `)
 	for i, key := range keys {
 		operation := operations[key]
 		fmt.Fprintf(c, "        case %d: {\n", i+2)
 		for arg, operand := range operation.args {
-			fmt.Fprintf(c, "            uint%d _operand%d = sr_compact_read_operand(code, %d);\n",
-				8*operand.width, arg, operand.width)
-			fmt.Fprintf(c, "            code += %d;\n", operand.width)
+			width := operandWidths[key][arg]
+			fmt.Fprintf(c, "            uint%d _operand%d = ", 8*operand.width, arg)
+			if width == 0 {
+				c.WriteString("0;\n")
+			} else {
+				fmt.Fprintf(c, "sr_compact_read_operand(code, %d);\n            code += %d;\n", width, width)
+			}
 		}
 		for _, line := range strings.Split(operation.body, "\n") {
 			fmt.Fprintf(c, "            %s\n", line)
@@ -193,4 +216,41 @@ NOINLINE void sr_compact_run(CpuState *cpu, const uint8 *code) {
 		c.WriteString("            break;\n        }\n")
 	}
 	c.WriteString("        default: return;\n        }\n    }\n}\n")
+}
+
+// Longest records come first so identical records and byte-exact suffixes
+// can point into a single immutable stream. Offsets remain deterministic.
+func poolCompactRuns(records map[string]string) ([]byte, map[string]int) {
+	unique := make(map[string]struct{}, len(records))
+	for _, record := range records {
+		unique[record] = struct{}{}
+	}
+	ordered := make([]string, 0, len(unique))
+	for record := range unique {
+		ordered = append(ordered, record)
+	}
+	sort.Slice(ordered, func(i, j int) bool {
+		if len(ordered[i]) != len(ordered[j]) {
+			return len(ordered[i]) > len(ordered[j])
+		}
+		return ordered[i] < ordered[j]
+	})
+	var data []byte
+	offsets := make(map[string]int, len(ordered))
+	for _, record := range ordered {
+		if _, found := offsets[record]; found {
+			continue
+		}
+		start := len(data)
+		data = append(data, record...)
+		for i := 0; i < len(record); i++ {
+			suffix := record[i:]
+			if _, needed := unique[suffix]; needed {
+				if _, found := offsets[suffix]; !found {
+					offsets[suffix] = start + i
+				}
+			}
+		}
+	}
+	return data, offsets
 }

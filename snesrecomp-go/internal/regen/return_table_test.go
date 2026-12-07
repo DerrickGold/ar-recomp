@@ -56,6 +56,7 @@ func TestNativeReturnTableAuthoredBarriers(t *testing.T) {
 	for name, cfg := range map[string]*config.Config{
 		"HLE":               {HLEFunctions: map[uint16]string{pc: "owned"}},
 		"conditional HLE":   {HLEFunctionsIf: map[uint16]config.HLEFunctionIf{pc: {Function: "owned", Predicate: "when"}}},
+		"standalone HLE":    {HLEFunctionsIf: map[uint16]config.HLEFunctionIf{pc: {Function: "owned", Predicate: "when", SourceAware: true, StandaloneEntry: true}}},
 		"SPC":               {HLESPCUpload: []uint16{pc}},
 		"dispatch HLE":      {HLEDispatch: map[uint16]string{pc: "owned"}},
 		"end":               {Entries: []config.Entry{{Start: pc, End: &end}}},

@@ -17,6 +17,7 @@ type CompactCatalog struct {
 	mu             sync.Mutex
 	helpers        map[string]compactDefinition
 	routes         map[string]compactRoute
+	dispatches     map[string]compactDispatch
 	runs           map[string]compactRun
 	hotBlocks      map[uint32]struct{}
 	macroSites     map[string]map[uint32]struct{}
@@ -36,6 +37,7 @@ func NewCompactCatalog() *CompactCatalog {
 	return &CompactCatalog{
 		helpers:    make(map[string]compactDefinition),
 		routes:     make(map[string]compactRoute),
+		dispatches: make(map[string]compactDispatch),
 		runs:       make(map[string]compactRun),
 		macroSites: make(map[string]map[uint32]struct{}),
 	}
@@ -277,8 +279,13 @@ const CompactSource = "compact_v2.c"
 
 // Sources returns the standalone support unit and its declarations.
 func (catalog *CompactCatalog) Sources(used map[string]bool) (header, source string) {
+	return catalog.SourcesWithRegistry(used, nil)
+}
+
+// SourcesWithRegistry can borrow exact slot vectors from the emitted registry.
+func (catalog *CompactCatalog) SourcesWithRegistry(used map[string]bool, registry []DispatchRow) (header, source string) {
 	var h, c strings.Builder
-	h.WriteString("#ifndef SR_GENERATED_COMPACT_V2_H\n#define SR_GENERATED_COMPACT_V2_H\n#include \"snesrecomp/game/cpu.h\"\n")
+	h.WriteString("#ifndef SR_GENERATED_COMPACT_V2_H\n#define SR_GENERATED_COMPACT_V2_H\n#include \"snesrecomp/game/cpu.h\"\n#include \"snesrecomp/game/trace.h\"\n")
 	c.WriteString("/* Auto-generated compact opcode and dispatch helpers. */\n#include <stddef.h>\n#include \"snesrecomp/game/trace.h\"\n#include \"snesrecomp/game/generated_support.h\"\n#include \"compact_v2.h\"\n")
 	names := make([]string, 0, len(catalog.helpers))
 	for name := range catalog.helpers {
@@ -292,7 +299,9 @@ func (catalog *CompactCatalog) Sources(used map[string]bool) (header, source str
 		fmt.Fprintf(&h, "%s;\n", definition.declaration)
 		fmt.Fprintf(&c, "\nNOINLINE %s {\n%s\n}\n", definition.declaration, definition.body)
 	}
-	catalog.writeCompactRoutes(&h, &c, used)
+	catalog.markCompactDispatchRoutes(used)
+	catalog.writeCompactRoutes(&h, &c, used, registry)
+	catalog.writeCompactDispatches(&h, &c, used)
 	catalog.writeCompactRuns(&h, &c, used)
 	h.WriteString("#endif\n")
 	return h.String(), c.String()

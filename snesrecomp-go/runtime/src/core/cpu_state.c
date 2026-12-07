@@ -389,7 +389,7 @@ void cpu_trace_missing_pushed_target(CpuState *cpu, uint32 pc24,
     record_dispatch(pc24, source_pc24 & 0xffffffu, cpu, 0, 0, 1, 1, NULL);
 }
 
-static RecompReturn dispatch_once(CpuState *cpu, uint32 pc24,
+RecompReturn sr_dispatch_once_from(CpuState *cpu, uint32 pc24,
                                   uint16 miss_restore_stack,
                                   uint32 source_pc24) {
     RecompReturn (*function)(CpuState *);
@@ -398,7 +398,9 @@ static RecompReturn dispatch_once(CpuState *cpu, uint32 pc24,
     int mirrored;
     pc24 &= 0xffffffu;
     source_pc24 &= 0xffffffu;
-    function = dispatch_lookup_mirrored(cpu, pc24, &mirrored);
+    function = sr_take_native_continuation_leaf(pc24);
+    mirrored = 0;
+    if (function == NULL) function = dispatch_lookup_mirrored(cpu, pc24, &mirrored);
 #if !SNESRECOMP_SEMANTIC_DISPATCH_TRACE
     record_dispatch(pc24, source_pc24, cpu, function != NULL, mirrored,
                     0, 0, g_last_recomp_func);
@@ -495,6 +497,10 @@ static RecompReturn dispatch_once(CpuState *cpu, uint32 pc24,
      * the compiled body reads a PB-relative jump table or executes PHK. */
     cpu->PB = (uint8)(pc24 >> 16);
     cpu->host_return_valid = 0u;
+    /* Native HLE continuations select their authored registry body while
+     * retaining the unsplit body's live PB/hint, including entry observers.
+     * The generated prologue still consumes the independent owner metadata. */
+    sr_apply_native_continuation_transport(cpu);
     if (g_dispatch_depth_count < kDispatchDepthCapacity) {
         g_dispatch_depth[g_dispatch_depth_count++] = pc24;
         {
@@ -510,7 +516,7 @@ RecompReturn cpu_dispatch_pc_from(CpuState *cpu, uint32 pc24,
                                   uint16 miss_restore_stack,
                                   uint32 source_pc24) {
     for (;;) {
-        RecompReturn result = dispatch_once(cpu, pc24, miss_restore_stack,
+        RecompReturn result = sr_dispatch_once_from(cpu, pc24, miss_restore_stack,
                                             source_pc24);
         /* A pending adopted transfer belongs to an outer paired-tail driver. */
         if (result != RECOMP_RETURN_TAILCALL || g_sr_paired_tail_owner != NULL)

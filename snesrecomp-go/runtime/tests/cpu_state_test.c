@@ -34,6 +34,8 @@ static uint16 last_register_value;
 static unsigned handler_calls;
 static uint8 selected_variant;
 static unsigned continuation_calls;
+static bool preserve_dispatch_transport;
+static uint8 dispatch_live_pb, dispatch_live_hrv, handler_pb, handler_hrv;
 static uint8 continuation_mx;
 static uint8 continuation_host_return_valid;
 static unsigned runner_error_count;
@@ -41,6 +43,26 @@ static SrRunnerErrorCode runner_error_code;
 static uint32_t runner_error_pc;
 static SrRunnerEvent dispatch_events[3];
 static unsigned dispatch_event_count;
+
+/* This CPU-state unit keeps the transient context provider separate. The
+ * infrastructure/generated fixtures exercise its actual one-shot storage. */
+static SrNativeContinuationLeaf dispatch_selected_leaf;
+static uint32 dispatch_selected_pc;
+/* This unit tests actual registry dispatch against a configured selector port.
+ * cpu_infra_test separately proves the real transient context lifecycle. */
+SrNativeContinuationLeaf sr_take_native_continuation_leaf(uint32 pc24) {
+    const SrNativeContinuationLeaf leaf = pc24 == dispatch_selected_pc ?
+        dispatch_selected_leaf : NULL;
+    dispatch_selected_leaf = NULL;
+    return leaf;
+}
+
+void sr_apply_native_continuation_transport(CpuState *cpu) {
+    if (preserve_dispatch_transport) {
+        cpu->PB = dispatch_live_pb;
+        cpu->host_return_valid = dispatch_live_hrv;
+    }
+}
 
 void sr_runner_emit_event(Snes *snes, SrEventMask event_mask,
                           SrRunnerEvent *event) {
@@ -83,6 +105,8 @@ void sr_trace_dispmiss(uint32 from_pc, uint32 to_pc) {
 static RecompReturn variant_handler(CpuState *cpu, uint8 variant) {
     ++handler_calls;
     selected_variant = variant;
+    handler_pb = cpu->PB;
+    handler_hrv = cpu->host_return_valid;
     ++cpu->A;
     return RECOMP_RETURN_SKIP_1;
 }
@@ -297,6 +321,11 @@ static void test_stack_and_dispatch(void) {
               RECOMP_RETURN_NORMAL && cpu.S == 0x0130u,
           "bare-return chain miss restores caller stack");
     cpu.S = 0x01f0u;
+    cpu.host_return_valid = 1;
+    check(sr_dispatch_once_from(&cpu, 0x028000u, 0x01f0u, 0x018900u) ==
+              RECOMP_RETURN_TAILCALL && handler_calls == 3u && cpu.PB == 2u &&
+              cpu.host_return_valid == 0 && g_tailcall_pc24 == 0x018000u,
+          "single-body registry dispatch returns outward token before invoking its target");
     check(cpu_dispatch_pc(&cpu, 0x028000u, 0x01f0u) ==
               RECOMP_RETURN_SKIP_1 && handler_calls == 4u,
           "flat tail dispatch");
@@ -348,6 +377,80 @@ static void test_dispatch_mx_variants(void) {
                   RECOMP_RETURN_SKIP_1 && selected_variant == variant,
               "dispatch selects exact runtime M/X variant");
     }
+}
+
+static void test_dispatch_native_transport(void) {
+    enum { kRegistryBank = 1, kMirrorBank = 0x80,
+           kRegistryEntry = 0x018000, kSourceEntry = 0x018100 };
+    CpuState cpu;
+    const uint8 banks[] = {0, kRegistryBank, kMirrorBank};
+    for (unsigned bank = 0; bank < sizeof(banks) / sizeof(*banks); ++bank) {
+        for (uint8 hint = 0; hint < 2; ++hint) {
+            cpu_state_init(&cpu, g_ram);
+            cpu.PB = dispatch_live_pb = banks[bank];
+            cpu.host_return_valid = dispatch_live_hrv = hint;
+            preserve_dispatch_transport = true;
+            check(cpu_dispatch_pc_from(&cpu, kRegistryEntry, cpu.S, kSourceEntry) ==
+                  RECOMP_RETURN_SKIP_1 && handler_pb == banks[bank] && handler_hrv == hint,
+                  "authored body selection retains live PB/hint at entry");
+            preserve_dispatch_transport = false;
+            check(cpu_dispatch_pc_from(&cpu, kRegistryEntry, cpu.S, kSourceEntry) ==
+                  RECOMP_RETURN_SKIP_1 && handler_pb == kRegistryBank && handler_hrv == 0,
+                  "legacy registry dispatch installs target PB and clears the hint");
+        }
+    }
+}
+
+static void test_dispatch_selected_native_leaf(void) {
+    enum { kSelectedPc = 0x018000, kMirroredPc = 0x818000,
+           kUnregisteredPc = 0x0199ca, kSource = 0x018100, kLiveBank = 0x80,
+           kSelectedWidths = 4, kSelectedLiteralStatus = CPU_P_D | CPU_P_I,
+           kSelectedTailPc = 0x028000 };
+    CpuState cpu;
+    for (uint8 width = 0; width < kSelectedWidths; ++width) {
+        cpu_state_init(&cpu, g_ram);
+        cpu.emulation = 0;
+        cpu.m_flag = width >> 1;
+        cpu.x_flag = width & 1u;
+        /* Literal P remains independent from dispatch width mirrors. */
+        cpu.P = kSelectedLiteralStatus;
+        cpu.PB = dispatch_live_pb = kLiveBank;
+        cpu.host_return_valid = dispatch_live_hrv = 1;
+        preserve_dispatch_transport = true;
+        const CpuState before = cpu;
+        dispatch_selected_pc = kSelectedPc;
+        dispatch_selected_leaf = handler_m1x1;
+        check(sr_dispatch_once_from(&cpu, kSelectedPc, cpu.S, kSource) ==
+              RECOMP_RETURN_SKIP_1 && selected_variant == 3 &&
+              handler_pb == kLiveBank && handler_hrv == 1 &&
+              cpu.m_flag == before.m_flag && cpu.x_flag == before.x_flag &&
+              cpu.P == before.P && cpu.S == before.S,
+              "borrowed exact leaf wins without projecting live flags or transport");
+        check(sr_dispatch_once_from(&cpu, kSelectedPc, cpu.S, kSource) ==
+              RECOMP_RETURN_SKIP_1 && selected_variant == width,
+              "second dispatch reverts to normal live-width registry lookup");
+        dispatch_selected_leaf = handler_m1x1;
+        check(sr_dispatch_once_from(&cpu, kMirroredPc, cpu.S, kSource) ==
+              RECOMP_RETURN_SKIP_1 && selected_variant == width &&
+              dispatch_selected_leaf == NULL,
+              "mirrored PC uses registry and discards unrelated first override");
+        dispatch_selected_pc = kUnregisteredPc;
+        dispatch_selected_leaf = handler_m1x1;
+        check(sr_dispatch_once_from(&cpu, kUnregisteredPc, cpu.S, kSource) ==
+              RECOMP_RETURN_SKIP_1 && selected_variant == 3,
+              "borrowed exact body does not need a synthetic registry root");
+        preserve_dispatch_transport = false;
+    }
+    cpu_state_init(&cpu, g_ram);
+    cpu.emulation = 0;
+    cpu.m_flag = 0;
+    cpu.x_flag = 0;
+    dispatch_selected_pc = kSelectedTailPc;
+    dispatch_selected_leaf = tail_handler;
+    const unsigned calls = handler_calls;
+    check(cpu_dispatch_pc_from(&cpu, dispatch_selected_pc, cpu.S, kSource) ==
+          RECOMP_RETURN_SKIP_1 && handler_calls == calls + 1 && selected_variant == 0,
+          "outward transfer leaves the selected leaf and uses ordinary registry lookup");
 }
 
 static void test_resolved_dispatch_trace_matches_registry(void) {
@@ -590,6 +693,8 @@ int main(void) {
     test_hirom_memory_routing();
     test_stack_and_dispatch();
     test_dispatch_mx_variants();
+    test_dispatch_native_transport();
+    test_dispatch_selected_native_leaf();
     test_resolved_dispatch_trace_matches_registry();
     test_trapped_dispatch_trace_queries_registry_without_execution();
     test_missing_pushed_return_is_handler_evidence();

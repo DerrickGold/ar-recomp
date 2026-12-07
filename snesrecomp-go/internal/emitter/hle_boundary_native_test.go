@@ -2,7 +2,10 @@ package emitter
 
 import (
 	"fmt"
+	"os"
 	"os/exec"
+	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -11,6 +14,131 @@ import (
 	"github.com/DerrickGold/snesrecomp-go/internal/decoder"
 	"github.com/DerrickGold/snesrecomp-go/internal/rom"
 )
+
+// These roots intentionally overlap by ordinary fallthrough. The suffix RTS
+// has only M0X0 even when an execution observer later changes live M.
+func standaloneEntryFixture(t *testing.T, guarded bool) (rom.Image, *config.Config) {
+	t.Helper()
+	image := make(rom.Image, 0x8000)
+	copy(image, []byte{0xa9, 0x8f, 0, 0x02, 0, 0x20, 0, 0x81, 0x60})
+	copy(image[0x100:], []byte{0xe6, 0x20, 0x60})
+	text := "bank = 00\nfunc UnrelatedParent 8000 entry_mx:0,0\n" +
+		"func UnrelatedCop 8003 entry_mx:0,0\nfunc UnrelatedReturn 8008 entry_mx:0,0\n" +
+		"func Child 8100 entry_mx:0,0\n"
+	if guarded {
+		text += "hle_func_if 8003 Hook Admit source entry=standalone\n" +
+			"hle_func_if 8008 Hook Admit source entry=standalone\n"
+	}
+	path := filepath.Join(t.TempDir(), "bank00.cfg")
+	if err := os.WriteFile(path, []byte(text), 0600); err != nil {
+		t.Fatal(err)
+	}
+	cfg, err := config.Load(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return image, cfg
+}
+
+func TestStandaloneEntryHookKeepsPredecessorDecode(t *testing.T) {
+	image, baseline := standaloneEntryFixture(t, false)
+	_, guarded := standaloneEntryFixture(t, true)
+	emit := func(t *testing.T, cfg *config.Config, parsed bool) (string, map[uint16]*FunctionResult, *codegen.Context) {
+		t.Helper()
+		ctx := codegen.NewContext()
+		for _, entry := range cfg.Entries {
+			ctx.Names[uint32(entry.Start)] = entry.Name
+		}
+		results := make(map[uint16]*FunctionResult)
+		options := BankOptions{Context: ctx, HLEFunctionsIf: cfg.HLEFunctionsIf,
+			CollectFunction: func(entry config.Entry, result *FunctionResult) { results[entry.Start] = result }}
+		if parsed {
+			options.Decode = DecodeOptionsFromConfig(0, cfg)
+		}
+		source, err := EmitBank(image, 0, cfg.Entries, options)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return source, results, ctx
+	}
+	_, control, controlCtx := emit(t, baseline, true)
+	for _, parsed := range []bool{true, false} {
+		t.Run(map[bool]string{true: "parsed config", false: "direct bank"}[parsed], func(t *testing.T) {
+			source, results, ctx := emit(t, guarded, parsed)
+			if !reflect.DeepEqual(control[0x8000].Graph, results[0x8000].Graph) {
+				t.Fatal("standalone interception changed parent decode")
+			}
+			if control[0x8000].Source != results[0x8000].Source {
+				t.Fatal("standalone interception changed parent body/blocks/inline COP/RTS")
+			}
+			for _, pc := range []uint16{0x8003, 0x8008} {
+				if len(results[0x8000].Graph.KeysAtPC(uint32(pc))) != 1 {
+					t.Fatalf("parent lost inline $%04X", pc)
+				}
+				body := results[pc].Source
+				for _, fragment := range []string{"if (Admit(cpu, _compiled_entry))", "Hook(cpu, _compiled_entry)",
+					fmt.Sprintf("_compiled_entry = {0x%06Xu, 0, 0}", pc), fmt.Sprintf("L_%04X_M0X0:", pc)} {
+					if !strings.Contains(body, fragment) {
+						t.Fatalf("standalone wrapper lost %q", fragment)
+					}
+				}
+			}
+			if len(results) != len(control) || strings.Count(source, "(CpuState *cpu) {") != 2*len(guarded.Entries) ||
+				!reflect.DeepEqual(ctx.Demands, controlCtx.Demands) {
+				t.Fatal("standalone guard added a root/variant/demand")
+			}
+		})
+	}
+	hooks := guarded.HLEFunctionsIf
+	for _, tc := range []struct {
+		name    string
+		entries []config.Entry
+		decode  decoder.Options
+	}{
+		{"missing root", guarded.Entries[:1], decoder.Options{}},
+		{"contradictory interception", guarded.Entries, decoder.Options{HLEEntryPCs: map[uint16]struct{}{0x8003: {}}}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if _, err := EmitBank(image, 0, tc.entries, BankOptions{HLEFunctionsIf: hooks, Decode: tc.decode}); err == nil {
+				t.Fatal("direct bank accepted invalid standalone policy")
+			}
+		})
+	}
+	valid := hooks[0x8008]
+	for _, tc := range []struct {
+		name   string
+		mutate func(*FunctionOptions)
+	}{
+		{"missing function", func(o *FunctionOptions) { o.HLEFunctionIf.Function = "" }},
+		{"missing predicate", func(o *FunctionOptions) { o.HLEFunctionIf.Predicate = "" }},
+		{"without source", func(o *FunctionOptions) { o.HLEFunctionIf.SourceAware = false }},
+		{"family", func(o *FunctionOptions) { o.HLEFunctionIf.Family = "test" }},
+		{"unconditional", func(o *FunctionOptions) { o.HLEFunction = "Other" }},
+		{"SPC", func(o *FunctionOptions) { o.HLESPCUpload = true }},
+		{"instruction site", func(o *FunctionOptions) { o.HLEDispatch = map[uint16]string{0x8008: "Other"} }},
+		{"decode instruction site", func(o *FunctionOptions) { o.Decode.HLEDispatch = map[uint16]string{0x8008: "Other"} }},
+		{"decode interception", func(o *FunctionOptions) { o.Decode.HLEEntryPCs = map[uint16]struct{}{0x8008: {}} }},
+	} {
+		t.Run("direct function "+tc.name, func(t *testing.T) {
+			options := FunctionOptions{HLEFunctionIf: valid}
+			tc.mutate(&options)
+			if _, err := EmitFunction(image, 0, 0x8008, 0, 0, options); err == nil {
+				t.Fatal("direct function accepted invalid standalone policy")
+			}
+			bank := BankOptions{HLEFunctionsIf: map[uint16]config.HLEFunctionIf{0x8008: options.HLEFunctionIf},
+				HLEDispatch: options.HLEDispatch, Decode: options.Decode}
+			if options.HLESPCUpload {
+				bank.HLESPCUpload = map[uint16]struct{}{0x8008: {}}
+			}
+			if options.HLEFunction != "" {
+				bank.HLEFunctions = map[uint16]string{0x8008: options.HLEFunction}
+			}
+			if _, err := EmitBank(image, 0, guarded.Entries, bank); err == nil {
+				t.Fatal("direct bank bypassed standalone function invariants")
+			}
+		})
+	}
+}
 
 func TestConfiguredHLEKindsStopPredecessorDecode(t *testing.T) {
 	image := make(rom.Image, 0x8000)

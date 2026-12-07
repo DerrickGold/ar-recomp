@@ -160,7 +160,8 @@ func Regenerate(options RegenOptions) (RegenReport, error) {
 	}
 
 	step(stdout, "Syncing funcs.h")
-	functionCount, err := tooling.SyncFuncsWithEntryFacts(paths.ConfigDir, paths.FuncsHeader, database.EntryFacts)
+	functionCount, err := tooling.SyncFuncsWithGeneratedSources(paths.ConfigDir, paths.FuncsHeader,
+		database.EntryFacts, paths.GeneratedDir)
 	if err != nil {
 		return RegenReport{Generation: generation}, err
 	}
