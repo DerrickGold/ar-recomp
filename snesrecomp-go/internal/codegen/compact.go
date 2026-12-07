@@ -14,11 +14,13 @@ import (
 // CompactCatalog is shared by the emit workers in one regeneration pass.
 // Names depend on their definitions, independently of worker ordering.
 type CompactCatalog struct {
-	mu        sync.Mutex
-	helpers   map[string]compactDefinition
-	routes    map[string]compactRoute
-	runs      map[string]compactRun
-	hotBlocks map[uint32]struct{}
+	mu             sync.Mutex
+	helpers        map[string]compactDefinition
+	routes         map[string]compactRoute
+	runs           map[string]compactRun
+	hotBlocks      map[uint32]struct{}
+	macroSites     map[string]map[uint32]struct{}
+	macroSelection map[string]bool
 }
 
 type compactDefinition struct {
@@ -32,9 +34,10 @@ type compactOperand struct {
 
 func NewCompactCatalog() *CompactCatalog {
 	return &CompactCatalog{
-		helpers: make(map[string]compactDefinition),
-		routes:  make(map[string]compactRoute),
-		runs:    make(map[string]compactRun),
+		helpers:    make(map[string]compactDefinition),
+		routes:     make(map[string]compactRoute),
+		runs:       make(map[string]compactRun),
+		macroSites: make(map[string]map[uint32]struct{}),
 	}
 }
 

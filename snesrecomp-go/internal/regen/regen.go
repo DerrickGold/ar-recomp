@@ -121,6 +121,7 @@ type repository struct {
 	exactDirectCallMX         bool
 	compactCode               bool
 	compactCatalog            *codegen.CompactCatalog
+	compactMacroSelection     map[string]bool
 	compactHotBlocks          map[uint32]struct{}
 	shareReturnBlocks         bool
 	outlineFunctionEntry      bool
@@ -323,6 +324,19 @@ func Run(options Options) (Report, error) {
 				variantPrunePassLimit)
 		}
 	}
+	if repo.compactCatalog != nil {
+		repo.compactMacroSelection = repo.compactCatalog.RepeatedMacros()
+		if len(repo.compactMacroSelection) > 0 {
+			logf("compact code: selected %d macros with recurring guest sites", len(repo.compactMacroSelection))
+			// This uses the final variant registry. A macro replaces only
+			// straight-line effects, so it cannot change dispatch demands.
+			results, contexts, err = repo.emitFunctions(options.Jobs, options.OnlyBanks)
+			if err != nil {
+				return report, err
+			}
+		}
+	}
+
 	if options.ExperimentalInternalTails {
 		report.InternalTailEntries, err = repo.exposeInternalTails(results)
 		if err != nil {
@@ -1182,6 +1196,7 @@ func (repo *repository) parallelEntries(jobs int, only map[byte]struct{}, fn fun
 func (repo *repository) emitFunctions(jobs int, only map[byte]struct{}) (map[byte][]*emitter.FunctionResult, []*codegen.Context, error) {
 	if repo.compactCode {
 		repo.compactCatalog = codegen.NewProfiledCompactCatalog(repo.compactHotBlocks)
+		repo.compactCatalog.SetMacroSelection(repo.compactMacroSelection)
 	}
 	regionBodies, regionWrappers, err := repo.sharedRegionEmissionPlans(only)
 	if err != nil {

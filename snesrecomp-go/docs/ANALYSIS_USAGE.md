@@ -100,10 +100,18 @@ The entry mode selects only the instruction runs that differ. Each public
 entry keeps its identity, and status changes inside the function still use
 the existing CPU state and control flow.
 
-Compact mode also shares matching native control-flow regions across entry
-functions. Each region has one entry label, and all local branches stay within
-the region. The original caller supplies the stack and return context and
-keeps its dispatch identity.
+Compact mode also builds a typed routine graph before C emission. The graph
+records branch destinations, call continuations and return-frame ownership.
+Matching closed regions can share one native body even when an owner enters
+through several labels. Each entry supplies its stack and return context.
+Computed transfers and owner-specific contracts still use the native paths
+that handle those cases.
+
+The emitter can use one native call for a frequent three-instruction
+template. Typed operand slots carry immediates and directly computed
+addresses, while bus operations keep their original order. The local IR
+pass also removes N/Z updates overwritten before a bus access or another
+observable effect within the same guest block.
 
 For a smaller build, put `compact-hot-pcs.txt` in the configuration directory.
 List one six-digit hexadecimal guest block PC per line, with optional `#`

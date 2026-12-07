@@ -41,10 +41,11 @@ const (
 )
 
 type SegRef struct {
-	Kind   SegKind
-	Offset uint32
-	Bank   *byte
-	Index  *Reg
+	Kind             SegKind
+	Offset           uint32
+	Bank             *byte
+	Index            *Reg
+	AddressParameter *Parameter
 }
 
 type Value struct{ ID int }

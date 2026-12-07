@@ -170,6 +170,8 @@ func EmitOperation(context *Context, operation ir.Op) ([]string, error) {
 		}
 	case ir.ConstI:
 		return []string{fmt.Sprintf("%s %s = 0x%x;", ctype(op.Width), valueName(op.Out), op.Value)}, nil
+	case ir.ReadParameter:
+		return []string{fmt.Sprintf("%s %s = %s;", parameterType(op.Parameter), valueName(op.Out), parameterName(op.Parameter))}, nil
 	case ir.Alu:
 		return context.outlineDecimal(op, emitALU(op)), nil
 	case ir.Shift:

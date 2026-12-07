@@ -17,7 +17,7 @@ var (
 	topLevelFunctionRE      = regexp.MustCompile(`(?m)^(?:RecompReturn|void)\s+([A-Za-z_]\w*)\(CpuState \*cpu\) \{`)
 	variantSuffixRE         = regexp.MustCompile(`_M[01]X[01]$`)
 	syntheticNameRE         = regexp.MustCompile(`^bank_([0-9A-Fa-f]{2})_([0-9A-Fa-f]{4})$`)
-	compactSupportReference = regexp.MustCompile(`\bsr_compact_(?:op|decimal|route|sequence)_[0-9a-f]{24}\b`)
+	compactSupportReference = regexp.MustCompile(`\bsr_compact_(?:op|macro|decimal|route|sequence)_[0-9a-f]{24}\b`)
 	regionOwnerPCRE         = regexp.MustCompile(`/\*\s*resumable-region owner_pc:\$([0-9A-Fa-f]{4})\s*\*/`)
 )
 
@@ -35,6 +35,7 @@ func (repo *repository) writeOutputs(options Options, results map[byte][]*emitte
 	}
 	generated := make(map[string]string)
 	terminalPasses := make(map[string]func(string) string)
+	var flowIndex emitter.CompactFlowIndex
 	var obsolete []string
 	for _, bank := range repo.banks {
 		bankResults, selected := results[bank.ID]
@@ -57,6 +58,7 @@ func (repo *repository) writeOutputs(options Options, results map[byte][]*emitte
 		}
 		oversized = append(oversized, bankOversized...)
 		returnBlocks := emitter.IndexReturnBlocks(bankResults)
+		flowIndex = emitter.IndexCompactFlow(flowIndex, bankResults)
 		wanted := make(map[string]struct{}, len(outputs))
 		for name, content := range outputs {
 			wanted[name] = struct{}{}
@@ -91,7 +93,7 @@ func (repo *repository) writeOutputs(options Options, results map[byte][]*emitte
 	if options.OnlyBanks == nil {
 		if repo.compactCatalog != nil {
 			blockDeclarations, blocks := emitter.ShareCompactBlocks(generated)
-			regionDeclarations, regions := emitter.ShareCompactRegions(generated)
+			regionDeclarations, regions := emitter.ShareCompactFlowRegions(generated, flowIndex)
 			used := make(map[string]bool)
 			mark := func(source string) {
 				for _, name := range compactSupportReference.FindAllString(source, -1) {

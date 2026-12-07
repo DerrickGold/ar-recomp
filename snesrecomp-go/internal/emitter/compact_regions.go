@@ -28,11 +28,13 @@ type compactRegionBlock struct {
 type compactRegionSite struct {
 	file, owner string
 	blocks      []compactRegionBlock
+	entries     []int
 	sourceBytes int
 }
 
 type compactRegionGroup struct {
 	key, body string
+	typed     bool
 	sites     []compactRegionSite
 }
 
@@ -40,6 +42,13 @@ type compactRegionGroup struct {
 // Their callers retain the original labels and activation. The shared helper
 // executes the same history updates, local branches and return statements.
 func ShareCompactRegions(units map[string]string) (declarations, definitions string) {
+	return ShareCompactFlowRegions(units, nil)
+}
+
+// ShareCompactFlowRegions combines typed region candidates with the existing
+// closed-region pass. Source matching locates the already verified blocks
+// in their split unit after the whole-function and terminal-block passes.
+func ShareCompactFlowRegions(units map[string]string, flows CompactFlowIndex) (declarations, definitions string) {
 	files := make([]string, 0, len(units))
 	for file := range units {
 		files = append(files, file)
@@ -48,6 +57,9 @@ func ShareCompactRegions(units map[string]string) (declarations, definitions str
 	index := make(map[string]*compactRegionGroup)
 	for _, file := range files {
 		findCompactRegions(file, units[file], index)
+		if len(flows) != 0 {
+			findTypedRegions(file, units[file], index, flows)
+		}
 	}
 	var groups []*compactRegionGroup
 	for _, group := range index {
@@ -62,6 +74,9 @@ func ShareCompactRegions(units map[string]string) (declarations, definitions str
 		a, b := groups[i], groups[j]
 		if sa, sb := savings(a), savings(b); sa != sb {
 			return sa > sb
+		}
+		if a.typed != b.typed {
+			return a.typed
 		}
 		return a.key < b.key
 	})
@@ -80,22 +95,60 @@ func ShareCompactRegions(units map[string]string) (declarations, definitions str
 		if len(sites) < 2 {
 			continue
 		}
-		name := compactBodyName("region", group.key)
-		signature := fmt.Sprintf("RecompReturn %s(CpuState *cpu, uint16 _entry_s, uint8 _hrv, const char *owner_name)", name)
-		fmt.Fprintf(&h, "%s;\n", signature)
-		fmt.Fprintf(&c, "\nNOINLINE %s {\n%s}\n", signature, group.body)
+		writeCompactRegion(group, sites, &h, &c, edits)
 		for _, site := range sites {
 			recordCompactRegion(used, site)
-			first := site.blocks[0]
-			replacement := fmt.Sprintf("    return %s(cpu, _entry_s, _hrv, %q);\n", name, site.owner)
-			edits[site.file] = append(edits[site.file], compactEdit{first.statements, first.end, replacement})
-			for _, block := range site.blocks[1:] {
-				edits[site.file] = append(edits[site.file], compactEdit{block.begin, block.end, ""})
-			}
 		}
 	}
 	applyCompactEdits(units, edits)
 	return h.String(), c.String()
+}
+
+func writeCompactRegion(group *compactRegionGroup, sites []compactRegionSite, h, c *strings.Builder, edits map[string][]compactEdit) {
+	prefix := "region"
+	if group.typed {
+		prefix = "flow"
+	}
+	name := compactBodyName(prefix, group.key)
+	multiple := len(sites[0].entries) > 1
+	parameters := "uint16 _entry_s, uint8 _hrv, const char *owner_name"
+	if multiple {
+		parameters = "uint32 entry_context, const char *owner_name, unsigned selector"
+	}
+	signature := fmt.Sprintf("RecompReturn %s(CpuState *cpu, %s)", name, parameters)
+	fmt.Fprintf(h, "%s;\n", signature)
+	fmt.Fprintf(c, "\nNOINLINE %s {\n", signature)
+	if multiple {
+		c.WriteString("    uint16 _entry_s = (uint16)entry_context;\n    uint8 _hrv = (uint8)(entry_context >> 16);\n    switch (selector) {\n")
+		for _, id := range sites[0].entries[1:] {
+			fmt.Fprintf(c, "    case %d: goto L_shared_%d;\n", id, id)
+		}
+		c.WriteString("    default: goto L_shared_0;\n    }\n")
+	}
+	c.WriteString(group.body)
+	c.WriteString("}\n")
+	for _, site := range sites {
+		for i, block := range site.blocks {
+			if i != 0 && !containsEntry(site.entries, i) {
+				edits[site.file] = append(edits[site.file], compactEdit{block.begin, block.end, ""})
+				continue
+			}
+			call := fmt.Sprintf("%s(cpu, _entry_s, _hrv, %q)", name, site.owner)
+			if multiple {
+				call = fmt.Sprintf("%s(cpu, (uint32)_entry_s | ((uint32)_hrv << 16), %q, %du)", name, site.owner, i)
+			}
+			edits[site.file] = append(edits[site.file], compactEdit{block.statements, block.end, "    return " + call + ";\n"})
+		}
+	}
+}
+
+func containsEntry(entries []int, id int) bool {
+	for _, entry := range entries {
+		if id == entry {
+			return true
+		}
+	}
+	return false
 }
 
 func freeCompactRegion(used map[int]bool, blocks []compactRegionBlock) bool {

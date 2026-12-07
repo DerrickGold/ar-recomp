@@ -25,21 +25,25 @@ func addressExpression(segment ir.SegRef) (string, string, error) {
 	} else if segment.Index != nil && *segment.Index == ir.Y {
 		index = " + cpu->Y"
 	}
+	offset := fmt.Sprintf("0x%04x", segment.Offset)
+	if segment.AddressParameter != nil {
+		offset = parameterName(*segment.AddressParameter)
+	}
 	switch segment.Kind {
 	case ir.Direct:
 		// Direct-page addressing always uses bank zero. The runtime maps the
 		// low WRAM mirror and hardware registers from that bank, while indexed
 		// effective addresses can legitimately reach SRAM or ROM above $1FFF.
-		return "0x00", fmt.Sprintf("(uint16)(cpu->D + 0x%04x%s)", segment.Offset, index), nil
+		return "0x00", fmt.Sprintf("(uint16)(cpu->D + %s%s)", offset, index), nil
 	case ir.AbsoluteBank:
 		if segment.Index == nil {
-			return "cpu->DB", fmt.Sprintf("(uint16)(0x%04x)", segment.Offset), nil
+			return "cpu->DB", fmt.Sprintf("(uint16)(%s)", offset), nil
 		}
 		indexRegister := "cpu->Y"
 		if *segment.Index == ir.X {
 			indexRegister = "cpu->X"
 		}
-		effective := fmt.Sprintf("(((uint32)cpu->DB << 16) + (uint32)0x%04x + (uint32)%s)", segment.Offset, indexRegister)
+		effective := fmt.Sprintf("(((uint32)cpu->DB << 16) + (uint32)%s + (uint32)%s)", offset, indexRegister)
 		return fmt.Sprintf("(uint8)((%s) >> 16)", effective), fmt.Sprintf("(uint16)(%s)", effective), nil
 	case ir.Long:
 		bank := byte(0)
@@ -47,16 +51,23 @@ func addressExpression(segment ir.SegRef) (string, string, error) {
 			bank = *segment.Bank
 		}
 		if segment.Index == nil {
-			return fmt.Sprintf("0x%02x", bank), fmt.Sprintf("(uint16)(0x%04x)", segment.Offset), nil
+			if segment.AddressParameter != nil {
+				return fmt.Sprintf("(uint8)(%s >> 16)", offset), fmt.Sprintf("(uint16)%s", offset), nil
+			}
+			return fmt.Sprintf("0x%02x", bank), fmt.Sprintf("(uint16)(%s)", offset), nil
+		}
+		longAddress := fmt.Sprintf("0x%06x", uint32(bank)<<16|segment.Offset&0xffff)
+		if segment.AddressParameter != nil {
+			longAddress = offset
 		}
 		indexRegister := "cpu->Y"
 		if *segment.Index == ir.X {
 			indexRegister = "cpu->X"
 		}
-		effective := fmt.Sprintf("((uint32)0x%06x + (uint32)%s)", uint32(bank)<<16|segment.Offset&0xffff, indexRegister)
+		effective := fmt.Sprintf("((uint32)%s + (uint32)%s)", longAddress, indexRegister)
 		return fmt.Sprintf("(uint8)((%s) >> 16)", effective), fmt.Sprintf("(uint16)(%s)", effective), nil
 	case ir.Stack:
-		return "0x00", fmt.Sprintf("(uint16)(cpu->S + 0x%04x)", segment.Offset), nil
+		return "0x00", fmt.Sprintf("(uint16)(cpu->S + %s)", offset), nil
 	case ir.DPIndirect:
 		pointerAddress := fmt.Sprintf("(uint16)(cpu->D + 0x%04x)", segment.Offset)
 		pointer := fmt.Sprintf("cpu_read16_dp(cpu, %s)", pointerAddress)

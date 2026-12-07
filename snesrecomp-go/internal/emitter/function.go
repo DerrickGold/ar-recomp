@@ -93,6 +93,7 @@ type FunctionResult struct {
 	DispatchTargetsSuppressed []decoder.DispatchTargetSuppressed
 	UnresolvedIndirects       []decoder.UnresolvedIndirect
 	RegionCallsEmitted        int
+	compactFlowRegions        []compactIRRegion
 	returnBlockFunction       string
 	returnBlocks              []returnBlock
 }
@@ -312,7 +313,11 @@ func EmitFunction(image rom.Image, bank byte, start uint16, entryM, entryX uint8
 		return ir.Value{ID: nextValue}
 	}
 	lowered := make(map[decoder.DecodeKey][]instructionIR, len(order))
+	shuttles := make(map[decoder.DecodeKey]*returnWordShuttle)
 	for _, key := range order {
+		if shuttle := findReturnWordShuttle(controlFlow.Blocks[key], options); shuttle != nil {
+			shuttles[key] = shuttle
+		}
 		var widths blockCallWidths
 		for _, instruction := range controlFlow.Blocks[key].Instructions {
 			ops := lowering.Lower(instruction.Instruction, valueFactory)
@@ -321,6 +326,16 @@ func EmitFunction(image rom.Image, bank byte, start uint16, entryM, entryX uint8
 				widths.step(ops)
 			}
 			lowered[key] = append(lowered[key], instructionIR{instruction, ops})
+		}
+		if options.Codegen != nil && options.Codegen.Compact != nil && shuttles[key] == nil {
+			ops := make([][]ir.Op, 0, len(lowered[key]))
+			for _, instruction := range lowered[key] {
+				ops = append(ops, instruction.ops)
+			}
+			ir.RemoveOverwrittenNZ(ops)
+			for i, operations := range ops {
+				lowered[key][i].ops = operations
+			}
 		}
 	}
 
@@ -336,10 +351,18 @@ func EmitFunction(image rom.Image, bank byte, start uint16, entryM, entryX uint8
 	} else {
 		context.CurrentExitM, context.CurrentExitX = nil, nil
 	}
+	var flow ir.RoutineFlow
+	var flowRegions []compactIRPlan
+	if context.Compact != nil && options.OutlineFunctionEntry && result.GarbageBRK == nil &&
+		options.RegionBody == nil && options.RegionWrapper == nil &&
+		options.HLEFunction == "" && options.HLEFunctionIf.Function == "" {
+		flow = lowerFlow(order, controlFlow, lowered, shuttles)
+		flowRegions = planCompactIRRegions(flow, order)
+	}
 	blockLines := make(map[decoder.DecodeKey][]string, len(order))
 	for _, key := range order {
 		block := controlFlow.Blocks[key]
-		wordShuttle := findReturnWordShuttle(block, options)
+		wordShuttle := shuttles[key]
 		var lines []string
 		terminated := false
 		instructions := lowered[key]
@@ -360,6 +383,13 @@ func EmitFunction(image rom.Image, bank byte, start uint16, entryM, entryX uint8
 			}
 			instruction := pair.decoded.Instruction
 			context.CurrentSite = instruction.Address & 0xffffff
+			if context.Compact != nil && wordShuttle == nil {
+				if macro, count := compactMacro(context, instructions[instructionIndex:]); count > 0 {
+					lines = append(lines, macro)
+					instructionIndex += count - 1
+					continue
+				}
+			}
 			if wordShuttle != nil {
 				if instructionIndex == wordShuttle.pull {
 					lines = append(lines, "{ /* witnessed native return-word shuttle */", "uint16 _return_word_s = cpu->S;")
@@ -570,6 +600,10 @@ func EmitFunction(image rom.Image, bank byte, start uint16, entryM, entryX uint8
 			}
 		}
 		blockLines[key] = lines
+	}
+
+	if len(flowRegions) > 0 {
+		result.compactFlowRegions = verifyCompactIRRegions(flowRegions, flow, order, blockLines)
 	}
 
 	decodedBody := emitDecodedBody(order, blockLines)
