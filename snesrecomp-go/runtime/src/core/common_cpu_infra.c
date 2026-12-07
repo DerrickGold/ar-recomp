@@ -53,6 +53,9 @@ SR_DS_FAST_BSS uint32 g_sr_block_ring[kRuntimeBlockTraceRingCapacity];
 uint32 g_sr_block_aux[kRuntimeBlockTraceRingCapacity];
 uint16 g_sr_block_stack[kRuntimeBlockTraceRingCapacity];
 SR_DS_FAST_BSS unsigned g_sr_block_index;
+#if defined(SNESRECOMP_NDS) && !SNESRECOMP_TRACE && defined(SNESRECOMP_NDS_NO_BLOCK_HISTORY)
+SR_DS_FAST_BSS uint32 g_sr_current_guest_block;
+#endif
 
 SR_DS_FAST_BSS uint32 g_tailcall_pc24;
 SR_DS_FAST_BSS uint16 g_tailcall_miss_s;
