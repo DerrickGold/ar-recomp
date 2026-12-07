@@ -300,6 +300,31 @@ static inline uint16 cpu_read16_bank_wrap(CpuState *cpu, uint8 bank, uint16 addr
 void cpu_write8(CpuState *cpu, uint8 bank, uint16 address, uint8 value);
 void cpu_write16(CpuState *cpu, uint8 bank, uint16 address, uint16 value);
 
+// Generated code may use these only for fully proven WRAM transfers.
+// Byte loads/stores preserve the bus's little-endian and alignment behavior.
+static inline uint8 sr_read_wram8(CpuState *cpu, uint32 offset) {
+    return cpu->ram[offset];
+}
+static inline uint16 sr_read_wram16(CpuState *cpu, uint32 offset) {
+    return (uint16)cpu->ram[offset] | ((uint16)cpu->ram[offset + 1u] << 8);
+}
+static inline void sr_write_wram8(CpuState *cpu, uint32 offset, uint8 value) {
+#if SNESRECOMP_COMPACT_SHIPPING
+    cpu->ram[offset] = value;
+#else
+    cpu_write8(cpu, (uint8)(0x7eu + (offset >> 16)), (uint16)offset, value);
+#endif
+}
+static inline void sr_write_wram16(CpuState *cpu, uint32 offset, uint16 value) {
+#if SNESRECOMP_COMPACT_SHIPPING
+    cpu->ram[offset] = (uint8)value;
+    cpu->ram[offset + 1u] = (uint8)(value >> 8);
+#else
+    cpu_write16(cpu, (uint8)(0x7eu + (offset >> 16)), (uint16)offset, value);
+#endif
+}
+
+
 static inline uint16 cpu_read16_dp(CpuState *cpu, uint16 address) {
     return (uint16)cpu_read8(cpu, 0u, address) |
            ((uint16)cpu_read8(cpu, 0u, (uint16)(address + 1u)) << 8);
@@ -377,6 +402,7 @@ void sr_trace_call(uint32 pc24, const char *name, int m, int x,
 
 /* pc_mx holds the 24-bit entry PC, M at bit 24 and X at bit 25.
  * The return value packs the entry stack in bits 0–15 and HRV in 16–23. */
+uint32 sr_function_enter_unnamed(CpuState *cpu, uint16 stack_offset);
 uint32 sr_function_enter(CpuState *cpu, const char *name, uint32 pc_mx,
                          uint16 stack_offset);
 

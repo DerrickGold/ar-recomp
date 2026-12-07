@@ -32,6 +32,8 @@ type FunctionOptions struct {
 	ExitMX               *decoder.MX
 	UnresolvedAllowed    bool
 	PruneProvenCallMX    bool
+	StripEntryNames      bool
+	DirectWRAM           bool
 	RdnmiReadSites       bool
 	ShipHooks            bool
 	ShareReturnBlocks    bool
@@ -326,6 +328,9 @@ func EmitFunction(image rom.Image, bank byte, start uint16, entryM, entryX uint8
 		var widths blockCallWidths
 		for _, instruction := range controlFlow.Blocks[key].Instructions {
 			ops := lowering.Lower(instruction.Instruction, valueFactory)
+			if options.DirectWRAM {
+				ir.ResolveLongWRAM(ops)
+			}
 			if options.RdnmiReadSites {
 				ir.AnnotateRdnmiReads(ops, instruction.Instruction.Address)
 			}
@@ -353,6 +358,7 @@ func EmitFunction(image rom.Image, bank byte, start uint16, entryM, entryX uint8
 	}
 	context.ROMMapper = image.Mapper()
 	context.CurrentName = name
+	context.StripEntryNames = options.StripEntryNames
 	if options.ExitMX != nil && options.ExitMX.M >= 0 && options.ExitMX.X >= 0 {
 		m, x := uint8(options.ExitMX.M)&1, uint8(options.ExitMX.X)&1
 		context.CurrentExitM, context.CurrentExitX = &m, &x

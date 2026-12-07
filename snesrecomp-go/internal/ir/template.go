@@ -43,6 +43,10 @@ func BindTemplate(ops []Op) (Template, bool) {
 			parameter := bind(2, uint32(uint16(segment.Offset)))
 			segment.AddressParameter = &parameter
 			segment.Offset = 0
+		case WorkRAM:
+			parameter := bind(4, segment.Offset)
+			segment.AddressParameter = &parameter
+			segment.Offset = 0
 		case Long:
 			var bank byte
 			if segment.Bank != nil {

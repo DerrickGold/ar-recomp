@@ -140,6 +140,25 @@ disabled removes the compact support files.
 Measure both linked code size and target runtime speed. Sharing trades some
 inlined code for helper calls and read-only operands.
 
+### Compact shipping profile
+
+Put a JSON string containing `"shipping"` in `compact-code.json` in the
+configuration directory to select the shipping profile with `--compact-code`.
+The same configuration can still generate a regular build with the flag off.
+The profile outlines paired tails, removes entry and call-site diagnostics
+and specializes transfers whose complete 8-bit or 16-bit address range
+resolves to WRAM. It retains guest return addresses, dispatch entries and
+hard missing-width guards.
+
+Compile both the generated code and the runtime with
+`SNESRECOMP_COMPACT_SHIPPING=1` and tracing disabled. The generated
+`compact_v2.h` advertises this requirement with
+`SNESRECOMP_COMPACT_SHIPPING_OUTPUT`. Use the profile for ports that do not
+read names from the recompiler call stack and do not subscribe to WRAM write
+events. The shipping runtime rejects memory subscriptions that could observe
+WRAM. Projects that rely on these capabilities can use compact mode without
+the profile file.
+
 ### Additional opt-in size passes
 
 Use `--ship-hooks` with compact generation to omit optional RTS dispatch

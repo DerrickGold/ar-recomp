@@ -244,14 +244,18 @@ func emitCall(context *Context, op ir.Call) ([]string, error) {
 // the compiled callee selection stays at the site.
 func emitCallEnter(context *Context, op ir.Call, address uint32, expectedM, expectedX uint8) []string {
 	site := *op.SourcePC & 0xffffff
-	name, probe := context.CurrentName, context.CurrentSite&0xffffff
+	name, probe := fmt.Sprintf("%q", context.CurrentName), context.CurrentSite&0xffffff
+	if context.StripEntryNames {
+		name, probe = "NULL", 0
+		expectedM, expectedX = 0, 0
+	}
 	if op.Long {
 		return []string{"{", "  CpuReturnScope _call_owner;", "  uint8 _saved_pb;",
-			fmt.Sprintf("  uint16 _call_s = sr_call_enter_long(cpu, &_call_owner, &_saved_pb, 0x%02x, 0x%04xu, 0x%04xu, _entry_s, %d, %d, \"%s\", 0x%06xu);",
+			fmt.Sprintf("  uint16 _call_s = sr_call_enter_long(cpu, &_call_owner, &_saved_pb, 0x%02x, 0x%04xu, 0x%04xu, _entry_s, %d, %d, %s, 0x%06xu);",
 				byte(address>>16), uint16(site+3), uint16(*op.SourcePC+4), expectedM, expectedX, name, probe)}
 	}
 	return []string{"{", "  CpuReturnScope _call_owner;",
-		fmt.Sprintf("  uint16 _call_s = sr_call_enter(cpu, &_call_owner, 0x%04xu, 0x%04xu, _entry_s, %d, %d, \"%s\", 0x%06xu);",
+		fmt.Sprintf("  uint16 _call_s = sr_call_enter(cpu, &_call_owner, 0x%04xu, 0x%04xu, _entry_s, %d, %d, %s, 0x%06xu);",
 			uint16(site+2), uint16(*op.SourcePC+3), expectedM, expectedX, name, probe)}
 }
 

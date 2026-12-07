@@ -85,7 +85,7 @@ func (repo *repository) writeOutputs(options Options, results map[byte][]*emitte
 	// compares its original body ranges and will skip rewritten wrappers.
 	var functionDeclarations, functions string
 	if repo.compactCatalog != nil {
-		functionDeclarations, functions = emitter.ShareCompactFunctions(generated)
+		functionDeclarations, functions = emitter.ShareCompactFunctionsWithOptions(generated, options.compactShipping)
 	}
 	for name, share := range terminalPasses {
 		generated[name] = share(generated[name])
@@ -123,6 +123,32 @@ func (repo *repository) writeOutputs(options Options, results map[byte][]*emitte
 		}
 		generated["unresolved_stubs_v2.c"] = repo.unresolvedStubsSource()
 		generated["dispatch_v2.c"] = repo.dispatchSource()
+	}
+
+	var contract string
+	if options.compactShipping {
+		generated[codegen.CompactHeader] = "#define SNESRECOMP_COMPACT_SHIPPING_OUTPUT 1\n" + generated[codegen.CompactHeader]
+		contract += "#if !SNESRECOMP_COMPACT_SHIPPING || SNESRECOMP_TRACE || SNESRECOMP_TRACE_RECORDER\n#error Compact shipping requires a matching runtime and diagnostics disabled\n#endif\n"
+		const marker = "#include \"snesrecomp/game/generated_support.h\""
+		const quietEntryMacros = `
+#define sr_function_enter(cpu, name, pc_mx, stack_offset) sr_function_enter_unnamed(cpu, stack_offset)
+#define cpu_dbg_funcname(name) ((void)0)
+#define cpu_trace_func_entry(cpu, pc, name) ((void)0)
+#define sr_entry_mx_check(cpu, m, x, name, pc) ((void)0)
+#define sr_exit_mx_check(cpu, m, x, name, pc) ((void)0)
+#define sr_exit_s_check(cpu, entry_s, return_s, name, pc) ((void)0)
+#define sr_call_mx_check(cpu, m, x, name, pc) ((void)0)
+`
+		for name, content := range generated {
+			generated[name] = strings.Replace(content, marker, marker+"\n"+quietEntryMacros, 1)
+		}
+	}
+	if contract != "" {
+		for name, content := range generated {
+			if strings.HasSuffix(name, ".c") {
+				generated[name] = contract + content
+			}
+		}
 	}
 
 	names := make([]string, 0, len(generated))

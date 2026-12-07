@@ -21,6 +21,12 @@ static SrResult subscribe_events(
         return SR_RESULT_INVALID_ARGUMENT;
     if ((subscription->event_mask & ~SR_EVENT_MASK_V2_SUPPORTED) != 0u)
         return SR_RESULT_UNSUPPORTED;
+#if SNESRECOMP_COMPACT_SHIPPING
+    if ((subscription->event_mask & SR_EVENT_MASK_MEMORY_WRITE) != 0u &&
+        ((subscription->flags & SR_EVENT_FILTER_MEMORY_REGION) == 0u ||
+         subscription->memory_region == SR_MEMORY_WRAM))
+        return SR_RESULT_UNSUPPORTED;
+#endif
     if ((subscription->flags &
          ~(SR_EVENT_FILTER_PC_RANGE | SR_EVENT_FILTER_ADDRESS_RANGE |
            SR_EVENT_FILTER_MEMORY_REGION)) != 0u)

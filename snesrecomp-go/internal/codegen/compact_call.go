@@ -30,12 +30,19 @@ func (context *Context) compactCall(op ir.Call, address uint32, baseName string)
 	context.Compact.routes[name] = route
 	context.Compact.mu.Unlock()
 	packed := *op.SourcePC&0xffffff | uint32(op.EntryM&1)<<24 | uint32(op.EntryX&1)<<25
+	caller := fmt.Sprintf("%q", context.CurrentName)
+	if context.StripEntryNames {
+		caller = "NULL"
+		// Only the low guest PC word contributes to the hardware return
+		// address. The bank and expected M/X are used by the diagnostic.
+		packed = *op.SourcePC & 0xffff
+	}
 	if op.Long {
 		packed |= 1 << 26
 	}
 	return []string{
 		fmt.Sprintf("{ static const SrCompactCallSite _site = {&%s, 0x%08xu};", name, packed),
-		fmt.Sprintf("  int _k = sr_compact_call(cpu, _entry_s, %q, &_site);", context.CurrentName),
+		fmt.Sprintf("  int _k = sr_compact_call(cpu, _entry_s, %s, &_site);", caller),
 		"  if (_k >= 0) { RecompStackPop(); return (RecompReturn)_k; }",
 		"}",
 	}

@@ -18,6 +18,21 @@ var registerField = map[ir.Reg]string{
 func valueName(value ir.Value) string { return fmt.Sprintf("_v%d", value.ID) }
 func regName(register ir.Reg) string  { return registerField[register] }
 
+func wramOffset(segment ir.SegRef) string {
+	base := wramBase(segment)
+	if segment.Index == nil {
+		return base
+	}
+	return fmt.Sprintf("(%s + (uint32)%s)", base, regName(*segment.Index))
+}
+
+func wramBase(segment ir.SegRef) string {
+	if segment.AddressParameter != nil {
+		return parameterName(*segment.AddressParameter)
+	}
+	return fmt.Sprintf("0x%05xu", segment.Offset)
+}
+
 func addressExpression(segment ir.SegRef) (string, string, error) {
 	index := ""
 	if segment.Index != nil && *segment.Index == ir.X {

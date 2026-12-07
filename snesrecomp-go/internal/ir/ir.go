@@ -27,6 +27,7 @@ const (
 type SegKind string
 
 const (
+	WorkRAM                SegKind = "wram"
 	Direct                 SegKind = "direct"
 	AbsoluteBank           SegKind = "abs_bank"
 	Long                   SegKind = "long"

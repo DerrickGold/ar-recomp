@@ -17,6 +17,7 @@ type Context struct {
 	ProvenEquivalent     map[uint32]map[[2]uint8]map[[2]uint8]struct{}
 	ForceVariantAt       map[uint32][2]uint8
 	CurrentName          string
+	StripEntryNames      bool
 	CurrentSite          uint32
 	CurrentExitM         *uint8
 	CurrentExitX         *uint8
@@ -136,6 +137,9 @@ func EmitOperation(context *Context, operation ir.Op) ([]string, error) {
 	}
 	switch op := operation.(type) {
 	case ir.Read:
+		if op.Seg.Kind == ir.WorkRAM {
+			return []string{fmt.Sprintf("%s %s = sr_read_wram%d(cpu, %s);", ctype(op.Width), valueName(op.Out), 8*op.Width, wramOffset(op.Seg))}, nil
+		}
 		bank, address, err := addressExpression(op.Seg)
 		if err != nil {
 			return nil, err
@@ -148,6 +152,9 @@ func EmitOperation(context *Context, operation ir.Op) ([]string, error) {
 		}
 		return []string{fmt.Sprintf("%s %s = %s(cpu, %s, %s);", ctype(op.Width), valueName(op.Out), readFunction(op.Width), bank, address)}, nil
 	case ir.Write:
+		if op.Seg.Kind == ir.WorkRAM {
+			return []string{fmt.Sprintf("sr_write_wram%d(cpu, %s, %s);", 8*op.Width, wramOffset(op.Seg), valueName(op.Src))}, nil
+		}
 		bank, address, err := addressExpression(op.Seg)
 		if err != nil {
 			return nil, err

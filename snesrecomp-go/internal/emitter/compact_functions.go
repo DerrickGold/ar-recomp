@@ -29,6 +29,10 @@ var (
 // lowered instructions differ. Each entry retains its own symbol,
 // diagnostic name and expected M/X.
 func ShareCompactFunctions(units map[string]string) (declarations, definitions string) {
+	return ShareCompactFunctionsWithOptions(units, false)
+}
+
+func ShareCompactFunctionsWithOptions(units map[string]string, stripEntryNames bool) (declarations, definitions string) {
 	files := make([]string, 0, len(units))
 	for file := range units {
 		files = append(files, file)
@@ -74,10 +78,23 @@ func ShareCompactFunctions(units map[string]string) (declarations, definitions s
 	folded := make(map[string]bool)
 	write := func(name, body string, sites []compactFunctionSite) {
 		declaration := fmt.Sprintf("RecompReturn %s(CpuState *cpu, const char *owner_name, uint32 owner_entry)", name)
+		if stripEntryNames {
+			declaration = fmt.Sprintf("RecompReturn %s(CpuState *cpu, uint32 owner_entry)", name)
+			body = strings.ReplaceAll(body, "owner_name", `"(unnamed)"`)
+		}
+
 		fmt.Fprintf(&header, "%s;\n", declaration)
 		fmt.Fprintf(&support, "\nNOINLINE %s {\n%s}\n", declaration, body)
 		for _, site := range sites {
 			call := fmt.Sprintf("  return %s(cpu, %q, %s);\n", name, site.name, site.entry)
+			if stripEntryNames {
+				word, err := strconv.ParseUint(strings.TrimSuffix(site.entry, "u"), 0, 32)
+				if err != nil {
+					panic(err) // compactEntry recognizes only hexadecimal words
+				}
+				call = fmt.Sprintf("  return %s(cpu, 0x%08Xu);\n", name, word&0x03000000)
+			}
+
 			edits[site.file] = append(edits[site.file], compactEdit{site.begin, site.end, call})
 			folded[site.name] = true
 		}
@@ -111,7 +128,8 @@ func compactFunctionCallsKnown(body string) bool {
 			"sr_return_native", "sr_tail_transfer", "sr_function_enter", "sr_entry_mx_check", "sr_missing_mx_variant_warn":
 			continue
 		}
-		if strings.HasPrefix(name, "cpu_") || strings.HasPrefix(name, "sr_compact_") {
+		if strings.HasPrefix(name, "cpu_") || strings.HasPrefix(name, "sr_compact_") ||
+			name == "sr_read_wram8" || name == "sr_read_wram16" || name == "sr_write_wram8" || name == "sr_write_wram16" {
 			continue
 		}
 		return false

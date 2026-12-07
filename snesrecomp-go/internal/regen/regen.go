@@ -54,6 +54,7 @@ type Options struct {
 	ExperimentalStoredTargets     bool
 	ExperimentalParkedWaits       bool
 	ExperimentalInternalTails     bool
+	compactShipping               bool
 	ObservedDispatchCensus        []string
 	Progress                      func(string, ...any)
 }
@@ -126,6 +127,7 @@ type repository struct {
 	outlineTailTransfers      bool
 	rdnmiReadSites            bool
 	shipHooks                 bool
+	compactShipping           bool
 	compactCode               bool
 	compactCatalog            *codegen.CompactCatalog
 	compactMacroSelection     map[string]bool
@@ -174,6 +176,15 @@ func Run(options Options) (Report, error) {
 		}
 	}
 	if options.CompactCode {
+		shipping, err := loadCompactShipping(options.ConfigDir)
+		if err != nil {
+			return Report{}, err
+		}
+		options.compactShipping = shipping
+		if shipping {
+			options.OutlineTailTransfers = true
+			options.ShipHooks = true
+		}
 		options.ShareReturnBlocks = true
 		options.OutlineFunctionEntry = true
 		options.PruneProvenCallMX = true
@@ -227,6 +238,7 @@ func Run(options Options) (Report, error) {
 	}
 	repo.exactDirectCallMX = options.ExperimentalExactDirectCallMX
 	repo.compactCode = options.CompactCode
+	repo.compactShipping = options.compactShipping
 	repo.outlineTailTransfers = options.OutlineTailTransfers
 	repo.rdnmiReadSites = options.RdnmiReadSites
 	repo.shipHooks = options.ShipHooks
@@ -1335,6 +1347,8 @@ func (repo *repository) functionOptions(bank *bankState, entry config.Entry) emi
 		Name: entry.Name, End: entry.End, EntrySOffset: entry.EntrySOffset,
 		Decode: repo.decodeOptions(bank, entry), Codegen: context,
 		RdnmiReadSites:       repo.rdnmiReadSites,
+		StripEntryNames:      repo.compactShipping,
+		DirectWRAM:           repo.compactShipping,
 		ShipHooks:            repo.shipHooks,
 		ShareReturnBlocks:    repo.shareReturnBlocks,
 		OutlineFunctionEntry: repo.outlineFunctionEntry,

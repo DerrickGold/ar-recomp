@@ -135,6 +135,11 @@ var compactValue = regexp.MustCompile(`\b_(?:tc[0-9]+_[0-9]+|[vt][0-9]+)\b`)
 func compactSegment(seg ir.SegRef, packed bool) (ir.SegRef, []compactOperand) {
 	const offset = 0x4a95
 	const bank = 0xcb
+	if seg.Kind == ir.WorkRAM {
+		template := seg
+		template.Offset = 0x16aa5
+		return template, []compactOperand{{"uint32", "0x16aa5u", wramBase(seg)}}
+	}
 	// Leave indirect modes with multiple pointer reads at their original
 	// emission sites until the IR explicitly sequences those reads.
 	switch seg.Kind {
