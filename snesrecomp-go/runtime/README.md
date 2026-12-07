@@ -91,3 +91,23 @@ cmake -S . -B <build-dir> \
 ```
 
 `auto` is the default; the other accepted values are `32` and `64`.
+
+## Runtime options for constrained hosts
+
+Sources that build the runtime and generated game together can supply the
+options in `include/snesrecomp/runtime_config.h` as compile definitions or a
+common forced-include header. The defaults preserve hosted behavior. Use the
+same options for the runtime and its generated callers.
+
+| Option | Effect |
+| --- | --- |
+| `SNESRECOMP_HOT_BSS`, `SNESRECOMP_HOT_DATA` | Place frequently accessed state in host-selected memory sections. The port supplies the attributes and linker layout. |
+| `SNESRECOMP_MINIMAL_ENTRY_DIAGNOSTICS` | Skip generated entry diagnostics when the trace recorder is off. |
+| `SNESRECOMP_MINIMAL_ACTIVATION_STACK` | Keep the game-visible name stack without boundary auditing. |
+| `SNESRECOMP_COUNT_WATCHDOG_HEADERS` | Set to 0 to omit the loop-header counter when the watchdog is off. |
+| `SNESRECOMP_BLOCK_TRACE_MODE`, `SNESRECOMP_BLOCK_TRACE_CAPACITY` | Select full block records, a PC-only ring, or just the latest PC. Capacity sets the ring size. Full tracing takes precedence over the reduced modes. |
+| `SNESRECOMP_DISPATCH_CACHE` | Choose the size of the direct-mapped dispatch cache. Set to 0 to disable it. |
+| `SNESRECOMP_BATCH_APU_POLLS` | Set to 0 when the audio backend needs ordinary individually timed reads. |
+| `SNESRECOMP_LOCAL_DSP` | Set to 0 when the host supplies audio and can skip local DSP clocking. |
+| `SNESRECOMP_EXTERNAL_SPC_PC_HISTOGRAM` | Omit the built-in SPC PC histogram. Hosts can supply a counter array through the APU diagnostics API. |
+| `SNESRECOMP_EDGE_DIGEST_BUFFER_BYTES` | Choose the buffer size for execution-edge digest records. |

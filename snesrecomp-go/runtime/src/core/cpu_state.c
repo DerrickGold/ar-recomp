@@ -16,13 +16,7 @@
 #include <string.h>
 #include "paired_tail_internal.h"
 
-#if defined(SNESRECOMP_NDS)
-/* DS: the emulated CPU state is touched by nearly every generated block and HLE step; keep it in
- * DTCM (single-cycle, never cached). */
-__attribute__((section(".sbss"))) CpuState g_cpu;
-#else
-CpuState g_cpu;
-#endif
+SNESRECOMP_HOT_BSS CpuState g_cpu;
 uint32 g_cpu_wait_pc24;
 uint32 g_cpu_wait_resume_pc24;
 void (*g_cpu_brk_hook)(CpuState *cpu);
@@ -213,7 +207,7 @@ void cpu_state_init(CpuState *cpu, uint8 *ram) {
     cpu->ram = ram;
 }
 
-#if !defined(SNESRECOMP_NDS)
+#if !SNESRECOMP_MINIMAL_ENTRY_DIAGNOSTICS
 void cpu_dbg_funcname(const char *name) { (void)name; }
 #endif
 
@@ -267,14 +261,10 @@ static RecompReturn (*dispatch_lookup_mirrored_slow(CpuState *cpu, uint32 pc24,
     return function;
 }
 
-#if defined(SNESRECOMP_NDS)
-/* DS: the binary search walks a 68 KB table, far beyond the ARM9's 4 KB data
- * cache. The table is const, so a result depends only on (pc24, M, X);
- * remember recent results (misses included) in a small direct-mapped cache.
- * Keys carry bit 31 so an empty slot never matches; bit 30 is "mirrored". */
-#ifndef SNESRECOMP_DISPATCH_CACHE
-#define SNESRECOMP_DISPATCH_CACHE 256
-#endif
+#if SNESRECOMP_DISPATCH_CACHE > 0
+/* The table is const, so a result depends only on (pc24, M, X).
+ * Cache hits and misses to avoid repeated binary searches.
+ * Keys carry bit 31 so an empty slot never matches. Bit 30 marks mirroring. */
 #ifdef SNESRECOMP_DISPATCH_STATS
 unsigned g_sr_dispatch_stats[2];
 #endif

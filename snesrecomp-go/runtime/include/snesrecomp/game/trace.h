@@ -86,19 +86,18 @@ enum {
 /* The production block hook remains out of line: it maintains the compact
  * execution-history ring used by watchdog diagnostics without enabling the
  * heavyweight trace runtime. */
-#if defined(SNESRECOMP_NDS) && !SNESRECOMP_TRACE
-/* DS: no runner and no execution checkpoint, so keep only the block ring
- * itself -- a game's RDNMI spin-wait HLE matches its blocks against the last
- * entry. The aux/stack columns feed runner introspection only. */
+#if !SNESRECOMP_TRACE && SNESRECOMP_BLOCK_TRACE_MODE != SNESRECOMP_BLOCK_TRACE_FULL
+/* Keep only the PCs needed by the game. The full hook also publishes CPU
+ * state to runner observers and services execution checkpoints. */
 #include "snesrecomp/game/runtime_constants.h"
 extern uint32 g_sr_block_ring[kRuntimeBlockTraceRingCapacity];
 extern unsigned g_sr_block_index;
-#if defined(SNESRECOMP_NDS_NO_BLOCK_HISTORY)
+#if SNESRECOMP_BLOCK_TRACE_MODE == SNESRECOMP_BLOCK_TRACE_LATEST
 extern uint32 g_sr_current_guest_block;
 #endif
 static inline void cpu_trace_block(CpuState *cpu, uint32 pc24) {
     (void)cpu;
-#if defined(SNESRECOMP_NDS_NO_BLOCK_HISTORY)
+#if SNESRECOMP_BLOCK_TRACE_MODE == SNESRECOMP_BLOCK_TRACE_LATEST
     g_sr_current_guest_block = pc24 & 0xffffffu;
 #else
     g_sr_block_ring[g_sr_block_index++ & kRuntimeBlockTraceRingMask] =

@@ -92,6 +92,8 @@ extern bool (*g_apu_spc_dsp_write_filter_hook)(Apu *, uint8_t, uint8_t *);
 extern void (*g_apu_extra_saveload_hook)(Apu *, SaveLoadInfo *);
 uint64_t snes_apu_cycle_count(void);
 uint64_t apu_cycle_count(const Apu *apu);
+/* Borrow a zero-initialized counter per SPC PC. Pass NULL to stop recording. */
+void apu_setSpcPcHistogram(uint64_t histogram[0x10000]);
 
 #ifdef __cplusplus
 }

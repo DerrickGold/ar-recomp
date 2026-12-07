@@ -3,6 +3,7 @@
 #include "edge_digest.h"
 
 #include "snesrecomp/runner.h"
+#include "snesrecomp/runtime_config.h"
 #include "support/sha256.h"
 
 #include <stdbool.h>
@@ -25,13 +26,12 @@
  * function executed each block. cpu keeps the M, X, E and host-return bits. */
 
 enum {
-#ifdef __NDS__
-    kBufferCapacity = 256,  /* DS: the digest is never opened (no environment) */
-#else
-    kBufferCapacity = 64 * 1024,
-#endif
+    kBufferCapacity = SNESRECOMP_EDGE_DIGEST_BUFFER_BYTES,
     kCpuFlagMask = 0x0f
 };
+
+_Static_assert(kBufferCapacity >= 16,
+               "The edge digest buffer must hold its largest fixed-size record");
 
 static bool s_initialized;
 static FILE *s_file;

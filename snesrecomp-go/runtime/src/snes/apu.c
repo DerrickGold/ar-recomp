@@ -1,5 +1,6 @@
 #include "apu.h"
 #include "snesrecomp/platform_hooks.h"
+#include "snesrecomp/runtime_config.h"
 
 #include "dsp.h"
 #include "saveload.h"
@@ -66,14 +67,17 @@ bool (*g_apu_spc_dsp_write_filter_hook)(Apu *, uint8_t, uint8_t *);
 void (*g_apu_extra_saveload_hook)(Apu *, SaveLoadInfo *);
 
 uint64_t g_spc_write_counts[0x100];
-#ifdef __NDS__
-/* DS: 512 KB the game never touches. Test builds define it in the platform layer
- * (snes-ds: ARDS_SPC_HIST); elsewhere the weak reference stays unresolved and the counters
- * are never enabled. */
-extern uint64_t g_spc_pc_histogram[] __attribute__((weak));
+#if SNESRECOMP_EXTERNAL_SPC_PC_HISTOGRAM
+static uint64_t *s_spc_pc_histogram;
 #else
 uint64_t g_spc_pc_histogram[0x10000];
+static uint64_t *s_spc_pc_histogram = g_spc_pc_histogram;
 #endif
+
+void apu_setSpcPcHistogram(uint64_t histogram[0x10000]) {
+    s_spc_pc_histogram = histogram;
+}
+
 int g_spc_pc_max_seen;
 uint64_t g_spc_outport_value_counts[4 * 256];
 typedef struct SpcWriteRec { uint8_t adr; uint8_t val; } SpcWriteRec;
@@ -320,8 +324,8 @@ void apu_cycle(Apu *apu) {
         unsigned guard = 0u;
         do {
             const uint16_t pc = apu->spc->pc;
-            if (apu->diagnosticCountersEnabled) {
-                ++g_spc_pc_histogram[pc];
+            if (apu->diagnosticCountersEnabled && s_spc_pc_histogram != NULL) {
+                ++s_spc_pc_histogram[pc];
                 if ((int)pc > g_spc_pc_max_seen) g_spc_pc_max_seen = pc;
             }
             apu->cpuCyclesLeft = (uint8_t)spc_runOpcode(apu->spc);

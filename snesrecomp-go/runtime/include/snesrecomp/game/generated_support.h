@@ -2,6 +2,7 @@
 #define SNESRECOMP_GAME_GENERATED_SUPPORT_H
 
 #include "snesrecomp/game/compiled_entry.h"
+#include "snesrecomp/game/runtime_constants.h"
 #include "snesrecomp/game/types.h"
 
 #ifdef __cplusplus
@@ -21,8 +22,7 @@ extern const char *g_last_recomp_func;
 extern const char *g_recomp_stack[];
 extern unsigned long g_recomp_push_count;
 extern int g_watchdog_tripped;
-#if defined(SNESRECOMP_NDS) && !SNESRECOMP_WATCHDOG
-/* DS: the loop-header counter has no readers. */
+#if !SNESRECOMP_WATCHDOG && !SNESRECOMP_COUNT_WATCHDOG_HEADERS
 extern inline __attribute__((gnu_inline, always_inline))
 void WatchdogCheck(void) {}  /* inline-only: no symbol, fits funcs.h's decl */
 #else
@@ -34,13 +34,12 @@ void WatchdogFrameEnd(void);
 extern void (*g_watchdog_yield_hook)(void);
 #endif
 extern int g_recomp_stack_top;
-#if defined(SNESRECOMP_NDS)
-/* DS: same name stack (HLEs read it), minus the boundary-audit ring. */
-enum { kRecompStackCapacityDs = 64 };
+#if SNESRECOMP_MINIMAL_ACTIVATION_STACK
+/* Keep game-visible call names while omitting boundary-audit records. */
 static inline void RecompStackPush(const char *name) {
     if (name == NULL) name = "(unnamed)";
     ++g_recomp_push_count;
-    if (g_recomp_stack_top < kRecompStackCapacityDs)
+    if (g_recomp_stack_top < kRuntimeRecompStackCapacity)
         g_recomp_stack[g_recomp_stack_top++] = name;
     g_last_recomp_func = name;
 }

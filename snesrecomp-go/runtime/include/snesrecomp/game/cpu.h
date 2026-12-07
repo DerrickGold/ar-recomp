@@ -2,6 +2,7 @@
 #define SNESRECOMP_GAME_CPU_H
 
 #include "snesrecomp/game/types.h"
+#include "snesrecomp/runtime_config.h"
 
 #ifdef __cplusplus
 extern "C" {
@@ -369,8 +370,7 @@ void cpu_state_init(CpuState *cpu, uint8 *ram);
 extern CpuState g_cpu;
 uint16 sr_cpu_stack_pointer(void);
 uint8 sr_cpu_program_bank(void);
-#if defined(SNESRECOMP_NDS)
-/* DS: debug naming hook compiled out (it is empty everywhere). */
+#if SNESRECOMP_MINIMAL_ENTRY_DIAGNOSTICS
 static inline void cpu_dbg_funcname(const char *name) { (void)name; }
 #else
 void cpu_dbg_funcname(const char *name);
@@ -411,10 +411,8 @@ uint32 sr_function_enter_unnamed(CpuState *cpu, uint16 stack_offset);
 uint32 sr_function_enter(CpuState *cpu, const char *name, uint32 pc_mx,
                          uint16 stack_offset);
 
-#if defined(SNESRECOMP_NDS) && !SNESRECOMP_TRACE_RECORDER
-/* DS: the M/X check, M/X history and function trap are host diagnostics (switched on
- * by environment variables the DS doesn't have), so the generated prologues skip the
- * call. */
+#if SNESRECOMP_MINIMAL_ENTRY_DIAGNOSTICS && !SNESRECOMP_TRACE_RECORDER
+/* Omit entry M/X checks, history, and traps from generated prologues. */
 static inline void sr_entry_mx_check(CpuState *cpu, int expected_m,
                                      int expected_x, const char *name,
                                      uint32 pc24) {

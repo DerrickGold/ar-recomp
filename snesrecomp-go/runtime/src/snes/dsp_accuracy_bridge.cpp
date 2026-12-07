@@ -1,4 +1,5 @@
 #include "dsp_accuracy_bridge.h"
+#include "snesrecomp/runtime_config.h"
 
 #include "snaggletooth/apu/dsp.h"
 
@@ -757,10 +758,9 @@ extern "C" SrDspAccuracyFrame sr_dsp_accuracy_clock(
 
 extern "C" void dsp_clock(Dsp *dsp) {
   if (dsp == nullptr || dsp->accuracy == nullptr) return;
-#ifdef SNESRECOMP_NDS
-  // DS build: audio is stubbed here. The SPC700, its timers and the CPU<->APU ports still
-  // run (the game's driver handshakes stay exact); the S-DSP produces no samples and its
-  // voice state (ENDX/ENVX/OUTX) does not advance. M5 replaces this with ARM7 playback.
+#if !SNESRECOMP_LOCAL_DSP
+  // A host may supply audio externally. Skipping local DSP clocking also
+  // stops sample production and the local DSP's voice state.
   return;
 #endif
   auto *accuracy = static_cast<SrDspAccuracy *>(dsp->accuracy);
@@ -784,10 +784,9 @@ static void clockDspSlot(Dsp *dsp, SrDspAccuracy *accuracy) {
 
 extern "C" void dsp_clockMany(Dsp *dsp, std::uint32_t cycles) {
   if (dsp == nullptr || dsp->accuracy == nullptr || cycles == 0) return;
-#ifdef SNESRECOMP_NDS
-  // DS build: audio is stubbed here. The SPC700, its timers and the CPU<->APU ports still
-  // run (the game's driver handshakes stay exact); the S-DSP produces no samples and its
-  // voice state (ENDX/ENVX/OUTX) does not advance. M5 replaces this with ARM7 playback.
+#if !SNESRECOMP_LOCAL_DSP
+  // A host may supply audio externally. Skipping local DSP clocking also
+  // stops sample production and the local DSP's voice state.
   return;
 #endif
   auto *accuracy = static_cast<SrDspAccuracy *>(dsp->accuracy);

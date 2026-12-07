@@ -28,55 +28,47 @@
 #include <stdlib.h>
 #include <string.h>
 
-#if defined(SNESRECOMP_NDS)
-/* DS: per-call/per-block runtime state lives in DTCM (single-cycle, never a cache miss). */
-#define SR_DS_FAST_BSS __attribute__((section(".sbss")))
-#define SR_DS_FAST_DATA __attribute__((section(".dtcm")))
-#else
-#define SR_DS_FAST_BSS
-#define SR_DS_FAST_DATA
-#endif
-enum { kRecompStackCapacity = 64, kNativeContinuationPcMask = 0xffffff };
+enum { kNativeContinuationPcMask = 0xffffff };
 
 Snes *g_snes;
 Cpu *g_snes_cpu;
 bool g_fail;
 
-SR_DS_FAST_DATA const char *g_last_recomp_func = "(none)";
-SR_DS_FAST_BSS const char *g_recomp_stack[kRecompStackCapacity];
-SR_DS_FAST_BSS int g_recomp_stack_top;
-SR_DS_FAST_BSS unsigned long g_recomp_push_count;
-SR_DS_FAST_BSS uint16 g_cpu_entry_s[kRecompStackCapacity];
-SR_DS_FAST_BSS uint8 g_cpu_entry_hrv[kRecompStackCapacity];
+SNESRECOMP_HOT_DATA const char *g_last_recomp_func = "(none)";
+SNESRECOMP_HOT_BSS const char *g_recomp_stack[kRuntimeRecompStackCapacity];
+SNESRECOMP_HOT_BSS int g_recomp_stack_top;
+SNESRECOMP_HOT_BSS unsigned long g_recomp_push_count;
+SNESRECOMP_HOT_BSS uint16 g_cpu_entry_s[kRuntimeRecompStackCapacity];
+SNESRECOMP_HOT_BSS uint8 g_cpu_entry_hrv[kRuntimeRecompStackCapacity];
 
-SR_DS_FAST_BSS uint32 g_sr_block_ring[kRuntimeBlockTraceRingCapacity];
+SNESRECOMP_HOT_BSS uint32 g_sr_block_ring[kRuntimeBlockTraceRingCapacity];
 uint32 g_sr_block_aux[kRuntimeBlockTraceRingCapacity];
 uint16 g_sr_block_stack[kRuntimeBlockTraceRingCapacity];
-SR_DS_FAST_BSS unsigned g_sr_block_index;
-#if defined(SNESRECOMP_NDS) && !SNESRECOMP_TRACE && defined(SNESRECOMP_NDS_NO_BLOCK_HISTORY)
-SR_DS_FAST_BSS uint32 g_sr_current_guest_block;
+SNESRECOMP_HOT_BSS unsigned g_sr_block_index;
+#if !SNESRECOMP_TRACE && SNESRECOMP_BLOCK_TRACE_MODE == SNESRECOMP_BLOCK_TRACE_LATEST
+SNESRECOMP_HOT_BSS uint32 g_sr_current_guest_block;
 #endif
 
-SR_DS_FAST_BSS uint32 g_tailcall_pc24;
-SR_DS_FAST_BSS uint16 g_tailcall_miss_s;
-SR_DS_FAST_BSS uint32 g_tailcall_src24;
-SR_DS_FAST_BSS static SrTailcallEntryContext g_tailcall_context;
+SNESRECOMP_HOT_BSS uint32 g_tailcall_pc24;
+SNESRECOMP_HOT_BSS uint16 g_tailcall_miss_s;
+SNESRECOMP_HOT_BSS uint32 g_tailcall_src24;
+SNESRECOMP_HOT_BSS static SrTailcallEntryContext g_tailcall_context;
 /* The slot's one-shot identity; consumers only compare it for equality. An
  * install the generated code also performs takes the next generated serial.
  * An HLE physical-footer request stands for a native RTS, which installs
  * nothing, so it takes a tagged serial instead: the generated count stays the
  * reference's and every live serial stays unique (neither counter can reach
  * the tag bit in practice, as neither can wrap). */
-SR_DS_FAST_BSS static uint64 g_tailcall_context_serial;
-SR_DS_FAST_BSS static uint64 g_tailcall_generated_serials;
-SR_DS_FAST_BSS static uint64 g_tailcall_footer_serials;
+SNESRECOMP_HOT_BSS static uint64 g_tailcall_context_serial;
+SNESRECOMP_HOT_BSS static uint64 g_tailcall_generated_serials;
+SNESRECOMP_HOT_BSS static uint64 g_tailcall_footer_serials;
 #define SR_HLE_FOOTER_SERIAL_TAG (UINT64_C(1) << 63)
-SR_DS_FAST_BSS static bool g_tailcall_context_valid;
-SR_DS_FAST_BSS static int g_hle_tail_request_depth;
+SNESRECOMP_HOT_BSS static bool g_tailcall_context_valid;
+SNESRECOMP_HOT_BSS static int g_hle_tail_request_depth;
 /* Serial the pending HLE request installed; meaningful only with its depth. */
 static uint64 g_hle_tail_request_serial;
-SR_DS_FAST_BSS PairedTailDriver *g_sr_paired_tail_driver;
-SR_DS_FAST_BSS PairedTailDriver *g_sr_paired_tail_owner;
+SNESRECOMP_HOT_BSS PairedTailDriver *g_sr_paired_tail_driver;
+SNESRECOMP_HOT_BSS PairedTailDriver *g_sr_paired_tail_owner;
 
 uint64 g_watchdog_loop_headers;
 int g_watchdog_tripped;
@@ -650,7 +642,7 @@ void cpu_poll_wait(CpuState *cpu, uint32 resume_pc24,
 }
 
 bool cpu_poll_apu_port_zero(CpuState *cpu, uint32 resume_pc24, uint16 address) {
-#if defined(SNESRECOMP_NDS) || SNESRECOMP_TRACE || SNESRECOMP_WATCHDOG || SNESRECOMP_TRACE_RECORDER
+#if !SNESRECOMP_BATCH_APU_POLLS || SNESRECOMP_TRACE || SNESRECOMP_WATCHDOG || SNESRECOMP_TRACE_RECORDER
     (void)cpu;
     (void)resume_pc24;
     (void)address;
@@ -679,7 +671,7 @@ bool cpu_poll_apu_port_zero(CpuState *cpu, uint32 resume_pc24, uint16 address) {
 #endif
 }
 
-#if !(defined(SNESRECOMP_NDS) && !SNESRECOMP_TRACE)
+#if SNESRECOMP_TRACE || SNESRECOMP_BLOCK_TRACE_MODE == SNESRECOMP_BLOCK_TRACE_FULL
 void cpu_trace_block(CpuState *cpu, uint32 pc24) {
     if (s_execution_checkpoint != NULL && !s_execution_checkpoint_active) {
         const char *interrupted_name = g_last_recomp_func;
@@ -891,7 +883,7 @@ static void record_hle_tail_request(uint32 pc24, uint16 entry_stack, uint32 sour
 }
 
 int cpu_hle_tailcall_request(uint32 pc24, uint32 source_pc24) {
-    if (g_recomp_stack_top <= 0 || g_recomp_stack_top > kRecompStackCapacity)
+    if (g_recomp_stack_top <= 0 || g_recomp_stack_top > kRuntimeRecompStackCapacity)
         return 0;
     const unsigned owner = (unsigned)(g_recomp_stack_top - 1);
     const uint16 entry_stack = g_cpu_entry_s[owner];
@@ -903,7 +895,7 @@ int cpu_hle_tailcall_request(uint32 pc24, uint32 source_pc24) {
 static int hle_native_request(CpuState *cpu, uint32 pc24,
         RecompReturn (*leaf)(CpuState *cpu), bool physical_footer, uint32 source_pc24) {
     if (cpu == NULL || g_recomp_stack_top <= 0 ||
-        g_recomp_stack_top > kRecompStackCapacity) return 0;
+        g_recomp_stack_top > kRuntimeRecompStackCapacity) return 0;
     const unsigned owner = (unsigned)(g_recomp_stack_top - 1);
     const uint16 entry_stack = g_cpu_entry_s[owner];
     install_tailcall_context(tailcall_context(entry_stack, g_cpu_entry_hrv[owner], true,
@@ -1130,7 +1122,7 @@ int cpu_accept_return_word_relocation(CpuState *cpu, uint16 entry_stack,
 int cpu_resolve_ancestor_skip(uint16 return_stack) {
     int frame;
     if (g_recomp_stack_top < 2 ||
-        g_recomp_stack_top > kRecompStackCapacity) return -1;
+        g_recomp_stack_top > kRuntimeRecompStackCapacity) return -1;
     /* The emulated stack is authoritative. A hardware RTS may deliberately
      * discard several nested frames, including frames that happened to have
      * paired host callers. Return a SKIP distance to the nearest matching
@@ -1143,11 +1135,11 @@ int cpu_resolve_ancestor_skip(uint16 return_stack) {
     return -1;
 }
 
-#if !defined(SNESRECOMP_NDS)
+#if !SNESRECOMP_MINIMAL_ACTIVATION_STACK
 void RecompStackPush(const char *name) {
     const char *safe_name = name != NULL ? name : "(unnamed)";
     ++g_recomp_push_count;
-    if (g_recomp_stack_top < kRecompStackCapacity) {
+    if (g_recomp_stack_top < kRuntimeRecompStackCapacity) {
         g_recomp_stack[g_recomp_stack_top++] = safe_name;
     }
     g_last_recomp_func = safe_name;
@@ -1217,7 +1209,7 @@ void WatchdogFrameStart(void) {
     if (!s_execution_checkpoint_active) clear_execution_context();
 }
 void WatchdogFrameEnd(void) {}
-#if !defined(SNESRECOMP_NDS)
+#if SNESRECOMP_COUNT_WATCHDOG_HEADERS
 void WatchdogCheck(void) { ++g_watchdog_loop_headers; }
 #endif
 #endif
