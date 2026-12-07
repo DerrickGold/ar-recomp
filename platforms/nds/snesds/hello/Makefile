@@ -1,4 +1,5 @@
-# M0 hello ROM: VBlank IRQ, console, NitroFS read. Build: . ../../tools/env.sh && make
+# VBlank, console and NitroFS demo. From here:
+# SNESDS_ROOT=$(cd .. && pwd); . ../tools/env.sh; make
 NAME        := m0-hello
 GAME_TITLE  := ActRaiserDS M0
 NITROFSDIR  := nitrofs
