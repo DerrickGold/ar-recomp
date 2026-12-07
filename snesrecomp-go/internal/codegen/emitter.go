@@ -20,6 +20,7 @@ type Context struct {
 	CurrentSite       uint32
 	CurrentExitM      *uint8
 	CurrentExitX      *uint8
+	Compact           *CompactCatalog
 	ExactDirectCallMX bool
 	Demands           map[Variant]struct{}
 	Rejected          map[uint32]struct{}
@@ -92,28 +93,32 @@ func (context *Context) provenVariantRoute(address uint32, survivors [][2]uint8,
 	return [2]uint8{}, false
 }
 
+// variantDispatchTarget implements the common direct/table dispatch policy.
+func (context *Context) variantDispatchTarget(address uint32, survivors [][2]uint8, requested [2]uint8) ([2]uint8, bool) {
+	for _, pair := range survivors {
+		if pair == requested {
+			return pair, true
+		}
+	}
+	return context.provenVariantRoute(address, survivors, requested[0], requested[1])
+}
+
 // VariantDispatchCases emits the shared runtime-(M,X) switch policy used by
 // direct calls and resolved dispatch tables.
 func VariantDispatchCases(context *Context, address uint32, baseName, indent, preCall string) []string {
 	survivors := context.variantsAt(address)
-	valid := make(map[[2]uint8]struct{}, len(survivors))
-	for _, pair := range survivors {
-		valid[pair] = struct{}{}
-	}
 	var lines []string
 	for _, pair := range allVariants {
 		index := pair[0]<<1 | pair[1]
-		target := pair
+		target, found := context.variantDispatchTarget(address, survivors, pair)
+		if !found {
+			lines = append(lines, fmt.Sprintf(
+				"%scase %d: %s_r = sr_missing_mx_variant_warn(cpu, 0x%06xu, %d, %d, \"%s_M%dX%d\"); break;  /* missing exact M/X safety guard */",
+				indent, index, preCall, address&0xffffff, pair[0], pair[1], baseName, pair[0], pair[1]))
+			continue
+		}
 		comment := ""
-		if _, found := valid[pair]; !found {
-			var proven bool
-			target, proven = context.provenVariantRoute(address, survivors, pair[0], pair[1])
-			if !proven {
-				lines = append(lines, fmt.Sprintf(
-					"%scase %d: %s_r = sr_missing_mx_variant_warn(cpu, 0x%06xu, %d, %d, \"%s_M%dX%d\"); break;  /* missing exact M/X safety guard */",
-					indent, index, preCall, address&0xffffff, pair[0], pair[1], baseName, pair[0], pair[1]))
-				continue
-			}
+		if target != pair {
 			comment = fmt.Sprintf("  /* M%dX%d -> proven-equivalent survivor M%dX%d */", pair[0], pair[1], target[0], target[1])
 		}
 		lines = append(lines, fmt.Sprintf("%scase %d: %s_r = %s_M%dX%d(cpu); break;%s", indent, index, preCall, baseName, target[0], target[1], comment))
@@ -166,7 +171,7 @@ func EmitOperation(context *Context, operation ir.Op) ([]string, error) {
 	case ir.ConstI:
 		return []string{fmt.Sprintf("%s %s = 0x%x;", ctype(op.Width), valueName(op.Out), op.Value)}, nil
 	case ir.Alu:
-		return emitALU(op), nil
+		return context.outlineDecimal(op, emitALU(op)), nil
 	case ir.Shift:
 		return emitShift(op), nil
 	case ir.IncReg:

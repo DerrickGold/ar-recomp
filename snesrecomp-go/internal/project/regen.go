@@ -25,6 +25,7 @@ type RegenOptions struct {
 	// database path also enabled globally inferred direct-call widths; retain
 	// that experimental behavior only when explicitly requested.
 	ExperimentalExactDirectCallMX                        bool
+	CompactCode                                          bool
 	ShareReturnBlocks                                    bool
 	OutlineFunctionEntry                                 bool
 	PruneProvenCallMX                                    bool
@@ -112,6 +113,9 @@ func Regenerate(options RegenOptions) (RegenReport, error) {
 			len(database.DispatchFacts), len(database.EntryFacts), displayPath(paths.Root, analysisPath))
 	}
 
+	if options.CompactCode {
+		fmt.Fprintln(stdout, "compact code enabled (opcode helpers, shared dispatch and operand records)")
+	}
 	if options.ExperimentalExactDirectCallMX {
 		fmt.Fprintln(stdout, "direct-call M/X: experimental global inference (not per-site proof)")
 	} else if options.PruneProvenCallMX {
@@ -127,6 +131,7 @@ func Regenerate(options RegenOptions) (RegenReport, error) {
 		ProvenEntryTemplates:          database.EntryTemplates,
 		AllowMatchingAuthoredFacts:    strings.TrimSpace(options.AnalysisDBPath) != "",
 		ExperimentalExactDirectCallMX: options.ExperimentalExactDirectCallMX,
+		CompactCode:                   options.CompactCode,
 		ShareReturnBlocks:             options.ShareReturnBlocks,
 		OutlineFunctionEntry:          options.OutlineFunctionEntry,
 		PruneProvenCallMX:             options.PruneProvenCallMX,

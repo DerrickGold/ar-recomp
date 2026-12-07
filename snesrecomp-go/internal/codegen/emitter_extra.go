@@ -202,6 +202,10 @@ func emitCall(context *Context, op ir.Call) ([]string, error) {
 	if forcePinned {
 		expectedM, expectedX = pinned[0]&1, pinned[1]&1
 	}
+	if context.Compact != nil && op.SourcePC != nil && !forcePinned && !exact &&
+		context.CurrentSite&0xffffff == *op.SourcePC&0xffffff {
+		return context.compactCall(op, address, baseName), nil
+	}
 	var lines []string
 	if op.SourcePC != nil {
 		lines = emitCallEnter(context, op, address, expectedM, expectedX)

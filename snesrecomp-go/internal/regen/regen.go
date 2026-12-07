@@ -44,6 +44,7 @@ type Options struct {
 	// Explicit global inference experiment, not implied by proven entry or
 	// dispatch facts. False retains live-M/X direct-call selection.
 	ExperimentalExactDirectCallMX bool
+	CompactCode                   bool
 	ShareReturnBlocks             bool
 	OutlineFunctionEntry          bool
 	PruneProvenCallMX             bool
@@ -118,6 +119,8 @@ type repository struct {
 	sharedContinuationEdges   int
 	sharedContinuationCalls   int
 	exactDirectCallMX         bool
+	compactCode               bool
+	compactCatalog            *codegen.CompactCatalog
 	shareReturnBlocks         bool
 	outlineFunctionEntry      bool
 	pruneProvenCallMX         bool
@@ -149,6 +152,17 @@ const (
 
 func Run(options Options) (Report, error) {
 	started := time.Now()
+	if options.OnlyBanks != nil {
+		_, headerErr := os.Stat(filepath.Join(options.OutputDir, codegen.CompactHeader))
+		if options.CompactCode || headerErr == nil {
+			return Report{}, fmt.Errorf("compact-code output requires full regeneration because compact helpers are shared across banks")
+		}
+	}
+	if options.CompactCode {
+		options.ShareReturnBlocks = true
+		options.OutlineFunctionEntry = true
+		options.PruneProvenCallMX = true
+	}
 	if options.ExperimentalInternalTails && options.OnlyBanks != nil {
 		return Report{}, fmt.Errorf("experimental internal tails requires full regeneration so the sparse registry and region wrappers stay synchronized")
 	}
@@ -197,6 +211,7 @@ func Run(options Options) (Report, error) {
 		logf("experimental analysis overlay: seeded %d canonical entry template(s) absent from authored cfg", entryFactCounts.seeded)
 	}
 	repo.exactDirectCallMX = options.ExperimentalExactDirectCallMX
+	repo.compactCode = options.CompactCode
 	repo.shareReturnBlocks = options.ShareReturnBlocks
 	repo.outlineFunctionEntry = options.OutlineFunctionEntry
 	repo.pruneProvenCallMX = options.PruneProvenCallMX
@@ -1155,6 +1170,9 @@ func (repo *repository) parallelEntries(jobs int, only map[byte]struct{}, fn fun
 }
 
 func (repo *repository) emitFunctions(jobs int, only map[byte]struct{}) (map[byte][]*emitter.FunctionResult, []*codegen.Context, error) {
+	if repo.compactCode {
+		repo.compactCatalog = codegen.NewCompactCatalog()
+	}
 	regionBodies, regionWrappers, err := repo.sharedRegionEmissionPlans(only)
 	if err != nil {
 		return nil, nil, err
@@ -1249,6 +1267,7 @@ func (repo *repository) functionOptions(bank *bankState, entry config.Entry) emi
 	context.ForceVariantAt = repo.forceVariants
 	context.ValidVariants = repo.validVariants
 	context.ProvenEquivalent = repo.provenEquivalent
+	context.Compact = repo.compactCatalog
 	context.ExactDirectCallMX = repo.exactDirectCallMX
 	excludes := make([][2]uint16, 0, len(bank.Config.ExcludeRanges))
 	for _, r := range bank.Config.ExcludeRanges {

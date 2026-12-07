@@ -97,10 +97,15 @@ func (blocks returnBlocks) Share(source string) string {
 	sites := make(map[string][]returnBlockSite)
 	for _, entry := range entries {
 		function := source[entry[2]:entry[3]]
+		close := strings.Index(source[entry[1]:], "\n}\n")
+		if close < 0 {
+			continue
+		}
+		limit := entry[1] + close + 1
 		for _, block := range blocks[function] {
 			begin := entry[0] + block.offset
 			end := begin + len(block.source)
-			if end > len(source) || source[begin:end] != block.source {
+			if end > limit || source[begin:end] != block.source {
 				continue
 			}
 			if len(sites[block.body]) == 0 {

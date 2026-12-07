@@ -80,26 +80,39 @@ are enabled.
 
 ## Reducing repeated generated code
 
-These two size options can be used independently or together with either
-`v2regen regen` or `snesbuild regen`:
+Use `--compact-code` with either `v2regen regen` or `snesbuild regen` to
+generate smaller native binaries. The default build keeps its existing code
+generation. Build the compact output with the matching snesrecomp-go runtime.
 
 ```sh
 snesrecomp-go/build/v2regen regen --rom ar.sfc --cfg-dir recomp \
-  --out-dir build/gen-small --allow-stubs --share-return-blocks --outline-function-entry
+  --out-dir build/gen-small --allow-stubs --compact-code
 ```
 
-- `--share-return-blocks` puts equivalent terminal RTS/RTL blocks in one
-  private helper per C translation unit. It compares the complete emitted
-  block after normalizing temporary names and passing the caller's name
-  explicitly. It keeps the original entry points, incoming branches, guest
-  return behavior and trace addresses.
-- `--outline-function-entry` moves repeated generated entry tracing and
-  activation bookkeeping into `sr_function_enter`. Build it with the
-  matching runtime. The outlined call preserves the entry stack offset and
-  inherited return context, including the host-return-valid flag.
+Compact mode considers every decoded opcode and factors the larger,
+straight-line instruction expansions into shared native helpers. It binds
+addresses and immediates as typed operands, keeps decimal arithmetic in
+shared helpers, and uses shared width-dispatch tables for eligible direct
+calls. It shares equivalent function bodies and terminal blocks, and stores
+the differing operands of matching blocks in compact read-only records.
+Sibling M/X entries can share a function when the compiled layout agrees.
+The entry mode selects only the instruction runs that differ. Each public
+entry keeps its identity, and status changes inside the function still use
+the existing CPU state and control flow.
 
-Measure linked code size and runtime speed on the target. Both options trade
-some inline code for helper calls.
+Small operations and instructions requiring unsequenced indirect bus access
+keep their existing emission path. Authored call-width overrides retain
+precedence, and the runtime entry registry still exposes its usual variants.
+
+The flag also enables `--share-return-blocks`, `--outline-function-entry`,
+and `--prune-proven-call-mx`. These remain available individually for
+comparison. Compact helpers are shared across banks, so this flag requires
+full regeneration. Include the generated `compact_v2.c` in the build along
+with the generated bank units. Regenerating the full project with the flag
+disabled removes the compact support files.
+
+Measure both linked code size and target runtime speed. Sharing trades some
+inlined code for helper calls and read-only operands.
 
 ## Interpreting comparisons
 

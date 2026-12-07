@@ -14,10 +14,11 @@ import (
 )
 
 var (
-	topLevelFunctionRE = regexp.MustCompile(`(?m)^(?:RecompReturn|void)\s+([A-Za-z_]\w*)\(CpuState \*cpu\) \{`)
-	variantSuffixRE    = regexp.MustCompile(`_M[01]X[01]$`)
-	syntheticNameRE    = regexp.MustCompile(`^bank_([0-9A-Fa-f]{2})_([0-9A-Fa-f]{4})$`)
-	regionOwnerPCRE    = regexp.MustCompile(`/\*\s*resumable-region owner_pc:\$([0-9A-Fa-f]{4})\s*\*/`)
+	topLevelFunctionRE      = regexp.MustCompile(`(?m)^(?:RecompReturn|void)\s+([A-Za-z_]\w*)\(CpuState \*cpu\) \{`)
+	variantSuffixRE         = regexp.MustCompile(`_M[01]X[01]$`)
+	syntheticNameRE         = regexp.MustCompile(`^bank_([0-9A-Fa-f]{2})_([0-9A-Fa-f]{4})$`)
+	compactSupportReference = regexp.MustCompile(`\bsr_compact_(?:op|decimal|route)_[0-9a-f]{24}\b`)
+	regionOwnerPCRE         = regexp.MustCompile(`/\*\s*resumable-region owner_pc:\$([0-9A-Fa-f]{4})\s*\*/`)
 )
 
 const forwardMarker = "/* Forward declarations for in-bank entries. */"
@@ -32,6 +33,9 @@ func (repo *repository) writeOutputs(options Options, results map[byte][]*emitte
 		err = symbolsErr
 		return
 	}
+	generated := make(map[string]string)
+	terminalPasses := make(map[string]func(string) string)
+	var obsolete []string
 	for _, bank := range repo.banks {
 		bankResults, selected := results[bank.ID]
 		if !selected {
@@ -57,17 +61,9 @@ func (repo *repository) writeOutputs(options Options, results map[byte][]*emitte
 		for name, content := range outputs {
 			wanted[name] = struct{}{}
 			if len(returnBlocks) > 0 {
-				content = returnBlocks.Share(content)
+				terminalPasses[name] = returnBlocks.Share
 			}
-			wrote, writeErr := writeIfChanged(filepath.Join(options.OutputDir, name), content)
-			if writeErr != nil {
-				err = writeErr
-				return
-			}
-			if wrote {
-				changed++
-			}
-			files++
+			generated[name] = content
 		}
 		old, globErr := filepath.Glob(filepath.Join(options.OutputDir, fmt.Sprintf("bank%02x*_v2.c", bank.ID)))
 		if globErr != nil {
@@ -78,28 +74,72 @@ func (repo *repository) writeOutputs(options Options, results map[byte][]*emitte
 			if _, keep := wanted[filepath.Base(path)]; keep {
 				continue
 			}
-			if removeErr := os.Remove(path); removeErr != nil {
-				err = removeErr
-				return
-			}
-			changed++
+			obsolete = append(obsolete, path)
 		}
 	}
 
+	// Give whole functions first choice of sharing. The terminal pass
+	// compares its original body ranges and will skip rewritten wrappers.
+	var functionDeclarations, functions string
+	if repo.compactCatalog != nil {
+		functionDeclarations, functions = emitter.ShareCompactFunctions(generated)
+	}
+	for name, share := range terminalPasses {
+		generated[name] = share(generated[name])
+	}
+
 	if options.OnlyBanks == nil {
-		for name, content := range map[string]string{
-			"unresolved_stubs_v2.c": repo.unresolvedStubsSource(),
-			"dispatch_v2.c":         repo.dispatchSource(),
-		} {
-			wrote, writeErr := writeIfChanged(filepath.Join(options.OutputDir, name), content)
-			if writeErr != nil {
-				err = writeErr
-				return
+		if repo.compactCatalog != nil {
+			blockDeclarations, blocks := emitter.ShareCompactBlocks(generated)
+			used := make(map[string]bool)
+			mark := func(source string) {
+				for _, name := range compactSupportReference.FindAllString(source, -1) {
+					used[name] = true
+				}
 			}
-			if wrote {
-				changed++
+			for _, source := range generated {
+				mark(source)
 			}
-			files++
+			mark(blocks)
+			mark(functions)
+			header, source := repo.compactCatalog.Sources(used)
+			header = strings.TrimSuffix(header, "#endif\n") + blockDeclarations + functionDeclarations + "#endif\n"
+			source += blocks + functions
+			const marker = "#include \"snesrecomp/game/generated_support.h\""
+			for name, content := range generated {
+				generated[name] = strings.Replace(content, marker,
+					marker+"\n#include \""+codegen.CompactHeader+"\"", 1)
+			}
+			generated[codegen.CompactHeader], generated[codegen.CompactSource] = header, source
+		} else {
+			obsolete = append(obsolete,
+				filepath.Join(options.OutputDir, codegen.CompactHeader),
+				filepath.Join(options.OutputDir, codegen.CompactSource))
+		}
+		generated["unresolved_stubs_v2.c"] = repo.unresolvedStubsSource()
+		generated["dispatch_v2.c"] = repo.dispatchSource()
+	}
+
+	names := make([]string, 0, len(generated))
+	for name := range generated {
+		names = append(names, name)
+	}
+	sort.Strings(names)
+	for _, name := range names {
+		wrote, writeErr := writeIfChanged(filepath.Join(options.OutputDir, name), generated[name])
+		if writeErr != nil {
+			err = writeErr
+			return
+		}
+		if wrote {
+			changed++
+		}
+		files++
+	}
+	for _, path := range obsolete {
+		if removeErr := os.Remove(path); removeErr != nil && !os.IsNotExist(removeErr) {
+			err = removeErr
+			return
 		}
 	}
 	return

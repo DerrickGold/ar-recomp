@@ -811,6 +811,7 @@ func regenerate(args []string) error {
 	allowStubs := flags.Bool("allow-stubs", false, "write complete output and report stubs without failing this command")
 	funcsOut := flags.String("funcs-out", "", "optional generated funcs.h path; omit to keep regen output-only")
 	provenAnalysis := flags.Bool("experimental-proven-analysis", false, "apply closed static dispatch facts and exact continuation regions in memory, retaining live direct-call M/X (requires an isolated --out-dir)")
+	compactCode := flags.Bool("compact-code", false, "opt in to size-oriented native code generation")
 	shareReturnBlocks := flags.Bool("share-return-blocks", false, "merge equivalent terminal blocks in each emitted C unit")
 	outlineFunctionEntry := flags.Bool("outline-function-entry", false, "move generated function entry bookkeeping into the runtime")
 	pruneProvenCallMX := flags.Bool("prune-proven-call-mx", false, "prune impossible direct-call M/X cases using block-local proofs")
@@ -890,6 +891,9 @@ func regenerate(args []string) error {
 	if *maxUnit > 0 {
 		maxUnitBytes = *maxUnit * 1024
 	}
+	if *compactCode {
+		fmt.Println("v2regen: compact code enabled (opcode helpers, shared dispatch and operand records)")
+	}
 	if *exactDirectCallMX {
 		fmt.Println("v2regen: direct-call M/X: experimental global inference (not per-site proof)")
 	} else if *pruneProvenCallMX {
@@ -907,6 +911,7 @@ func regenerate(args []string) error {
 		ProvenEntryTemplates:          provenEntryTemplates,
 		AllowMatchingAuthoredFacts:    strings.TrimSpace(*analysisDB) != "",
 		ExperimentalExactDirectCallMX: *exactDirectCallMX,
+		CompactCode:                   *compactCode,
 		ShareReturnBlocks:             *shareReturnBlocks,
 		OutlineFunctionEntry:          *outlineFunctionEntry,
 		PruneProvenCallMX:             *pruneProvenCallMX,
