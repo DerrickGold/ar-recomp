@@ -121,6 +121,7 @@ type repository struct {
 	exactDirectCallMX         bool
 	compactCode               bool
 	compactCatalog            *codegen.CompactCatalog
+	compactHotBlocks          map[uint32]struct{}
 	shareReturnBlocks         bool
 	outlineFunctionEntry      bool
 	pruneProvenCallMX         bool
@@ -212,6 +213,15 @@ func Run(options Options) (Report, error) {
 	}
 	repo.exactDirectCallMX = options.ExperimentalExactDirectCallMX
 	repo.compactCode = options.CompactCode
+	if options.CompactCode {
+		repo.compactHotBlocks, err = loadCompactProfile(options.ConfigDir)
+		if err != nil {
+			return Report{}, err
+		}
+		if len(repo.compactHotBlocks) > 0 {
+			logf("compact code: preserving %d profiled block PCs as native", len(repo.compactHotBlocks))
+		}
+	}
 	repo.shareReturnBlocks = options.ShareReturnBlocks
 	repo.outlineFunctionEntry = options.OutlineFunctionEntry
 	repo.pruneProvenCallMX = options.PruneProvenCallMX
@@ -1171,7 +1181,7 @@ func (repo *repository) parallelEntries(jobs int, only map[byte]struct{}, fn fun
 
 func (repo *repository) emitFunctions(jobs int, only map[byte]struct{}) (map[byte][]*emitter.FunctionResult, []*codegen.Context, error) {
 	if repo.compactCode {
-		repo.compactCatalog = codegen.NewCompactCatalog()
+		repo.compactCatalog = codegen.NewProfiledCompactCatalog(repo.compactHotBlocks)
 	}
 	regionBodies, regionWrappers, err := repo.sharedRegionEmissionPlans(only)
 	if err != nil {

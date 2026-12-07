@@ -100,9 +100,22 @@ The entry mode selects only the instruction runs that differ. Each public
 entry keeps its identity, and status changes inside the function still use
 the existing CPU state and control flow.
 
-Small operations and instructions requiring unsequenced indirect bus access
-keep their existing emission path. Authored call-width overrides retain
-precedence, and the runtime entry registry still exposes its usual variants.
+For a smaller build, put `compact-hot-pcs.txt` in the configuration directory.
+List one six-digit hexadecimal guest block PC per line, with optional `#`
+comments. Collect the PCs from the block history during representative
+gameplay replays, then regenerate with the same `--compact-code` flag. The
+listed blocks retain native execution. The emitter can store eligible
+straight-line runs from other blocks as shared read-only instruction and
+operand records, including simple instructions that would otherwise be inlined.
+A shared executor applies those records in order and records the original
+guest block PC. Native code still owns branches, calls and returns. Instructions
+with multiple unsequenced indirect bus reads retain their original emission.
+
+Packing adds runtime dispatch work in blocks that the profile missed.
+Measure frame times with representative replays, including scenes outside
+the profile coverage. Without the optional profile, compact mode uses its
+native sharing passes. Authored call-width overrides retain precedence, and
+the runtime entry registry still exposes its usual variants.
 
 The flag also enables `--share-return-blocks`, `--outline-function-entry`,
 and `--prune-proven-call-mx`. These remain available individually for

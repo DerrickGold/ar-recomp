@@ -63,6 +63,54 @@ func TestCompactModeOutputAndCleanup(t *testing.T) {
 	if !bytes.Equal(header, read(codegen.CompactHeader)) || !bytes.Equal(support, read(codegen.CompactSource)) {
 		t.Fatal("compact helper emission depends on worker ordering")
 	}
+	// A profile is a size policy, not a reachability filter. The selected
+	// entry keeps its native block and the unlisted body uses a record.
+	write(filepath.Join(cfg, "bank00.cfg"), []byte("bank = 00\nfunc Entry 8000 entry_mx:1,1\nfunc ColdRoutine 8010 entry_mx:1,1\n"))
+	copy(data[0x10:], []byte{0xa9, 0xa5, 0x18, 0xa2, 0x3f, 0x60})
+	write(rom, data)
+	run()
+	dispatchWithCold := read("dispatch_v2.c")
+	withoutProfile := read("bank00_v2.c")
+	if bytes.Contains(withoutProfile, []byte("sr_compact_run_block")) {
+		t.Fatal("compact mode without a profile enabled record dispatch")
+	}
+	profile := filepath.Join(cfg, "compact-hot-pcs.txt")
+	write(profile, []byte("# Main-loop replay\n008000\n"))
+	run()
+	profiled := read("bank00_v2.c")
+	if !bytes.Contains(profiled, []byte("cpu_trace_block(cpu, 0x008000)")) ||
+		!bytes.Contains(profiled, []byte("sr_compact_run_block(cpu, sr_compact_sequence_")) ||
+		bytes.Contains(profiled, []byte("cpu_trace_block(cpu, 0x008010)")) {
+		t.Fatalf("expected native hot block and packed cold block:\n%s", profiled)
+	}
+	packed := read(codegen.CompactSource)
+	if !bytes.Contains(packed, []byte("0x01,0x10,0x80,0x00,")) ||
+		!bytes.Contains(packed, []byte("0xa5,")) ||
+		!bytes.Contains(packed, []byte("0x3f,")) ||
+		!bytes.Contains(packed, []byte("cpu_trace_block(cpu, pc);\n            WatchdogCheck();")) {
+		t.Fatalf("packed block lost its guest PC, operands or history update:\n%s", packed)
+	}
+	if !bytes.Equal(dispatchWithCold, read("dispatch_v2.c")) {
+		t.Fatal("profiled compact mode changed the registry")
+	}
+	profiledHeader := read(codegen.CompactHeader)
+	options.Jobs = 1
+	run()
+	if !bytes.Equal(profiledHeader, read(codegen.CompactHeader)) ||
+		!bytes.Equal(packed, read(codegen.CompactSource)) {
+		t.Fatal("packed emission depends on worker ordering")
+	}
+	write(profile, []byte("1000000\n"))
+	if _, err := Run(options); err == nil || !strings.Contains(err.Error(), "six-digit hexadecimal guest block PC") {
+		t.Fatalf("malformed profile: %v", err)
+	}
+	if err := os.Remove(profile); err != nil {
+		t.Fatal(err)
+	}
+	write(filepath.Join(cfg, "bank00.cfg"), []byte("bank = 00\nfunc Entry 8000 entry_mx:1,1\n"))
+	clear(data[0x10:0x16])
+	write(rom, data)
+
 	options.CompactCode = false
 	options.OnlyBanks = map[byte]struct{}{0: {}}
 	if _, err := Run(options); err == nil || !strings.Contains(err.Error(), "requires full regeneration") {

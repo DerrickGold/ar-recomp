@@ -342,7 +342,22 @@ func EmitFunction(image rom.Image, bank byte, start uint16, entryM, entryX uint8
 		wordShuttle := findReturnWordShuttle(block, options)
 		var lines []string
 		terminated := false
-		for instructionIndex, pair := range lowered[key] {
+		instructions := lowered[key]
+		pack := context.Compact != nil && wordShuttle == nil && context.Compact.PackBlock(key.PC)
+		for instructionIndex := 0; instructionIndex < len(instructions); instructionIndex++ {
+			pair := instructions[instructionIndex]
+			if pack {
+				var blockPC *uint32
+				if instructionIndex == 0 {
+					pc := key.PC & 0xffffff
+					blockPC = &pc
+				}
+				if call, count := compactRun(context.Compact, instructions[instructionIndex:], blockPC); count > 0 {
+					lines = append(lines, call)
+					instructionIndex += count - 1
+					continue
+				}
+			}
 			instruction := pair.decoded.Instruction
 			context.CurrentSite = instruction.Address & 0xffffff
 			if wordShuttle != nil {
@@ -728,7 +743,10 @@ func emitDecodedBody(order []decoder.DecodeKey, blockLines map[decoder.DecodeKey
 }
 
 func emitBlockStatements(key decoder.DecodeKey, lines []string) []string {
-	statements := []string{fmt.Sprintf("    cpu_trace_block(cpu, 0x%06X);", key.PC&0xffffff), "    WatchdogCheck();"}
+	var statements []string
+	if len(lines) == 0 || !strings.HasPrefix(lines[0], "sr_compact_run_block(cpu, ") {
+		statements = []string{fmt.Sprintf("    cpu_trace_block(cpu, 0x%06X);", key.PC&0xffffff), "    WatchdogCheck();"}
+	}
 	for _, line := range lines {
 		if strings.HasPrefix(strings.TrimSpace(line), "return") {
 			statements = append(statements, "    RecompStackPop();")
