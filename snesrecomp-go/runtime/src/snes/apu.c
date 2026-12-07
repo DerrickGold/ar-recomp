@@ -1,4 +1,5 @@
 #include "apu.h"
+#include "snesrecomp/platform_hooks.h"
 
 #include "dsp.h"
 #include "saveload.h"
@@ -51,13 +52,28 @@ static const uint8_t k_recomp_boot_rom[0x40] = {
     0xc0, 0xff,       /* reset vector */
 };
 
+#if defined(SNESRECOMP_PLATFORM_HOOKS)
+/* External APU (snesrecomp/platform_hooks.h): with a backend set, the SPC700 never runs
+ * here. The clocks still advance and CPU port writes still arrive on schedule; the backend
+ * answers them the way the sound driver would and forwards what the real APU would see. */
+const SrApuBackend *g_sr_apu_backend;
+void (*g_sr_apu_trace)(unsigned kind, unsigned value);
+#endif
+
 void (*g_apu_spc_port_write_trace_hook)(Apu *, uint8_t, uint8_t);
 void (*g_apu_spc_dsp_write_hook)(Apu *, uint8_t, uint8_t);
 bool (*g_apu_spc_dsp_write_filter_hook)(Apu *, uint8_t, uint8_t *);
 void (*g_apu_extra_saveload_hook)(Apu *, SaveLoadInfo *);
 
 uint64_t g_spc_write_counts[0x100];
+#ifdef __NDS__
+/* DS: 512 KB the game never touches. Test builds define it in the platform layer
+ * (snes-ds: ARDS_SPC_HIST); elsewhere the weak reference stays unresolved and the counters
+ * are never enabled. */
+extern uint64_t g_spc_pc_histogram[] __attribute__((weak));
+#else
 uint64_t g_spc_pc_histogram[0x10000];
+#endif
 int g_spc_pc_max_seen;
 uint64_t g_spc_outport_value_counts[4 * 256];
 typedef struct SpcWriteRec { uint8_t adr; uint8_t val; } SpcWriteRec;
@@ -127,6 +143,9 @@ void apu_reset(Apu *apu) {
     apu->timelineCycleRemainder = 0u;
     memset(apu->inPorts, 0, sizeof(apu->inPorts));
     memset(apu->outPorts, 0, sizeof(apu->outPorts));
+#if defined(SNESRECOMP_PLATFORM_HOOKS)
+    if (g_sr_apu_backend) { apu->outPorts[0] = 0xaau; apu->outPorts[1] = 0xbbu; g_sr_apu_backend->reset(); }  /* IPL ready */
+#endif
     memset(apu->timer, 0, sizeof(apu->timer));
     apu->cpuCyclesLeft = 7u;
     apu->dspSlot = 0u;
@@ -147,6 +166,9 @@ void apu_markRamWritten(Apu *apu, uint16_t address, size_t count) {
 static void apply_port_write(Apu *apu, const ApuPortWrite *write) {
     const uint8_t port = (uint8_t)(write->port & 3u);
     apu->inPorts[port] = write->val;
+#if defined(SNESRECOMP_PLATFORM_HOOKS)
+    if (g_sr_apu_backend) g_sr_apu_backend->port_write(apu, port, write->val);
+#endif
     audio_trace_on_cpu_port_apply(port, write->val);
     if (sr_runner_audio_trace_enabled(SR_AUDIO_TRACE_MASK_APU_PORT_APPLY))
         sr_runner_emit_audio_trace(
@@ -157,6 +179,9 @@ static void apply_port_write(Apu *apu, const ApuPortWrite *write) {
 void apu_schedulePortWrite(Apu *apu, uint8_t port, uint8_t value,
                            uint64_t target_sample) {
     if (apu == NULL) return;
+#if defined(SNESRECOMP_PLATFORM_HOOKS)
+    if (g_sr_apu_backend) g_sr_apu_backend->port_deliver(port, value, target_sample);
+#endif
     if (apu->portQTail - apu->portQHead >= APU_PORT_QUEUE_LEN) {
         apply_port_write(apu, &apu->portQueue[
             apu->portQHead & (APU_PORT_QUEUE_LEN - 1u)]);
@@ -179,6 +204,18 @@ static void drain_port_queue(Apu *apu) {
         ++apu->portQHead;
     }
 }
+
+#if defined(SNESRECOMP_PLATFORM_HOOKS)
+static void external_apu_advance(Apu *apu, uint32_t cycles) {
+    g_sr_apu_backend->run(cycles);
+    const uint32_t slot = (uint32_t)apu->dspSlot + cycles;
+    apu->cycleClock += cycles;
+    apu->cycles += cycles;
+    apu->sampleClock += slot >> 5;
+    apu->dspSlot = (uint8_t)(slot & 31u);
+    drain_port_queue(apu);
+}
+#endif
 
 static void migrate_old_bootstrap(Apu *apu, const SaveLoadInfo *info) {
     /* Versions 11/12 used the AABB-only bootstrap. Its internal PCs are not
@@ -275,6 +312,9 @@ uint64_t apu_cycle_count(const Apu *apu) {
 
 void apu_cycle(Apu *apu) {
     if (apu == NULL) return;
+#if defined(SNESRECOMP_PLATFORM_HOOKS)
+    if (g_sr_apu_backend) { external_apu_advance(apu, 1u); return; }
+#endif
     ++apu->cycleClock;
     if (apu->cpuCyclesLeft == 0u) {
         unsigned guard = 0u;
@@ -361,6 +401,12 @@ static inline uint32_t run_cycles(Apu *apu, uint32_t cycles,
 }
 
 void apu_runCycles(Apu *apu, uint32_t cycles) {
+#if defined(SNESRECOMP_PLATFORM_HOOKS)
+    if (apu && g_sr_apu_backend) {
+        external_apu_advance(apu, cycles);
+        return;
+    }
+#endif
     (void)run_cycles(apu, cycles, NULL);
 }
 

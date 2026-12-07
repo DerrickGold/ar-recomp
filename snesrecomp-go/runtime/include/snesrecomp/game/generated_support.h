@@ -21,16 +21,39 @@ extern const char *g_last_recomp_func;
 extern const char *g_recomp_stack[];
 extern unsigned long g_recomp_push_count;
 extern int g_watchdog_tripped;
+#if defined(SNESRECOMP_NDS) && !SNESRECOMP_WATCHDOG
+/* DS: the loop-header counter has no readers. */
+extern inline __attribute__((gnu_inline, always_inline))
+void WatchdogCheck(void) {}  /* inline-only: no symbol, fits funcs.h's decl */
+#else
 void WatchdogCheck(void);
+#endif
 void WatchdogFrameStart(void);
 void WatchdogFrameEnd(void);
 #if SNESRECOMP_WATCHDOG
 extern void (*g_watchdog_yield_hook)(void);
 #endif
+extern int g_recomp_stack_top;
+#if defined(SNESRECOMP_NDS)
+/* DS: same name stack (HLEs read it), minus the boundary-audit ring. */
+enum { kRecompStackCapacityDs = 64 };
+static inline void RecompStackPush(const char *name) {
+    if (name == NULL) name = "(unnamed)";
+    ++g_recomp_push_count;
+    if (g_recomp_stack_top < kRecompStackCapacityDs)
+        g_recomp_stack[g_recomp_stack_top++] = name;
+    g_last_recomp_func = name;
+}
+static inline void RecompStackPop(void) {
+    if (g_recomp_stack_top > 0) --g_recomp_stack_top;
+    g_last_recomp_func = g_recomp_stack_top > 0
+        ? g_recomp_stack[g_recomp_stack_top - 1] : "(none)";
+}
+#else
 void RecompStackPush(const char *name);
 void RecompStackPop(void);
+#endif
 void RecompStackDump(void);
-extern int g_recomp_stack_top;
 extern uint16_t g_cpu_entry_s[];
 extern uint8_t g_cpu_entry_hrv[];
 int cpu_resolve_ancestor_skip(uint16_t return_stack);

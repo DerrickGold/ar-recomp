@@ -134,6 +134,14 @@ typedef struct PpuDecoded4bppRow {
     uint32_t pixels;
 } PpuDecoded4bppRow;
 
+/* The same planar source bytes always expand to the same pixels, so the
+ * bounded cache can reuse a slot without retaining the source VRAM address. */
+#if SNESRECOMP_ROM_PAGING
+enum { kPpuDecodedRowCacheEntries = 1024 };
+#else
+enum { kPpuDecodedRowCacheEntries = 0x8000 };
+#endif
+
 /* The virtual tilemap callback returns one word for an entire 8x8 tile.  The
  * renderer samples pixels, so retain the last word per eligible BG layer for
  * the duration of one scanline instead of repeating the same callback eight
@@ -356,9 +364,9 @@ struct Ppu {
     PpuVirtualSampleCache virtualSampleCache[2];
     PpuMode7SampleCache mode7SampleCache;
     PpuNativeLineScratch nativeLineScratch;
-    PpuDecoded4bppRow decoded4bppRows[0x8000];
+    PpuDecoded4bppRow decoded4bppRows[kPpuDecodedRowCacheEntries];
     /* Low 16 bits are the source word; high 16 bits hold eight 2-bit pixels. */
-    uint32_t decoded2bppRows[0x8000];
+    uint32_t decoded2bppRows[kPpuDecodedRowCacheEntries];
     PpuPixelPrioBufs overlayBuffers[kPpuOverlaySource_Count];
     uint8_t overlayVirtualBands[2][kPpuBufWidth];
     PpuPixelPrioBufs overlayObjFullAddBuffer;

@@ -1,4 +1,5 @@
 #include "dma.h"
+#include "snesrecomp/platform_hooks.h"
 #include "runner_internal.h"
 #include "saveload.h"
 #include "snes.h"
@@ -170,7 +171,16 @@ void dma_write(Dma *dma, uint16_t address, uint8_t value) {
     }
 }
 
+#ifdef SNESRECOMP_PPUW_STATS
+uint32_t g_sr_ppuw_stats[64], g_sr_ppuw_dma[64];  /* ppu_write calls / of them via DMA fast path */
+#endif
+#ifdef SNESRECOMP_DMA_STATS
+unsigned g_sr_dma_stats[256][8][2];  /* [bAdr][mode][fixed]: bytes via transfer_byte */
+#endif
 static void transfer_byte(Dma *dma, DmaChannel *channel) {
+#ifdef SNESRECOMP_DMA_STATS
+    ++g_sr_dma_stats[channel->bAdr][channel->mode & 7u][channel->fixed ? 1 : 0];
+#endif
     const uint8_t bbus = (uint8_t)(channel->bAdr +
         k_bbus_offsets[channel->mode][channel->offIndex]);
     const uint32_t abus = ((uint32_t)channel->aBank << 16) | channel->aAdr;
@@ -220,6 +230,122 @@ bool dma_cycle(Dma *dma) {
     return true;
 }
 
+#if defined(SNESRECOMP_PLATFORM_HOOKS)
+#include "cart.h"
+#include "cart_map_internal.h"
+#include "ppu.h"
+void ppu_dmaVramFast(Ppu *ppu, const uint8_t *src, uint32_t bytes, uint32_t step);
+void ppu_dmaOamFast(Ppu *ppu, const uint8_t *src, uint32_t bytes, uint32_t step);
+
+static SrCartAddress dma_rom_span(const Cart *cart, uint8_t bank, uint16_t offset,
+                                  uint32_t len) {
+    const SrCartAddress invalid = {SR_CART_REGION_UNMAPPED, 0u};
+    if (!cart || !len || (uint32_t)offset + len > 0x10000u) return invalid;
+    const SrCartAddress first = sr_cart_map_read_inline(
+        (SrCartMapping)cart->type, bank, offset, cart->romSize, 0u);
+    const SrCartAddress last = sr_cart_map_read_inline(
+        (SrCartMapping)cart->type, bank, (uint16_t)(offset + len - 1u),
+        cart->romSize, 0u);
+    if (first.region != SR_CART_REGION_ROM || last.region != SR_CART_REGION_ROM ||
+        last.offset - first.offset != len - 1u) return invalid;
+    return first;
+}
+
+/* Host pointer for `len` contiguous A-bus bytes from bank:offset, or NULL. */
+static const uint8_t *dma_fast_source(Snes *snes, uint8_t bank, uint16_t offset, uint32_t len) {
+    if (len == 0u || (uint32_t)offset + len > 0x10000u) return NULL;
+    if (bank == 0x7eu || bank == 0x7fu)
+        return snes->ram + ((uint32_t)(bank & 1u) << 16) + offset;
+    const bool system = bank < 0x40u || (bank >= 0x80u && bank < 0xc0u);
+    if (system && offset < 0x8000u)
+        return (uint32_t)offset + len <= 0x2000u ? snes->ram + offset : NULL;
+    if (snes->cart == NULL || snes->cart->rom == NULL) return NULL;
+    const SrCartAddress first = dma_rom_span(snes->cart, bank, offset, len);
+    if (first.region != SR_CART_REGION_ROM) return NULL;
+#if SNESRECOMP_ROM_SHADOW
+    sr_platform_rom_shadow_check_span(first.offset, len);
+#endif
+    return snes->cart->rom + first.offset;
+}
+
+#if SNESRECOMP_ROM_PAGING
+static bool dma_fast_paged(Snes *snes, const DmaChannel *channel,
+                           uint32_t bytes, bool vram) {
+    if (!snes->cart || snes->cart->rom != NULL ||
+        (!vram && channel->bAdr != 0x04u)) return false;
+    const uint8_t bank = channel->aBank;
+    const bool system = bank < 0x40u || (bank >= 0x80u && bank < 0xc0u);
+    if (bank == 0x7eu || bank == 0x7fu || (system && channel->aAdr < 0x8000u))
+        return false;
+    const SrCartAddress rom = dma_rom_span(snes->cart, bank, channel->aAdr,
+                                            channel->fixed ? 1u : bytes);
+    if (rom.region != SR_CART_REGION_ROM) return false;
+    void (*write)(Ppu *, const uint8_t *, uint32_t, uint32_t) =
+        vram ? ppu_dmaVramFast : ppu_dmaOamFast;
+    if (channel->fixed) {
+        const uint8_t value = sr_platform_rom_read8(rom.offset);
+        write(snes->ppu, &value, bytes, 0u);
+    } else {
+        /* Use even chunks so a mode 1 VRAM upload resumes on its low port.
+         * The copy can cross a cache page at any offset. */
+        uint8_t buffer[512];
+        for (uint32_t pos = 0; pos < bytes;) {
+            const uint32_t chunk = bytes - pos < sizeof(buffer) ? bytes - pos : sizeof(buffer);
+            sr_platform_rom_copy(rom.offset + pos, buffer, chunk);
+            write(snes->ppu, buffer, chunk, 1u);
+            pos += chunk;
+        }
+    }
+    return true;
+}
+#endif
+
+/* DS port: a whole general-DMA channel into VRAM ($2118/$2119, mode 1) in one call.
+ * Returns false to fall back to the byte path. */
+bool g_sr_dma_fast = true;  /* snesrecomp/platform_hooks.h */
+static bool dma_fast_path(Dma *dma, DmaChannel *channel) {
+    if (!g_sr_dma_fast || channel->fromB || channel->decrement || channel->offIndex != 0u ||
+        sr_runner_event_enabled(SR_EVENT_MASK_MEMORY_WRITE | SR_EVENT_MASK_REGISTER_ACCESS))
+        return false;
+    const bool vram = channel->bAdr == 0x18u && channel->mode == 1u;
+    /* Mode 0 into one PPU register (OAM $2104, CGRAM $2122, ...): the byte path is
+     * snes_read (side-effect free for WRAM/ROM) then snes_writeBBus, whose only effect
+     * below $2140 with no runner events is ppu_write. Do exactly that, minus the decode. */
+    const bool ppu_single = channel->mode == 0u && channel->bAdr < 0x40u;
+    if (!vram && !ppu_single) return false;
+    const uint32_t bytes = channel->size ? channel->size : 0x10000u;
+    const uint8_t *src = dma_fast_source(dma->snes, channel->aBank, channel->aAdr,
+                                         channel->fixed ? 1u : bytes);
+    if (src == NULL) {
+#if SNESRECOMP_ROM_PAGING
+        if (!dma_fast_paged(dma->snes, channel, bytes, vram)) return false;
+#else
+        return false;
+#endif
+    }
+#ifdef SNESRECOMP_PPUW_STATS
+    { extern uint32_t g_sr_ppuw_dma[64]; if (ppu_single) g_sr_ppuw_dma[channel->bAdr & 63u] += bytes; }
+#endif
+    if (src != NULL && ppu_single) {
+        Ppu *ppu = dma->snes->ppu;
+        const uint8_t reg = channel->bAdr;
+        if (reg == 0x04u) ppu_dmaOamFast(ppu, src, bytes, channel->fixed ? 0u : 1u);
+        else if (channel->fixed)
+            for (uint32_t i = 0; i < bytes; ++i) ppu_write(ppu, reg, src[0]);
+        else
+            for (uint32_t i = 0; i < bytes; ++i) ppu_write(ppu, reg, src[i]);
+    } else if (src != NULL) {
+        ppu_dmaVramFast(dma->snes->ppu, src, bytes, channel->fixed ? 0u : 1u);
+    }
+    if (!channel->fixed) channel->aAdr = (uint16_t)(channel->aAdr + bytes);
+    channel->size = 0u;
+    channel->offIndex = 0u;  /* transfer_byte resets it when size reaches 0 too */
+    channel->dmaActive = false;
+    dma->dmaTimer += 8u;
+    return true;
+}
+#endif
+
 void dma_run_to_idle(Dma *dma) {
     if (dma == NULL || !dma->dmaBusy) {
         return;
@@ -233,6 +359,9 @@ void dma_run_to_idle(Dma *dma) {
      */
     for (unsigned index = 0; index < kDmaChannelCount && dma->dmaBusy; ++index) {
         DmaChannel *channel = &dma->channel[index];
+#if defined(SNESRECOMP_PLATFORM_HOOKS)
+        if (channel->dmaActive && dma_fast_path(dma, channel)) continue;
+#endif
         while (dma->dmaBusy && channel->dmaActive) {
             transfer_byte(dma, channel);
         }

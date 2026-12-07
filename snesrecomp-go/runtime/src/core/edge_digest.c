@@ -25,7 +25,11 @@
  * function executed each block. cpu keeps the M, X, E and host-return bits. */
 
 enum {
+#ifdef __NDS__
+    kBufferCapacity = 256,  /* DS: the digest is never opened (no environment) */
+#else
     kBufferCapacity = 64 * 1024,
+#endif
     kCpuFlagMask = 0x0f
 };
 

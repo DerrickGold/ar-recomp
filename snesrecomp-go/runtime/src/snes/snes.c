@@ -273,8 +273,12 @@ void snes_setBeamPosition(
     bool was_vblank;
     if (snes == NULL) return;
     was_vblank = snes->inVblank;
-    snes->hPos = (uint16_t)(h_master_cycles % SNES_SCANLINE_MASTER_CYCLES);
-    snes->vPos = (uint16_t)(v_line % SNES_FRAME_SCANLINES);
+    /* Callers almost always pass in-range values; the ARM9 has no divider, so take
+     * the remainder only when needed (same result). */
+    snes->hPos = (uint16_t)(h_master_cycles < SNES_SCANLINE_MASTER_CYCLES
+        ? h_master_cycles : h_master_cycles % SNES_SCANLINE_MASTER_CYCLES);
+    snes->vPos = (uint16_t)(v_line < SNES_FRAME_SCANLINES
+        ? v_line : v_line % SNES_FRAME_SCANLINES);
     snes->inVblank = snes->vPos >= snes_vblank_start(snes);
     /* Frame-sliced execution samples input once at the game boundary. The
      * busy flag still follows the shared beam: native code may wait for both

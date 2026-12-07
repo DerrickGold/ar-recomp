@@ -1,4 +1,5 @@
 #include "runner_internal.h"
+#include "snesrecomp/platform_hooks.h"
 
 #include "snesrecomp/game/apu_sync.h"
 #include "snes/apu.h"
@@ -136,6 +137,17 @@ SrResult sr_runner_compare_exchange_spc_pc(
 
     apu = snes->apu;
     if (apu == NULL || apu->spc == NULL) return SR_RESULT_UNAVAILABLE;
+#if defined(SNESRECOMP_PLATFORM_HOOKS)
+    { /* The SPC700 runs elsewhere; the backend holds the request until it matches. */
+      if (g_sr_apu_backend) {
+          g_sr_apu_backend->pc_swap(request->expected_pc_low, request->expected_pc_high,
+                          request->replacement_pc, request->expected_aram_address,
+                          request->expected_aram, request->expected_aram_count);
+          out_result->flags = SR_SPC_PC_CONTROL_MATCHED | SR_SPC_PC_CONTROL_WRITTEN;
+          out_result->observed_pc = out_result->current_pc = request->replacement_pc;
+          return SR_RESULT_OK;
+      } }
+#endif
     spc = apu->spc;
     RtlApuLock();
     observed_pc = spc->pc;

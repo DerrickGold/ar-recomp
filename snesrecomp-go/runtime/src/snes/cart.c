@@ -2,6 +2,9 @@
 #include "cart_map_internal.h"
 #include "runner_internal.h"
 #include "saveload.h"
+#if SNESRECOMP_ROM_SHADOW || SNESRECOMP_ROM_PAGING
+#include "snesrecomp/platform_hooks.h"
+#endif
 
 #include <stdlib.h>
 #include <string.h>
@@ -74,14 +77,40 @@ void cart_load(Cart *cart, int type, uint8_t *rom, int rom_size, int ram_size) {
     cart->ramSize = (uint32_t)ram_size;
 }
 
+#if SNESRECOMP_ROM_PAGING
+bool cart_load_paged(Cart *cart, int type, int rom_size, int ram_size) {
+    if (cart == NULL || rom_size <= 0 || ram_size < 0 ||
+        (type != SR_CART_MAPPING_LOROM && type != SR_CART_MAPPING_HIROM))
+        return false;
+    uint8_t *ram = ram_size ? calloc((size_t)ram_size, 1u) : NULL;
+    if (ram_size && !ram) return false;
+    free(cart->rom);
+    free(cart->ram);
+    cart->type = (uint8_t)type;
+    cart->rom = NULL;
+    cart->romSize = (uint32_t)rom_size;
+    cart->ram = ram;
+    cart->ramSize = (uint32_t)ram_size;
+    return true;
+}
+#endif
+
 uint8_t cart_read(Cart *cart, uint8_t bank, uint16_t address) {
     if (cart == NULL) {
         return 0u;
     }
     const SrCartAddress mapped = sr_cart_map_read_inline(
         (SrCartMapping)cart->type, bank, address, cart->romSize, cart->ramSize);
+#if SNESRECOMP_ROM_PAGING
+    if (mapped.region == SR_CART_REGION_ROM && cart->romSize && !cart->rom)
+        return sr_platform_rom_read8(mapped.offset);
+#endif
     if (mapped.region == SR_CART_REGION_ROM && cart->rom != NULL) {
+#if SNESRECOMP_ROM_SHADOW
+        return sr_platform_rom_shadow_read8(mapped.offset, cart->rom[mapped.offset]);
+#else
         return cart->rom[mapped.offset];
+#endif
     }
     if (mapped.region == SR_CART_REGION_SRAM && cart->ram != NULL) {
         return cart->ram[mapped.offset];

@@ -40,6 +40,9 @@ typedef struct SrRomImage {
 } SrRomImage;
 
 SrRomStatus sr_rom_analyze(const uint8_t *data, size_t size, SrRomInfo *info);
+typedef bool SrRomReadFunc(void *user, size_t offset, void *dest, size_t size);
+SrRomStatus sr_rom_analyze_reader(SrRomReadFunc *read, void *user, size_t size,
+                                  SrRomInfo *info);
 SrRomStatus sr_rom_prepare(const uint8_t *data, size_t size, SrRomImage *image);
 void sr_rom_release(SrRomImage *image);
 const char *sr_rom_status_string(SrRomStatus status);

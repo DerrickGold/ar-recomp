@@ -1,8 +1,12 @@
 #include "spc.h"
 
+/* SPC_HOST_ACCESSORS names a header that supplies read8/write8 (and nothing traces or
+ * saves): a host can run this interpreter on its own memory map, e.g. the DS's ARM7. */
+#ifndef SPC_HOST_ACCESSORS
 #include "apu.h"
 #include "saveload.h"
 #include "runner_internal.h"
+#endif
 
 #include <stddef.h>
 #include <stdlib.h>
@@ -26,12 +30,16 @@ static const uint8_t k_opcode_cycles[256] = {
 void (*g_spc_opcode_patch_hook)(Spc *, uint16_t);
 int (*g_spc_opcode_cycle_hook)(Spc *, uint16_t, int);
 
+#ifdef SPC_HOST_ACCESSORS
+#include SPC_HOST_ACCESSORS
+#else
 static uint8_t read8(Spc *spc, uint16_t address) {
     return apu_cpuRead(spc->apu, address);
 }
 static void write8(Spc *spc, uint16_t address, uint8_t value) {
     apu_cpuWrite(spc->apu, address, value);
 }
+#endif
 static uint8_t fetch8(Spc *spc) {
     const uint16_t address = spc->pc++;
     Apu *apu = spc->apu;
@@ -205,6 +213,7 @@ void spc_reset(Spc *spc) {
     spc->pc = (uint16_t)(read8(spc, 0xfffeu) | ((uint16_t)read8(spc, 0xffffu) << 8));
     spc->instructionPc = spc->pc;
 }
+#ifndef SPC_HOST_ACCESSORS
 void spc_saveload(Spc *spc, SaveLoadInfo *info) {
     if (spc == NULL || info == NULL || info->func == NULL) return;
     if (!info->portable) {
@@ -228,6 +237,7 @@ void spc_saveload(Spc *spc, SaveLoadInfo *info) {
     saveload_bool(info, &spc->stopped);
     if (!info->saving) spc->instructionPc = spc->pc;
 }
+#endif
 
 int spc_runOpcode(Spc *spc) {
     if (spc == NULL) return 1;
@@ -235,11 +245,13 @@ int spc_runOpcode(Spc *spc) {
     if (spc->stopped) return 1;
     const uint16_t opcode_pc = spc->pc;
     spc->instructionPc = opcode_pc;
+#ifndef SPC_HOST_ACCESSORS
     if (sr_runner_audio_trace_enabled(SR_AUDIO_TRACE_MASK_SPC_OPCODE))
         sr_runner_emit_audio_trace(
             spc->apu, SR_AUDIO_TRACE_SPC_OPCODE, opcode_pc,
             0u, 0u, 0u, snes_apu_cycle_count(), 0u, 0u, NULL);
     if (g_spc_opcode_patch_hook != NULL) g_spc_opcode_patch_hook(spc, opcode_pc);
+#endif
     const uint8_t opcode = fetch8(spc);
     int extra = 0;
     if (!regular_alu(spc, opcode)) {
@@ -356,7 +368,9 @@ int spc_runOpcode(Spc *spc) {
         }
     }
     int cycles = (int)k_opcode_cycles[opcode] + extra;
+#ifndef SPC_HOST_ACCESSORS
     if (g_spc_opcode_cycle_hook != NULL) cycles = g_spc_opcode_cycle_hook(spc, opcode_pc, cycles);
+#endif
     if (cycles < 0) cycles = 0;
     spc->cyclesUsed = (uint8_t)cycles;
     return cycles;

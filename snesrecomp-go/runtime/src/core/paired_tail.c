@@ -76,6 +76,17 @@ RecompReturn cpu_finish_hle_return(CpuState *cpu, RecompReturn result,
 
 /* Keep dispatch-dependent code in its own archive member. Device-only SDK
  * consumers must not acquire a generated dispatch-table link dependency. */
+#ifdef SNESRECOMP_PTAIL_STATS
+uint32_t g_sr_ptail_stats[256][3];  /* source, target, count; open addressing */
+static void ptail_count_stats(uint32 source, uint32 target) {
+    uint32_t h = (source * 2654435761u ^ target * 40503u) >> 24;
+    for (int i = 0; i < 256; i++, h = (h + 1) & 255u) {
+        uint32_t *e = g_sr_ptail_stats[h];
+        if (e[2] == 0) { e[0] = source; e[1] = target; }
+        if (e[0] == source && e[1] == target) { e[2]++; return; }
+    }
+}
+#endif
 NOINLINE RecompReturn sr_tail_transfer(CpuState *cpu, uint32 entry, uint32 target, uint32 source_pc24) {
     const uint16 entry_stack = (uint16)entry;
     const uint8 hrv = (uint8)(entry >> 16);
@@ -96,6 +107,9 @@ NOINLINE RecompReturn sr_tail_transfer(CpuState *cpu, uint32 entry, uint32 targe
 
 RecompReturn cpu_dispatch_paired_tail_from(CpuState *cpu, uint32 pc24,
         uint16 entry_stack, uint8 hrv, uint32 source_pc24) {
+#ifdef SNESRECOMP_PTAIL_STATS
+    ptail_count_stats(source_pc24, pc24);
+#endif
     return dispatch_paired_tail(cpu, pc24, entry_stack, hrv, source_pc24, false, hrv, 0, 0, NULL,
                                 0);
 }

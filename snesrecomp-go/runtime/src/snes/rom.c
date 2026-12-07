@@ -35,9 +35,9 @@ static char printable_title_byte(uint8_t value) {
     return value >= 0x20u && value < 0x7fu ? (char)value : '.';
 }
 
-static int score_header(const uint8_t *data, size_t size, size_t location,
+static int score_header(const uint8_t *header, SrRomReadFunc *read, void *user,
+                        size_t size, size_t location,
                         HeaderCandidate *candidate) {
-    const uint8_t *header = data + location;
     int score = 0;
 
     memset(candidate, 0, sizeof(*candidate));
@@ -81,14 +81,10 @@ static int score_header(const uint8_t *data, size_t size, size_t location,
     const uint16_t reset_vector = read_le16(header + 0x3c);
     score += reset_vector >= 0x8000u ? 8 : -20;
 
-    const size_t mapping_base = candidate->info.mapping == SR_CART_MAPPING_LOROM
-        ? location + SR_ROM_HEADER_SIZE - 0x8000u
-        : location + SR_ROM_HEADER_SIZE - 0x8000u;
+    const size_t mapping_base = location + SR_ROM_HEADER_SIZE - 0x8000u;
     const size_t opcode_offset = mapping_base + (size_t)(reset_vector & 0x7fffu);
     uint8_t opcode = 0xffu;
-    if (opcode_offset < size) {
-        opcode = data[opcode_offset];
-    } else {
+    if (opcode_offset >= size || !read(user, opcode_offset, &opcode, 1u)) {
         score -= 14;
     }
     if (opcode == 0x78u || opcode == 0x18u) {
@@ -105,13 +101,14 @@ static int score_header(const uint8_t *data, size_t size, size_t location,
     return score;
 }
 
-SrRomStatus sr_rom_analyze(const uint8_t *data, size_t size, SrRomInfo *info) {
+SrRomStatus sr_rom_analyze_reader(SrRomReadFunc *read, void *user, size_t size,
+                                  SrRomInfo *info) {
     static const size_t locations[] = {0x7fc0u, 0x81c0u, 0xffc0u, 0x101c0u};
     HeaderCandidate best;
     int best_score = 0;
     bool have_candidate = false;
 
-    if (data == NULL || info == NULL) {
+    if (read == NULL || info == NULL) {
         return SR_ROM_INVALID_ARGUMENT;
     }
     if (size < SR_ROM_MINIMUM_SIZE) {
@@ -124,8 +121,11 @@ SrRomStatus sr_rom_analyze(const uint8_t *data, size_t size, SrRomInfo *info) {
         if (location > size || size - location < SR_ROM_HEADER_SIZE) {
             continue;
         }
+        uint8_t header[SR_ROM_HEADER_SIZE];
+        if (!read(user, location, header, sizeof(header)))
+            return SR_ROM_INVALID_ARGUMENT;
         HeaderCandidate current;
-        const int score = score_header(data, size, location, &current);
+        const int score = score_header(header, read, user, size, location, &current);
         if (!have_candidate || score > best_score) {
             best = current;
             best_score = score;
@@ -138,6 +138,16 @@ SrRomStatus sr_rom_analyze(const uint8_t *data, size_t size, SrRomInfo *info) {
     }
     *info = best.info;
     return SR_ROM_OK;
+}
+
+static bool read_memory(void *user, size_t offset, void *dest, size_t size) {
+    memcpy(dest, (const uint8_t *)user + offset, size);
+    return true;
+}
+
+SrRomStatus sr_rom_analyze(const uint8_t *data, size_t size, SrRomInfo *info) {
+    if (data == NULL) return SR_ROM_INVALID_ARGUMENT;
+    return sr_rom_analyze_reader(read_memory, (void *)data, size, info);
 }
 
 static size_t expanded_size(size_t payload_size) {

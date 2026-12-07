@@ -16,7 +16,13 @@
 #include <string.h>
 #include "paired_tail_internal.h"
 
+#if defined(SNESRECOMP_NDS)
+/* DS: the emulated CPU state is touched by nearly every generated block and HLE step; keep it in
+ * DTCM (single-cycle, never cached). */
+__attribute__((section(".sbss"))) CpuState g_cpu;
+#else
 CpuState g_cpu;
+#endif
 uint32 g_cpu_wait_pc24;
 uint32 g_cpu_wait_resume_pc24;
 void (*g_cpu_brk_hook)(CpuState *cpu);
@@ -97,7 +103,11 @@ uint8 cpu_read8(CpuState *cpu, uint8 bank, uint16 address) {
     }
     save_offset = sram_offset(bank, address);
     if (save_offset >= 0) return g_sram[save_offset];
+#if SNESRECOMP_ROM_SHADOW || SNESRECOMP_ROM_PAGING
+    return RomReadByte(((uint32)bank << 16) | address);
+#else
     return *RomPtr(((uint32)bank << 16) | address);
+#endif
 }
 
 uint16 cpu_read16(CpuState *cpu, uint8 bank, uint16 address) {
@@ -203,7 +213,9 @@ void cpu_state_init(CpuState *cpu, uint8 *ram) {
     cpu->ram = ram;
 }
 
+#if !defined(SNESRECOMP_NDS)
 void cpu_dbg_funcname(const char *name) { (void)name; }
+#endif
 
 /* Diagnostic switches are fixed for the process; read each once instead of
  * walking the environment on every suppressed call or dispatch miss. */
@@ -242,8 +254,8 @@ static RecompReturn (*dispatch_lookup(CpuState *cpu, uint32 pc24))(CpuState *) {
     return NULL;
 }
 
-static RecompReturn (*dispatch_lookup_mirrored(CpuState *cpu, uint32 pc24,
-                                               int *mirrored))(CpuState *) {
+static RecompReturn (*dispatch_lookup_mirrored_slow(CpuState *cpu, uint32 pc24,
+                                                    int *mirrored))(CpuState *) {
     RecompReturn (*function)(CpuState *) = dispatch_lookup(cpu, pc24);
     uint8 bank = (uint8)(pc24 >> 16);
     *mirrored = 0;
@@ -254,6 +266,47 @@ static RecompReturn (*dispatch_lookup_mirrored(CpuState *cpu, uint32 pc24,
     }
     return function;
 }
+
+#if defined(SNESRECOMP_NDS)
+/* DS: the binary search walks a 68 KB table, far beyond the ARM9's 4 KB data
+ * cache. The table is const, so a result depends only on (pc24, M, X);
+ * remember recent results (misses included) in a small direct-mapped cache.
+ * Keys carry bit 31 so an empty slot never matches; bit 30 is "mirrored". */
+#ifndef SNESRECOMP_DISPATCH_CACHE
+#define SNESRECOMP_DISPATCH_CACHE 256
+#endif
+#ifdef SNESRECOMP_DISPATCH_STATS
+unsigned g_sr_dispatch_stats[2];
+#endif
+enum { kDispatchCacheSize = SNESRECOMP_DISPATCH_CACHE };
+static struct {
+    uint32 key;
+    RecompReturn (*function)(CpuState *);
+} s_dispatch_cache[kDispatchCacheSize];
+
+static RecompReturn (*dispatch_lookup_mirrored(CpuState *cpu, uint32 pc24,
+                                               int *mirrored))(CpuState *) {
+    const uint32 key = 0x80000000u | ((uint32)(cpu->m_flag & 1u) << 25) |
+                       ((uint32)(cpu->x_flag & 1u) << 24) | (pc24 & 0xffffffu);
+    const unsigned slot = (pc24 ^ (pc24 >> 8) ^ (pc24 >> 16)) &
+                          (kDispatchCacheSize - 1u);
+#ifdef SNESRECOMP_DISPATCH_STATS
+    extern unsigned g_sr_dispatch_stats[2];
+    ++g_sr_dispatch_stats[(s_dispatch_cache[slot].key & ~0x40000000u) == key];
+#endif
+    if ((s_dispatch_cache[slot].key & ~0x40000000u) == key) {
+        *mirrored = (s_dispatch_cache[slot].key >> 30) & 1u;
+        return s_dispatch_cache[slot].function;
+    }
+    RecompReturn (*function)(CpuState *) =
+        dispatch_lookup_mirrored_slow(cpu, pc24, mirrored);
+    s_dispatch_cache[slot].key = key | (*mirrored ? 0x40000000u : 0u);
+    s_dispatch_cache[slot].function = function;
+    return function;
+}
+#else
+#define dispatch_lookup_mirrored dispatch_lookup_mirrored_slow
+#endif
 
 static int dispatch_source_is_continuation(CpuState *cpu,
                                            uint32 source_pc24) {

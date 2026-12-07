@@ -27,6 +27,16 @@ extern uint64_t g_apu_last_sync_cycles;
 void MemCpy(void *destination, const void *source, int size);
 bool Unreachable(void);
 uint8 *RomPtr(uint32 address);
+#if SNESRECOMP_ROM_SHADOW || SNESRECOMP_ROM_PAGING
+uint8 RomReadByte(uint32 address);
+#endif
+uint32 RtlRomOffset(uint32 address);
+size_t RtlRomSize(void);
+bool RtlReadRom(uint32 offset, void *dest, size_t size);
+#if SNESRECOMP_ROM_PAGING
+uint8 RtlReadRomByteAt(uint32 offset);
+bool RtlPatchRom(uint32 offset, const void *bytes, size_t size);
+#endif
 uint8 *MvnPtr(uint8 bank, uint16 address);
 uint8 *IndirPtr_Slow(LongPtr pointer, uint16 offset);
 

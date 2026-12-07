@@ -369,7 +369,12 @@ void cpu_state_init(CpuState *cpu, uint8 *ram);
 extern CpuState g_cpu;
 uint16 sr_cpu_stack_pointer(void);
 uint8 sr_cpu_program_bank(void);
+#if defined(SNESRECOMP_NDS)
+/* DS: debug naming hook compiled out (it is empty everywhere). */
+static inline void cpu_dbg_funcname(const char *name) { (void)name; }
+#else
 void cpu_dbg_funcname(const char *name);
+#endif
 
 extern int g_sr_entry_mx_check_enabled;
 extern int g_sr_mx_history_enabled;
@@ -406,6 +411,16 @@ uint32 sr_function_enter_unnamed(CpuState *cpu, uint16 stack_offset);
 uint32 sr_function_enter(CpuState *cpu, const char *name, uint32 pc_mx,
                          uint16 stack_offset);
 
+#if defined(SNESRECOMP_NDS) && !SNESRECOMP_TRACE_RECORDER
+/* DS: the M/X check, M/X history and function trap are host diagnostics (switched on
+ * by environment variables the DS doesn't have), so the generated prologues skip the
+ * call. */
+static inline void sr_entry_mx_check(CpuState *cpu, int expected_m,
+                                     int expected_x, const char *name,
+                                     uint32 pc24) {
+    (void)cpu; (void)expected_m; (void)expected_x; (void)name; (void)pc24;
+}
+#else
 static inline void sr_entry_mx_check(CpuState *cpu, int expected_m,
                                      int expected_x, const char *name,
                                      uint32 pc24) {
@@ -422,6 +437,7 @@ static inline void sr_entry_mx_check(CpuState *cpu, int expected_m,
     }
 #endif
 }
+#endif
 
 static inline void sr_exit_mx_check(CpuState *cpu, int expected_m,
                                     int expected_x, const char *name,

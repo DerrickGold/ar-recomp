@@ -1,4 +1,15 @@
 #include "ppu.h"
+#include "snesrecomp/platform_hooks.h"
+#if defined(SNESRECOMP_PLATFORM_HOOKS)
+/* Headless PPU and change tracking (snesrecomp/platform_hooks.h). */
+uint32_t g_sr_ppu_vram_dirty[128];
+#define SR_PPU_VRAM_DIRTY(i) (g_sr_ppu_vram_dirty[(i) >> 8] |= 1u << (((i) >> 3) & 31u))
+bool g_sr_ppu_headless;
+void (*g_sr_ppu_scanout_line)(const Ppu *ppu, int line);
+uint32_t g_sr_ppu_reg_gen, g_sr_ppu_cgram_gen;
+#else
+#define SR_PPU_VRAM_DIRTY(i) ((void)0)
+#endif
 
 #include "runner_internal.h"
 #include "snesrecomp/runner/mode7_packet.h"
@@ -171,6 +182,11 @@ static void reset_layer_policy(Ppu *ppu) {
     ppu->wsLayerRepeat = 0;
     ppu->wsLayerNormalScroll = 0;
     ppu->wsPadCapturedToBudget = 0;
+#if defined(SNESRECOMP_PLATFORM_HOOKS)
+    /* Headless PPU: nothing reads the widescreen or capture tables, and clearing them
+     * cost ~3% of every DS frame. */
+    if (g_sr_ppu_headless) return;
+#endif
     memset(ppu->wsBandFill, 0, sizeof(ppu->wsBandFill));
     memset(ppu->wsBandMotion, 0, sizeof(ppu->wsBandMotion));
     memset(ppu->wsLayerExtentLeftDefault, 0xff,
@@ -570,6 +586,9 @@ void PpuPreclearObjOverlay(Ppu *ppu) {
 
 void PpuClearOverlayCaptures(Ppu *ppu) {
     if (ppu == NULL) return;
+#if defined(SNESRECOMP_PLATFORM_HOOKS)
+    if (g_sr_ppu_headless) return;  /* see reset_layer_policy */
+#endif
     ppu->captureApronBindingGeneration = 0;
     memset(ppu->captureApronLines, 0, sizeof(ppu->captureApronLines));
     ppu->captureTileStableMask = 0;
@@ -1003,7 +1022,8 @@ static uint32_t decoded_4bpp_row(Ppu *ppu, int word_address) {
     uint16_t plane01 = ppu->vram[address];
     uint16_t plane23 = ppu->vram[(address + 8u) & 0x7fffu];
     uint32_t source = (uint32_t)plane01 | ((uint32_t)plane23 << 16);
-    PpuDecoded4bppRow *cache = &ppu->decoded4bppRows[address];
+    PpuDecoded4bppRow *cache =
+        &ppu->decoded4bppRows[address & (kPpuDecodedRowCacheEntries - 1u)];
     if (cache->source != source) {
         uint32_t pixels = 0u;
         for (int x = 0; x < 8; ++x) {
@@ -1023,7 +1043,8 @@ static uint32_t decoded_4bpp_row(Ppu *ppu, int word_address) {
 static uint16_t decoded_2bpp_row(Ppu *ppu, int word_address) {
     unsigned address = (unsigned)word_address & 0x7fffu;
     uint16_t source = ppu->vram[address];
-    uint32_t cached = ppu->decoded2bppRows[address];
+    const unsigned slot = address & (kPpuDecodedRowCacheEntries - 1u);
+    uint32_t cached = ppu->decoded2bppRows[slot];
     if ((uint16_t)cached != source) {
         uint16_t pixels = 0u;
         for (int x = 0; x < 8; ++x) {
@@ -1033,7 +1054,7 @@ static uint16_t decoded_2bpp_row(Ppu *ppu, int word_address) {
             pixels |= (uint16_t)(pixel << (x * 2));
         }
         cached = (uint32_t)source | ((uint32_t)pixels << 16);
-        ppu->decoded2bppRows[address] = cached;
+        ppu->decoded2bppRows[slot] = cached;
     }
     return (uint16_t)(cached >> 16);
 }
@@ -7501,6 +7522,9 @@ void ppu_runLine(Ppu *ppu, int line) {
         }
         ppu->objOverlayClearBindingGeneration = 0;
         ppu->captureApronBindingGeneration = 0;
+#if defined(SNESRECOMP_PLATFORM_HOOKS)
+        if (!g_sr_ppu_headless)  /* see reset_layer_policy */
+#endif
         memset(ppu->captureApronLines, 0, sizeof(ppu->captureApronLines));
         /* No cross-frame promise: a host may update immutable lookup data
          * between frames without rebinding the same callback. */
@@ -7522,12 +7546,81 @@ void ppu_runLine(Ppu *ppu, int line) {
         ppu->evenFrame = !ppu->evenFrame;
         return;
     }
+#if defined(SNESRECOMP_PLATFORM_HOOKS)
+    if (g_sr_ppu_scanout_line) { g_sr_ppu_scanout_line(ppu, line); return; }
+#endif
     render_line(ppu, line);
 }
 
 void ppu_runMarginLine(Ppu *ppu, int line) {
+#if defined(SNESRECOMP_PLATFORM_HOOKS)
+    if (g_sr_ppu_scanout_line) return;
+#endif
     if (ppu != NULL) render_line(ppu, line);
 }
+
+#if defined(SNESRECOMP_PLATFORM_HOOKS)
+/* DMA fast path (g_sr_dma_fast): a general DMA into $2118/$2119 as one loop. Same VRAM pointer, remap and
+ * increment rules as ppu_write 0x18/0x19, minus the per-byte call chain. The caller
+ * (dma.c) only uses this with runner memory-write events off. `step` is 0 for a
+ * fixed-source DMA, 1 otherwise; byte i goes to $2118 when i is even. */
+/* DMA fast path: a general DMA into $2104 as one loop. Exactly `bytes` ppu_write(ppu, 0x04, ...)
+ * calls with memory-write events off (the caller checks), with the OAM address/latch
+ * state held in locals. */
+void ppu_dmaOamFast(Ppu *ppu, const uint8_t *src, uint32_t bytes, uint32_t step) {
+    uint8_t adr = ppu->oamAdr, buffer = ppu->oamBuffer;
+    bool high = ppu->oamInHigh, second = ppu->oamSecondWrite, wrote = false;
+    for (uint32_t i = 0; i < bytes; ++i) {
+        const uint8_t value = src[i * step];
+        if (high) {
+            ppu->highOam[((adr & 15u) << 1) | second] = value;
+            wrote = true;
+            if (second && ++adr == 0u) high = false;
+        } else if (!second) {
+            buffer = value;
+        } else {
+            ppu->oam[adr++] = (uint16_t)(buffer | (uint16_t)value << 8);
+            wrote = true;
+            if (adr == 0u) high = true;
+        }
+        second = !second;
+    }
+    ppu->oamAdr = adr;
+    ppu->oamBuffer = buffer;
+    ppu->oamInHigh = high;
+    ppu->oamSecondWrite = second;
+    if (wrote) ppu->objScanlineMasksValid = false;
+}
+
+void ppu_dmaVramFast(Ppu *ppu, const uint8_t *src, uint32_t bytes, uint32_t step) {
+    /* Games often re-send VRAM that hasn't changed, so a chunk is marked dirty
+     * (and reconverted by the DS video) only when its contents really change. */
+    if (ppu->vramRemapMode == 0u && ppu->vramIncrementOnHigh && ppu->vramIncrement == 1u &&
+        step == 1u && (bytes & 1u) == 0u) {
+        /* The usual word upload: low byte, then high byte, pointer +1 per word. */
+        uint16_t pointer = ppu->vramPointer;
+        for (uint32_t i = 0; i < bytes; i += 2u, src += 2, ++pointer) {
+            const uint16_t index = pointer & 0x7fffu;
+            const uint16_t word = (uint16_t)(src[0] | (src[1] << 8));
+            if (ppu->vram[index] != word) { ppu->vram[index] = word; SR_PPU_VRAM_DIRTY(index); }
+        }
+        ppu->vramPointer = pointer;
+        return;
+    }
+    for (uint32_t i = 0; i < bytes; ++i, src += step) {
+        const uint16_t index = remap_vram(ppu) & 0x7fffu;
+        const uint16_t old = ppu->vram[index];
+        if ((i & 1u) == 0u) {
+            ppu->vram[index] = (old & 0xff00u) | *src;
+            if (!ppu->vramIncrementOnHigh) ppu->vramPointer += ppu->vramIncrement;
+        } else {
+            ppu->vram[index] = (old & 0x00ffu) | ((uint16_t)*src << 8);
+            if (ppu->vramIncrementOnHigh) ppu->vramPointer += ppu->vramIncrement;
+        }
+        if (ppu->vram[index] != old) SR_PPU_VRAM_DIRTY(index);
+    }
+}
+#endif
 
 bool ppu_checkOverscan(Ppu *ppu) {
     if (ppu == NULL) return false;
@@ -7618,6 +7711,17 @@ uint8_t ppu_read(Ppu *ppu, uint8_t address) {
 
 void ppu_write(Ppu *ppu, uint8_t address, uint8_t value) {
     if (ppu == NULL) return;
+#if defined(SNESRECOMP_PLATFORM_HOOKS)
+#ifdef SNESRECOMP_PPUW_STATS
+    { extern uint32_t g_sr_ppuw_stats[64]; ++g_sr_ppuw_stats[address & 63u]; }
+#endif
+    {
+        const uint32_t m = address < 32u ? UINT32_C(0xfc1fffa3) >> address
+                         : address < 64u ? UINT32_C(0xf3001) >> (address - 32u) : 0u;
+        g_sr_ppu_reg_gen += m & 1u;
+        g_sr_ppu_cgram_gen += address == 0x22u;
+    }
+#endif
     switch (address) {
         case 0x00: ppu->inidisp = value; break;
         case 0x01:
@@ -7698,6 +7802,7 @@ void ppu_write(Ppu *ppu, uint8_t address, uint8_t value) {
             uint8_t old_value = (uint8_t)ppu->vram[index];
             ppu->vram[index] = (ppu->vram[index] & 0xff00u) | value;
             if (ppu->m7Packet && ppu->m7Packet->rows) ppu->m7PacketVramChanged = true;
+            if (old_value != value) SR_PPU_VRAM_DIRTY(index);
             if (sr_runner_event_enabled(SR_EVENT_MASK_MEMORY_WRITE))
                 sr_runner_emit_ppu_memory_write(
                     ppu, SR_MEMORY_VRAM, (uint32_t)index * 2u,
@@ -7711,6 +7816,7 @@ void ppu_write(Ppu *ppu, uint8_t address, uint8_t value) {
             ppu->vram[index] = (ppu->vram[index] & 0x00ffu) |
                                ((uint16_t)value << 8);
             if (ppu->m7Packet && ppu->m7Packet->rows) ppu->m7PacketVramChanged = true;
+            if (old_value != value) SR_PPU_VRAM_DIRTY(index);
             if (sr_runner_event_enabled(SR_EVENT_MASK_MEMORY_WRITE))
                 sr_runner_emit_ppu_memory_write(
                     ppu, SR_MEMORY_VRAM,

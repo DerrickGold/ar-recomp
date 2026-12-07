@@ -219,9 +219,13 @@ typedef void RtlGameAudioMixFunc(int16_t *stereo_buffer, int frames);
 #define RTL_GAME_AUDIO_CAP_VOICE_ROUTING UINT64_C(0x0000000000000002)
 #define RTL_GAME_AUDIO_CAP_EXTENSION UINT64_C(0x0000000000000004)
 #define RTL_GAME_AUDIO_CAP_PRESENTATION UINT64_C(0x0000000000000008)
+/* The raw and customize callbacks record ARAM modifications through the
+ * SPC upload helpers. The runner can skip the before-image used for diffing. */
+#define RTL_GAME_AUDIO_CAP_SPC_UPLOAD_TRACKED_WRITES UINT64_C(0x0000000000000010)
 #define RTL_GAME_AUDIO_CAP_SUPPORTED                                   \
     (RTL_GAME_AUDIO_CAP_SPC_UPLOAD | RTL_GAME_AUDIO_CAP_VOICE_ROUTING | \
-     RTL_GAME_AUDIO_CAP_EXTENSION | RTL_GAME_AUDIO_CAP_PRESENTATION)
+     RTL_GAME_AUDIO_CAP_EXTENSION | RTL_GAME_AUDIO_CAP_PRESENTATION | \
+     RTL_GAME_AUDIO_CAP_SPC_UPLOAD_TRACKED_WRITES)
 
 /** Privileged linked-game audio policy. This table deliberately remains
  * separate from the public read-only audio observer API: its callbacks run at

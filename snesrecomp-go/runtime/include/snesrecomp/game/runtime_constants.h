@@ -11,7 +11,12 @@
 #define k65816RtsStackBytes 2
 #define k65816RtlStackBytes 3
 
+#if defined(SNESRECOMP_NDS)
+/* DS: only the newest entry is read (RDNMI spin-block match); a short ring fits DTCM. */
+#define kRuntimeBlockTraceRingCapacity 64
+#else
 #define kRuntimeBlockTraceRingCapacity 1024
+#endif
 #define kRuntimeBlockTraceRingMask (kRuntimeBlockTraceRingCapacity - 1)
 
 #endif

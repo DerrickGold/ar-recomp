@@ -146,6 +146,9 @@ static MutationSlot s_mutations[kMutationCapacity];
 static uint64_t s_next_mutation_id = 1u;
 static atomic_uint s_pending_mutation_count;
 static atomic_flag s_mutation_lock = ATOMIC_FLAG_INIT;
+#if defined(SNESRECOMP_NDS)
+__attribute__((section(".sbss")))
+#endif
 SrEventMask g_sr_runner_event_mask;
 
 static void lock_event_dispatch(void) {

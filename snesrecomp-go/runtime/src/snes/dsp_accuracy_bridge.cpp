@@ -757,6 +757,12 @@ extern "C" SrDspAccuracyFrame sr_dsp_accuracy_clock(
 
 extern "C" void dsp_clock(Dsp *dsp) {
   if (dsp == nullptr || dsp->accuracy == nullptr) return;
+#ifdef SNESRECOMP_NDS
+  // DS build: audio is stubbed here. The SPC700, its timers and the CPU<->APU ports still
+  // run (the game's driver handshakes stay exact); the S-DSP produces no samples and its
+  // voice state (ENDX/ENVX/OUTX) does not advance. M5 replaces this with ARM7 playback.
+  return;
+#endif
   auto *accuracy = static_cast<SrDspAccuracy *>(dsp->accuracy);
   if (accuracy->banks[0].slotCursor == 0) dsp_refreshMixControls(dsp);
   const auto frame = clockAccuracy<32>(accuracy, dsp->apu_ram,
@@ -778,6 +784,12 @@ static void clockDspSlot(Dsp *dsp, SrDspAccuracy *accuracy) {
 
 extern "C" void dsp_clockMany(Dsp *dsp, std::uint32_t cycles) {
   if (dsp == nullptr || dsp->accuracy == nullptr || cycles == 0) return;
+#ifdef SNESRECOMP_NDS
+  // DS build: audio is stubbed here. The SPC700, its timers and the CPU<->APU ports still
+  // run (the game's driver handshakes stay exact); the S-DSP produces no samples and its
+  // voice state (ENDX/ENVX/OUTX) does not advance. M5 replaces this with ARM7 playback.
+  return;
+#endif
   auto *accuracy = static_cast<SrDspAccuracy *>(dsp->accuracy);
   // A single entry dispatch, followed by the same ordered slots for every
   // bank. Never run a complete virtual bank ahead of shared native echo RAM.

@@ -26,6 +26,26 @@ typedef struct SrSpcUploadResult {
     uint64_t script_offset;
 } SrSpcUploadResult;
 
+/* ROM offset reader for the same parser when no contiguous ROM view exists.
+ * The reader receives offsets already reduced to the normalized ROM size. */
+typedef struct SrSpcRomSource {
+    const uint8_t *bytes;
+    size_t size;
+    uint8_t (*read8)(uint32_t offset);
+} SrSpcRomSource;
+
+/* Copy a byte span to wrapping ARAM and record each changed byte in the
+ * current upload transaction. The source buffer must be disjoint from ARAM. */
+bool sr_spc_upload_patch_aram(uint8_t aram[0x10000], uint16_t destination,
+                              const uint8_t *bytes, size_t size);
+
+bool sr_spc_upload_image_from(const SrSpcRomSource *rom, size_t source_offset,
+                              uint8_t aram[0x10000], SrSpcUploadResult *result);
+bool sr_spc_upload_samples_from(const SrSpcRomSource *rom, size_t script_offset,
+                                uint8_t segment_count, size_t pool_offset,
+                                uint16_t first_destination, uint8_t aram[0x10000],
+                                uint16_t *last_destination, uint16_t *last_length);
+
 /** Callback-lifetime transaction used by a game adapter while the runner owns
  * the APU lock. ROM is immutable; ARAM is the live mutable 64 KiB image. The
  * callback requests narrow SPC control by setting control_flags and the

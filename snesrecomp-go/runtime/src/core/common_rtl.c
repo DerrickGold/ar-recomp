@@ -1,3 +1,4 @@
+#include "snesrecomp/platform_hooks.h"
 #include "snesrecomp/support/utf8_fs.h"
 
 #include "snesrecomp/game/runtime.h"
@@ -435,7 +436,11 @@ bool RtlRunFrame(uint32 inputs) {
                     "run_ppu_scanout once per frame.\n",
                     snes_frame_counter);
         }
+#if defined(SNESRECOMP_PLATFORM_HOOKS)
+        if (!g_snes->diagnosticMainSurfaceBound && !g_sr_ppu_headless) {  /* headless: nothing to bind */
+#else
         if (!g_snes->diagnosticMainSurfaceBound) {
+#endif
             fprintf(stderr,
                     "[runner] No main output surface has been bound, so the "
                     "PPU has nowhere to draw.\n"
@@ -573,7 +578,7 @@ static uint32 rom_size(void) {
     return 0x80000u;
 }
 
-uint8 *RomPtr(uint32 address) {
+static inline uint32 rom_offset(uint32 address) {
     uint32 size = rom_size();
     SrCartMapping mapping = SR_CART_MAPPING_LOROM;
     SrCartAddress decoded;
@@ -592,8 +597,66 @@ uint8 *RomPtr(uint32 address) {
                                    (uint8)(address >> 16),
                                    (uint16)(address | 0x8000u), size, 0u);
     }
-    return (uint8 *)(g_rom + decoded.offset % size);
+    /* The ARM9 has no divider: a power-of-two size (the usual case) wraps with a mask. */
+    return (size & (size - 1u)) == 0u
+        ? decoded.offset & (size - 1u) : decoded.offset % size;
 }
+
+uint8 *RomPtr(uint32 address) {
+#if SNESRECOMP_ROM_PAGING
+    if (!g_rom) {
+        fprintf(stderr, "Cannot borrow a pointer into the paged ROM at %06lx\n",
+                (unsigned long)address);
+        abort();
+    }
+#endif
+    return (uint8 *)(g_rom + rom_offset(address));
+}
+
+uint32 RtlRomOffset(uint32 address) { return rom_offset(address); }
+
+size_t RtlRomSize(void) {
+    return g_snes && g_snes->cart ? g_snes->cart->romSize : 0;
+}
+
+bool RtlReadRom(uint32 offset, void *dest, size_t size) {
+    const uint32 available = rom_size();
+    if (offset > available || size > available - offset || (size && !dest))
+        return false;
+    if (size == 0) return true;
+    if (g_rom) {
+        memcpy(dest, g_rom + offset, size);
+        return true;
+    }
+#if SNESRECOMP_ROM_PAGING
+    if (g_snes && g_snes->cart && g_snes->cart->romSize) {
+        sr_platform_rom_copy(offset, dest, size);
+        return true;
+    }
+#endif
+    return false;
+}
+
+#if SNESRECOMP_ROM_PAGING
+uint8 RtlReadRomByteAt(uint32 offset) {
+    return g_rom ? g_rom[offset] : sr_platform_rom_read8(offset);
+}
+
+bool RtlPatchRom(uint32 offset, const void *bytes, size_t size) {
+    return !g_rom && sr_platform_rom_patch(offset, bytes, size);
+}
+#endif
+
+#if SNESRECOMP_ROM_SHADOW || SNESRECOMP_ROM_PAGING
+uint8 RomReadByte(uint32 address) {
+    const uint32 offset = rom_offset(address);
+#if SNESRECOMP_ROM_SHADOW
+    return sr_platform_rom_shadow_read8(offset, g_rom[offset]);
+#else
+    return RtlReadRomByteAt(offset);
+#endif
+}
+#endif
 
 uint8 *MvnPtr(uint8 bank, uint16 address) {
     if (bank == 0x7eu) return g_ram + address;
@@ -844,6 +907,9 @@ void RtlApuWrite(uint16 address, uint8 value) {
     unsigned port;
     if (address < 0x2140u || address > 0x2143u || g_snes == NULL) return;
     port = address & 3u;
+#if defined(SNESRECOMP_PLATFORM_HOOKS)
+    if (g_sr_apu_trace) g_sr_apu_trace(0x10u | port, value);
+#endif
     if (g_rtl_game_audio != NULL &&
         g_rtl_game_audio->apu_port_pace != NULL)
         g_rtl_game_audio->apu_port_pace((uint8)port, value);
@@ -922,6 +988,9 @@ static bool apply_spc_upload_control(
         apu->spc->pc = upload->requested_pc;
     if ((upload->control_flags & SR_SPC_UPLOAD_CONTROL_RUN_UNTIL_PC) == 0u)
         return true;
+#if defined(SNESRECOMP_PLATFORM_HOOKS)
+    if (g_sr_apu_backend) return true;  /* no SPC to run here */
+#endif
     if (upload->stop_pc_count == 0u ||
         upload->stop_pc_count > SR_SPC_UPLOAD_STOP_PC_MAX ||
         upload->max_cycles == 0u ||
@@ -959,12 +1028,13 @@ static bool upload_spc_image(CpuState *cpu, bool update_result,
     bool track_writes;
     RtlGameSpcUploadPrepareRawFunc *prepare_raw = NULL;
     uint8_t *customize_before = NULL;
-    if (cpu == NULL || g_snes == NULL || g_snes->apu == NULL || g_rom == NULL)
+    if (cpu == NULL || g_snes == NULL || g_snes->apu == NULL ||
+        g_snes->cart == NULL || g_snes->cart->romSize == 0u)
         return false;
     if (g_rtl_game_audio == NULL ||
         g_rtl_game_audio->spc_upload_source == NULL ||
         !g_rtl_game_audio->spc_upload_source(cpu, &source24)) return false;
-    source_offset = (size_t)(RomPtr(source24) - g_rom);
+    source_offset = rom_offset(source24);
 
     RtlApuLock();
     memset(&upload, 0, sizeof(upload));
@@ -983,6 +1053,7 @@ static bool upload_spc_image(CpuState *cpu, bool update_result,
         sr_spc_upload_begin_write_tracking(
             g_snes->apu->ramWritten, sizeof(g_snes->apu->ramWritten));
     if (track_writes &&
+        !(g_rtl_game_audio->capabilities & RTL_GAME_AUDIO_CAP_SPC_UPLOAD_TRACKED_WRITES) &&
         (prepare_raw != NULL ||
          g_rtl_game_audio->spc_upload_customize != NULL)) {
         customize_before = (uint8_t *)malloc(SR_APU_RAM_BYTE_COUNT);
@@ -993,8 +1064,16 @@ static bool upload_spc_image(CpuState *cpu, bool update_result,
     if (prepare_raw != NULL) {
         success = prepare_raw(cpu, &upload, source24);
     } else {
+#if SNESRECOMP_ROM_PAGING
+        const SrSpcRomSource rom_source = {
+            .bytes = g_rom, .size = rom_size(), .read8 = RtlReadRomByteAt,
+        };
+        success = sr_spc_upload_image_from(&rom_source, source_offset,
+                                           g_snes->apu->ram, &parsed);
+#else
         success = sr_spc_upload_image(g_rom, rom_size(), source_offset,
                                       g_snes->apu->ram, &parsed);
+#endif
         if (success) {
             upload.script_offset = parsed.script_offset;
             upload.entry_point = parsed.entry_point;
@@ -1046,12 +1125,22 @@ static bool upload_spc_image(CpuState *cpu, bool update_result,
     upload.spc_pc = g_snes->apu->spc->pc;
     if (g_rtl_game_audio->spc_upload_commit != NULL)
         g_rtl_game_audio->spc_upload_commit(&upload);
+#if defined(SNESRECOMP_PLATFORM_HOOKS)
+    if (g_sr_apu_backend) g_sr_apu_backend->upload(g_snes->apu, &upload);  /* the SPC runs elsewhere */
+#endif
     success = apply_spc_upload_control(g_snes->apu, &upload);
     if (!success) {
         RtlApuUnlock();
         return false;
     }
     g_apu_last_sync_cycles = g_apu_pace_cycles_estimate;
+#if defined(SNESRECOMP_PLATFORM_HOOKS)
+    if (g_sr_apu_trace) {
+        g_sr_apu_trace(0x20u, source24 >> 16); g_sr_apu_trace(0x21u, (source24 >> 8) & 0xffu);
+        g_sr_apu_trace(0x22u, source24 & 0xffu); g_sr_apu_trace(0x23u, upload.entry_point >> 8);
+        g_sr_apu_trace(0x24u, upload.entry_point & 0xffu);
+    }
+#endif
     RtlAudioExtensionNotifyUploadLocked(source24);
     if (sr_runner_audio_trace_enabled(SR_AUDIO_TRACE_MASK_SPC_UPLOAD))
         sr_runner_emit_audio_trace(

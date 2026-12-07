@@ -12,6 +12,9 @@ extern "C" {
 typedef struct Snes Snes;
 
 Snes *SnesInit(const uint8_t *data, int data_size);
+#if SNESRECOMP_ROM_PAGING
+Snes *SnesInitPaged(int mapping, int rom_size, int ram_size);
+#endif
 void SnesShutdown(void);
 
 /* Registration is atomic and accepted only while no runner is active. It

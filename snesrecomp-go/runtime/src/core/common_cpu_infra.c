@@ -28,44 +28,52 @@
 #include <stdlib.h>
 #include <string.h>
 
+#if defined(SNESRECOMP_NDS)
+/* DS: per-call/per-block runtime state lives in DTCM (single-cycle, never a cache miss). */
+#define SR_DS_FAST_BSS __attribute__((section(".sbss")))
+#define SR_DS_FAST_DATA __attribute__((section(".dtcm")))
+#else
+#define SR_DS_FAST_BSS
+#define SR_DS_FAST_DATA
+#endif
 enum { kRecompStackCapacity = 64, kNativeContinuationPcMask = 0xffffff };
 
 Snes *g_snes;
 Cpu *g_snes_cpu;
 bool g_fail;
 
-const char *g_last_recomp_func = "(none)";
-const char *g_recomp_stack[kRecompStackCapacity];
-int g_recomp_stack_top;
-unsigned long g_recomp_push_count;
-uint16 g_cpu_entry_s[kRecompStackCapacity];
-uint8 g_cpu_entry_hrv[kRecompStackCapacity];
+SR_DS_FAST_DATA const char *g_last_recomp_func = "(none)";
+SR_DS_FAST_BSS const char *g_recomp_stack[kRecompStackCapacity];
+SR_DS_FAST_BSS int g_recomp_stack_top;
+SR_DS_FAST_BSS unsigned long g_recomp_push_count;
+SR_DS_FAST_BSS uint16 g_cpu_entry_s[kRecompStackCapacity];
+SR_DS_FAST_BSS uint8 g_cpu_entry_hrv[kRecompStackCapacity];
 
-uint32 g_sr_block_ring[kRuntimeBlockTraceRingCapacity];
+SR_DS_FAST_BSS uint32 g_sr_block_ring[kRuntimeBlockTraceRingCapacity];
 uint32 g_sr_block_aux[kRuntimeBlockTraceRingCapacity];
 uint16 g_sr_block_stack[kRuntimeBlockTraceRingCapacity];
-unsigned g_sr_block_index;
+SR_DS_FAST_BSS unsigned g_sr_block_index;
 
-uint32 g_tailcall_pc24;
-uint16 g_tailcall_miss_s;
-uint32 g_tailcall_src24;
-static SrTailcallEntryContext g_tailcall_context;
+SR_DS_FAST_BSS uint32 g_tailcall_pc24;
+SR_DS_FAST_BSS uint16 g_tailcall_miss_s;
+SR_DS_FAST_BSS uint32 g_tailcall_src24;
+SR_DS_FAST_BSS static SrTailcallEntryContext g_tailcall_context;
 /* The slot's one-shot identity; consumers only compare it for equality. An
  * install the generated code also performs takes the next generated serial.
  * An HLE physical-footer request stands for a native RTS, which installs
  * nothing, so it takes a tagged serial instead: the generated count stays the
  * reference's and every live serial stays unique (neither counter can reach
  * the tag bit in practice, as neither can wrap). */
-static uint64 g_tailcall_context_serial;
-static uint64 g_tailcall_generated_serials;
-static uint64 g_tailcall_footer_serials;
+SR_DS_FAST_BSS static uint64 g_tailcall_context_serial;
+SR_DS_FAST_BSS static uint64 g_tailcall_generated_serials;
+SR_DS_FAST_BSS static uint64 g_tailcall_footer_serials;
 #define SR_HLE_FOOTER_SERIAL_TAG (UINT64_C(1) << 63)
-static bool g_tailcall_context_valid;
-static int g_hle_tail_request_depth;
+SR_DS_FAST_BSS static bool g_tailcall_context_valid;
+SR_DS_FAST_BSS static int g_hle_tail_request_depth;
 /* Serial the pending HLE request installed; meaningful only with its depth. */
 static uint64 g_hle_tail_request_serial;
-PairedTailDriver *g_sr_paired_tail_driver;
-PairedTailDriver *g_sr_paired_tail_owner;
+SR_DS_FAST_BSS PairedTailDriver *g_sr_paired_tail_driver;
+SR_DS_FAST_BSS PairedTailDriver *g_sr_paired_tail_owner;
 
 uint64 g_watchdog_loop_headers;
 int g_watchdog_tripped;
@@ -388,6 +396,8 @@ static bool game_audio_valid(const RtlGameAudioApi *audio) {
         (audio->capabilities & ~RTL_GAME_AUDIO_CAP_SUPPORTED) != 0u)
         return false;
     if (spc_upload != (audio->spc_upload_source != NULL) ||
+        (!spc_upload &&
+         (audio->capabilities & RTL_GAME_AUDIO_CAP_SPC_UPLOAD_TRACKED_WRITES)) ||
         (!spc_upload && (audio->spc_upload_customize != NULL ||
                          audio->spc_upload_commit != NULL ||
                          audio->spc_upload_stack_pop != NULL ||
@@ -637,7 +647,7 @@ void cpu_poll_wait(CpuState *cpu, uint32 resume_pc24,
 }
 
 bool cpu_poll_apu_port_zero(CpuState *cpu, uint32 resume_pc24, uint16 address) {
-#if SNESRECOMP_TRACE || SNESRECOMP_WATCHDOG || SNESRECOMP_TRACE_RECORDER
+#if defined(SNESRECOMP_NDS) || SNESRECOMP_TRACE || SNESRECOMP_WATCHDOG || SNESRECOMP_TRACE_RECORDER
     (void)cpu;
     (void)resume_pc24;
     (void)address;
@@ -666,6 +676,7 @@ bool cpu_poll_apu_port_zero(CpuState *cpu, uint32 resume_pc24, uint16 address) {
 #endif
 }
 
+#if !(defined(SNESRECOMP_NDS) && !SNESRECOMP_TRACE)
 void cpu_trace_block(CpuState *cpu, uint32 pc24) {
     if (s_execution_checkpoint != NULL && !s_execution_checkpoint_active) {
         const char *interrupted_name = g_last_recomp_func;
@@ -699,6 +710,7 @@ void cpu_trace_block(CpuState *cpu, uint32 pc24) {
     cpu_trace_event(cpu, pc24, CPU_TR_BLOCK, 0u, 0u);
 #endif
 }
+#endif
 
 int sr_block_history_available(void) {
     unsigned available = g_sr_block_index;
@@ -1128,6 +1140,7 @@ int cpu_resolve_ancestor_skip(uint16 return_stack) {
     return -1;
 }
 
+#if !defined(SNESRECOMP_NDS)
 void RecompStackPush(const char *name) {
     const char *safe_name = name != NULL ? name : "(unnamed)";
     ++g_recomp_push_count;
@@ -1146,6 +1159,7 @@ void RecompStackPop(void) {
     g_last_recomp_func = g_recomp_stack_top > 0
         ? g_recomp_stack[g_recomp_stack_top - 1] : "(none)";
 }
+#endif
 
 void RecompStackDump(void) {
     int frame;
@@ -1200,7 +1214,9 @@ void WatchdogFrameStart(void) {
     if (!s_execution_checkpoint_active) clear_execution_context();
 }
 void WatchdogFrameEnd(void) {}
+#if !defined(SNESRECOMP_NDS)
 void WatchdogCheck(void) { ++g_watchdog_loop_headers; }
+#endif
 #endif
 
 static void clear_published_runner(void) {
@@ -1279,10 +1295,10 @@ void SnesShutdown(void) {
     clear_execution_context(); /* terminal shutdown may abandon C activations */
 }
 
-Snes *SnesInit(const uint8 *data, int data_size) {
+static Snes *initialize_runner(const uint8 *data, int data_size,
+                                int paged_mapping, int paged_ram_size) {
     bool loaded;
-    if (data_size < 0 || (data_size > 0 && data == NULL) ||
-        g_rtl_game_execution == NULL) return NULL;
+    if (g_rtl_game_execution == NULL) return NULL;
     SnesShutdown();
     g_snes = snes_init(g_ram);
     if (g_snes == NULL) return NULL;
@@ -1291,6 +1307,14 @@ Snes *SnesInit(const uint8 *data, int data_size) {
     g_dma = g_snes->dma;
     g_ppu = g_snes->ppu;
     if (data_size > 0) {
+#if SNESRECOMP_ROM_PAGING
+        if (data == NULL)
+            loaded = cart_load_paged(g_snes->cart, paged_mapping, data_size, paged_ram_size);
+        else
+#else
+        (void)paged_mapping;
+        (void)paged_ram_size;
+#endif
         loaded = snes_loadRom(g_snes, data, data_size);
         if (!loaded) goto fail;
         g_rom = g_snes->cart->rom;
@@ -1314,3 +1338,15 @@ fail:
     SnesShutdown();
     return NULL;
 }
+
+Snes *SnesInit(const uint8 *data, int data_size) {
+    if (data_size < 0 || (data_size > 0 && data == NULL)) return NULL;
+    return initialize_runner(data, data_size, 0, 0);
+}
+
+#if SNESRECOMP_ROM_PAGING
+Snes *SnesInitPaged(int mapping, int rom_size, int ram_size) {
+    if (rom_size <= 0) return NULL;
+    return initialize_runner(NULL, rom_size, mapping, ram_size);
+}
+#endif
