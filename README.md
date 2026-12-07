@@ -599,6 +599,36 @@ See the [benchmark definitions](tools/runner-bench.json) for details.
 
 [How emulation, recompilation, and decompilation differ](https://derrickgold.github.io/emu-recomp-decomp/)
 
+### Retail US core for host ports
+
+Use the local USA ROM and the existing bank configuration to generate a
+compact core in a separate output directory.
+
+```sh
+go -C snesrecomp-go run ./cmd/v2regen regen \
+  --rom ../ar.sfc --cfg-dir ../recomp --out-dir ../build-stock-gen \
+  --funcs-out ../build-stock-gen/funcs.h --compact-code --rdnmi-read-sites --allow-stubs
+cmake -S . -B build-stock-core -DAR_BUILD_STOCK_US_CORE=ON \
+  -DCMAKE_BUILD_TYPE=MinSizeRel -DACTRAISER_GEN_DIR="$PWD/build-stock-gen" \
+  -DACTRAISER_FUNCS_DIR="$PWD/build-stock-gen"
+cmake --build build-stock-core
+```
+
+The `actraiser_stock_us` archive uses the game code and HLEs on this branch,
+retail text and name entry, and stock settings. It omits the diorama background
+packet, live terrain cache, and the randomizer’s 1 MiB ROM copy. The build
+uses C and the runner SDK headers and
+requires no SDL, font, or DS dependencies.
+
+A CMake port can include `cmake/StockUsCore.cmake` and call
+`actraiser_add_stock_us_core(target)`. Other build systems can use the
+same [source list](cmake/StockUsCoreSources.txt), define `AR_STOCK_US=1`,
+and supply the matching generated C and `funcs.h`. The port links its
+configured runner and provides host services, including presentation,
+audio, and storage. The core still uses the existing game coroutine
+implementation. A bare-metal port supplies its coroutine backend and
+chooses its own ROM and generated-code residency.
+
 ## Documentation
 
 - **Play or update:** [Player manual](docs/manual.md),

@@ -162,9 +162,11 @@ bool ActRaiser_InitializeGame(
 
   s_rom_setup_result.visual_patches_applied = SimVisualPatches_Apply(
       context->rom_data, (size_t)context->rom_byte_size);
+#if !AR_STOCK_US
   s_rom_setup_result.randomizer_initialized = Randomizer_Init(
       context->rom_data, (size_t)context->rom_byte_size);
   if (s_rom_setup_result.randomizer_initialized) Randomizer_Apply();
+#endif
   return true;
 }
 

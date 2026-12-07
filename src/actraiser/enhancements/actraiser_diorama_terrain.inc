@@ -1,3 +1,41 @@
+#if AR_STOCK_US
+void DioramaTerrain_Request(unsigned room, DioramaTerrainMargins margins) {
+  (void)room;
+  (void)margins;
+}
+
+DioramaTerrainMargins DioramaTerrain_Requested(unsigned room) {
+  (void)room;
+  return (DioramaTerrainMargins){0};
+}
+
+const DioramaTerrainSource *ActRaiser_LiveDioramaTerrain(void) { return NULL; }
+
+ArRenderRectI ActRaiser_LiveDioramaTerrainWorld(void) {
+  return (ArRenderRectI){0};
+}
+
+void ActRaiser_ResetDioramaTerrain(void) {}
+static void ClearLiveTerrain(void) {}
+
+static DioramaTerrainSource *PrepareLiveTerrain(
+    const SrPpuFrameTransactionContext *context, uint32_t world_serial,
+    SrPpuBackgroundGuardRequest *request, SrPpuBackgroundGuardBands *bands) {
+  (void)context;
+  (void)world_serial;
+  (void)request;
+  (void)bands;
+  return NULL;
+}
+
+static void FinishLiveTerrain(const SrPpuFrameTransactionContext *context,
+    DioramaTerrainSource *pending, SrResult status, const SrPpuScanoutResult *result) {
+  (void)context;
+  (void)pending;
+  (void)status;
+  (void)result;
+}
+#else
 #include "app/runtime_log.h"
 
 /* The live capture is world-space and independent of the SDL camera thread.
@@ -47,10 +85,14 @@ ArRenderRectI ActRaiser_LiveDioramaTerrainWorld(void) {
   return s_live_terrain_world;
 }
 
-void ActRaiser_ResetDioramaTerrain(void) {
-  DioramaTerrain_Request(0, (DioramaTerrainMargins){0});
+static void ClearLiveTerrain(void) {
   s_live_terrain = NULL;
   s_live_terrain_world = (ArRenderRectI){0};
+}
+
+void ActRaiser_ResetDioramaTerrain(void) {
+  DioramaTerrain_Request(0, (DioramaTerrainMargins){0});
+  ClearLiveTerrain();
   s_terrain_candidate = NULL;
   for (unsigned i = 0; i < sizeof(s_terrain_cache) / sizeof(*s_terrain_cache); ++i) {
     DioramaTerrainSource_Release(s_terrain_cache[i].source);
@@ -345,3 +387,4 @@ static void FinishLiveTerrain(const SrPpuFrameTransactionContext *context,
     s_live_terrain = source;
   }
 }
+#endif

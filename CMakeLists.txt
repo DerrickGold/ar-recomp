@@ -15,6 +15,13 @@ set(CMAKE_C_STANDARD_REQUIRED ON)
 # Set instrumentation before creating any game, test or implementation target.
 include(cmake/Sanitizers.cmake)
 
+option(AR_BUILD_STOCK_US_CORE "Build the retail US game core for a host port" OFF)
+if(AR_BUILD_STOCK_US_CORE)
+    include(cmake/StockUsCore.cmake)
+    actraiser_add_stock_us_core(actraiser_stock_us)
+    return()
+endif()
+
 # MSVC's C runtime provides the standard math functions without a separate
 # libm. Unix-like toolchains still require -lm. An interface target keeps that
 # distinction in one place and remains a valid link item on every platform.

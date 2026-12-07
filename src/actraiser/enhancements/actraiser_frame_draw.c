@@ -32,6 +32,31 @@ void ActRaiser_LiveDioramaVoxelGuard(DioramaVoxelGuardSource *out) {
 }
 #include "actraiser_diorama_terrain.inc"
 
+static bool BulkObjClearEnabled(void) {
+  static bool initialized, enabled;
+  if (!initialized) {
+    const char *setting = getenv("AR_PPU_BULK_OBJ_CLEAR");
+    enabled = !setting || strcmp(setting, "0") != 0;
+    initialized = true;
+  }
+  return enabled;
+}
+
+#if AR_STOCK_US
+const SrPpuBgPacket *ActRaiser_LiveBackgroundPacket(void) { return NULL; }
+
+void ActRaiser_SetBackgroundPacketTarget(SrPpuBgPacket *packet) {
+  (void)packet;
+}
+
+static SrPpuBgPacket *ActiveBackgroundPacket(void) { return NULL; }
+static void ClearBackgroundPacket(void) {}
+static void FinishBackgroundPacket(void) {}
+static SrPpuBgPacket *PrepareBackgroundPacket(bool profile_diorama) {
+  (void)profile_diorama;
+  return NULL;
+}
+#else
 static SrPpuBgPacket s_default_background_packet;
 static SrPpuBgPacket *s_background_packet = &s_default_background_packet;
 static const SrPpuBgPacket *s_live_background_packet;
@@ -59,24 +84,20 @@ static DioramaGpuCaptureMode BackgroundPacketMode(void) {
   return DioramaGpuPolicy_ForRoom(g_ram[kActRaiserWram_MapGroup],
       g_ram[kActRaiserWram_CurrentMap]).capture;
 }
-static bool BackgroundPacketEnabled(void) {
-  return BackgroundPacketMode() != kDioramaGpuCapture_Off;
+static SrPpuBgPacket *ActiveBackgroundPacket(void) {
+  return BackgroundPacketMode() != kDioramaGpuCapture_Off
+      ? s_background_packet : NULL;
 }
 
-static bool BulkObjClearEnabled(void) {
-  static bool initialized, enabled;
-  if (!initialized) {
-    const char *setting = getenv("AR_PPU_BULK_OBJ_CLEAR");
-    enabled = !setting || strcmp(setting, "0") != 0;
-    initialized = true;
-  }
-  return enabled;
+static void ClearBackgroundPacket(void) {
+  s_live_background_packet = NULL;
+  s_background_packet->words[2] = 0;
 }
 
 static void FinishBackgroundPacket(void) {
   s_live_background_packet = NULL;
   SrPpuBgPacket *p = s_background_packet;
-  if (!BackgroundPacketEnabled() || !g_diorama_frame_active) return;
+  if (!ActiveBackgroundPacket() || !g_diorama_frame_active) return;
   static bool reported;
   if (!reported) {
     reported = true;
@@ -150,6 +171,18 @@ static void FinishBackgroundPacket(void) {
   }
   if (p->words[2]) s_live_background_packet = p;
 }
+
+static SrPpuBgPacket *PrepareBackgroundPacket(bool profile_diorama) {
+  const DioramaGpuCaptureMode bg_packet_mode = BackgroundPacketMode();
+  s_background_packet->request_flags = DioramaGpuPolicy_CaptureFlags(
+      bg_packet_mode, getenv("AR_GPU_BG_FULL_ADD"));
+  /* This native-only room promotes statue sprites into BG2 after scanout. */
+  if (g_ram[kActRaiserWram_MapGroup] == kActRaiserMapGroup_DeathHeim &&
+      g_ram[kActRaiserWram_CurrentMap] == kActRaiserDeathHeimMap_Hub)
+    s_background_packet->request_flags = 0;
+  return profile_diorama ? ActiveBackgroundPacket() : NULL;
+}
+#endif
 
 void ActRaiser_LiveDioramaSkybox(SrPpuSurfaceView *out, int32_t *world_x,
                                float *world_x_fraction, bool *periodic) {
@@ -440,7 +473,7 @@ static void ActRaiser_FinishSceneCapture(void) {
   /* Isolated apron sprites must join the same subscreen winner resolve as
    * scanout before additive planes are published (notably Marahna's water). */
   if (apron_geom.apron > 0 && ActRaiser_DioramaBgApronMask() &&
-      !ActRaiser_ResolvePpuCaptureAprons(BackgroundPacketEnabled() ? s_background_packet : NULL)) {
+      !ActRaiser_ResolvePpuCaptureAprons(ActiveBackgroundPacket())) {
     static bool reported;
     if (!reported) RuntimeLog_Printf("[ppu-capture] could not resolve additive capture aprons\n");
     reported = true;
@@ -472,10 +505,8 @@ static SrResult ActRaiser_DrawPpuFrameTransaction(
 
 void ActRaiserDrawPpuFrame(void) {
   ActRaiserChurchCapture_BeginFrame();
-  s_live_terrain = NULL;
-  s_live_terrain_world = (ArRenderRectI){0};
-  s_live_background_packet = NULL;
-  s_background_packet->words[2] = 0;
+  ClearLiveTerrain();
+  ClearBackgroundPacket();
   ActRaiserSimMenu_ObserveScene(ActRaiser_ReadWram16(kActRaiserWram_MapGroup));
   const PerformanceScope pipeline = PerformanceMetrics_Begin(kPerformance_Ppu);
   const uint8_t map_group = g_ram[kActRaiserWram_MapGroup];
@@ -632,16 +663,13 @@ static SrResult ActRaiser_DrawPpuFrameTransaction(
   };
   scanout_context.shape_trace =
       ActRaiser_PpuShapeTraceActive(scanout_context.shape_game_frame);
+#if AR_STOCK_US
+  const bool observe_lines = false;
+#else
   const bool observe_lines =
       ActRaiser_DioramaBoundsTrackingActive() || scanout_context.shape_trace ||
       ActRaiserActionBg_RoomSceneFrameObserverActive();
-  const DioramaGpuCaptureMode bg_packet_mode = BackgroundPacketMode();
-  s_background_packet->request_flags = DioramaGpuPolicy_CaptureFlags(
-      bg_packet_mode, getenv("AR_GPU_BG_FULL_ADD"));
-  /* This native-only room promotes statue sprites into BG2 after scanout. */
-  if (g_ram[kActRaiserWram_MapGroup] == kActRaiserMapGroup_DeathHeim &&
-      g_ram[kActRaiserWram_CurrentMap] == kActRaiserDeathHeimMap_Hub)
-    s_background_packet->request_flags = 0;
+#endif
   SrPpuScanoutRequest scanout_request = {
       .struct_size = sizeof(scanout_request),
       /* These dedicated, disjoint planes belong to scanout until it returns.
@@ -656,8 +684,7 @@ static SrResult ActRaiser_DrawPpuFrameTransaction(
           ? ActRaiser_PpuScanoutLineCallback : NULL,
       .irq_callback = ActRaiser_PpuScanoutIrqCallback,
       .user_data = &scanout_context,
-      .background_packet = profile_diorama && BackgroundPacketEnabled()
-          ? s_background_packet : NULL,
+      .background_packet = PrepareBackgroundPacket(profile_diorama),
   };
 
   /* Resolve the stable OAM footprint before scanout; the live sprite evaluator
