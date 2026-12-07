@@ -123,3 +123,34 @@ int main(void) {
 `,
 	}, "pha_dispatch")
 }
+
+func TestCompactPHARTSDispatchPreservesControlTransfer(t *testing.T) {
+	image := make(rom.Image, 0x8000)
+	copy(image, []byte{0xa9, 0xff, 0x84, 0xa0, 0x08, 0x80, 0x5a, 0x48, 0x60, 0x60})
+	copy(image[0x200:], []byte{0xff, 0x84})
+	image[0x500] = 0x60
+	for name, catalog := range map[string]*codegen.CompactCatalog{
+		"helpers": codegen.NewCompactCatalog(),
+		"records": codegen.NewProfiledCompactCatalog(map[uint32]struct{}{0x9000: {}}),
+	} {
+		t.Run(name, func(t *testing.T) {
+			ctx := codegen.NewContext()
+			ctx.Compact = catalog
+			continuation := uint16(0x8009)
+			result, err := EmitFunction(image, 0, 0x8000, 0, 0, FunctionOptions{
+				Name: "Entry", Codegen: ctx, UnresolvedAllowed: true,
+				Decode: decoder.Options{IndirectDispatch: map[uint32]decoder.DispatchAuth{
+					0x8007: {Count: 1, IndexReg: "A", TableBases: []uint16{0x8200},
+						ReturnPC: &continuation},
+				}},
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !strings.Contains(result.Source, "indirect dispatch terminator") ||
+				!strings.Contains(result.Source, "case 0x84ff:") {
+				t.Fatalf("missing configured PHA/RTS control transfer:\n%s", result.Source)
+			}
+		})
+	}
+}

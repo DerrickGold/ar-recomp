@@ -15,6 +15,9 @@ func compactRun(catalog *codegen.CompactCatalog, instructions []instructionIR, b
 	}
 	var run []codegen.CompactRunOp
 	for _, instruction := range instructions {
+		if len(instruction.decoded.Instruction.DispatchEntries) != 0 {
+			break
+		}
 		op, ok := codegen.BuildCompactRunOp(instruction.ops)
 		if !ok {
 			break

@@ -453,7 +453,7 @@ func EmitFunction(image rom.Image, bank byte, start uint16, entryM, entryX uint8
 					lines = append(lines, returnWordStoreGuard(instruction, pair.decoded.Key.M))
 				}
 			}
-			if wordShuttle == nil {
+			if wordShuttle == nil && len(instruction.DispatchEntries) == 0 {
 				if call, shared := context.CompactInstruction(pair.ops); shared {
 					lines = append(lines, call)
 					continue
