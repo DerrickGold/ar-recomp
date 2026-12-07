@@ -100,6 +100,11 @@ The entry mode selects only the instruction runs that differ. Each public
 entry keeps its identity, and status changes inside the function still use
 the existing CPU state and control flow.
 
+Compact mode also shares matching native control-flow regions across entry
+functions. Each region has one entry label, and all local branches stay within
+the region. The original caller supplies the stack and return context and
+keeps its dispatch identity.
+
 For a smaller build, put `compact-hot-pcs.txt` in the configuration directory.
 List one six-digit hexadecimal guest block PC per line, with optional `#`
 comments. Collect the PCs from the block history during representative

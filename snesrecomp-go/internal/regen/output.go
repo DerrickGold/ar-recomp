@@ -91,6 +91,7 @@ func (repo *repository) writeOutputs(options Options, results map[byte][]*emitte
 	if options.OnlyBanks == nil {
 		if repo.compactCatalog != nil {
 			blockDeclarations, blocks := emitter.ShareCompactBlocks(generated)
+			regionDeclarations, regions := emitter.ShareCompactRegions(generated)
 			used := make(map[string]bool)
 			mark := func(source string) {
 				for _, name := range compactSupportReference.FindAllString(source, -1) {
@@ -102,9 +103,10 @@ func (repo *repository) writeOutputs(options Options, results map[byte][]*emitte
 			}
 			mark(blocks)
 			mark(functions)
+			mark(regions)
 			header, source := repo.compactCatalog.Sources(used)
-			header = strings.TrimSuffix(header, "#endif\n") + blockDeclarations + functionDeclarations + "#endif\n"
-			source += blocks + functions
+			header = strings.TrimSuffix(header, "#endif\n") + blockDeclarations + functionDeclarations + regionDeclarations + "#endif\n"
+			source += blocks + functions + regions
 			const marker = "#include \"snesrecomp/game/generated_support.h\""
 			for name, content := range generated {
 				generated[name] = strings.Replace(content, marker,
