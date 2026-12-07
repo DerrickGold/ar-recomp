@@ -1,16 +1,13 @@
 #!/usr/bin/env python3
-"""Check snesbuild.ini, the source list that shipped builds compile from.
+"""Check the source lists for shipped builds and the retail US core.
 
-Release bundles and the Builder compile the game hermetically from
-snesbuild.ini, not from CMake. The game target that proves the list links
-needs a ROM, so a source that is moved, renamed or added without updating the
-manifest would otherwise surface only when someone runs a hermetic build.
-This check needs no ROM and no generated code:
+The Builder reads snesbuild.ini, and constrained ports use the stock core
+source list. This check validates both lists without a ROM or generated code.
 
-  * every `source =` file and every `include =` directory must exist,
+  * every source file and include directory in a source list must exist,
   * no source may be listed twice (it would compile and link twice), and
-  * every authored C source under src/ must be listed. src/gen is generated
-    and globbed separately by both builds, so it is not listed.
+  * every authored C source under src/ must belong to a build. src/gen is
+    generated and discovered separately.
 
 Lines are read the way snesbuild's manifest loader reads them: trimmed, with
 blank lines and lines starting with '#' or ';' ignored.
@@ -61,8 +58,21 @@ def main():
     problems = []
     # Shared helpers may be compiled once into each isolated link unit.
     # Reject duplicates within a manifest, not across the host and modules.
-    for path in [manifest, *sorted((root / 'recomp').glob('*/module.ini'))]:
-        local = read_manifest(path)
+    inputs = [manifest, *sorted((root / 'recomp').glob('*/module.ini'))]
+    sources_by_manifest = [(path, read_manifest(path)) for path in inputs]
+    if not any(local['source'] for _, local in sources_by_manifest):
+        problems.append('snesbuild.ini declares no `source =` entries')
+    stock_manifest = root / 'cmake/StockUsCoreSources.txt'
+    if stock_manifest.is_file():
+        stock_sources = [
+            (number, line) for number, line in
+            enumerate(stock_manifest.read_text().splitlines(), 1)
+            if line.startswith('src/')
+        ]
+        if not stock_sources:
+            problems.append(f'{stock_manifest.relative_to(root)} declares no sources')
+        sources_by_manifest.append((stock_manifest, {'source': stock_sources}))
+    for path, local in sources_by_manifest:
         seen = {}
         for number, value in local['source']:
             label = f'{path.relative_to(root)}:{number}'
@@ -71,18 +81,14 @@ def main():
             if value in seen:
                 problems.append(f'{label}: source {value} is already listed on line {seen[value]}')
             seen.setdefault(value, number)
-        for key in entries:
-            entries[key].extend(local[key])
+        for key, values in local.items():
+            entries[key].extend(values)
     for number, value in entries['include']:
         if not (root / value).is_dir():
             problems.append(f'snesbuild.ini:{number}: include {value} is not a directory')
-    if not entries['source']:
-        problems.append('snesbuild.ini declares no `source =` entries')
-
     listed = {value for _, value in entries['source']}
     for source in sorted(authored_sources(root) - listed):
-        problems.append(f'{source} is not listed in snesbuild.ini; '
-                        'shipped builds would not compile it')
+        problems.append(f'{source} is missing from the build source lists')
 
     if problems:
         print('Source manifest check failed:', file=sys.stderr)
