@@ -67,6 +67,11 @@ func BindTemplate(ops []Op) (Template, bool) {
 				return Template{}, false
 			}
 			op.Seg = segment
+			if op.SitePC != 0 {
+				parameter := bind(4, op.SitePC)
+				op.SitePC = 0
+				op.SiteParameter = &parameter
+			}
 			operation = op
 		case Write:
 			segment, ok := bindSegment(op.Seg)

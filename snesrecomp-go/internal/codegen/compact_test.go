@@ -96,3 +96,19 @@ func TestCompactDirectCallPreservesWidthRoute(t *testing.T) {
 		t.Fatalf("authored call: %v %v", lines, err)
 	}
 }
+
+func TestCompactRdnmiReadKeepsGuestSiteOperand(t *testing.T) {
+	ops := []ir.Op{
+		ir.Read{Seg: ir.SegRef{Kind: ir.AbsoluteBank, Offset: 0x4210}, Width: 1, Out: ir.Value{ID: 1}},
+		ir.SetNZ{Src: ir.Value{ID: 1}, Width: 1},
+	}
+	ir.AnnotateRdnmiReads(ops, 0x019293)
+	ctx := codegen.NewContext()
+	ctx.Compact = codegen.NewCompactCatalog()
+	call, ok := ctx.CompactInstruction(ops)
+	_, source := ctx.Compact.Sources(nil)
+	if !ok || !strings.Contains(call, "cpu, 0x4210u, 0x019293u") ||
+		!strings.Contains(source, "cpu_read8_at(cpu, cpu->DB, (uint16)(_operand0), _operand1)") {
+		t.Fatalf("bad RDNMI template %q, source %q", call, source)
+	}
+}

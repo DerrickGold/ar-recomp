@@ -26,6 +26,7 @@ type RegenOptions struct {
 	// that experimental behavior only when explicitly requested.
 	ExperimentalExactDirectCallMX                        bool
 	OutlineTailTransfers                                 bool
+	RdnmiReadSites                                       bool
 	ShipHooks                                            bool
 	CompactCode                                          bool
 	ShareReturnBlocks                                    bool
@@ -135,6 +136,7 @@ func Regenerate(options RegenOptions) (RegenReport, error) {
 		ExperimentalExactDirectCallMX: options.ExperimentalExactDirectCallMX,
 		CompactCode:                   options.CompactCode,
 		OutlineTailTransfers:          options.OutlineTailTransfers,
+		RdnmiReadSites:                options.RdnmiReadSites,
 		ShipHooks:                     options.ShipHooks,
 		ShareReturnBlocks:             options.ShareReturnBlocks,
 		OutlineFunctionEntry:          options.OutlineFunctionEntry,

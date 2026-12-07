@@ -45,6 +45,7 @@ type Options struct {
 	// dispatch facts. False retains live-M/X direct-call selection.
 	ExperimentalExactDirectCallMX bool
 	OutlineTailTransfers          bool
+	RdnmiReadSites                bool
 	ShipHooks                     bool
 	CompactCode                   bool
 	ShareReturnBlocks             bool
@@ -123,6 +124,7 @@ type repository struct {
 	sharedContinuationCalls   int
 	exactDirectCallMX         bool
 	outlineTailTransfers      bool
+	rdnmiReadSites            bool
 	shipHooks                 bool
 	compactCode               bool
 	compactCatalog            *codegen.CompactCatalog
@@ -226,6 +228,7 @@ func Run(options Options) (Report, error) {
 	repo.exactDirectCallMX = options.ExperimentalExactDirectCallMX
 	repo.compactCode = options.CompactCode
 	repo.outlineTailTransfers = options.OutlineTailTransfers
+	repo.rdnmiReadSites = options.RdnmiReadSites
 	repo.shipHooks = options.ShipHooks
 	if options.CompactCode {
 		repo.compactHotBlocks, err = loadCompactProfile(options.ConfigDir)
@@ -1331,6 +1334,7 @@ func (repo *repository) functionOptions(bank *bankState, entry config.Entry) emi
 	return emitter.FunctionOptions{
 		Name: entry.Name, End: entry.End, EntrySOffset: entry.EntrySOffset,
 		Decode: repo.decodeOptions(bank, entry), Codegen: context,
+		RdnmiReadSites:       repo.rdnmiReadSites,
 		ShipHooks:            repo.shipHooks,
 		ShareReturnBlocks:    repo.shareReturnBlocks,
 		OutlineFunctionEntry: repo.outlineFunctionEntry,

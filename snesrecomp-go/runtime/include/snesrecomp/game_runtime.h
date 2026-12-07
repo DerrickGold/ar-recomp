@@ -29,7 +29,12 @@ extern "C" {
 typedef struct RtlRdnmiReadContext {
     uint32_t struct_size;
     uint32_t flags;
+    uint32_t read_site_pc24;
 } RtlRdnmiReadContext;
+
+#define RTL_RDNMI_UNKNOWN_READ_SITE UINT32_C(0x01000000)
+#define RTL_RDNMI_READ_CONTEXT_V3_SIZE \
+    ((uint32_t)(offsetof(RtlRdnmiReadContext, read_site_pc24) + sizeof(uint32_t)))
 
 #define RTL_RDNMI_READ_CONTEXT_V2_SIZE                                  \
     ((uint32_t)(offsetof(RtlRdnmiReadContext, flags) +                   \

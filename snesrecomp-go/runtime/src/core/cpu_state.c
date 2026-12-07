@@ -115,6 +115,22 @@ uint16 cpu_read16(CpuState *cpu, uint8 bank, uint16 address) {
                               (uint16)(address + 1u)) << 8);
 }
 
+uint8 cpu_read8_at(CpuState *cpu, uint8 bank, uint16 address, uint32 read_site_pc24) {
+    if (address != 0x4210u || !hardware_register(bank, address))
+        return cpu_read8(cpu, bank, address);
+    pace_hardware(address);
+    return snes_readReg_at(g_snes, address, read_site_pc24);
+}
+
+uint16 cpu_read16_at(CpuState *cpu, uint8 bank, uint16 address, uint32 read_site_pc24) {
+    if ((address != 0x420fu && address != 0x4210u) || !hardware_register(bank, address))
+        return cpu_read16(cpu, bank, address);
+    pace_hardware(address);
+    const uint8 low = snes_readReg_at(g_snes, address, read_site_pc24);
+    const uint8 high = snes_readReg_at(g_snes, (uint16)(address + 1u), read_site_pc24);
+    return (uint16)low | ((uint16)high << 8);
+}
+
 void cpu_write8(CpuState *cpu, uint8 bank, uint16 address, uint8 value) {
     int offset = ram_offset(bank, address);
     int save_offset;

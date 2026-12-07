@@ -386,16 +386,21 @@ uint16_t SwapInputBits(uint16_t value) {
 }
 
 uint8_t snes_readReg(Snes *snes, uint16_t address) {
+    return snes_readReg_at(snes, address, RTL_RDNMI_UNKNOWN_READ_SITE);
+}
+
+uint8_t snes_readReg_at(Snes *snes, uint16_t address, uint32_t read_site_pc24) {
     uint8_t value = 0u;
     if (snes == NULL) return value;
     switch (address) {
         case 0x4210u:
             if (g_snes_rdnmi_read_hook != NULL) {
                 const RtlRdnmiReadContext context = {
-                    RTL_RDNMI_READ_CONTEXT_V2_SIZE,
+                    RTL_RDNMI_READ_CONTEXT_V3_SIZE,
                     (snes->forceNmi ? RTL_RDNMI_FORCE_NMI : 0u) |
                         (snes->inNmi ? RTL_RDNMI_IN_NMI : 0u) |
                         (snes->nmiAvail ? RTL_RDNMI_AVAILABLE : 0u),
+                    read_site_pc24,
                 };
                 const int overridden = g_snes_rdnmi_read_hook(&context);
                 if (overridden >= 0) {

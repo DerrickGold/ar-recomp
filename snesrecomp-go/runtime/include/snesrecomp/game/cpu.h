@@ -285,6 +285,10 @@ static inline void cpu_mirrors_to_p(CpuState *cpu) {
 
 uint8 cpu_read8(CpuState *cpu, uint8 bank, uint16 address);
 uint16 cpu_read16(CpuState *cpu, uint8 bank, uint16 address);
+/* Carry the issuing guest PC to a possible RDNMI side effect. Other addresses
+ * use the normal bus path, including live bank decoding. */
+uint8 cpu_read8_at(CpuState *cpu, uint8 bank, uint16 address, uint32 read_site_pc24);
+uint16 cpu_read16_at(CpuState *cpu, uint8 bank, uint16 address, uint32 read_site_pc24);
 /* Indirect control-flow pointer fetches stay in their pointer bank, unlike
  * ordinary data words which may carry into the next bank. Keep read order
  * explicit for bank-zero pointers that overlap side-effecting registers. */

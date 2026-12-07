@@ -175,6 +175,13 @@ func compactOperation(operation ir.Op, packed bool) (ir.Op, []compactOperand, bo
 	case ir.Read:
 		seg, args := compactSegment(op.Seg, packed)
 		op.Seg = seg
+		if op.SitePC != 0 {
+			if packed || args == nil {
+				return nil, nil, false
+			}
+			args = append(args, compactOperand{"uint32", "0xfedcbau", fmt.Sprintf("0x%06xu", op.SitePC)})
+			op.SitePC = 0xfedcba
+		}
 		return op, args, args != nil
 	case ir.Write:
 		seg, args := compactSegment(op.Seg, packed)

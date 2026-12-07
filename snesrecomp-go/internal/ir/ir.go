@@ -55,9 +55,11 @@ type Value struct{ ID int }
 type Op = any
 
 type Read struct {
-	Seg   SegRef
-	Width int
-	Out   Value
+	SitePC        uint32     `json:",omitempty"`
+	SiteParameter *Parameter `json:",omitempty"`
+	Seg           SegRef
+	Width         int
+	Out           Value
 }
 type Write struct {
 	Seg   SegRef

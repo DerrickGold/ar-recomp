@@ -140,6 +140,12 @@ func EmitOperation(context *Context, operation ir.Op) ([]string, error) {
 		if err != nil {
 			return nil, err
 		}
+		if op.SiteParameter != nil {
+			return []string{fmt.Sprintf("%s %s = %s_at(cpu, %s, %s, %s);", ctype(op.Width), valueName(op.Out), readFunction(op.Width), bank, address, parameterName(*op.SiteParameter))}, nil
+		}
+		if op.SitePC != 0 {
+			return []string{fmt.Sprintf("%s %s = %s_at(cpu, %s, %s, 0x%06xu);", ctype(op.Width), valueName(op.Out), readFunction(op.Width), bank, address, op.SitePC)}, nil
+		}
 		return []string{fmt.Sprintf("%s %s = %s(cpu, %s, %s);", ctype(op.Width), valueName(op.Out), readFunction(op.Width), bank, address)}, nil
 	case ir.Write:
 		bank, address, err := addressExpression(op.Seg)

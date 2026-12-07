@@ -32,6 +32,7 @@ type FunctionOptions struct {
 	ExitMX               *decoder.MX
 	UnresolvedAllowed    bool
 	PruneProvenCallMX    bool
+	RdnmiReadSites       bool
 	ShipHooks            bool
 	ShareReturnBlocks    bool
 	OutlineFunctionEntry bool
@@ -322,6 +323,9 @@ func EmitFunction(image rom.Image, bank byte, start uint16, entryM, entryX uint8
 		var widths blockCallWidths
 		for _, instruction := range controlFlow.Blocks[key].Instructions {
 			ops := lowering.Lower(instruction.Instruction, valueFactory)
+			if options.RdnmiReadSites {
+				ir.AnnotateRdnmiReads(ops, instruction.Instruction.Address)
+			}
 			if options.PruneProvenCallMX {
 				widths.markCalls(ops)
 				widths.step(ops)
