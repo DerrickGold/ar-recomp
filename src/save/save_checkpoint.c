@@ -47,14 +47,18 @@ static bool CompanionPath(const char *native_path, char *path, size_t capacity) 
   return written > 0 && (size_t)written < capacity;
 }
 
-static SaveCheckpointStatus ReadJournal(const char *path, CheckpointJournal *journal,
-                                        SaveError *error) {
-  journal->count = 0;
-  FILE *file = sr_fopen(path, "rb");
-  if (!file) {
+static SaveCheckpointStatus OpenJournal(const char *path, FILE **file, SaveError *error) {
+  *file = sr_fopen(path, "rb");
+  if (!*file) {
     if (errno == ENOENT) return kSaveCheckpoint_Missing;
     return Fail(error, kSaveCheckpoint_IoError, "cannot read save checkpoint companion");
   }
+  return kSaveCheckpoint_Ready;
+}
+
+static SaveCheckpointStatus ReadOpenJournal(FILE *file, CheckpointJournal *journal,
+                                            SaveError *error) {
+  journal->count = 0;
   size_t size = fread(journal->bytes, 1, sizeof(journal->bytes), file);
   bool failed = ferror(file) != 0;
   const int extra = fgetc(file);
@@ -110,6 +114,14 @@ static SaveCheckpointStatus ReadJournal(const char *path, CheckpointJournal *jou
   return kSaveCheckpoint_Ready;
 }
 
+static SaveCheckpointStatus ReadJournal(const char *path, CheckpointJournal *journal,
+                                        SaveError *error) {
+  journal->count = 0;
+  FILE *file;
+  const SaveCheckpointStatus status = OpenJournal(path, &file, error);
+  return status == kSaveCheckpoint_Ready ? ReadOpenJournal(file, journal, error) : status;
+}
+
 static const CheckpointRecord *Find(const CheckpointJournal *journal, const uint8_t *image) {
   for (unsigned i = 0; image && i < journal->count; ++i)
     if (!memcmp(image, journal->records[i].image, kActRaiserSramSize)) return &journal->records[i];
@@ -122,9 +134,15 @@ SaveCheckpointStatus SaveCheckpoint_Read(const char *native_path, const uint8_t 
   char path[kHostPathCapacity];
   if (!CompanionPath(native_path, path, sizeof(path)) || !ValidImage(image) || !payload || !size)
     return Fail(error, kSaveCheckpoint_Invalid, "invalid save checkpoint read request");
+  FILE *file;
+  SaveCheckpointStatus status = OpenJournal(path, &file, error);
+  if (status != kSaveCheckpoint_Ready) return status;
   CheckpointJournal *journal = malloc(sizeof(*journal));
-  if (!journal) return Fail(error, kSaveCheckpoint_IoError, "out of memory reading checkpoint");
-  SaveCheckpointStatus status = ReadJournal(path, journal, error);
+  if (!journal) {
+    fclose(file);
+    return Fail(error, kSaveCheckpoint_IoError, "out of memory reading checkpoint");
+  }
+  status = ReadOpenJournal(file, journal, error);
   if (status == kSaveCheckpoint_Ready) {
     const CheckpointRecord *record = Find(journal, image);
     if (!record)
@@ -155,19 +173,27 @@ bool SaveCheckpoint_IsLegacySnapshot(const char *native_path, const uint8_t *ima
   return legacy;
 }
 
-bool SaveCheckpoint_ReadSnapshot(const char *native_path, const uint8_t *image,
-                                 SaveSnapshot *out, SaveError *error) {
+static bool ReadSnapshot(const char *native_path, const uint8_t *image,
+                         SaveSnapshot *out, char *name_out, SaveError *error) {
   char path[kHostPathCapacity];
-  if (!out || !ValidImage(image) || !CompanionPath(native_path, path, sizeof(path))) {
+  if ((!out && !name_out) || !ValidImage(image) ||
+      !CompanionPath(native_path, path, sizeof(path))) {
     Fail(error, kSaveCheckpoint_Invalid, "invalid campaign snapshot read");
     return false;
   }
-  CheckpointJournal *journal = malloc(sizeof(*journal));
-  if (!journal) {
-    Fail(error, kSaveCheckpoint_IoError, "out of memory reading campaign snapshot");
-    return false;
+
+  FILE *file;
+  SaveCheckpointStatus status = OpenJournal(path, &file, error);
+  CheckpointJournal *journal = NULL;
+  if (status == kSaveCheckpoint_Ready) {
+    journal = malloc(sizeof(*journal));
+    if (!journal) {
+      fclose(file);
+      Fail(error, kSaveCheckpoint_IoError, "out of memory reading campaign snapshot");
+      return false;
+    }
+    status = ReadOpenJournal(file, journal, error);
   }
-  SaveCheckpointStatus status = ReadJournal(path, journal, error);
   const CheckpointRecord *record = status == kSaveCheckpoint_Ready ? Find(journal, image) : NULL;
   bool ok = status == kSaveCheckpoint_Missing || (status == kSaveCheckpoint_Ready && record);
   if (status == kSaveCheckpoint_Ready && !record)
@@ -179,15 +205,26 @@ bool SaveCheckpoint_ReadSnapshot(const char *native_path, const uint8_t *image,
     else
       ok = SaveName_ReadLegacy(native_path, image, name, error);
   }
-  if (ok) {
+  if (ok && out) {
     memmove(out->image, image, kActRaiserSramSize);
     memset(out->payload, 0, sizeof(out->payload));
     if (record && record->size) memcpy(out->payload, record->payload, record->size);
     out->payload_size = record ? record->size : 0;
     memcpy(out->name, name, sizeof(name));
   }
+  if (ok && name_out) memcpy(name_out, name, sizeof(name));
   free(journal);
   return ok;
+}
+
+bool SaveCheckpoint_ReadSnapshot(const char *native_path, const uint8_t *image,
+                                 SaveSnapshot *out, SaveError *error) {
+  return ReadSnapshot(native_path, image, out, NULL, error);
+}
+
+bool SaveCheckpoint_ReadName(const char *native_path, const uint8_t *image,
+                             char name[kSaveNameCapacity], SaveError *error) {
+  return ReadSnapshot(native_path, image, NULL, name, error);
 }
 
 static size_t WriteRecord(uint8_t *out, const CheckpointRecord *record) {

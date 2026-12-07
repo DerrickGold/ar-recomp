@@ -12,6 +12,9 @@ void ActRaiserSpriteOwnership_Reset(void) {
 
 void ActRaiserSpriteOwnership_Begin(uint8_t group, uint8_t map,
                                    uint16_t location) {
+#if AR_STOCK_US
+  return; /* Stock presentation uses the native OAM. */
+#endif
   s_build = (ActRaiserSpriteOwnership){
     .valid = true, .group = group, .map = map, .location = location,
   };
@@ -20,6 +23,9 @@ void ActRaiserSpriteOwnership_Begin(uint8_t group, uint8_t map,
 
 void ActRaiserSpriteOwnership_Record(ActRaiserSpriteRole role,
                                     unsigned first_byte, unsigned end_byte) {
+#if AR_STOCK_US
+  return; /* Stock presentation uses the native OAM. */
+#endif
   if (!s_build.valid) return;
   if (first_byte > end_byte || end_byte > 512 ||
       (first_byte & 3) || (end_byte & 3)) {
@@ -40,6 +46,9 @@ void ActRaiserSpriteOwnership_Record(ActRaiserSpriteRole role,
 
 void ActRaiserSpriteOwnership_RecordAction(uint16_t source,
     unsigned first_byte, unsigned end_byte) {
+#if AR_STOCK_US
+  return; /* Stock presentation uses the native OAM. */
+#endif
   ActRaiserSpriteRole role = kActRaiserSprite_Unowned;
   if (s_build.group == kActRaiserMapGroup_DeathHeim &&
       s_build.map == kActRaiserDeathHeimMap_Hub) {
@@ -66,6 +75,9 @@ ActRaiserSpriteRole ActRaiserSpriteOwnership_ActionRole(uint16_t record) {
 }
 void ActRaiserSpriteOwnership_RecordActionObject(uint16_t source,uint16_t record,
     int16_t x,int16_t y,unsigned first_byte,unsigned end_byte) {
+#if AR_STOCK_US
+  return; /* Stock presentation uses the native OAM. */
+#endif
   ActRaiserSpriteOwnership_RecordAction(source,first_byte,end_byte);
   if(!s_build.valid)return;
   const ActRaiserSpriteRole role=ActRaiserSpriteOwnership_ActionRole(record);
@@ -83,6 +95,9 @@ static bool WallTorch(uint16_t source,uint16_t animation,uint8_t bank) {
 void ActRaiserSpriteOwnership_RecordWallTorchPart(uint16_t source,uint16_t record,
     uint16_t animation,uint8_t bank,int16_t origin_x,int16_t origin_y,
     int16_t world_x,int16_t world_y,int16_t x,int16_t y,uint16_t tile_attr,uint8_t size) {
+#if AR_STOCK_US
+  return; /* Stock presentation uses the native OAM. */
+#endif
   /* Each reviewed native flame picture is one 16x16 part. An unknown shape or
    * full metadata list stays native; never publish an inferred replacement. */
   if (!s_build.valid || !WallTorch(source,animation,bank) || size!=16 ||
@@ -97,6 +112,9 @@ void ActRaiserSpriteOwnership_RecordActionVisual(uint16_t source,uint16_t record
     uint16_t animation,uint8_t bank,uint16_t composition,
     int16_t origin_x,int16_t origin_y,
     unsigned first_byte,unsigned end_byte) {
+#if AR_STOCK_US
+  return; /* Stock presentation uses the native OAM. */
+#endif
   if (!s_build.valid || first_byte > end_byte || end_byte > 512 ||
       (first_byte & 3) || (end_byte & 3) ||
       ActRaiserSpriteOwnership_ActionRole(record) != kActRaiserSprite_Enemy)
@@ -191,6 +209,9 @@ void ActRaiserSpriteOwnership_RecordActionVisual(uint16_t source,uint16_t record
 
 void ActRaiserSpriteOwnership_RecordSim(uint16_t record, uint16_t family,
     unsigned first_byte, unsigned end_byte) {
+#if AR_STOCK_US
+  return; /* Stock presentation uses the native OAM. */
+#endif
   ActRaiserSpriteRole role = kActRaiserSprite_Unowned;
   const bool fixed = record >= kActRaiserWram_SimFixedRecords &&
       record < kActRaiserWram_SimFixedRecords +
@@ -227,6 +248,9 @@ void ActRaiserSpriteOwnership_RecordSim(uint16_t record, uint16_t family,
 }
 
 void ActRaiserSpriteOwnership_Complete(const uint8_t *shadow) {
+#if AR_STOCK_US
+  return; /* Stock presentation uses the native OAM. */
+#endif
   /* OAM owners retain their existing first-slot tags. Apron-only torches use
    * unused tags from the same bounded domain, so the existing winner mask can
    * distinguish their pixels from every other modeled owner. */
@@ -252,6 +276,9 @@ void ActRaiserSpriteOwnership_Complete(const uint8_t *shadow) {
 
 void ActRaiserSpriteOwnership_Upload(uint8_t group, uint8_t map,
                                     const uint8_t *shadow) {
+#if AR_STOCK_US
+  return; /* Stock presentation uses the native OAM. */
+#endif
   /* This equality only detects an unobserved overwrite of an already owned
    * build. No contents, positions, attributes or colours choose an owner. */
   if (!shadow || !s_staged.valid || s_staged.group != group ||

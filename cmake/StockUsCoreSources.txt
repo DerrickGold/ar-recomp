@@ -192,6 +192,7 @@ src/regional/regional_randomizer.c
 src/regional/session/regional_campaign.c
 src/regional/session/regional_fingerprint.c
 src/regional/session/regional_lair_fingerprint.c
+src/regional/session/regional_release.c
 src/regional/session/regional_session.c
 src/regional/session/regional_session_action.c
 src/regional/session/regional_session_codec.c

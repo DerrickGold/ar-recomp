@@ -21,15 +21,23 @@ enum {
       SR_PPU_SURFACE_MAX_WIDTH * 4 * kHostDisplayFramebufferHeight,
 };
 
+#if AR_STOCK_US
+/* A stock host can present native layers without allocating software surfaces. */
+extern uint8_t g_pixels[];
+extern uint8_t g_hud_bg_pixels[];
+#else
 /* The composited frame the host presents. */
 extern uint8_t g_pixels[kHostFrameSurfaceBytes];
+#endif
 /* Complete native PPU result captured beside g_pixels before host presentation
  * extractions remove layers. It stays at the active scanline width (no OBJ
  * apron) because comparison presents only a native 256x224 crop. */
 extern uint8_t g_authentic_pixels[kHostFrameSurfaceBytes];
 /* BG3 HUD text and the generic OBJ overlay/scene capture. Selected HUD icons
  * have a separate live-scanout surface owned by ActRaiser's HUD handoff. */
+#if !AR_STOCK_US
 extern uint8_t g_hud_bg_pixels[kHostFrameSurfaceBytes];
+#endif
 extern uint8_t g_hud_obj_pixels[kHostFrameSurfaceBytes];
 /* Flat-mode mask of pixels for which BG1 wins the priority resolve of its
  * owning PPU screen. This remains correct in Marahna/Viper rooms where BG1

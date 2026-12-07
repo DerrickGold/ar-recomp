@@ -1619,6 +1619,10 @@ bool SimRenderMetadata_BeginRecord(
     uint16_t composition, uint16_t world_x, uint16_t world_y,
     uint16_t type, uint16_t semantic_state, uint16_t status,
     uint16_t oam_cursor_before) {
+#if AR_STOCK_US
+  /* The stock presenter consumes native OAM. Leave the metadata build idle. */
+  return false;
+#endif
   /* $01:ACD9 starts at cursor zero and visits each tier in ascending address
    * order.  <= (not merely <) also recognizes a one-record pass repeated on
    * the next emulated tick.  A clipped record followed by a later record at

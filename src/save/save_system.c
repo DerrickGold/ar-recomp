@@ -638,12 +638,16 @@ static SaveFileFormat ActiveFormat(void) {
       ? kSaveFileFormat_Ini : kSaveFileFormat_NativeSrm;
 }
 
-static void LoadSnapshotName(const SaveSnapshot *snapshot) {
-  s_runtime.localized_name_valid = snapshot->name[0] != 0;
+static void LoadName(const uint8_t *image, const char *name) {
+  s_runtime.localized_name_valid = name[0] != 0;
   s_runtime.localized_name_dirty = false;
-  snprintf(s_runtime.localized_name, sizeof(s_runtime.localized_name), "%s", snapshot->name);
-  SaveName_CopyNative(snapshot->image, s_runtime.localized_compatibility,
+  snprintf(s_runtime.localized_name, sizeof(s_runtime.localized_name), "%s", name);
+  SaveName_CopyNative(image, s_runtime.localized_compatibility,
                      sizeof(s_runtime.localized_compatibility));
+}
+
+static void LoadSnapshotName(const SaveSnapshot *snapshot) {
+  LoadName(snapshot->image, snapshot->name);
 }
 
 bool SaveSystem_Attach(uint8_t *live_sram, size_t size,
@@ -797,9 +801,52 @@ bool SaveSystem_MigrateLegacyNative(const char *legacy_path,
   return true;
 }
 
+#if AR_STOCK_US
+static bool CommitNativeSram(const SaveCommitRequest *request, SaveError *error) {
+  const char *path = ActivePath();
+  if (!Save_ChecksumValid(request->image))
+    return Fail(error, "native SRAM checksum is invalid");
+
+  if (s_runtime.durable_valid) {
+    uint8_t disk[kActRaiserSramSize];
+    if (!Save_LoadFile(ActiveFormat(), path, disk, error)) return false;
+    if (memcmp(disk, s_runtime.durable, sizeof(disk)))
+      return Fail(error, "save changed since load; existing file preserved");
+  } else {
+    FILE *existing = sr_fopen(path, "rb");
+    if (existing) {
+      fclose(existing);
+      return Fail(error, "expected an empty save; existing file preserved");
+    }
+    if (errno != ENOENT) return Fail(error, "cannot inspect %s: %s", path, strerror(errno));
+  }
+  if (s_runtime.storage_hooks.before_commit &&
+      !s_runtime.storage_hooks.before_commit(s_runtime.storage_hooks.context, error))
+    return false;
+  if (s_runtime.storage_hooks.write_native) {
+    if (!s_runtime.storage_hooks.write_native(s_runtime.storage_hooks.context,
+          path, request->image, s_runtime.durable_valid, error)) return false;
+  } else if (!Save_WriteFile(ActiveFormat(), path, request->image, error)) {
+    return false;
+  }
+  memcpy(s_runtime.durable, request->image, sizeof(s_runtime.durable));
+  s_runtime.durable_valid = true;
+  s_runtime.localized_name_dirty = false;
+  if (s_runtime.commit_host.committed)
+    s_runtime.commit_host.committed(s_runtime.commit_host.context, request->kind);
+  if (s_runtime.storage_hooks.committed)
+    s_runtime.storage_hooks.committed(s_runtime.storage_hooks.context, request->image);
+  return true;
+}
+#endif
+
 /* The only active-campaign commit boundary. Build and validate everything
  * before journaling; publish live/slot notifications only after native commit. */
 static bool CommitImage(const SaveCommitRequest *request, SaveError *error) {
+#if AR_STOCK_US
+  if (s_runtime.backend == kSaveBackend_NativeSrm)
+    return CommitNativeSram(request, error);
+#endif
   const SaveCommitHost *host = &s_runtime.commit_host;
   SaveSnapshot *next = calloc(1, sizeof(*next));
   if (!next) return Fail(error, "out of memory preparing campaign snapshot");
@@ -915,6 +962,14 @@ bool SaveSystem_LoadActive(SaveError *error) {
     return Fail(error, "cannot reload during a native save transaction");
   const char *path = ActivePath();
   FILE *probe = sr_fopen(path, "rb");
+#if AR_STOCK_US
+  if (!probe && errno == ENOENT && s_runtime.backend == kSaveBackend_NativeSrm &&
+      s_runtime.storage_hooks.recover_native) {
+    if (!s_runtime.storage_hooks.recover_native(s_runtime.storage_hooks.context,
+          path, error)) return false;
+    probe = sr_fopen(path, "rb");
+  }
+#endif
   if (!probe) {
     if (errno == ENOENT) {
       s_runtime.durable_valid = false;
@@ -934,12 +989,14 @@ bool SaveSystem_LoadActive(SaveError *error) {
   fclose(probe);
   uint8_t image[kActRaiserSramSize];
   if (!Save_LoadFile(ActiveFormat(), path, image, error)) return false;
-  SaveSnapshot *snapshot = malloc(sizeof(*snapshot));
-  if (!snapshot) return Fail(error, "out of memory loading campaign snapshot");
-  bool loaded = SaveCheckpoint_ReadSnapshot(path, image, snapshot, error);
-  if (loaded) LoadSnapshotName(snapshot);
-  free(snapshot);
-  if (!loaded) return false;
+  char name[kSaveNameCapacity] = {0};
+#if AR_STOCK_US
+  if (s_runtime.backend != kSaveBackend_NativeSrm &&
+      !SaveCheckpoint_ReadName(path, image, name, error)) return false;
+#else
+  if (!SaveCheckpoint_ReadName(path, image, name, error)) return false;
+#endif
+  LoadName(image, name);
   memcpy(s_runtime.live, image, sizeof(image));
   memcpy(s_runtime.durable, image, sizeof(image));
   s_runtime.durable_valid = true;

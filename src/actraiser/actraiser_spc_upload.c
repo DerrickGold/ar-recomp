@@ -2,6 +2,7 @@
 #include "snesrecomp/game/generated_support.h"
 
 #include "snesrecomp/game/cpu.h"
+#include "snesrecomp/game/runtime.h"
 #include "snesrecomp/runner.h"
 #include "snesrecomp/spc_upload.h"
 #include "actraiser/regional/actraiser_regional_media.h"
@@ -115,7 +116,7 @@ bool ActRaiser_SpcUploadCustomize(CpuState *cpu,
   size_t pool_offset;
   bool success;
   if (cpu == NULL || !upload_context_valid(upload) ||
-      upload->rom_data == NULL || upload->rom_byte_size == 0u ||
+      upload->rom_byte_size == 0u ||
       upload->rom_byte_size > SIZE_MAX || upload->script_offset > SIZE_MAX)
     return false;
   if (g_last_recomp_func == NULL ||
@@ -125,12 +126,26 @@ bool ActRaiser_SpcUploadCustomize(CpuState *cpu,
   destination = (uint16)g_ram[kSampleDestinationPointer] |
       ((uint16)g_ram[kSampleDestinationPointer + 1u] << 8);
   last_destination = destination;
+#if SNESRECOMP_ROM_PAGING
+  pool_offset = RtlRomOffset(kSamplePoolAddress);
+  const SrSpcRomSource rom = {
+      .bytes = upload->rom_data,
+      .size = (size_t)upload->rom_byte_size,
+      .read8 = RtlReadRomByteAt,
+  };
+  success = sr_spc_upload_samples_from(
+      &rom, (size_t)upload->script_offset,
+      (uint8)upload->entry_point, pool_offset, destination,
+      upload->apu_ram, &last_destination, &last_length);
+#else
+  if (!upload->rom_data) return false;
   pool_offset = (size_t)(RomPtr(kSamplePoolAddress) - upload->rom_data);
   success = sr_spc_upload_samples(
       upload->rom_data, (size_t)upload->rom_byte_size,
       (size_t)upload->script_offset,
       (uint8)upload->entry_point, pool_offset, destination,
       upload->apu_ram, &last_destination, &last_length);
+#endif
   if (success) {
     uint16 d = cpu->D;
     g_ram[d] = 0u;

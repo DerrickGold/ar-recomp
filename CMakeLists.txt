@@ -15,6 +15,12 @@ set(CMAKE_C_STANDARD_REQUIRED ON)
 # Set instrumentation before creating any game, test or implementation target.
 include(cmake/Sanitizers.cmake)
 
+option(AR_BUILD_EXPERIMENTAL_NDS "Configure the experimental 4 MiB NDS target" OFF)
+if(AR_BUILD_EXPERIMENTAL_NDS)
+    include(platforms/nds/ExperimentalNds.cmake)
+    return()
+endif()
+
 option(AR_BUILD_STOCK_US_CORE "Build the retail US game core for a host port" OFF)
 if(AR_BUILD_STOCK_US_CORE)
     include(cmake/StockUsCore.cmake)

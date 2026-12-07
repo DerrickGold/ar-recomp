@@ -266,6 +266,9 @@ bool ActRaiserRegional_InitializeSlot(uint32_t slot, ArRegionalCampaignIdentity 
     /* A legacy campaign has an authentic rush, independent of this
      * installation's new-game preferences. */
     s_boot_death_heim = ActRaiserDeathHeimRushConfig_Default();
+#if AR_STOCK_US
+    s_boot_valid = true;
+#else
     ArRegionalSession loaded;
     SaveError error = {{0}};
     SaveCheckpointStatus status = ArRegionalSession_Load(&loaded, slot,
@@ -280,6 +283,7 @@ bool ActRaiserRegional_InitializeSlot(uint32_t slot, ArRegionalCampaignIdentity 
       s_boot_arrival_locked=loaded.arrival_locked;
       s_boot_death_heim = loaded.death_heim;
     }
+#endif
   }
   SaveCommitHost host = ArRegionalCampaign_SaveHost(&s_campaign);
   BindDeathHeimConfig(&s_boot_death_heim);

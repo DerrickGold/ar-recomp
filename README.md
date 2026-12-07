@@ -629,6 +629,12 @@ audio, and storage. The core still uses the existing game coroutine
 implementation. A bare-metal port supplies its coroutine backend and
 chooses its own ROM and generated-code residency.
 
+### Experimental Nintendo DS
+
+Configure `AR_BUILD_EXPERIMENTAL_NDS=ON` and build `nds-stock-us` to produce
+a 4 MiB stock US cartridge. It uses the shared snesds platform and sits outside
+the desktop release targets. See the [NDS build and replay guide](platforms/nds/README.md).
+
 ## Documentation
 
 - **Play or update:** [Player manual](docs/manual.md),

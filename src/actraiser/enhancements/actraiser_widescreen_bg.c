@@ -32,7 +32,12 @@ enum {
   kTilemapPageWidthTiles = 32,
   kMetatileSizeTiles = 2,
   kTileSizePixels = 8,
+#if AR_STOCK_US
+  /* Stock presentation has no widescreen margin. */
+  kSkyPalacePatchCapacity = 1,
+#else
   kSkyPalacePatchCapacity = 4096,
+#endif
 };
 
 _Static_assert(kSkyPalacePatchCapacity <= SR_PPU_VRAM_PATCH_MAX_WORDS,
@@ -236,7 +241,12 @@ void ActRaiser_WidescreenSkyPalacePrepare(SrRunnerHandle *runner) {
       kSkyPalaceMetatileWordMask);
   uint16 metatile_attributes = (uint16)(
       g_ram[kSkyPalaceMetatileAttributeHigh] << 8);
+#if SNESRECOMP_ROM_PAGING || SNESRECOMP_ROM_SHADOW
+  uint8 source[16 * 16];
+  if (!RtlReadRom(RtlRomOffset(kSkyPalaceSourceMap), source, sizeof(source))) return;
+#else
   const uint8 *source = RomFixedPtr(kSkyPalaceSourceMap);
+#endif
 
   /* This source decoder is deliberately specific to the statically traced
    * Sky Palace layout. Reject unexpected descriptors/ROM revisions rather

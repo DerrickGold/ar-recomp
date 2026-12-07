@@ -17,22 +17,24 @@
 #include "actraiser/actraiser_world_travel.h"
 #include "actraiser/actraiser_death_heim_runtime.h"
 #include "actraiser/actraiser_death_heim_teleport_assets.h"
-#if defined(__ANDROID__) && defined(__aarch64__)
-/* Bionic declares ucontext_t but implements none of getcontext/makecontext/
- * swapcontext, so Android switches stacks with the small AArch64 routine
- * below. Desktop POSIX keeps ucontext; Windows keeps Fibers. */
+#if AR_STOCK_US
+#include "regional/session/regional_release.h"
+#endif
+#if defined(AR_PLATFORM_COROUTINE)
+#include "ar_platform_coroutine.h"
+#define AR_COROUTINE_ASM 1
+#elif defined(__ANDROID__) && defined(__aarch64__)
+/* Bionic declares ucontext_t but implements none of its context functions. */
 #define AR_COROUTINE_ASM 1
 #endif
 #ifdef _WIN32
 #include <windows.h>
-#else
+#elif !defined(AR_PLATFORM_COROUTINE)
 #if !AR_COROUTINE_ASM
 #include <ucontext.h>
 #endif
-#include <sys/mman.h>   /* mmap: guard page below the coroutine stack */
+#include <sys/mman.h>
 #include <unistd.h>
-/* _XOPEN_SOURCE (needed for ucontext) hides MAP_ANONYMOUS on some libcs;
- * macOS spells it MAP_ANON. */
 #if !defined(MAP_ANONYMOUS) && defined(MAP_ANON)
 #define MAP_ANONYMOUS MAP_ANON
 #endif
@@ -57,6 +59,9 @@ static SrRunnerHandle *s_runner;
 static const SnesRunnerApi *s_runner_api;
 
 bool ActRaiserSimMenu_ArtworkAvailable(void) {
+#if AR_STOCK_US
+  return false;
+#else
   static SimMenuFrame preflight;
   static bool failure_reported;
   const bool available = SimMenuArt_Capture(&preflight, s_runner_api, s_runner);
@@ -64,6 +69,7 @@ bool ActRaiserSimMenu_ArtworkAvailable(void) {
     RuntimeLog_Printf("[sim-menu] modern artwork preflight failed; retaining native menu control\n");
   failure_reported = !available;
   return available;
+#endif
 }
 
 void ActRaiser_BindRunner(SrRunnerHandle *runner) {
@@ -156,10 +162,27 @@ bool ActRaiser_InitializeGame(
     return false;
   if ((context->flags & RTL_GAME_INITIALIZE_HAS_ROM) == 0)
     return true;
+#if SNESRECOMP_ROM_PAGING
+  if (!context->rom_data && context->rom_byte_size) {
+    uint8_t header[64];
+    if (!RtlReadRom(0x7fc0, header, sizeof(header))) return false;
+#if AR_STOCK_US
+    if (ArRegionalRelease_FromHeaderBlock(header, sizeof(header)) != kArRegionalRelease_US)
+      return false;
+#endif
+    s_rom_setup_result.visual_patches_applied = SimVisualPatches_ApplyPaged();
+    return true;
+  }
+#endif
   if (!context->rom_data || !context->rom_byte_size ||
       context->rom_byte_size > SIZE_MAX)
     return false;
 
+#if AR_STOCK_US
+  if (ArRegionalRelease_FromHeader(context->rom_data,
+          (size_t)context->rom_byte_size) != kArRegionalRelease_US)
+    return false;
+#endif
   s_rom_setup_result.visual_patches_applied = SimVisualPatches_Apply(
       context->rom_data, (size_t)context->rom_byte_size);
 #if !AR_STOCK_US
@@ -455,16 +478,20 @@ static void *s_host_fiber;   /* ConvertThreadToFiber result (driver thread) */
 static void *s_game_fiber;   /* CreateFiber result (game coroutine) */
 #else
 #if AR_COROUTINE_ASM
+#if !defined(AR_PLATFORM_COROUTINE)
 #include "platform/aarch64_coroutine.h"
+#endif
 static void *s_host_sp;
 static void *s_game_sp;
 #else
 static ucontext_t s_host_ctx;
 static ucontext_t s_game_ctx;
 #endif
+#if !defined(AR_PLATFORM_COROUTINE)
 static char *s_game_stack;        /* usable stack (guard page excluded) */
 static void  *s_game_stack_map;   /* mmap base, including the guard page */
 static size_t s_game_stack_map_len;
+#endif
 #endif
 static bool s_game_started;
 static bool s_game_coroutine_executing;
@@ -538,8 +565,7 @@ static unsigned s_action_load_armed_frames;
 static unsigned s_action_load_hold_frames;
 static uint64_t s_action_load_one_shot_token;
 void ActRaiser_OnInidispWrite(uint8_t value) {
-  uint32_t block = 0;
-  (void)sr_block_history(&block, 1);
+  const uint32_t block = ActRaiser_LastBlockPc();
   unsigned frames = ActionLoadPacing_ForceBlankHoldFrames(
       g_ram[kActRaiserWram_MapGroup],
       g_ram[kActRaiserWram_DestinationMapGroup], block, value);
@@ -648,70 +674,41 @@ bool ActRaiser_RecoverDispatchMiss(uint32 source_pc24, uint32 target_pc24) {
   return source_pc24 == 0x008965u || source_pc24 == 0x008966u;
 }
 
-/* ActRaiser's inline RDNMI waits need coroutine pacing at a ROM-specific set
- * of basic blocks. Returning -1 delegates ordinary reads to the shared SNES
- * hardware model; a nonnegative result overrides the $4210 byte. */
+/* These guest reads are the poll phase of a clear/poll/ack sequence. */
+static bool IsRdnmiPollSite(uint32_t site) {
+  switch (site) {
+    case 0x019293u: case 0x0192aau: case 0x0287f3u: case 0x029ac4u:
+    case 0x02bebfu: case 0x03b013u: case 0x03e535u:
+      return true;
+    default:
+      return false;
+  }
+}
+
+/* The generator can supply the exact instruction PC. Legacy generated
+ * banks still identify these reads by the preceding traced block. */
 int ActRaiser_ReadRdnmi(const RtlRdnmiReadContext *context) {
   if (!context || context->struct_size < RTL_RDNMI_READ_CONTEXT_V2_SIZE)
     return -1;
-  const bool force_nmi =
-      (context->flags & RTL_RDNMI_FORCE_NMI) != 0u;
-  const bool in_nmi = (context->flags & RTL_RDNMI_IN_NMI) != 0u;
-  const bool nmi_available =
-      (context->flags & RTL_RDNMI_AVAILABLE) != 0u;
-
-  /* If the same block reads $4210 thousands of times without another traced
-   * block between reads, print the gate state once instead of leaving only a
-   * generic watchdog failure. */
-  {
-    static uint32_t wedge_blk, wedge_n;
-    static unsigned wedge_idx;
-    unsigned idx = g_sr_block_index;
-    uint32_t block = g_sr_block_ring[
-        (g_sr_block_index - 1) & kRuntimeBlockTraceRingMask];
-    if (block == wedge_blk && (idx == wedge_idx || idx == wedge_idx + 1)) {
-      if (++wedge_n == kRdnmiRepeatedReadWarningThreshold) {
-        RuntimeLog_Printf(
-                "[4210-wedge] blk=$%06X f=%d x%u consecutive reads; "
-                "forceNmi=%d yielding=%d inNmi=%d nmiAvail=%d\n",
-                block, snes_frame_counter,
-                (unsigned)kRdnmiRepeatedReadWarningThreshold,
-                force_nmi ? 1 : 0,
-                s_rdnmi_yielding ? 1 : 0, in_nmi ? 1 : 0,
-                nmi_available ? 1 : 0);
-      }
-    } else {
-      wedge_blk = block;
-      wedge_n = 1;
-    }
-    wedge_idx = idx;
+  const bool force_nmi = (context->flags & RTL_RDNMI_FORCE_NMI) != 0u;
+  uint32_t site = context->struct_size >= RTL_RDNMI_READ_CONTEXT_V3_SIZE
+      ? context->read_site_pc24 : RTL_RDNMI_UNKNOWN_READ_SITE;
+#if !AR_EXPLICIT_RDNMI_SITES
+  if (site == RTL_RDNMI_UNKNOWN_READ_SITE)
+    (void)sr_block_history(&site, 1);
+#endif
+  const bool poll = IsRdnmiPollSite(site);
+  if (poll) {
+    static uint32_t wedge_site, wedge_n;
+    if (site != wedge_site) { wedge_site = site; wedge_n = 0; }
+    if (++wedge_n == kRdnmiRepeatedReadWarningThreshold)
+      RuntimeLog_Printf("[4210-wedge] pc=$%06X f=%d x%u reads\n",
+              (unsigned)site, snes_frame_counter,
+              (unsigned)kRdnmiRepeatedReadWarningThreshold);
   }
 
-  /* These verified spin blocks can also execute from an interrupt context,
-   * where yielding is impossible. Report vblank immediately in that case so
-   * the emulated handler cannot deadlock inside its own wait. */
-  if (!(force_nmi && !s_rdnmi_yielding)) {
-    static const uint32_t kSpinBlocksNoYield[] = {
-      0x019293, 0x0192AA, 0x0287F3, 0x029AC4,
-      0x02BEBF, 0x03B013, 0x03E535,
-    };
-    uint32_t block = g_sr_block_ring[
-        (g_sr_block_index - 1) & kRuntimeBlockTraceRingMask];
-    for (unsigned i = 0;
-         i < sizeof(kSpinBlocksNoYield) / sizeof(kSpinBlocksNoYield[0]); i++) {
-      if (block == kSpinBlocksNoYield[i]) {
-        static int warned;
-        if (!warned) {
-          warned = 1;
-          RuntimeLog_Printf(
-                  "[4210] non-yieldable-context spin at $%06X f=%d "
-                  "-> fast-exit (bit7=1, unpaced)\n",
-                  block, snes_frame_counter);
-        }
-        return 0x82;
-      }
-    }
-  }
+  if (poll && !(force_nmi && !s_rdnmi_yielding))
+    return 0x82;
 
   /* Latched: ActRaiser_ReadRdnmi runs on EVERY $4210 read, and the game polls
    * that register inside spin loops -- potentially thousands of times a frame,
@@ -722,20 +719,7 @@ int ActRaiser_ReadRdnmi(const RtlRdnmiReadContext *context) {
   static int no_4210_yield = -1;
   if (no_4210_yield < 0) no_4210_yield = getenv("AR_NO4210YIELD") ? 1 : 0;
   if (force_nmi && !s_rdnmi_yielding && !no_4210_yield) {
-    static const uint32_t kSpinBlocks[] = {
-      0x019293, /* intro/menu/effect wait */
-      0x0192AA, /* effect-loop wait */
-      0x0287F3, /* fade/transition helper */
-      0x029AC4, /* boot sound-init wait */
-      0x02BEBF, /* sound-code wait */
-      0x03B013, /* long-form wait */
-      0x03E535, /* sound-upload bracket wait */
-    };
-    uint32_t block = g_sr_block_ring[
-        (g_sr_block_index - 1) & kRuntimeBlockTraceRingMask];
-    for (unsigned i = 0; i < sizeof(kSpinBlocks) / sizeof(kSpinBlocks[0]); i++) {
-      if (block != kSpinBlocks[i])
-        continue;
+    if (poll) {
       if (ActRaiser_DeveloperFlagEnabled(
               kActRaiserDeveloperFlag_VblankLog)) {
         static int last_frame = -1;
@@ -747,7 +731,7 @@ int ActRaiser_ReadRdnmi(const RtlRdnmiReadContext *context) {
           RuntimeLog_Printf(
                   "[vbl] f=%d bright=%d fblank=%d bgmode=%02x main=%02x "
                   "$18=%02x $19=%02x time$E6=%02x%02x HP=%02x PB=%02x "
-                  "S=%04x blk=%06X\n",
+                  "S=%04x pc=%06X\n",
                   snes_frame_counter, display_control & 0xf,
                   (display_control & 0x80) ? 1 : 0,
                   RTL_GAME_PPU_BG_MODE_CONTROL(ppu_display),
@@ -757,7 +741,7 @@ int ActRaiser_ReadRdnmi(const RtlRdnmiReadContext *context) {
                   g_ram[kActRaiserWram_ActionTimerHigh],
                   g_ram[kActRaiserWram_ActionTimerLow],
                   g_ram[kActRaiserWram_PlayerHp], sr_cpu_program_bank(),
-                  sr_cpu_stack_pointer(), block);
+                  sr_cpu_stack_pointer(), (unsigned)site);
         }
       }
       s_rdnmi_yielding = true;
@@ -1346,6 +1330,10 @@ static bool CreateGameCoroutine(void) {
     return false;
   }
 #else
+#if defined(AR_PLATFORM_COROUTINE)
+  s_game_sp = ArPlatformCoroutine_Prepare(game_coroutine);
+  if (!s_game_sp) return false;
+#else
   if (!s_game_stack) {
     /* mmap with a PROT_NONE GUARD PAGE below the stack rather than malloc.
      * makecontext requires the caller to supply the stack, and with an
@@ -1397,6 +1385,7 @@ static bool CreateGameCoroutine(void) {
   makecontext(&s_game_ctx, game_coroutine, 0);
 #endif
 #endif
+#endif
   return true;
 }
 
@@ -1422,7 +1411,7 @@ void ActRaiser_DestroyGameCoroutine(void) {
       SessionFatal_Request("Could not release the game coroutine's owning fiber.");
     s_host_fiber = NULL;
   }
-#else
+#elif !defined(AR_PLATFORM_COROUTINE)
   if (s_game_stack_map) {
     munmap(s_game_stack_map, s_game_stack_map_len);
     s_game_stack_map = NULL;

@@ -1,0 +1,60 @@
+# Experimental Nintendo DS port
+
+The port builds the retail US game from ActRaiserRecomp's stock core and compact
+banks. It targets a retail DS with 4 MiB of main RAM. This opt-in target sits
+outside the desktop release and packaging jobs.
+
+## Build
+
+Install the BlocksDS toolchain through Wonderful. Use the headerless retail US
+dump identified in the root README, along with Go, CMake, Make, and Python 3.
+
+```sh
+cmake -S . -B build-nds -DAR_BUILD_EXPERIMENTAL_NDS=ON -DAR_NDS_ROM="$PWD/ar.sfc"
+cmake --build build-nds --target nds-stock-us
+```
+
+The cartridge is `build-nds/nds/ActRaiserDS.nds`. The build generates the banks,
+links the ARM9 and ARM7 programs, and packages the ROM and overlays into NitroFS.
+Generated code, the ROM, saves and replay packs stay in the local build.
+
+The build looks for the shared snesds checkout at `platforms/nds/snesds` or
+`../ActRaiserDS/snesds`. Set `AR_NDS_SNESDS_ROOT` or `SNESDS_ROOT` to use
+another checkout. The shared package must include `tools/code_pages.py`.
+The build uses ActRaiserRecomp's nested `snesrecomp-go` for generation and its
+runtime. Enable `AR_NDS_FAT_SAVES` to try native SRAM persistence with DLDI
+on a flashcart or emulator that supports it.
+
+## Package layout
+
+- `actraiser/` is the game adapter. It handles the game descriptor, boot,
+  replay input, presentation, SPC policy, overlay entry dispatch, and optional
+  SRAM persistence.
+- `stock/pages.json` groups cold ActRaiser functions for the stock cache.
+- `runtime-sources.txt` selects the portable runtime translation units for
+  this port. `../../cmake/StockUsCoreSources.txt` selects the reusable game core.
+- The shared snesds package supplies video, audio, ROM paging, overlay loading,
+  the page linker, and cartridge packaging.
+
+Other ports can use `actraiser/game.c` and `build.py` as worked examples of the
+descriptor and build. Supply your own game core, ROM, and overlay policy.
+
+## Interpreter validation
+
+Configure with `-DAR_NDS_REPLAY_CHECKPOINTS=ON` to retain the replay assets and
+enable exact checkpoint stops. Run the replay matrix with a checkpoint-capable
+melonDS runner and ImageMagick.
+
+```sh
+python3 platforms/nds/verify.py \
+  --build build-nds/nds --melonds /path/to/melonds-runner \
+  --fixtures /path/to/recordings --baselines /path/to/reference \
+  --output build-nds/interpreter-replays
+```
+
+Fixtures are directories named for the route, with `replay.rec` and an
+optional `save.srm`. The two action checkpoints share the `action` fixture.
+The `menu-end` checkpoint is a passive boot and needs no recording.
+The reference directory stores `wram.bin` and `top.png` per checkpoint.
+The checker fixes the emulator to 4 MiB and interpreter mode, requires an exact
+frame, compares WRAM and top-screen pixels, and reports page-load counts.

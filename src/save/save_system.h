@@ -110,6 +110,10 @@ typedef struct SaveStorageHooks {
   bool (*before_commit)(void *context, SaveError *error);
   void (*committed)(void *context, const uint8_t *image);
   bool (*validate)(void *context, SaveError *error);
+  /* Optional stock SRAM storage operations. Recovery runs when the file is absent. */
+  bool (*write_native)(void *context, const char *path, const uint8_t *image,
+                       bool has_previous_save, SaveError *error);
+  bool (*recover_native)(void *context, const char *path, SaveError *error);
 } SaveStorageHooks;
 void SaveSystem_SetStorageHooks(const SaveStorageHooks *hooks);
 bool SaveSystem_ValidateActive(SaveError *error);

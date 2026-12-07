@@ -25,6 +25,9 @@ typedef SaveCheckpointStatus (*SaveCheckpointValidatePayload)(
  * A missing journal is a legacy snapshot with an empty feature payload. */
 bool SaveCheckpoint_ReadSnapshot(const char *path, const uint8_t *image,
                                  SaveSnapshot *out, SaveError *error);
+/* Read only the player name. Loading a legacy SRAM image needs no journal buffer. */
+bool SaveCheckpoint_ReadName(const char *path, const uint8_t *image,
+                             char name[kSaveNameCapacity], SaveError *error);
 /* Distinguish an explicitly journaled legacy snapshot from a lost checkpoint.
  * Only a matching, complete version 2 record with no feature payload qualifies. */
 bool SaveCheckpoint_IsLegacySnapshot(const char *path, const uint8_t *image);

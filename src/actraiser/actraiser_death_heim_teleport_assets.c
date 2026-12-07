@@ -5,6 +5,7 @@
 #include "actraiser_game.h"
 #include "snesrecomp/runner.h"
 #include <string.h>
+#include <stdlib.h>
 
 enum {
   kAnimationAddress = 0x4000,
@@ -36,7 +37,11 @@ static struct {
 static uint8_t s_animation[kAnimationBytes];
 static uint8_t s_characters[kCharacterWords * 2];
 static uint16_t s_palette[kPaletteWords];
+#if AR_STOCK_US
+static SrPpuVramWordPatch *s_patches;
+#else
 static SrPpuVramWordPatch s_patches[kCharacterWords];
+#endif
 static SrRunnerHandle *s_runner;
 static const SnesRunnerApi *s_api;
 
@@ -128,6 +133,9 @@ bool ActRaiserDeathHeimTeleportAssets_Prepare(CpuState *cpu) {
   if (!cpu || s_saved.active || !Generations(&generations) || !Views(&ppu, &vram, &cgram) ||
       !Decode(cpu, kAnimationSource, s_animation, sizeof(s_animation)) ||
       !Decode(cpu, kCharacterSource, s_characters, sizeof(s_characters))) return false;
+#if AR_STOCK_US
+  if (!s_patches && !(s_patches = malloc(kCharacterWords * sizeof(*s_patches)))) return false;
+#endif
   for (unsigned i = 0; i < kPaletteWords; ++i)
     s_palette[i] = (uint16_t)(RomByte(cpu, kPaletteSource + i * 2) |
         (unsigned)RomByte(cpu, kPaletteSource + i * 2 + 1) << 8);
