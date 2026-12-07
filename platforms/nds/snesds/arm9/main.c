@@ -1,7 +1,8 @@
 // snes-ds host driver: bring up the SNES runtime for the game's descriptor, load the
-// player's ROM from NitroFS, run one SNES frame per DS VBlank. Names no game (snesds.h).
+// player's ROM from NitroFS or DLDI, run one SNES frame per DS VBlank.
 #include <nds.h>
 #include <filesystem.h>
+#include <fat.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -16,6 +17,7 @@ extern const uint8_t g_ards_bench_aram[0x10000];
 #include "snes/snes.h"
 #include "snes/apu.h"
 #include "rom_shadow.h"
+#include "sha256.h"
 #if ARDS_ROM_SHADOW
 #include "snes/rom.h"
 #endif
@@ -102,19 +104,65 @@ __attribute__((noreturn)) static void ArdsHalt(u32 code, void *caller)
 void __wrap_exit(int code) { ArdsHalt((u32)code, __builtin_return_address(0)); }
 void __wrap_abort(void) { ArdsHalt(0xABAB, __builtin_return_address(0)); }
 
-static const char kRomPath[] = "nitro:/rom.sfc";
+static bool VerifyExternalRom(FILE *file, const char *expected)
+{
+    if (!expected || strlen(expected) != 64) return false;
+    static const char hex[] = "0123456789abcdef";
+    uint8_t bytes[1024], digest[32];
+    Sha256Context hash;
+    sha256_init(&hash);
+    size_t count;
+    while ((count = fread(bytes, 1, sizeof bytes, file)) != 0)
+        sha256_update(&hash, bytes, count);
+    if (ferror(file) || fseek(file, 0, SEEK_SET)) return false;
+    sha256_final(&hash, digest);
+    for (unsigned i = 0; i < sizeof digest; ++i) {
+        if (expected[2 * i] != hex[digest[i] >> 4] ||
+            expected[2 * i + 1] != hex[digest[i] & 15u])
+            return false;
+    }
+    return true;
+}
+
+static FILE *OpenRom(const SnesDsGame *game, const char **path)
+{
+    *path = "nitro:/rom.sfc";
+    FILE *file = fopen(*path, "rb");
+    if (file) return file;
+    if (!game->external_rom) {
+        printf("Missing %s\n", *path);
+        return NULL;
+    }
+
+    *path = game->external_rom;
+    if (!fatInit(2, false)) {
+        printf("DLDI mount failed. Place the retail ROM at %s\n", *path);
+        return NULL;
+    }
+    file = fopen(*path, "rb");
+    if (!file) {
+        printf("Missing %s\n", *path);
+        return NULL;
+    }
+    if (!VerifyExternalRom(file, game->external_rom_sha256)) {
+        printf("ROM mismatch. Use the matching headerless ROM at %s\n", *path);
+        fclose(file);
+        return NULL;
+    }
+    printf("Using external ROM %s\n", *path);
+    return file;
+}
 
 #if !ARDS_ROM_PAGING
-static uint8_t *LoadRom(size_t *size)
+static uint8_t *LoadRom(FILE *file, size_t *size)
 {
-    FILE *f = fopen(kRomPath, "rb");
-    if (!f) return NULL;
-    fseek(f, 0, SEEK_END);
-    long n = ftell(f);
-    fseek(f, 0, SEEK_SET);
-    uint8_t *data = n > 0 ? malloc((size_t)n) : NULL;
-    if (data && fread(data, 1, (size_t)n, f) != (size_t)n) { free(data); data = NULL; }
-    fclose(f);
+    const long n = fseek(file, 0, SEEK_END) == 0 ? ftell(file) : -1;
+    uint8_t *data = n > 0 && fseek(file, 0, SEEK_SET) == 0 ? malloc((size_t)n) : NULL;
+    if (data && fread(data, 1, (size_t)n, file) != (size_t)n) {
+        free(data);
+        data = NULL;
+    }
+    fclose(file);
     *size = data ? (size_t)n : 0;
     return data;
 }
@@ -180,10 +228,13 @@ int SnesDs_Run(const SnesDsGame *game)
         fclose(checkpoint);
     }
 #endif
+    const char *rom_path;
+    FILE *rom_file = OpenRom(game, &rom_path);
+    if (!rom_file) goto halt;
 #if ARDS_ROM_PAGING
     SrRomInfo rom_info;
-    if (!SnesDs_RomPagedInit(kRomPath, &rom_info)) {
-        printf("NitroFS ROM paging init failed\n");
+    if (!SnesDs_RomPagedInit(rom_file, &rom_info)) {
+        printf("ROM paging init failed for %s\n", rom_path);
         goto halt;
     }
     const size_t rom_size = rom_info.payload_size;
@@ -196,8 +247,8 @@ int SnesDs_Run(const SnesDsGame *game)
     }
 #else
     size_t rom_size = 0;
-    uint8_t *rom = LoadRom(&rom_size);
-    if (!rom) { printf("nitro:/rom.sfc missing\n"); goto halt; }
+    uint8_t *rom = LoadRom(rom_file, &rom_size);
+    if (!rom) { printf("Could not read %s\n", rom_path); goto halt; }
     g_ards_debug.rom_size = rom_size;
     g_ards_debug.stage = 2;
 
@@ -214,7 +265,7 @@ int SnesDs_Run(const SnesDsGame *game)
 #if ARDS_ROM_SHADOW
     SrRomInfo rom_info;
     const bool rom_ok = sr_rom_analyze(rom, rom_size, &rom_info) == SR_ROM_OK &&
-        SnesDs_RomShadowInit(kRomPath, rom, rom_size, rom_info.payload_offset,
+        SnesDs_RomShadowInit(rom_path, rom, rom_size, rom_info.payload_offset,
                              g_snes->cart->rom, g_snes->cart->romSize);
 #endif
     free(rom);  // the cart holds its own copy (cart_load)

@@ -68,7 +68,7 @@ def build(args, work, snesds):
     run("python3", page_tool, "split", "--full", "full", "--resident", "full",
         "--output", "gen", "--partition", PLATFORM / "stock/pages.json", "--manifest", "pages.json")
 
-    runtime = (PLATFORM / "runtime-sources.txt").read_text().splitlines()
+    runtime = (snesds / "runtime-sources.txt").read_text().splitlines()
     game = (ROOT / "cmake/StockUsCoreSources.txt").read_text().splitlines()
     generated = [str(path.relative_to(work)) for path in sorted((work / "gen").glob("*.c"))
                  if not path.name.startswith("ards_code_page_")]
@@ -108,7 +108,7 @@ def build(args, work, snesds):
 
     run("sh", "snesds/tools/build_arm7.sh")
     env["ARDS_CODE_PAGES_DIR"] = str(work / "code-images")
-    run("sh", "snesds/tools/make_nds.sh", args.rom)
+    run("sh", "snesds/tools/make_nds.sh", args.rom if args.embed_rom else "")
     run("python3", "snesds/tools/check_separation.py", "snesds", "build/game/snesds",
         "build/game/port:build/resident", "build/resident/runtime", "[Aa]ct[Rr]aiser")
 
@@ -119,6 +119,7 @@ def main():
     parser.add_argument("--output", required=True, type=Path)
     parser.add_argument("--snesds", type=Path, default=os.environ.get("SNESDS_ROOT"))
     parser.add_argument("--jobs", type=int, default=8)
+    parser.add_argument("--embed-rom", action="store_true", help="bundle the ROM for local fixtures")
     parser.add_argument("--checkpoints", action="store_true", help="enable interpreter replay checkpoints")
     parser.add_argument("--fat-saves", action="store_true", help="enable optional DLDI SRAM persistence")
     args = parser.parse_args()

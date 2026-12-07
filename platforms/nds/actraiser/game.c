@@ -21,89 +21,13 @@ void ActRaiserDs_BindFatSave(void);
 #include "snesrecomp/game/bootstrap.h"
 #include "snesrecomp/game/runtime.h"
 #include "snesds.h"
+#include "snesds_replay.h"
 
 void ActRaiser_DsSpcPortWrite(Apu *apu, uint8_t port, uint8_t value);  // spc_policy.c
 const uint8_t *ActRaiser_DsSoftwareFrame(size_t *pitch);              // ppu_output.c
 
-// An optional desktop input recording packed as nitro:/replay.rec (the legacy .rec format:
-// 8-byte records {game frame, pad bits}, keyed by the game's frame counter at $88), played
-// with its matching save to reach a scene deterministically, e.g. saves/legacy/fillmore-act.
-static uint32_t *s_replay;
-static unsigned s_replay_last;
-typedef struct ReplayFrame { uint32_t frame, pad; } ReplayFrame;
-static struct {
-    FILE *file;
-    ReplayFrame next;
-    ReplayFrame current;
-    bool next_valid;
-    bool current_valid;
-} s_replay_stream;
-
-static bool ReadReplayFrame(FILE *file, ReplayFrame *record)
-{
-    while (fread(record, sizeof *record, 1, file) == 1) {
-        if (record->frame <= s_replay_last) return true;
-    }
-    return false;
-}
-
-static void LoadReplay(void)
-{
-    FILE *f = fopen("nitro:/replay.rec", "rb");
-    if (!f) return;
-    ReplayFrame record;
-    unsigned n = 0;
-    while (fread(&record, sizeof record, 1, f) == 1) {
-        if (record.frame < 65536u) {
-            s_replay_last = record.frame;
-            ++n;
-        }
-    }
-    if (fseek(f, 0, SEEK_SET) != 0) {
-        fclose(f);
-        return;
-    }
-    unsigned previous = 0;
-    bool ordered = true;
-    while (ReadReplayFrame(f, &record)) {
-        if (record.frame < previous) { ordered = false; break; }
-        previous = record.frame;
-    }
-    if (fseek(f, 0, SEEK_SET) != 0) {
-        fclose(f);
-        return;
-    }
-    if (ordered) {
-        s_replay_stream.file = f;
-        s_replay_stream.next_valid = ReadReplayFrame(f, &s_replay_stream.next);
-    } else {
-        /* Legacy recordings can revisit a frame. Preserve the last record
-         * for each key even when the keys are out of order. */
-        s_replay = calloc(s_replay_last + 1u, sizeof *s_replay);
-        while (s_replay && ReadReplayFrame(f, &record)) s_replay[record.frame] = record.pad;
-        fclose(f);
-    }
-    printf("replay.rec: %u records, last gf %u\n", n, s_replay_last);
-}
-
-static uint32_t ReplayPad(unsigned frame)
-{
-    if (s_replay) return s_replay[frame];
-    if (s_replay_stream.current_valid && s_replay_stream.current.frame == frame)
-        return s_replay_stream.current.pad;
-    if (s_replay_stream.current_valid && s_replay_stream.current.frame > frame) {
-        s_replay_stream.next_valid = fseek(s_replay_stream.file, 0, SEEK_SET) == 0 &&
-            ReadReplayFrame(s_replay_stream.file, &s_replay_stream.next);
-    }
-    uint32_t pad = 0;
-    while (s_replay_stream.next_valid && s_replay_stream.next.frame <= frame) {
-        if (s_replay_stream.next.frame == frame) pad = s_replay_stream.next.pad;
-        s_replay_stream.next_valid = ReadReplayFrame(s_replay_stream.file, &s_replay_stream.next);
-    }
-    s_replay_stream.current = (ReplayFrame){frame, pad};
-    s_replay_stream.current_valid = true;
-    return pad;
-}
+/* ActRaiser recordings use the guest frame counter in WRAM. */
+static SnesDsReplay s_replay;
 
 #ifdef ARDS_WARP
 static uint16_t *s_post;  // nitro:/post.rec, see Pad
@@ -195,7 +119,7 @@ static bool Boot(void)
         return false;
     }
     if (load_save) printf("Battery save path: %s\n", native_path);
-    LoadReplay();
+    SnesDs_ReplayOpen(&s_replay, "nitro:/replay.rec", SNESDS_REPLAY_GUEST_FRAME);
     if (!ActRaiserRegional_InitializeSlot(0, CampaignIdentity, NULL)) {
         printf("Regional init refused: use the US ROM\n");
         return false;
@@ -210,19 +134,13 @@ static uint32_t Pad(uint32_t pad, uint32_t frame)
 {
 #ifdef ARDS_WARP  // test builds: -DARDS_WARP=0xRRMM -DARDS_WARP_AT=frame: drop the replay, warp
     if (frame == ARDS_WARP_AT) {
-        free(s_replay);
-        s_replay = NULL;
-        if (s_replay_stream.file) {
-            fclose(s_replay_stream.file);
-            s_replay_stream.file = NULL;
-        }
+        SnesDs_ReplayClose(&s_replay);
         ActRaiser_Warp((ARDS_WARP) >> 8, (ARDS_WARP) & 0xff);
     }
 #endif
-    if (s_replay || s_replay_stream.file) {
-        const unsigned gf = g_ram[kActRaiserWram_GameFrame] | g_ram[kActRaiserWram_GameFrame + 1] << 8;
-        if (gf <= s_replay_last) return ReplayPad(gf);
-    }
+    const unsigned gf = g_ram[kActRaiserWram_GameFrame] | g_ram[kActRaiserWram_GameFrame + 1] << 8;
+    if (SnesDs_ReplayActive(&s_replay))
+        pad = SnesDs_ReplayPad(&s_replay, gf, pad);
 #ifdef ARDS_WARP
     // After the warp: play nitro:/post.rec if packed (u16 pad per SNES frame from the warp),
     // and with ARDS_RECORD log the live pad the same way for --dump (g_ards_record).
@@ -243,7 +161,7 @@ static uint32_t Pad(uint32_t pad, uint32_t frame)
 static void FrameEnd(void)
 {
 #if ARDS_FAT_SAVES
-    if (s_battery_save && !s_replay && !s_replay_stream.file &&
+    if (s_battery_save && !SnesDs_ReplayActive(&s_replay) &&
         (snes_frame_counter & 31u) == 0) {
         static bool reported_error;
         SaveError error = {{0}};
@@ -258,6 +176,8 @@ static void FrameEnd(void)
 
 static const SnesDsGame kGame = {
     .title = "ActRaiser DS",
+    .external_rom = "fat:/actraiser.sfc",
+    .external_rom_sha256 = "b8055844825653210d252d29a2229f9a3e7e512004e83940620173c57d8723f0",
     .module = &kActRaiserGameModule,
     .boot = Boot,
     .sw_frame = ActRaiser_DsSoftwareFrame,

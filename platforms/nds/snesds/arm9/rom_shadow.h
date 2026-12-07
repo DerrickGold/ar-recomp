@@ -4,6 +4,7 @@
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
+#include <stdio.h>
 
 #if ARDS_ROM_SHADOW || ARDS_ROM_PAGING
 typedef struct SnesDsRomShadowStats {
@@ -20,7 +21,8 @@ extern SnesDsRomShadowStats g_ards_rom_shadow_stats;
 
 #if ARDS_ROM_PAGING
 #include "snes/rom.h"
-bool SnesDs_RomPagedInit(const char *path, SrRomInfo *info);
+/* Takes ownership of file, including on failure. */
+bool SnesDs_RomPagedInit(FILE *file, SrRomInfo *info);
 #endif
 #if ARDS_ROM_SHADOW
 /* raw is the file as loaded at boot. reference is the cart's normalized ROM

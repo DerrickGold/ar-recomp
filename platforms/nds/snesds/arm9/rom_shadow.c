@@ -124,11 +124,13 @@ static bool ReadFile(void *user, size_t offset, void *dest, size_t size)
         fread(dest, 1, size, file) == size;
 }
 
-bool SnesDs_RomPagedInit(const char *path, SrRomInfo *info)
+bool SnesDs_RomPagedInit(FILE *file, SrRomInfo *info)
 {
-    if (s.file || !info) return false;
-    FILE *file = fopen(path, "rb");
     if (!file) return false;
+    if (s.file || !info) {
+        fclose(file);
+        return false;
+    }
     const long file_size = fseek(file, 0, SEEK_END) == 0 ? ftell(file) : -1;
     if (file_size <= 0 ||
         sr_rom_analyze_reader(ReadFile, file, (size_t)file_size, info) != SR_ROM_OK) {

@@ -632,7 +632,8 @@ chooses its own ROM and generated-code residency.
 ### Experimental Nintendo DS
 
 Configure `AR_BUILD_EXPERIMENTAL_NDS=ON` and build `nds-stock-us` to produce
-a 4 MiB stock US cartridge. It uses the shared snesds platform and sits outside
+a 4 MiB stock US cartridge that loads the input ROM from DLDI storage.
+It uses the shared snesds platform and sits outside
 the desktop release targets. See the [NDS build and replay guide](platforms/nds/README.md).
 
 ## Documentation

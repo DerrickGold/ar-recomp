@@ -3,6 +3,7 @@
 import argparse
 from concurrent.futures import ThreadPoolExecutor
 import os
+import shutil
 from pathlib import Path
 import struct
 import subprocess
@@ -28,7 +29,15 @@ def verify(args, name, symbols, arm9, arm7, rom_files):
     nitro = output / "nitrofs"
     nitro.mkdir()
     for file in rom_files.iterdir():
+        if args.external_rom and file.name == "rom.sfc":
+            continue
         (nitro / file.name).symlink_to(file)
+    storage_args = []
+    if args.external_rom:
+        sd = output / "sd"
+        sd.mkdir()
+        shutil.copyfile(args.external_rom, sd / "actraiser.sfc")
+        storage_args = ["--sd-folder", sd]
     fixture = args.fixtures / route
     for file in ("save.srm", "replay.rec"):
         source = fixture / file
@@ -44,7 +53,7 @@ def verify(args, name, symbols, arm9, arm7, rom_files):
     with log.open("w") as stdout:
         subprocess.run([args.melonds, cart, "--ram", "0", "--no-jit",
                         "--headless", "--frames", str(frame * 3 + 2000),
-                        "--checkpoint", "--audio-stats",
+                        "--checkpoint", "--audio-stats", *storage_args,
                         "--expect", f"{symbols['g_ards_debug'] + 4:#x}={frame}",
                         "--dump", f"{symbols['g_ram']:#x}:131072:wram.bin",
                         "--dump", f"{symbols['g_ards_code_cache']:#x}:36:cache.bin",
@@ -76,6 +85,7 @@ def main():
     parser.add_argument("--fixtures", required=True, type=Path, help="local saves and recordings by route")
     parser.add_argument("--baselines", required=True, type=Path, help="reference wram.bin and top.png by checkpoint")
     parser.add_argument("--output", required=True, type=Path, help="new directory for replay results")
+    parser.add_argument("--external-rom", type=Path, help="retail US ROM for the runner's DLDI SD folder")
     parser.add_argument("--melonds", required=True, type=Path, help="checkpoint-capable melonDS runner")
     wonderful = Path(os.environ.get("WONDERFUL_TOOLCHAIN", "/opt/wonderful"))
     blocks = Path(os.environ.get("BLOCKSDS", wonderful / "thirdparty/blocksds/core"))
@@ -92,6 +102,12 @@ def main():
         parser.error("build with AR_NDS_REPLAY_CHECKPOINTS=ON first")
     if args.jobs < 1:
         parser.error("jobs must be positive")
+    if args.external_rom:
+        args.external_rom = args.external_rom.resolve()
+        if not args.external_rom.is_file():
+            parser.error("--external-rom must name the local retail US ROM")
+    elif not (work / "game/nitrofs/rom.sfc").is_file():
+        parser.error("pass --external-rom for this ROM-free build")
     args.output.mkdir(parents=True)
     raw_symbols = subprocess.check_output([args.nm, arm9], text=True)
     symbols = {}

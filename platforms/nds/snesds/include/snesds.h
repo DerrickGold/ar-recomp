@@ -29,6 +29,10 @@ typedef struct SnesDsGame {
     uint32_t (*pad)(uint32_t pad, uint32_t frame);
     // Optional, once per SNES frame after it is drawn, before the APU events go to the ARM7.
     void (*frame_end)(void);
+    // Optional DLDI fallback when NitroFS has no ROM. SHA-256 identifies the
+    // exact headerless ROM expected by this cartridge's generated code.
+    const char *external_rom;
+    const char *external_rom_sha256;
 } SnesDsGame;
 
 // Runs the game; never returns on hardware.

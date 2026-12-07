@@ -15,8 +15,14 @@ cmake --build build-nds --target nds-stock-us
 ```
 
 The cartridge is `build-nds/nds/ActRaiserDS.nds`. The build generates the banks,
-links the ARM9 and ARM7 programs, and packages the ROM and overlays into NitroFS.
-Generated code, the ROM, saves and replay packs stay in the local build.
+links the ARM9 and ARM7 programs, and packages the code overlays into NitroFS.
+The input ROM is needed at build time to generate the code. The default
+cartridge reads the matching headerless retail US ROM from
+`fat:/actraiser.sfc` at runtime. Put `actraiser.sfc` at the root of a
+DLDI-enabled flashcart's SD card, or in the emulator's DLDI SD folder.
+
+Set `-DAR_NDS_EMBED_ROM=ON` for a local test cartridge that bundles
+`nitro:/rom.sfc`. The loader checks for this fixture before opening DLDI.
 
 The build uses the shared [snesds package](snesds/) included at
 `platforms/nds/snesds`. A checkout of ActRaiserRecomp includes both shared
@@ -32,8 +38,9 @@ on a flashcart or emulator that supports it.
   replay input, presentation, SPC policy, overlay entry dispatch, and optional
   SRAM persistence.
 - `stock/pages.json` groups cold ActRaiser functions for the stock cache.
-- `runtime-sources.txt` selects the portable runtime translation units for
-  this port. `../../cmake/StockUsCoreSources.txt` selects the reusable game core.
+- `snesds/runtime-sources.txt` selects the portable runtime translation units
+  shared by both DS ports. `../../cmake/StockUsCoreSources.txt` selects the
+  reusable game core.
 - `snesds/` supplies video, audio, ROM paging, overlay loading, the page
   linker, and cartridge packaging. Other games can point `SNESDS_ROOT`
   at this directory.
@@ -58,5 +65,8 @@ Fixtures are directories named for the route, with `replay.rec` and an
 optional `save.srm`. The two action checkpoints share the `action` fixture.
 The `menu-end` checkpoint is a passive boot and needs no recording.
 The reference directory stores `wram.bin` and `top.png` per checkpoint.
-The checker fixes the emulator to 4 MiB and interpreter mode, requires an exact
-frame, compares WRAM and top-screen pixels, and reports page-load counts.
+For the default ROM-free cartridge, pass `--external-rom /path/to/actraiser.sfc`
+and use a runner with `--sd-folder` support. For an embedded-ROM build the
+checker uses its NitroFS fixture. The checker fixes the emulator to 4 MiB
+and interpreter mode, requires an exact frame, compares WRAM and top-screen
+pixels, and reports page-load counts.

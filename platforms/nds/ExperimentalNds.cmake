@@ -6,7 +6,12 @@ set(AR_NDS_JOBS 8 CACHE STRING "Parallel workers for the NDS build")
 option(AR_NDS_REPLAY_CHECKPOINTS "Include instrumentation for interpreter replays" OFF)
 option(AR_NDS_FAT_SAVES "Enable experimental flashcart SRAM persistence" OFF)
 
+option(AR_NDS_EMBED_ROM "Bundle the input ROM in NitroFS for local testing" OFF)
+
 set(nds_options)
+if(AR_NDS_EMBED_ROM)
+    list(APPEND nds_options --embed-rom)
+endif()
 if(AR_NDS_SNESDS_ROOT)
     list(APPEND nds_options --snesds "${AR_NDS_SNESDS_ROOT}")
 endif()
