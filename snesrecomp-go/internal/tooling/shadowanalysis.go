@@ -3252,8 +3252,12 @@ func writeShadowText(output io.Writer, report ShadowReport, verbose bool) {
 			}
 		}
 		for _, obligation := range report.EntryAblation.HLEObligations {
-			fmt.Fprintf(output, "[HLE-OBLIGATION] %s directive=%s function=%s predicate=%s explicit_func=%t\n",
-				shadowAddress(obligation.PC), obligation.Directive, shadowStringOrNone(obligation.Function), shadowStringOrNone(obligation.Predicate), obligation.AuthoredEntry)
+			mode := ""
+			if obligation.SourceAware {
+				mode = " source_aware=true"
+			}
+			fmt.Fprintf(output, "[HLE-OBLIGATION] %s directive=%s function=%s predicate=%s explicit_func=%t%s\n",
+				shadowAddress(obligation.PC), obligation.Directive, shadowStringOrNone(obligation.Function), shadowStringOrNone(obligation.Predicate), obligation.AuthoredEntry, mode)
 		}
 	} else {
 		fmt.Fprintln(output, "use --verbose for authored-only/automatic facts, deduplicated callers, and decode issues; --format json emits the complete report")

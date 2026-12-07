@@ -342,7 +342,11 @@ func entryHLEObligations(cfg *config.Config, pc uint16) []string {
 		result = append(result, "hle_func:"+name)
 	}
 	if conditional := cfg.HLEFunctionsIf[pc]; conditional.Function != "" {
-		result = append(result, "hle_func_if:"+conditional.Function+":"+conditional.Predicate)
+		obligation := "hle_func_if:" + conditional.Function + ":" + conditional.Predicate
+		if conditional.SourceAware {
+			obligation += ":source"
+		}
+		result = append(result, obligation)
 	}
 	for _, candidate := range cfg.HLESPCUpload {
 		if candidate == pc {

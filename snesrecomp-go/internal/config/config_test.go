@@ -1,6 +1,7 @@
 package config
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"strings"
@@ -76,5 +77,135 @@ func TestIndirectDispatchRejectsContradictoryTransferAndReturn(t *testing.T) {
 	_, err := Load(path)
 	if err == nil || !strings.Contains(err.Error(), "transfer:tail cannot have ret:<pc>") {
 		t.Fatalf("Load error = %v, want contradictory transfer/return diagnostic", err)
+	}
+}
+
+func TestConditionalHLESourceQualifier(t *testing.T) {
+	for _, tc := range []struct {
+		name, suffix    string
+		source, invalid bool
+	}{
+		{"ordinary", "", false, false},
+		{"compiled source", " source", true, false},
+		{"unknown qualifier", " live", false, true},
+		{"duplicate qualifier", " source source", false, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			path := filepath.Join(t.TempDir(), "bank00.cfg")
+			if err := os.WriteFile(path, []byte("bank = 00\nhle_func_if 8123 Hook Admit"+tc.suffix+"\n"), 0600); err != nil {
+				t.Fatal(err)
+			}
+			cfg, err := Load(path)
+			if tc.invalid {
+				if err == nil {
+					t.Fatal("accepted malformed qualifier")
+				}
+				return
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			if cfg.HLEFunctionsIf[0x8123].SourceAware != tc.source {
+				t.Fatal(cfg.HLEFunctionsIf)
+			}
+			data, err := json.Marshal(cfg)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if strings.Contains(string(data), `"source_aware"`) != tc.source {
+				t.Fatal(string(data))
+			}
+			var round Config
+			if err := json.Unmarshal(data, &round); err != nil {
+				t.Fatal(err)
+			}
+			if round.HLEFunctionsIf[0x8123] != cfg.HLEFunctionsIf[0x8123] {
+				t.Fatal("lost source mode in JSON round trip")
+			}
+		})
+	}
+}
+
+// family=<name> is valid only as the last field after source, once, with a
+// lower-case C-like name; every other spelling names its line.
+func TestConditionalHLEFamilyQualifier(t *testing.T) {
+	for _, tc := range []struct {
+		name, suffix, family string
+		invalid              bool
+	}{
+		{"family after source", " source family=game_random", "game_random", false},
+		{"digits and underscore", " source family=f2_x", "f2_x", false},
+		{"family without source", " family=game_random", "", true},
+		{"family before source", " family=game_random source", "", true},
+		{"repeated family", " source family=a family=a", "", true},
+		{"empty name", " source family=", "", true},
+		{"upper-case name", " source family=GameRandom", "", true},
+		{"leading digit", " source family=2random", "", true},
+		{"leading underscore", " source family=_random", "", true},
+		{"hyphen", " source family=game-random", "", true},
+		{"other key", " source group=game_random", "", true},
+		{"bare family", " source family", "", true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			path := filepath.Join(t.TempDir(), "bank00.cfg")
+			if err := os.WriteFile(path, []byte("bank = 00\nhle_func_if 8123 Hook Admit"+tc.suffix+"\n"), 0600); err != nil {
+				t.Fatal(err)
+			}
+			cfg, err := Load(path)
+			if tc.invalid {
+				if err == nil {
+					t.Fatalf("accepted %q: %#v", tc.suffix, cfg.HLEFunctionsIf)
+				}
+				if !strings.Contains(err.Error(), path+":2:") {
+					t.Fatalf("error does not name the line: %v", err)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			got := cfg.HLEFunctionsIf[0x8123]
+			want := HLEFunctionIf{Function: "Hook", Predicate: "Admit", SourceAware: true, Family: tc.family}
+			if got != want {
+				t.Fatalf("got %#v, want %#v", got, want)
+			}
+			data, err := json.Marshal(cfg)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !strings.Contains(string(data), `"family":"`+tc.family+`"`) {
+				t.Fatal(string(data))
+			}
+			var round Config
+			if err := json.Unmarshal(data, &round); err != nil {
+				t.Fatal(err)
+			}
+			if round.HLEFunctionsIf[0x8123] != got {
+				t.Fatal("lost family in JSON round trip")
+			}
+		})
+	}
+	if got := NativeFamilyMacro("game_random"); got != "SNESRECOMP_NATIVE_FAMILY_GAME_RANDOM" {
+		t.Fatal(got)
+	}
+}
+
+// A cfg without families marshals exactly as before the qualifier existed.
+func TestConditionalHLEWithoutFamilyKeepsJSON(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "bank00.cfg")
+	if err := os.WriteFile(path, []byte("bank = 00\nhle_func_if 8123 Hook Admit source\nhle_func_if 8200 Plain Gate\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	cfg, err := Load(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	data, err := json.Marshal(cfg.HLEFunctionsIf)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := `{"33059":{"function":"Hook","predicate":"Admit","source_aware":true},"33280":{"function":"Plain","predicate":"Gate"}}`
+	if string(data) != want {
+		t.Fatalf("JSON changed:\n got %s\nwant %s", data, want)
 	}
 }

@@ -5,6 +5,7 @@ import (
 	"bufio"
 	"fmt"
 	"os"
+	"regexp"
 	"strconv"
 	"strings"
 	"unicode"
@@ -75,6 +76,21 @@ type RTSDispatch struct {
 type HLEFunctionIf struct {
 	Function  string `json:"function"`
 	Predicate string `json:"predicate"`
+	// SourceAware passes immutable compiled entry facts to both hook functions.
+	SourceAware bool `json:"source_aware,omitempty"`
+	// Family names the native family this entry belongs to (`family=<name>`
+	// after `source`). Every compiled width then also carries an
+	// unconditional-hook shim that the C macro NativeFamilyMacro(Family)
+	// selects at compile time instead of the guard and decoded body.
+	Family string `json:"family,omitempty"`
+}
+
+var familyNameRE = regexp.MustCompile(`^[a-z][a-z0-9_]*$`)
+
+// NativeFamilyMacro is the game-agnostic C macro that compiles a family's
+// decoded bodies out of every one of its generated wrappers.
+func NativeFamilyMacro(family string) string {
+	return "SNESRECOMP_NATIVE_FAMILY_" + strings.ToUpper(family)
 }
 
 type Config struct {
@@ -179,8 +195,22 @@ func Load(path string) (*Config, error) {
 				cfg.HLEDispatch[uint16(pc)] = fields[2]
 			}
 		case "hle_func_if":
-			if len(fields) != 4 {
-				return nil, fail("hle_func_if needs <pc> <c_function_name> <c_predicate_name>")
+			if len(fields) < 4 || len(fields) > 6 {
+				return nil, fail("hle_func_if needs <pc> <c_function_name> <c_predicate_name> [source [family=<name>]]")
+			}
+			if len(fields) >= 5 && fields[4] != "source" {
+				return nil, fail("hle_func_if unknown qualifier %q, want source", fields[4])
+			}
+			family := ""
+			if len(fields) == 6 {
+				name, found := strings.CutPrefix(fields[5], "family=")
+				if !found {
+					return nil, fail("hle_func_if unknown qualifier %q after source, want family=<name>", fields[5])
+				}
+				if !familyNameRE.MatchString(name) {
+					return nil, fail("hle_func_if family name %q must match %s", name, familyNameRE)
+				}
+				family = name
 			}
 			pc, parseErr := parseHex(fields[1], 16)
 			if parseErr != nil {
@@ -190,7 +220,8 @@ func Load(path string) (*Config, error) {
 				return nil, fail("hle_func_if requires valid C identifiers, got %q and %q", fields[2], fields[3])
 			}
 			cfg.HLEFunctionsIf[uint16(pc)] = HLEFunctionIf{
-				Function: fields[2], Predicate: fields[3],
+				Function: fields[2], Predicate: fields[3], SourceAware: len(fields) >= 5,
+				Family: family,
 			}
 		case "force_variant_at":
 			if len(fields) != 4 {

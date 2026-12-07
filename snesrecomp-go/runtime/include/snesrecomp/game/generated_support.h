@@ -7,6 +7,15 @@
 extern "C" {
 #endif
 
+/** Immutable facts passed by value from a compiled wrapper to its HLE hooks.
+ * entry_pc24 is the original bank-qualified byte address. compiled_m/compiled_x
+ * are 65816 mode bits: zero selects 16 bits, one selects 8 bits. These facts are
+ * independent of live CPU widths/PC and are never saved CPU state. */
+typedef struct RecompCompiledEntry {
+  uint32 entry_pc24;
+  uint8 compiled_m, compiled_x;
+} RecompCompiledEntry;
+
 uint8 *SnesRomPtr(uint32 address);
 void SnesEnterNativeMode(void);
 uint8 *IndirPtrDB(uint8 direct_page_address, uint16 offset);

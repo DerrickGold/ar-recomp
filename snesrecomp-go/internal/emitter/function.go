@@ -274,6 +274,9 @@ func EmitFunction(image rom.Image, bank byte, start uint16, entryM, entryX uint8
 		(options.HLESPCUpload || options.HLEFunction != "") {
 		return nil, fmt.Errorf("%s cannot share a resumable region with an unconditional HLE entry", name)
 	}
+	if err := checkNativeFamilyWrapper(name, entryPC, options); err != nil {
+		return nil, err
+	}
 	if options.HLESPCUpload {
 		return &FunctionResult{Source: emitSPCStub(name, baseName, entryPC)}, nil
 	}
@@ -675,9 +678,13 @@ func EmitFunction(image rom.Image, bank byte, start uint16, entryM, entryX uint8
 	default:
 		source := emitFunctionEntry(name, entryPC, entryM, entryX, options, result.GarbageBRK, true)
 		source = append(source, decodedBody...)
-		source = append(source, "  RecompStackPop();", "  return RECOMP_RETURN_NORMAL;", "}")
+		source = append(source, "  RecompStackPop();", "  return RECOMP_RETURN_NORMAL;")
+		if options.HLEFunctionIf.Family != "" {
+			source = append(source, familyShimClose)
+		}
+		source = append(source, "}")
 		result.Source = strings.Join(source, "\n") + "\n"
-		if options.ShareReturnBlocks && options.HLEFunction == "" {
+		if options.ShareReturnBlocks && options.HLEFunction == "" && options.HLEFunctionIf.Family == "" {
 			result.collectReturnBlocks(name, order, controlFlow, blockLines)
 		}
 	}
@@ -741,17 +748,67 @@ func emitFunctionEntry(name string, entryPC uint32, entryM, entryX uint8, option
 		)
 	}
 	if options.HLEFunctionIf.Function != "" {
+		parameters, arguments := "CpuState *cpu", "cpu"
+		if options.HLEFunctionIf.SourceAware {
+			source = append(source, fmt.Sprintf("  const RecompCompiledEntry _compiled_entry = {0x%06Xu, %d, %d};", entryPC, entryM&1, entryX&1))
+			parameters += ", RecompCompiledEntry source"
+			arguments += ", _compiled_entry"
+		}
 		source = append(source,
-			fmt.Sprintf("  extern RecompReturn %s(CpuState *cpu);", options.HLEFunctionIf.Function),
-			fmt.Sprintf("  extern bool %s(CpuState *cpu);", options.HLEFunctionIf.Predicate),
-			fmt.Sprintf("  if (%s(cpu)) {", options.HLEFunctionIf.Predicate),
-			fmt.Sprintf("    RecompReturn _r = %s(cpu);", options.HLEFunctionIf.Function),
+			fmt.Sprintf("  extern RecompReturn %s(%s);", options.HLEFunctionIf.Function, parameters),
+			fmt.Sprintf("  extern bool %s(%s);", options.HLEFunctionIf.Predicate, parameters),
+		)
+		if options.HLEFunctionIf.Family != "" {
+			source = append(source, familyShimOpen(options.HLEFunctionIf, arguments)...)
+		}
+		source = append(source,
+			fmt.Sprintf("  if (%s(%s)) {", options.HLEFunctionIf.Predicate, arguments),
+			fmt.Sprintf("    RecompReturn _r = %s(%s);", options.HLEFunctionIf.Function, arguments),
 			"    RecompStackPop();",
 			"    return cpu_finish_hle_return(cpu, _r, _entry_s, _hrv);",
 			"  }",
 		)
 	}
 	return source
+}
+
+// familyShimOpen is the native-family split that EmitFunction inserts between
+// the hook declarations and the guard of a family wrapper. With the family's
+// macro set the wrapper calls its hook unconditionally and returns through the
+// admitted path's own epilogue; otherwise the guard and decoded body follow
+// unchanged up to the matching familyShimClose before the closing brace.
+func familyShimOpen(hook config.HLEFunctionIf, arguments string) []string {
+	return []string{
+		"#if " + config.NativeFamilyMacro(hook.Family),
+		fmt.Sprintf("  RecompReturn _r = %s(%s);", hook.Function, arguments),
+		"  RecompStackPop();",
+		"  return cpu_finish_hle_return(cpu, _r, _entry_s, _hrv);",
+		"#else",
+	}
+}
+
+const familyShimClose = "#endif"
+
+// checkNativeFamilyWrapper refuses a family entry whose decoded body would not
+// be emitted entirely inside its own wrapper: the macro compiles out only the
+// wrapper's #else branch, so code in a shared region helper (owned or entered)
+// or a replaced stub would survive or vanish without the split.
+func checkNativeFamilyWrapper(name string, entryPC uint32, options FunctionOptions) error {
+	family := options.HLEFunctionIf.Family
+	if family == "" {
+		return nil
+	}
+	switch {
+	case !options.HLEFunctionIf.SourceAware:
+		return fmt.Errorf("%s native family %q at $%06X requires a source-aware hook", name, family, entryPC)
+	case options.HLEFunction != "" || options.HLESPCUpload:
+		return fmt.Errorf("%s native family %q at $%06X is also an unconditional HLE entry", name, family, entryPC)
+	case options.RegionBody != nil:
+		return fmt.Errorf("%s native family %q at $%06X owns resumable-region body code emitted outside its wrapper", name, family, entryPC)
+	case options.RegionWrapper != nil:
+		return fmt.Errorf("%s native family %q at $%06X enters resumable-region body code emitted outside its wrapper (owner $%04X)", name, family, entryPC, options.RegionWrapper.OwnerPC)
+	}
+	return nil
 }
 
 // EmitColdRegionEntry exposes an already emitted internal block. No decode,

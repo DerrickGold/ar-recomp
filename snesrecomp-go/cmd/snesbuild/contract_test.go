@@ -37,6 +37,31 @@ func TestCollectHleObligationsUsesCfgGrammar(t *testing.T) {
 	}
 }
 
+// A family keeps both obligations (the predicate is owed by the build without
+// the family macro) and records the family in each directive.
+func TestCollectHleObligationsRecordsNativeFamily(t *testing.T) {
+	directory := t.TempDir()
+	contents := "bank = 00\n" +
+		"hle_func_if 84C0 FamilyStep FamilyAdmit source family=game_random\n" +
+		"hle_func_if 8500 PlainHook PlainAdmit source\n"
+	if err := os.WriteFile(filepath.Join(directory, "bank00.cfg"), []byte(contents), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	got, err := collectHleObligations(directory)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []contractObligation{
+		{symbol: "FamilyAdmit", directive: "hle_func_if family=game_random predicate", source: "bank00.cfg"},
+		{symbol: "FamilyStep", directive: "hle_func_if family=game_random", source: "bank00.cfg"},
+		{symbol: "PlainAdmit", directive: "hle_func_if predicate", source: "bank00.cfg"},
+		{symbol: "PlainHook", directive: "hle_func_if", source: "bank00.cfg"},
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("obligations = %#v, want %#v", got, want)
+	}
+}
+
 func TestCollectRequiredRunnerSymbolsReadsMarkedHeader(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "required_symbols.h")
 	contents := `

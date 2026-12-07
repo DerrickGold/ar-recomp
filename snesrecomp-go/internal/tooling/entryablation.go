@@ -73,6 +73,7 @@ type ShadowEntryHLEObligation struct {
 	Function      string `json:"function,omitempty"`
 	Predicate     string `json:"predicate,omitempty"`
 	AuthoredEntry bool   `json:"authored_entry"`
+	SourceAware   bool   `json:"source_aware,omitempty"`
 }
 
 type ShadowEntryAblationReport struct {
@@ -501,7 +502,11 @@ func shadowEntryHLEObligations(cfg *config.Config, pc uint16) []string {
 		result = append(result, "hle_func:"+name)
 	}
 	if conditional := cfg.HLEFunctionsIf[pc]; conditional.Function != "" {
-		result = append(result, "hle_func_if:"+conditional.Function+":"+conditional.Predicate)
+		obligation := "hle_func_if:" + conditional.Function + ":" + conditional.Predicate
+		if conditional.SourceAware {
+			obligation += ":source"
+		}
+		result = append(result, obligation)
 	}
 	for _, candidate := range cfg.HLESPCUpload {
 		if candidate == pc {
@@ -546,21 +551,21 @@ func shadowCollectEntryHLEObligations(banks []shadowBank) []ShadowEntryHLEObliga
 		for _, entry := range bank.Config.Entries {
 			authored[entry.Start] = struct{}{}
 		}
-		appendObligation := func(pc uint16, directive, function, predicate string) {
+		appendObligation := func(pc uint16, directive, function, predicate string, sourceAware bool) {
 			_, hasEntry := authored[pc]
 			result = append(result, ShadowEntryHLEObligation{
 				PC: decoder.Address24(bank.ID, pc), Directive: directive,
-				Function: function, Predicate: predicate, AuthoredEntry: hasEntry,
+				Function: function, Predicate: predicate, AuthoredEntry: hasEntry, SourceAware: sourceAware,
 			})
 		}
 		for pc, function := range bank.Config.HLEFunctions {
-			appendObligation(pc, "hle_func", function, "")
+			appendObligation(pc, "hle_func", function, "", false)
 		}
 		for pc, conditional := range bank.Config.HLEFunctionsIf {
-			appendObligation(pc, "hle_func_if", conditional.Function, conditional.Predicate)
+			appendObligation(pc, "hle_func_if", conditional.Function, conditional.Predicate, conditional.SourceAware)
 		}
 		for _, pc := range bank.Config.HLESPCUpload {
-			appendObligation(pc, "hle_spc_upload", "", "")
+			appendObligation(pc, "hle_spc_upload", "", "", false)
 		}
 	}
 	sort.Slice(result, func(i, j int) bool {

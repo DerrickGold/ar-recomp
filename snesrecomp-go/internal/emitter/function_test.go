@@ -1,6 +1,7 @@
 package emitter
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 
@@ -357,5 +358,106 @@ func TestCrossBankLongJumpUsesPostPLPLiveWidths(t *testing.T) {
 		Address: 0x018000, M: 0, X: 0,
 	}]; !found {
 		t.Fatalf("post-PLP JML demand = %+v", context.Demands)
+	}
+}
+
+func TestConditionalHLESourceUsesCompiledEntryFacts(t *testing.T) {
+	for m := uint8(0); m < 2; m++ {
+		for x := uint8(0); x < 2; x++ {
+			options := FunctionOptions{
+				HLEFunctionIf: config.HLEFunctionIf{
+					Function: "Hook", Predicate: "Admit", SourceAware: true,
+				},
+			}
+			lines := emitFunctionEntry("NamedAlias", 0x018123, m, x, options, nil, true)
+			source := strings.Join(lines, "\n")
+			for _, fragment := range []string{
+				fmt.Sprintf("const RecompCompiledEntry _compiled_entry = {0x018123u, %d, %d};", m, x),
+				"extern RecompReturn Hook(CpuState *cpu, RecompCompiledEntry source);",
+				"extern bool Admit(CpuState *cpu, RecompCompiledEntry source);",
+				"if (Admit(cpu, _compiled_entry))",
+				"RecompReturn _r = Hook(cpu, _compiled_entry);",
+			} {
+				if !strings.Contains(source, fragment) {
+					t.Fatalf("missing %q in %s", fragment, source)
+				}
+			}
+			if strings.Index(source, "g_cpu_entry_s[") > strings.Index(source, "_compiled_entry =") {
+				t.Fatal("source hook precedes original return capture")
+			}
+		}
+	}
+}
+
+// A family wrapper is the ordinary source-aware wrapper plus exactly the
+// #if shim after the hook declarations and the #endif before the closing
+// brace; every other byte, including the signature line, is unchanged.
+func TestNativeFamilySplitInsertsOnlyTheShim(t *testing.T) {
+	// LDA $00; BEQ +1; NOP; RTS decodes alike at every width into three
+	// blocks, so the #endif must follow the last one, not an earlier block.
+	image := make(rom.Image, 0x8000)
+	copy(image, []byte{0xA5, 0x00, 0xF0, 0x01, 0xEA, 0x60})
+	hook := config.HLEFunctionIf{Function: "Hook", Predicate: "Admit", SourceAware: true}
+	shim := "#if SNESRECOMP_NATIVE_FAMILY_GAME_RANDOM\n" +
+		"  RecompReturn _r = Hook(cpu, _compiled_entry);\n" +
+		"  RecompStackPop();\n" +
+		"  return cpu_finish_hle_return(cpu, _r, _entry_s, _hrv);\n" +
+		"#else\n"
+	const declaration = "  extern bool Admit(CpuState *cpu, RecompCompiledEntry source);\n"
+	const tail = "  RecompStackPop();\n  return RECOMP_RETURN_NORMAL;\n}\n"
+	for m := uint8(0); m < 2; m++ {
+		for x := uint8(0); x < 2; x++ {
+			base, err := EmitFunction(image, 0, 0x8000, m, x, FunctionOptions{HLEFunctionIf: hook})
+			if err != nil {
+				t.Fatal(err)
+			}
+			familyHook := hook
+			familyHook.Family = "game_random"
+			family, err := EmitFunction(image, 0, 0x8000, m, x, FunctionOptions{HLEFunctionIf: familyHook})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if strings.Count(base.Source, declaration) != 1 || !strings.HasSuffix(base.Source, tail) {
+				t.Fatalf("fixture shape changed:\n%s", base.Source)
+			}
+			want := strings.Replace(base.Source, declaration, declaration+shim, 1)
+			want = strings.TrimSuffix(want, "}\n") + "#endif\n}\n"
+			if family.Source != want {
+				t.Fatalf("M%dX%d family split differs from the base plus the shim:\n--- got\n%s--- want\n%s", m, x, family.Source, want)
+			}
+			last := strings.LastIndex(family.Source, "cpu_trace_block(cpu, 0x")
+			if last < 0 || strings.Index(family.Source, "#endif") < last || strings.Count(family.Source, "cpu_trace_block(") != 3 {
+				t.Fatalf("decoded body is not wholly inside the #else branch:\n%s", family.Source)
+			}
+			signature := fmt.Sprintf("RecompReturn bank_00_8000_M%dX%d(CpuState *cpu) {\n", m, x)
+			if !strings.HasPrefix(family.Source, signature) {
+				t.Fatalf("signature line changed:\n%s", family.Source)
+			}
+		}
+	}
+}
+
+// Decision 6: a family entry whose body code would be emitted outside its own
+// wrapper is an error naming the entry, never a partial split.
+func TestNativeFamilyRefusesBodyOutsideItsWrapper(t *testing.T) {
+	image := make(rom.Image, 0x8000)
+	copy(image, []byte{0xA9, 0x05, 0x60})
+	hook := config.HLEFunctionIf{Function: "Hook", Predicate: "Admit", SourceAware: true, Family: "game_random"}
+	for _, tc := range []struct {
+		name    string
+		options FunctionOptions
+		want    string
+	}{
+		{"region body", FunctionOptions{HLEFunctionIf: hook, RegionBody: &RegionBodyOptions{HelperName: "Region", OwnerPC: 0x8000}}, "owns resumable-region body code"},
+		{"region wrapper", FunctionOptions{HLEFunctionIf: hook, RegionWrapper: &RegionWrapperOptions{HelperName: "Region", OwnerPC: 0x8100, Selector: 1}}, "enters resumable-region body code"},
+		{"replaced stub", FunctionOptions{HLEFunctionIf: hook, HLEFunction: "Replaced"}, "unconditional HLE entry"},
+		{"without source", FunctionOptions{HLEFunctionIf: config.HLEFunctionIf{Function: "Hook", Predicate: "Admit", Family: "game_random"}}, "requires a source-aware hook"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			_, err := EmitFunction(image, 0, 0x8000, 1, 1, tc.options)
+			if err == nil || !strings.Contains(err.Error(), tc.want) || !strings.Contains(err.Error(), "$008000") {
+				t.Fatalf("error = %v, want %q naming $008000", err, tc.want)
+			}
+		})
 	}
 }

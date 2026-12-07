@@ -69,8 +69,15 @@ func collectHleObligations(configDir string) ([]contractObligation, error) {
 			appendObligation(symbol, "hle_func", entry.Name())
 		}
 		for _, conditional := range cfg.HLEFunctionsIf {
-			appendObligation(conditional.Function, "hle_func_if", entry.Name())
-			appendObligation(conditional.Predicate, "hle_func_if predicate",
+			// A family's hook and predicate are owed as before: the hook by
+			// both builds, the predicate by the build without the family
+			// macro. The directive records the family so a report names it.
+			directive := "hle_func_if"
+			if conditional.Family != "" {
+				directive += " family=" + conditional.Family
+			}
+			appendObligation(conditional.Function, directive, entry.Name())
+			appendObligation(conditional.Predicate, directive+" predicate",
 				entry.Name())
 		}
 		for _, symbol := range cfg.HLEDispatch {

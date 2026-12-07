@@ -1,6 +1,7 @@
 package regen
 
 import (
+	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -146,7 +147,226 @@ func (repo *repository) writeOutputs(options Options, results map[byte][]*emitte
 			return
 		}
 	}
+
+	// Refresh the manifest from all bank configs even in a partial run.
+	// Preserve the output file set for projects that use no native families.
+	sidecar, sidecarErr := nativeFamiliesSource(options.OutputDir, repo.banks)
+	if sidecarErr != nil {
+		err = sidecarErr
+		return
+	}
+	sidecarPath := filepath.Join(options.OutputDir, nativeFamiliesFile)
+	if sidecar == "" {
+		if removeErr := os.Remove(sidecarPath); removeErr != nil && !os.IsNotExist(removeErr) {
+			err = removeErr
+		}
+		return
+	}
+	wrote, writeErr := writeIfChanged(sidecarPath, sidecar)
+	if writeErr != nil {
+		err = writeErr
+		return
+	}
+	if wrote {
+		changed++
+	}
+	files++
 	return
+}
+
+// nativeFamiliesFile maps each `family=` qualifier to the generated wrappers
+// its macro compiles out; build checks read it instead of parsing cfgs or C.
+const nativeFamiliesFile = "native_families.json"
+
+type nativeFamiliesSidecar struct {
+	Schema   int                     `json:"schema"`
+	Families map[string]nativeFamily `json:"families"`
+}
+
+type nativeFamily struct {
+	Macro   string              `json:"macro"`
+	Entries []nativeFamilyEntry `json:"entries"`
+}
+
+type nativeFamilyEntry struct {
+	PC24      uint32   `json:"pc24"`
+	Function  string   `json:"function"`
+	Predicate string   `json:"predicate"`
+	Wrappers  []string `json:"wrappers"`
+	TU        string   `json:"tu"`
+	BlockPCs  []uint32 `json:"block_pcs"`
+}
+
+// generatedDefinition is one top-level C definition in a generated unit.
+type generatedDefinition struct {
+	name, unit string
+	blocks     map[uint32]struct{}
+	lines      map[string]struct{}
+}
+
+var (
+	definitionStartRE = regexp.MustCompile(`^[A-Za-z_][^;]*?\b([A-Za-z_]\w*)\(.*\) \{$`)
+	traceBlockRE      = regexp.MustCompile(`cpu_trace_block\(cpu, 0x([0-9A-Fa-f]+)\)`)
+)
+
+// nativeFamiliesSource builds the sidecar. It fails, naming the entry, when a
+// family wrapper lacks its split or another definition traces one of the
+// family's blocks: that body code would survive the family macro.
+func nativeFamiliesSource(outputDir string, banks []*bankState) (string, error) {
+	sidecar := nativeFamiliesSidecar{Schema: 1, Families: map[string]nativeFamily{}}
+	type member struct {
+		bank  *bankState
+		pc    uint16
+		hook  config.HLEFunctionIf
+		bases map[string]struct{}
+	}
+	var members []member
+	for _, bank := range banks {
+		for pc, hook := range bank.Config.HLEFunctionsIf {
+			if hook.Family == "" {
+				continue
+			}
+			bases := map[string]struct{}{fmt.Sprintf("bank_%02X_%04X", bank.ID, pc): {}}
+			for _, entry := range bank.Config.Entries {
+				if entry.Start == pc && entry.Name != "" {
+					bases[entry.Name] = struct{}{}
+				}
+			}
+			members = append(members, member{bank: bank, pc: pc, hook: hook, bases: bases})
+		}
+	}
+	if len(members) == 0 {
+		return "", nil
+	}
+	definitions, err := scanGeneratedDefinitions(outputDir)
+	if err != nil {
+		return "", err
+	}
+	for _, item := range members {
+		pc24 := uint32(item.bank.ID)<<16 | uint32(item.pc)
+		macro := config.NativeFamilyMacro(item.hook.Family)
+		entry := nativeFamilyEntry{PC24: pc24, Function: item.hook.Function, Predicate: item.hook.Predicate,
+			Wrappers: []string{}, BlockPCs: []uint32{}}
+		own := make(map[*generatedDefinition]struct{})
+		blocks := make(map[uint32]struct{})
+		for _, definition := range definitions {
+			if _, found := item.bases[variantSuffixRE.ReplaceAllString(definition.name, "")]; !found ||
+				!variantSuffixRE.MatchString(definition.name) {
+				continue
+			}
+			if _, split := definition.lines["#if "+macro]; !split {
+				return "", fmt.Errorf("native family %q entry $%06X: wrapper %s in %s has no %s split; its body code is emitted outside the wrapper",
+					item.hook.Family, pc24, definition.name, definition.unit, macro)
+			}
+			if entry.TU != "" && entry.TU != definition.unit {
+				return "", fmt.Errorf("native family %q entry $%06X: wrappers split across %s and %s",
+					item.hook.Family, pc24, entry.TU, definition.unit)
+			}
+			entry.TU = definition.unit
+			entry.Wrappers = append(entry.Wrappers, definition.name)
+			own[definition] = struct{}{}
+			for pc := range definition.blocks {
+				blocks[pc] = struct{}{}
+			}
+		}
+		if len(entry.Wrappers) == 0 {
+			return "", fmt.Errorf("native family %q entry $%06X: no generated wrapper in %s",
+				item.hook.Family, pc24, outputDir)
+		}
+		for _, definition := range definitions {
+			if _, mine := own[definition]; mine {
+				continue
+			}
+			for pc := range definition.blocks {
+				if _, shared := blocks[pc]; shared {
+					return "", fmt.Errorf("native family %q entry $%06X: block $%06X is also emitted by %s in %s, outside the family's wrappers",
+						item.hook.Family, pc24, pc, definition.name, definition.unit)
+				}
+			}
+		}
+		for pc := range blocks {
+			entry.BlockPCs = append(entry.BlockPCs, pc)
+		}
+		sort.Strings(entry.Wrappers)
+		sort.Slice(entry.BlockPCs, func(i, j int) bool { return entry.BlockPCs[i] < entry.BlockPCs[j] })
+		family := sidecar.Families[item.hook.Family]
+		family.Macro = macro
+		family.Entries = append(family.Entries, entry)
+		sidecar.Families[item.hook.Family] = family
+	}
+	for name, family := range sidecar.Families {
+		sort.Slice(family.Entries, func(i, j int) bool { return family.Entries[i].PC24 < family.Entries[j].PC24 })
+		sidecar.Families[name] = family
+	}
+	data, err := json.MarshalIndent(sidecar, "", "  ")
+	if err != nil {
+		return "", err
+	}
+	return string(data) + "\n", nil
+}
+
+// scanGeneratedDefinitions reads every generated unit in outputDir. Generated
+// definitions open on an unindented line ending in "{" and close on a line
+// that is exactly "}".
+func scanGeneratedDefinitions(outputDir string) ([]*generatedDefinition, error) {
+	paths, err := filepath.Glob(filepath.Join(outputDir, "*_v2.c"))
+	if err != nil {
+		return nil, err
+	}
+	sort.Strings(paths)
+	var definitions []*generatedDefinition
+	for _, path := range paths {
+		data, readErr := os.ReadFile(path)
+		if readErr != nil {
+			return nil, readErr
+		}
+		unit := filepath.Base(path)
+		// Trace blocks outside any recognised definition still count as
+		// another owner's code, so the family check cannot miss them.
+		outside := &generatedDefinition{name: "(outside any definition)", unit: unit,
+			blocks: map[uint32]struct{}{}, lines: map[string]struct{}{}}
+		definitions = append(definitions, outside)
+		var current *generatedDefinition
+		for _, line := range strings.Split(string(data), "\n") {
+			if current == nil {
+				if match := definitionStartRE.FindStringSubmatch(line); match != nil {
+					current = &generatedDefinition{name: match[1], unit: unit,
+						blocks: map[uint32]struct{}{}, lines: map[string]struct{}{}}
+					continue
+				}
+				if err := collectTraceBlocks(path, line, outside); err != nil {
+					return nil, err
+				}
+				continue
+			}
+			if line == "}" {
+				definitions = append(definitions, current)
+				current = nil
+				continue
+			}
+			if strings.HasPrefix(line, "#") {
+				current.lines[line] = struct{}{}
+			}
+			if err := collectTraceBlocks(path, line, current); err != nil {
+				return nil, err
+			}
+		}
+		if current != nil {
+			return nil, fmt.Errorf("%s: definition %s is not closed", path, current.name)
+		}
+	}
+	return definitions, nil
+}
+
+func collectTraceBlocks(path, line string, definition *generatedDefinition) error {
+	for _, match := range traceBlockRE.FindAllStringSubmatch(line, -1) {
+		var pc uint64
+		if _, err := fmt.Sscanf(match[1], "%x", &pc); err != nil {
+			return fmt.Errorf("%s: trace block %q: %w", path, match[1], err)
+		}
+		definition.blocks[uint32(pc)] = struct{}{}
+	}
+	return nil
 }
 
 // generatedSymbols is the declaration table for every generated symbol a unit

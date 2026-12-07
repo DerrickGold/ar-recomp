@@ -120,12 +120,69 @@ then verify each shape before adding it.
 
 Replaces the function at a 16-bit PC with a project-provided C function.
 
-### `hle_func_if PC C_FUNCTION C_PREDICATE`
+### `hle_func_if PC C_FUNCTION C_PREDICATE [source [family=NAME]]`
 
 Calls the project-provided C function only when the predicate returns true for
 the live `CpuState`; otherwise the decoded native body executes. The predicate
 must not mutate CPU or emulated state. Use this for deliberately bounded HLE
 domains that still need an exact native fallback.
+
+The optional final `source` qualifier changes both hook signatures from
+`(CpuState *cpu)` to `(CpuState *cpu, RecompCompiledEntry source)`. Include
+`snesrecomp/game/generated_support.h` for the value type. Its `entry_pc24`,
+`compiled_m` and `compiled_x` are constant facts about this generated wrapper,
+independent of the live CPU widths, current instruction PC or diagnostic name.
+A child or tail entering another wrapper receives that wrapper's own facts.
+The qualifier changes neither the fallback body nor stack/return ownership.
+For example:
+
+```text
+hle_func_if 8123 HostFoo HostFooEnabled source
+```
+
+Hooks without the qualifier retain the one-argument ABI. Other qualifiers are
+errors; source-aware mode is recorded in JSON only when enabled.
+
+A last `family=NAME` qualifier, valid only after `source` and at most once,
+makes the entry a member of a native family. `NAME` matches
+`^[a-z][a-z0-9_]*$`. Every compiled width of the entry keeps its signature
+line, its prologue down to `_compiled_entry` and both hook declarations; the
+rest is split on the game-agnostic macro `SNESRECOMP_NATIVE_FAMILY_<NAME>`
+(`NAME` upper-cased):
+
+```c
+#if SNESRECOMP_NATIVE_FAMILY_GAME_RANDOM
+  RecompReturn _r = HostFoo(cpu, _compiled_entry);
+  RecompStackPop();
+  return cpu_finish_hle_return(cpu, _r, _entry_s, _hrv);
+#else
+  /* the predicate guard and decoded body, unchanged */
+#endif
+}
+```
+
+With the macro set, the hook runs unconditionally, the predicate is never
+called, and the wrapper returns exactly as the admitted guard does; the
+decoded body is not compiled. With it unset or 0 the wrapper behaves as
+without the qualifier. The family is recorded in JSON only when present, and
+the game contract (`snesbuild doctor`) names it in both obligations; the
+predicate stays owed by builds without the macro.
+
+A family entry must own all of its decoded body: an entry whose body is a
+resumable-region helper (owned or entered), an unconditional `hle_func` or
+SPC stub, or whose blocks another generated definition also traces, is a
+regen error naming the entry. Every regen run, full or `--only-banks`, writes
+`native_families.json` beside the generated units from all bank cfgs and the
+units on disk. The manifest is absent when no family is declared. Each
+`families.<name>` holds `macro` and `entries[]`, one per entry ordered by
+`pc24` (the 24-bit entry PC as a number), with `function`, `predicate`,
+`wrappers` (the generated wrapper names), `tu` (the unit defining them) and
+`block_pcs` (every `cpu_trace_block` PC the wrappers trace, sorted, as numbers).
+For example:
+
+```text
+hle_func_if 84C0 HostStep HostStepAdmitted source family=game_random
+```
 
 This attaches to a function entry; it does not intercept an arbitrary decoded
 instruction inside another function. Add and verify explicit `func` boundaries

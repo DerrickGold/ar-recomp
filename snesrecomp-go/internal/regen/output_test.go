@@ -1,6 +1,8 @@
 package regen
 
 import (
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -406,5 +408,177 @@ func TestSplitBankDividesAMonoBankOverTheLimit(t *testing.T) {
 	outputs, _, err = splitBank(source, 0x00, entries, 1<<20, 0x800, 0, symbols)
 	if err != nil || len(outputs) != 1 || outputs["bank00_v2.c"] == "" {
 		t.Fatalf("without a limit the bank stays one unit: %v %v", unitFunctions(outputs), err)
+	}
+}
+
+// familyWrapper is the generated shape the sidecar scan reads: a split wrapper
+// whose #else branch traces the given blocks.
+func familyWrapper(name, macro string, blocks ...string) string {
+	lines := []string{"RecompReturn " + name + "(CpuState *cpu) {", "  RecompStackPush(\"" + name + "\");"}
+	if macro != "" {
+		lines = append(lines, "#if "+macro, "  return RECOMP_RETURN_NORMAL;", "#else")
+	}
+	for _, block := range blocks {
+		lines = append(lines, "    cpu_trace_block(cpu, 0x"+block+");")
+	}
+	lines = append(lines, "  return RECOMP_RETURN_NORMAL;")
+	if macro != "" {
+		lines = append(lines, "#endif")
+	}
+	return strings.Join(append(lines, "}", ""), "\n")
+}
+
+func familyBank(id byte, pc uint16, function, predicate, family string) *bankState {
+	return &bankState{ID: id, Config: &config.Config{
+		Entries: []config.Entry{{Start: pc, EntryMX: config.MX{M: 1, X: 0}}},
+		HLEFunctionsIf: map[uint16]config.HLEFunctionIf{
+			pc:     {Function: function, Predicate: predicate, SourceAware: true, Family: family},
+			pc + 1: {Function: "Unrelated", Predicate: "UnrelatedAdmit", SourceAware: true},
+		},
+	}}
+}
+
+func writeUnit(t *testing.T, dir, name string, definitions ...string) {
+	t.Helper()
+	if err := os.WriteFile(filepath.Join(dir, name), []byte("/* unit */\n\n"+strings.Join(definitions, "\n")), 0o644); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// Full and partial runs publish a manifest only when native families exist.
+func TestWriteOutputsKeepsNativeFamiliesCurrent(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		only map[byte]struct{}
+	}{{"full", nil}, {"only banks", map[byte]struct{}{0x03: {}}}} {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := t.TempDir()
+			repo := &repository{banks: []*bankState{{ID: 0x00, Config: &config.Config{}}}}
+			if _, _, _, _, err := repo.writeOutputs(Options{OutputDir: dir, OnlyBanks: tc.only}, nil); err != nil {
+				t.Fatal(err)
+			}
+			data, err := os.ReadFile(filepath.Join(dir, "native_families.json"))
+			if !os.IsNotExist(err) {
+				t.Fatalf("unexpected sidecar %q, %v", data, err)
+			}
+			// A partial run that emits no bank still reads every cfg and the
+			// units on disk, so a family elsewhere cannot leave it stale.
+			repo.banks = []*bankState{familyBank(0x00, 0x84C0, "Step", "StepAdmit", "game_random")}
+			writeUnit(t, dir, "bank00_part00_v2.c",
+				familyWrapper("bank_00_84C0_M1X0", "SNESRECOMP_NATIVE_FAMILY_GAME_RANDOM", "0084C0", "0084D2"))
+			if _, _, _, _, err := repo.writeOutputs(Options{OutputDir: dir, OnlyBanks: map[byte]struct{}{0x03: {}}}, nil); err != nil {
+				t.Fatal(err)
+			}
+			data, err = os.ReadFile(filepath.Join(dir, "native_families.json"))
+			if err != nil || !strings.Contains(string(data), `"bank_00_84C0_M1X0"`) {
+				t.Fatalf("partial run left the sidecar stale: %s %v", data, err)
+			}
+			repo.banks[0].Config.HLEFunctionsIf = nil
+			if _, _, _, _, err := repo.writeOutputs(Options{OutputDir: dir, OnlyBanks: tc.only}, nil); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := os.Stat(filepath.Join(dir, nativeFamiliesFile)); !os.IsNotExist(err) {
+				t.Fatalf("stale sidecar remains: %v", err)
+			}
+		})
+	}
+}
+
+func TestNativeFamiliesSidecarListsEntriesWrappersUnitsAndBlocks(t *testing.T) {
+	dir := t.TempDir()
+	const macro = "SNESRECOMP_NATIVE_FAMILY_GAME_RANDOM"
+	writeUnit(t, dir, "bank00_part00_v2.c",
+		familyWrapper("bank_00_84C0_M1X1", macro, "0084C0", "0084E0"),
+		familyWrapper("bank_00_84C0_M0X0", macro, "0084C0", "0084D2"),
+		familyWrapper("bank_00_8000_M1X1", "", "008000"),
+		"static inline RecompReturn Helper(CpuState *cpu, uint16 _entry_s) {\n    cpu_trace_block(cpu, 0x008010);\n}\n")
+	writeUnit(t, dir, "bank03_part05_v2.c", familyWrapper("bank_03_AF80_M1X0", macro, "03AF80"))
+	banks := []*bankState{
+		familyBank(0x03, 0xAF80, "SimStep", "SimAdmit", "game_random"),
+		familyBank(0x00, 0x84C0, "Step", "StepAdmit", "game_random"),
+	}
+	got, err := nativeFamiliesSource(dir, banks)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := `{
+  "schema": 1,
+  "families": {
+    "game_random": {
+      "macro": "SNESRECOMP_NATIVE_FAMILY_GAME_RANDOM",
+      "entries": [
+        {
+          "pc24": 33984,
+          "function": "Step",
+          "predicate": "StepAdmit",
+          "wrappers": [
+            "bank_00_84C0_M0X0",
+            "bank_00_84C0_M1X1"
+          ],
+          "tu": "bank00_part00_v2.c",
+          "block_pcs": [
+            33984,
+            34002,
+            34016
+          ]
+        },
+        {
+          "pc24": 241536,
+          "function": "SimStep",
+          "predicate": "SimAdmit",
+          "wrappers": [
+            "bank_03_AF80_M1X0"
+          ],
+          "tu": "bank03_part05_v2.c",
+          "block_pcs": [
+            241536
+          ]
+        }
+      ]
+    }
+  }
+}
+`
+	if got != want {
+		t.Fatalf("sidecar:\n%s\nwant:\n%s", got, want)
+	}
+}
+
+// Decision 6 at the tree level: a family whose body code is emitted anywhere
+// but its own split wrappers is an error naming the entry.
+func TestNativeFamiliesSidecarRefusesBodyOutsideTheWrappers(t *testing.T) {
+	const macro = "SNESRECOMP_NATIVE_FAMILY_GAME_RANDOM"
+	for _, tc := range []struct {
+		name  string
+		units map[string][]string
+		want  string
+	}{
+		{"wrapper without split", map[string][]string{"bank00_v2.c": {
+			familyWrapper("bank_00_84C0_M1X0", "", "0084C0")}}, "has no SNESRECOMP_NATIVE_FAMILY_GAME_RANDOM split"},
+		{"block in another function", map[string][]string{"bank00_v2.c": {
+			familyWrapper("bank_00_84C0_M1X0", macro, "0084C0", "0084D2"),
+			familyWrapper("bank_00_84A7_M1X0", "", "0084A7", "0084D2")}}, "block $0084D2 is also emitted by bank_00_84A7_M1X0"},
+		{"block in a region helper", map[string][]string{"bank00_v2.c": {
+			familyWrapper("bank_00_84C0_M1X0", macro, "0084C0"),
+			"static inline RecompReturn Region(CpuState *cpu, uint16 _entry_s, uint8 _hrv, uint16 _region_entry) {\n    cpu_trace_block(cpu, 0x0084C0);\n}\n"}},
+			"block $0084C0 is also emitted by Region"},
+		{"block in another unit", map[string][]string{
+			"bank00_v2.c": {familyWrapper("bank_00_84C0_M1X0", macro, "0084C0")},
+			"bank01_v2.c": {familyWrapper("bank_01_8000_M1X0", "", "0084C0")}}, "in bank01_v2.c"},
+		{"wrappers in two units", map[string][]string{
+			"bank00_part00_v2.c": {familyWrapper("bank_00_84C0_M1X0", macro, "0084C0")},
+			"bank00_part01_v2.c": {familyWrapper("bank_00_84C0_M1X1", macro, "0084C0")}}, "wrappers split across"},
+		{"no wrapper", map[string][]string{"bank00_v2.c": {familyWrapper("bank_00_8000_M1X0", "", "008000")}}, "no generated wrapper"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := t.TempDir()
+			for name, definitions := range tc.units {
+				writeUnit(t, dir, name, definitions...)
+			}
+			_, err := nativeFamiliesSource(dir, []*bankState{familyBank(0x00, 0x84C0, "Step", "StepAdmit", "game_random")})
+			if err == nil || !strings.Contains(err.Error(), tc.want) || !strings.Contains(err.Error(), "$0084C0") {
+				t.Fatalf("error = %v, want %q naming $0084C0", err, tc.want)
+			}
+		})
 	}
 }
