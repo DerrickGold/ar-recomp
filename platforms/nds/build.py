@@ -7,9 +7,12 @@ import json
 import os
 from pathlib import Path
 import re
+import shlex
 import shutil
 import subprocess
+import sys
 import tempfile
+from threading import Lock
 
 PLATFORM = Path(__file__).resolve().parent
 ROOT = PLATFORM.parents[1]
@@ -26,7 +29,41 @@ def find_snesds(explicit_path):
     raise ValueError("set --snesds or SNESDS_ROOT to the shared snesds package with tools/code_pages.py")
 
 
-def build(args, work, snesds):
+def build(args, work, snesds, log):
+    log_lock = Lock()
+
+    def step(message):
+        print(message, flush=True)
+        log.write(f"\n{message}\n".encode())
+        log.flush()
+
+    def run(*command, cwd=work, capture_stdout=False, diagnostics=()):
+        # Buffer each command separately so parallel linkers keep their own
+        # diagnostics, including the excerpt for a failed command.
+        with tempfile.TemporaryFile(dir=work) as output:
+            result = subprocess.run(
+                command, cwd=cwd, env=env,
+                stdout=subprocess.PIPE if capture_stdout else output,
+                stderr=output if capture_stdout else subprocess.STDOUT,
+            )
+            for filename in diagnostics:
+                path = cwd / filename
+                if path.is_file():
+                    with path.open("rb") as diagnostic:
+                        output.write(f"\n--- {filename} ---\n".encode())
+                        shutil.copyfileobj(diagnostic, output)
+
+            output.seek(0)
+            with log_lock:
+                log.write(f"\n$ {shlex.join(map(str, command))}\n".encode())
+                shutil.copyfileobj(output, log)
+                log.flush()
+            if result.returncode:
+                output.seek(0, os.SEEK_END)
+                output.seek(max(0, output.tell() - 4096))
+                raise subprocess.CalledProcessError(result.returncode, command, output.read())
+            return result.stdout
+
     for name, source in {
         "snesds": snesds,
         "runtime": ROOT / "snesrecomp-go/runtime",
@@ -39,8 +76,7 @@ def build(args, work, snesds):
     env = dict(os.environ, SNESDS_ROOT="snesds", SNESDS_RUNTIME="runtime",
                ARDS_ROM_PAGING="1", ARDS_ROM_SHADOW="0", ARDS_STOCK_US="1",
                ARDS_STOCK_RAM="1", ARDS_NO_ITCM="1")
-    shell_env = subprocess.check_output(["sh", "-ec", ". snesds/tools/env.sh; env -0"],
-                                        env=env, cwd=work)
+    shell_env = run("sh", "-ec", ". snesds/tools/env.sh; env -0", capture_stdout=True)
     env = dict(row.decode().split("=", 1) for row in shell_env.split(b"\0") if row)
     checkpoint_flags = " -DARDS_REPLAY_CHECKPOINT=1" if args.checkpoints else ""
     fat_flags = " -DARDS_FAT_SAVES=1" if args.fat_saves else ""
@@ -56,13 +92,12 @@ def build(args, work, snesds):
         ARDS_LDFLAGS=f"-Wl,@page-imports.rsp -Wl,--defsym=g_ards_code_slots={CODE_ORIGIN:#x}",
     )
 
-    def run(*command, cwd=work):
-        subprocess.run(command, cwd=cwd, env=env, check=True)
-
+    step("Generating compact SNES banks")
     run("go", "build", "-o", work / "v2regen", "./cmd/v2regen", cwd=ROOT / "snesrecomp-go")
     run("./v2regen", "regen", "--rom", args.rom, "--cfg-dir", "recomp",
         "--out-dir", "full", "--funcs-out", "full/funcs.h",
         "--compact-code", "--rdnmi-read-sites", "--allow-stubs", "--jobs", str(args.jobs))
+    step("Partitioning native code overlays")
     shutil.copytree(work / "full", work / "gen")
     page_tool = "snesds/tools/code_pages.py"
     run("python3", page_tool, "split", "--full", "full", "--resident", "full",
@@ -77,22 +112,17 @@ def build(args, work, snesds):
     pages = json.loads((work / "pages.json").read_text())
     objects = [f"build/cold/gen/{name}" for page in pages for name in page["objects"]]
     make = ["make", "-f", PLATFORM / "core.mk", f"-j{args.jobs}"]
+    step("Compiling and linking the ARM9 program")
     run(*make, "OUT=build/cold", *objects)
-    symbols = subprocess.check_output(["arm-none-eabi-nm", "-u", *objects],
-                                      env=env, cwd=work, text=True)
+    symbols = run("arm-none-eabi-nm", "-u", *objects, capture_stdout=True).decode()
     imports = {name for name in re.findall(r"^\s+U (\w+)$", symbols, re.M)
                if not name.startswith("ArdsCodeBody_")}
     (work / "page-imports.rsp").write_text("".join(
         f"--undefined={name}\n" for name in sorted(imports)))
     run(*make, f"OPT=-Os -flto={args.jobs}", "build/resident/libarcore.a")
-    try:
-        run("sh", "snesds/tools/build_arm9.sh")
-    except subprocess.CalledProcessError:
-        log = work / "build/game/link.log"
-        if log.is_file():
-            print(log.read_text(), flush=True)
-        raise
+    run("sh", "snesds/tools/build_arm9.sh", diagnostics=("build/game/link.log",))
 
+    step(f"Linking {len(pages)} code overlays for {SLOT_COUNT} cache slots")
     link = ["python3", page_tool, "link", "--manifest", "pages.json",
             "--objects", "build/cold/gen", "--resident-elf", "build/game/game.elf",
             "--output", "code-images", "--capacity", str(SLOT_BYTES),
@@ -106,9 +136,12 @@ def build(args, work, snesds):
         for task in tasks:
             task.result()
 
+    step("Building the ARM7 audio program")
     run("sh", "snesds/tools/build_arm7.sh")
+    step("Packaging and checking the cartridge")
     env["ARDS_CODE_PAGES_DIR"] = str(work / "code-images")
-    run("sh", "snesds/tools/make_nds.sh", args.rom if args.embed_rom else "")
+    run("sh", "snesds/tools/make_nds.sh", args.rom if args.embed_rom else "",
+        diagnostics=("build/game/ndstool.log",))
     run("python3", "snesds/tools/check_separation.py", "snesds", "build/game/snesds",
         "build/game/port:build/resident", "build/resident/runtime", "[Aa]ct[Rr]aiser")
 
@@ -135,21 +168,50 @@ def main():
         parser.error(str(error))
     args.output.mkdir(parents=True, exist_ok=True)
     args.output = args.output.resolve()
+    log_path = args.output / "build.log"
+    cartridge = args.output / "ActRaiserDS.nds"
     with tempfile.TemporaryDirectory(prefix="nds-", dir=args.output) as temp:
         work = Path(temp)
-        build(args, work, snesds)
-        (work / "build/game/ards.nds").replace(args.output / "ActRaiserDS.nds")
-        if args.checkpoints:
-            # Keep the ELF and NitroFS files for the replay runner. Page images
-            # are already copied into build/game/nitrofs by the packager.
-            artifacts = args.output / "replay-assets"
-            if artifacts.exists():
-                shutil.rmtree(artifacts)
-            for name in ("game", "arm7-stock"):
+        temporary_log = work / "build.log"
+        try:
+            with temporary_log.open("wb") as log:
+                build(args, work, snesds, log)
+            (work / "build/game/ards.nds").replace(cartridge)
+            if args.checkpoints:
+                # Keep the ELF and NitroFS files for the replay runner. Page images
+                # are already copied into build/game/nitrofs by the packager.
+                artifacts = args.output / "replay-assets"
+                if artifacts.exists():
+                    shutil.rmtree(artifacts)
                 (artifacts / "build").mkdir(parents=True, exist_ok=True)
-                (work / "build" / name).rename(artifacts / "build" / name)
-    print(args.output / "ActRaiserDS.nds")
+                for name in ("game", "arm7-stock"):
+                    (work / "build" / name).rename(artifacts / "build" / name)
+        except (subprocess.CalledProcessError, OSError) as error:
+            if isinstance(error, subprocess.CalledProcessError):
+                command = shlex.join(map(str, error.cmd))
+                if len(command) > 100:
+                    command = command[:97] + "..."
+                print(f"NDS build failed running {command} (exit {error.returncode})", file=sys.stderr)
+                if error.output:
+                    tail = error.output.decode(errors="replace").splitlines()[-20:]
+                    print("\n".join(tail), file=sys.stderr)
+            else:
+                message = f"NDS build failed ({error})"
+                print(message, file=sys.stderr)
+                if temporary_log.is_file():
+                    with temporary_log.open("ab") as log:
+                        log.write(f"\n{message}\n".encode())
+            if temporary_log.is_file():
+                print(f"Full build log at {log_path}", file=sys.stderr)
+            return 1
+        finally:
+            if temporary_log.is_file():
+                temporary_log.replace(log_path)
+
+    print(f"Built {cartridge}")
+    print(f"Full build log at {log_path}")
+    return 0
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())

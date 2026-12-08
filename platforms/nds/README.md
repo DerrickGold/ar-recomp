@@ -14,10 +14,15 @@ cmake -S . -B build-nds -DAR_BUILD_EXPERIMENTAL_NDS=ON -DAR_NDS_ROM="$PWD/ar.sfc
 cmake --build build-nds --target nds-stock-us
 ```
 
-The cartridge is `build-nds/nds/ActRaiserDS.nds`. The build generates the banks,
-links the ARM9 and ARM7 programs, and packages the code overlays into NitroFS.
-The input ROM is needed at build time to generate the code. The default
-cartridge reads the matching headerless retail US ROM from
+The cartridge is `build-nds/nds/ActRaiserDS.nds`. The terminal reports the main
+build stages. See `build-nds/nds/build.log` for the detailed output from the
+latest run. On failure, the terminal shows the failed command and its last
+diagnostic lines.
+
+The build generates the banks, links the ARM9 and ARM7 programs, and packages
+the code overlays into NitroFS. The input ROM is needed at build time to
+generate the code. The default cartridge reads the matching headerless retail
+US ROM from
 `fat:/actraiser.sfc` at runtime. Put `actraiser.sfc` at the root of a
 DLDI-enabled flashcart's SD card, or in the emulator's DLDI SD folder.
 

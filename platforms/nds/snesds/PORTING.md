@@ -2,8 +2,7 @@
 
 Use the shared recompiler, runtime, and `snesds` platform code. Keep ROM-specific
 configuration, input, interrupt entry points, and optional sound-driver shortcuts
-in the game adapter. [ActRaiserDS](../README.md) is the worked example for a
-complete stock build.
+in the game adapter.
 
 ## 1. Establish the reference
 
