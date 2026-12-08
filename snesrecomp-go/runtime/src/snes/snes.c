@@ -1,3 +1,4 @@
+#include "snesrecomp/platform_hooks.h"
 #include "snes.h"
 
 #include "snesrecomp/game/apu_sync.h"
@@ -334,6 +335,10 @@ uint8_t snes_readBBus(Snes *snes, uint8_t address) {
         rtl_accumulate_apu_catchup();
         snes_catchupApu(snes);
         const uint8_t port = (uint8_t)(address & 3u);
+#if defined(SNESRECOMP_PLATFORM_HOOKS)
+        if (g_sr_apu_backend && g_sr_apu_backend->read_ports)
+            g_sr_apu_backend->read_ports(snes->apu, (uint8_t)(1u << port));
+#endif
         value = snes->apu->outPorts[port];
         if (g_snes_apu_port_read_hook != NULL) {
             g_snes_apu_port_read_hook(snes, port, value);

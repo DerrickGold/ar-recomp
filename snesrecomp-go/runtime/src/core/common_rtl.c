@@ -732,6 +732,11 @@ uint16 ReadRegWord(uint16 reg) {
         if (RtlApuProfileIsEnabled())
             atomic_fetch_add_explicit(&s_apuprof_port_reads, 1u,
                                       memory_order_relaxed);
+#if defined(SNESRECOMP_PLATFORM_HOOKS)
+        if (g_sr_apu_backend && g_sr_apu_backend->read_ports)
+            g_sr_apu_backend->read_ports(g_snes->apu,
+                (uint8_t)((1u << (reg & 3u)) | (1u << ((reg + 1u) & 3u))));
+#endif
         low = g_snes->apu->outPorts[reg & 3u];
         high = g_snes->apu->outPorts[(reg + 1u) & 3u];
         RtlApuUnlock();
@@ -775,6 +780,9 @@ void rtl_accumulate_apu_catchup(void) {
 }
 
 unsigned rtl_poll_apu_port_zero(unsigned port, uint8_t *status) {
+#if defined(SNESRECOMP_PLATFORM_HOOKS)
+    if (g_sr_apu_backend && g_sr_apu_backend->read_ports) return 0u;
+#endif
     if (g_snes == NULL || g_snes->apu == NULL || g_snes->apu->dsp == NULL ||
         g_snes_apu_port_read_hook != NULL || g_snes_hardware_read_hook != NULL ||
         RtlApuProfileIsEnabled() || audio_trace_enabled() ||
@@ -954,7 +962,12 @@ void RtlApuWrite(uint16 address, uint8 value) {
     apu = g_snes->apu;
     produced = apu->sampleClock;
     target = apu->portClock > produced ? apu->portClock : produced;
-    if (!handshaked && apu->portLastValid[port] && value != apu->portLastVal[port]) {
+    if (!handshaked && apu->portLastValid[port] && value != apu->portLastVal[port]
+#if defined(SNESRECOMP_PLATFORM_HOOKS)
+        && !(g_sr_apu_backend && g_sr_apu_backend->port_acknowledged &&
+             g_sr_apu_backend->port_acknowledged((uint8_t)port))
+#endif
+    ) {
         uint64_t floor = apu->portLastTarget[port] + APU_PORT_MIN_DWELL;
         uint64_t ceiling = produced +
             8u * RTL_APU_TICK_MAX_FRAMES;

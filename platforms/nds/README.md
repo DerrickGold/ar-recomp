@@ -46,7 +46,8 @@ on a flashcart or emulator that supports it.
   at this directory.
 
 Other ports can use `actraiser/game.c` and `build.py` as worked examples of the
-descriptor and build. Supply your own game core, ROM, and overlay policy.
+descriptor and build. The [shared porting checklist](snesds/PORTING.md) covers
+new game bring-up and retail-memory validation.
 
 ## Interpreter validation
 

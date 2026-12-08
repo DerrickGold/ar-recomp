@@ -3,7 +3,8 @@
 //
 // The game's frame draw still runs its scanout (HDMA, the line IRQ handler, the game's
 // own hooks), but with g_sr_ppu_scanout_line set the PPU draws nothing: each visible
-// line only calls ScanoutLine, which records that line's scroll / mode 7 registers.
+// line calls ScanoutLine to record scroll and Mode 7 registers for DS hardware.
+// The optional raster compositor instead draws selected Mode 1 frames into VRAM.
 // Then ArdsVideoHw_Prepare converts the rest:
 //  - tiles: SNES planar 2bpp/4bpp -> DS packed pixels, only for VRAM chunks marked dirty.
 //    BG tiles go into VRAM. OBJ tiles are staged and committed with OAM during VBlank.
@@ -30,8 +31,8 @@
 //
 // Colour math: half-add/add from the subscreen maps to DS alpha blending (ArdsBlend);
 // the DS blends at 6 bits, so a half-add can be half a 5-bit step brighter.
-// Mode 1 also supports scanline colour windows on a spare BG addend, a subscreen BG3 addend, and
-// fixed-colour subtraction on the 4bpp backgrounds. Subtraction uses alternate
+// Mode 1 also supports single-interval layer windows, scanline colour windows on a spare BG
+// addend, a subscreen BG3 addend, and fixed-colour subtraction on the 4bpp backgrounds. Subtraction uses alternate
 // text maps in the Mode 7 map area and the upper half of the standard BG palette.
 // Uniform fixed-colour adds use adjusted palettes. An opaque main BG1 can also
 // take subscreen BG2 with the DS backdrop supplying the fixed-colour fallback.
@@ -62,13 +63,14 @@ static int kCropTop = 16;  // 224 -> 192: the first SNES line shown (the game's 
 // The PPU registers that configure a whole frame, sampled on the first DS line. Field
 // names match struct Ppu so the PPU_* accessor macros work on it.
 typedef struct {
-    uint8_t inidisp, obsel, bgmode, m7sel, setini;
+    uint8_t inidisp, obsel, bgmode, m7sel, setini, mosaic;
     uint8_t bgXsc[4];
     uint16_t bgTileAdr;
     uint8_t screenEnabled[2], screenWindowed[2];
     uint8_t cgwsel, cgadsub;  // colour math (see ArdsBlend)
     uint16_t fixedColor;
     uint32_t window_h;  // DS window ranges for the SNES colour window
+    uint32_t layer_window_select, layer_window_bounds;
 } FrameRegs;
 
 typedef struct {
@@ -88,7 +90,8 @@ typedef struct {
     uint8_t src[kLines];             // line whose regs/scroll line k repeats (k = its own)
     uint16_t changes;                // lines k > 0 with src[k] == k: 0 = uniform frame
     bool use_affine, use_fixed_window, use_raster_subtract;
-    bool window_moves, window_obj_math;
+    bool window_moves, window_obj_math, use_layer_window;
+    uint8_t layer_window_inside, layer_window_outside;
     uint8_t window_bg;
     uint16_t window_color;
     uint32_t window_h;
@@ -142,6 +145,21 @@ static bool s_forced_blank;
 static uint16_t s_bldcnt, s_bldalpha;  // REG_BLDCNT / REG_BLDALPHA for the next commit
 static bool s_m7_valid;  // mode 7 map/tiles converted at least once
 static int s_brightness;
+
+#ifdef ARDS_GPU_COMPOSITE
+#ifdef ARDS_RASTER_COMPOSITE
+#error "GPU textures and the software framebuffer both use VRAM D"
+#endif
+static bool s_gpu_ready, s_gpu_front, s_gpu_back, s_gpu_texture_valid;
+static uint32_t s_gpu_cgram_start, s_gpu_texture_key;
+uint32_t g_ards_gpu_frames;
+#endif
+
+#ifdef ARDS_RASTER_COMPOSITE
+typedef enum { kTiled, kBitmapB, kBitmapD } FrameOutput;
+static FrameOutput s_output_front, s_output_back;
+static uint32_t s_bitmap_row[256];
+#endif
 
 enum {
     kMapM7 = 24 * 1024, kTilesM7 = 176 * 1024, kFixedTile = 192 * 1024,
@@ -206,31 +224,99 @@ static uint32_t ColourWindow(const Ppu *ppu)
     return w0 | w1 << 16;
 }
 
+#ifdef ARDS_RASTER_COMPOSITE
+// In these frames the backdrop itself takes a subscreen addend. The DS
+// cannot show that subscreen behind multiple independently blended main
+// layers. Compose the live SNES scanlines before their next HDMA writes.
+static bool NeedsBackdropComposite(const Ppu *ppu)
+{
+    return PPU_mode(ppu) == 1 && PPU_addSubscreen(ppu) &&
+        (PPU_mathEnabled(ppu) & 0x20u) != 0 &&
+        (ppu->screenEnabled[1] & ~ppu->screenEnabled[0] & 0x17u) != 0;
+}
+
+static void SelectFrameOutput(const Ppu *ppu)
+{
+    // B is also the upper half of the tiled BG space. If it is on screen,
+    // present one more bitmap in D before reclaiming B for tile uploads.
+    if (NeedsBackdropComposite(ppu) || s_output_front == kBitmapB) {
+        s_output_back = s_output_front == kBitmapD ? kBitmapB : kBitmapD;
+        if (s_output_back == kBitmapB) vramSetBankB(VRAM_B_LCD);
+        return;
+    }
+    s_output_back = kTiled;
+    if (s_output_front == kTiled) return;
+
+    vramSetBankB(VRAM_B_MAIN_BG_0x06020000);
+    memset(s_bg_win, 0, sizeof s_bg_win);
+    memset(s_map_key, 0, sizeof s_map_key);
+    s_bg2_band_key = 0;
+    s_bg2_band_win.bpp = 0;
+    for (unsigned i = 0; i < 4; ++i) s_subtract_map[i].key = 0;
+    s_m7_valid = false;
+    s_cgram_valid = false;
+}
+
+static void ComposeBitmapLine(Ppu *ppu, int line, int row)
+{
+    ppu_renderPlatformLine(ppu, line, s_bitmap_row);
+    volatile uint16_t *out = (s_output_back == kBitmapB ? VRAM_B : VRAM_D) + row * 256;
+    for (unsigned x = 0; x < 256; ++x) {
+        const uint32_t p = s_bitmap_row[x];
+        out[x] = (uint16_t)(((p >> 19) & 31u) | ((p >> 6) & 0x03e0u) |
+                            ((p << 7) & 0x7c00u));
+    }
+}
+
+#endif
+
 static void ScanoutLine(const Ppu *ppu, int line)
 {
     // Beam line `line` draws screen row line-1 with sample_y = line; DS line 0 = row 16.
     const int k = line - kCropTop - 1;
     if (k < 0 || k >= kLines) return;
+#ifdef ARDS_RASTER_COMPOSITE
+    if (k == 0) SelectFrameOutput(ppu);
+    if (s_output_back != kTiled) {
+        ComposeBitmapLine(g_snes->ppu, line, k);
+        return;
+    }
+#endif
     LineTables *t = &s_tables[s_back];
     // No carried register written since the last captured line: repeat it. Otherwise
     // capture, and still repeat if the values came out the same (HDMA rewrites).
-    if (k == 0) { s_regs_valid = true; t->changes = 0; }
+    if (k == 0) {
+        s_regs_valid = true;
+        t->changes = 0;
+#ifdef ARDS_GPU_COMPOSITE
+        s_gpu_cgram_start = g_sr_ppu_cgram_gen;
+#endif
+    }
     const uint32_t window_h = ColourWindow(ppu);
+    const uint32_t layer_window_select = ppu->screenWindowed[0]
+        ? ppu->windowsel & 0xfffffu : 0u;
+    const uint32_t layer_window_bounds = layer_window_select
+        ? ppu->window1left | (uint32_t)ppu->window1right << 8 |
+          (uint32_t)ppu->window2left << 16 | (uint32_t)ppu->window2right << 24 : 0u;
     const FrameRegs *prev = &t->regs[k ? t->src[k - 1] : 0];
     if (k == 0 || g_sr_ppu_reg_gen != s_line_gen ||
-        prev->window_h != window_h ||
+        prev->window_h != window_h || prev->mosaic != ppu->mosaic ||
+        prev->layer_window_select != layer_window_select ||
+        prev->layer_window_bounds != layer_window_bounds ||
         prev->screenWindowed[0] != ppu->screenWindowed[0] ||
         prev->screenWindowed[1] != ppu->screenWindowed[1]) {
         s_line_gen = g_sr_ppu_reg_gen;
         t->regs[k] = (FrameRegs){.inidisp = ppu->inidisp, .obsel = ppu->obsel,
                                  .bgmode = ppu->bgmode, .m7sel = ppu->m7sel, .setini = ppu->setini,
+                                 .mosaic = ppu->mosaic,
                                  .bgXsc = {ppu->bgXsc[0], ppu->bgXsc[1], ppu->bgXsc[2], ppu->bgXsc[3]},
                                  .bgTileAdr = ppu->bgTileAdr,
                                  .screenEnabled = {ppu->screenEnabled[0], ppu->screenEnabled[1]},
                                  .screenWindowed = {ppu->screenWindowed[0], ppu->screenWindowed[1]},
                                  .cgwsel = ppu->cgwsel, .cgadsub = ppu->cgadsub,
                                  .fixedColor = ppu->fixedColor,
-                                 .window_h = window_h};
+                                 .window_h = window_h, .layer_window_select = layer_window_select,
+                                 .layer_window_bounds = layer_window_bounds};
         for (int l = 0; l < 3; l++)
             t->scroll[k][l] = (ppu->hScroll[l] & 0x3ffu) |
                               ((uint32_t)(ppu->vScroll[l] + kCropTop + 1) & 0x3ffu) << 16;
@@ -295,6 +381,8 @@ static void HblankRestart(void)
     else if (t->use_fixed_window) {
         if (t->window_moves) HblankStart(1, t->window_dma, 1, &REG_WIN0H, uniform);
         else HblankStart(1, t->window_dma, 1, BG_PALETTE + 240, uniform);
+    } else if (t->use_layer_window) {
+        HblankStart(1, t->window_dma, 1, &REG_WIN0H, uniform);
     }
     HblankStart(2, t->bgcnt[0], 2, &REG_BG0CNT, uniform);
     HblankStart(3, &t->dispcnt[0], 1, &REG_DISPCNT, uniform);
@@ -434,6 +522,15 @@ static bool MapDirty(const MapGeom *g)
     return false;
 }
 
+static bool Opaque4bppTile(const uint16_t *vram, unsigned addr)
+{
+    for (unsigned y = 0; y < 8; ++y) {
+        const unsigned planes = vram[(addr + y) & 0x7fffu] | vram[(addr + y + 8u) & 0x7fffu];
+        if (((planes | (planes >> 8)) & 255u) != 255u) return false;
+    }
+    return true;
+}
+
 // Subscreen BG2 and the fixed-colour backdrop are visible on the DS main engine.
 // They can act purely as blend operands when the main BG1 covers the viewport.
 static bool OpaqueMainBg(const FrameRegs *r, const MapGeom *g, uint32_t scroll)
@@ -453,17 +550,137 @@ static bool OpaqueMainBg(const FrameRegs *r, const MapGeom *g, uint32_t scroll)
             const unsigned bit = 1u << (tile & 31u);
             if (checked[tile >> 5] & bit) continue;
             checked[tile >> 5] |= bit;
-            const unsigned addr = tile_base + tile * 16u;
-            for (unsigned i = 0; i < 8; i++) {
-                const unsigned lo = vram[(addr + i) & 0x7fffu];
-                const unsigned hi = vram[(addr + i + 8) & 0x7fffu];
-                const unsigned planes = lo | hi;
-                if (((planes | (planes >> 8)) & 255u) != 255u) return false;
-            }
+            if (!Opaque4bppTile(vram, tile_base + tile * 16u)) return false;
         }
     }
     return true;
 }
+
+#ifdef ARDS_GPU_COMPOSITE
+// The GPU produces the subscreen BG1 as an opaque DS BG0. DS BG2 (SNES BG3)
+// supplies the main operand, using CGRAM[0] for its ordinarily transparent
+// texels. BG2 and OBJ use their normal 2D priorities above the blend pair.
+static bool GpuCompositeEligible(const LineTables *t, const MapGeom *g)
+{
+    if (g->size == 3 || s_gpu_cgram_start != g_sr_ppu_cgram_gen)
+        return false;
+    const FrameRegs *first = &t->regs[0];
+    for (int y = 0; y < kLines; ++y) {
+        if (t->src[y] != y) continue;
+        const FrameRegs *r = &t->regs[y];
+        if (r->bgmode != 1 || r->inidisp != 15 || r->mosaic || (r->setini & 9u) ||
+            r->screenEnabled[0] != 0x16 || r->screenEnabled[1] != 1 ||
+            r->screenWindowed[0] || r->screenWindowed[1] ||
+            r->cgadsub != 0x24 || r->cgwsel != 2 ||
+            r->bgTileAdr != first->bgTileAdr ||
+            memcmp(r->bgXsc, first->bgXsc, sizeof r->bgXsc))
+            return false;
+    }
+    return true;
+}
+
+static bool PrepareGpuTexture(const FrameRegs *r, const MapGeom *g, const Ppu *ppu)
+{
+    const uint32_t tile_base = PPU_bgTileAdr(r, 0);
+    const uint32_t key = (tile_base >> 12) | (g->map_word >> 2) | ((uint32_t)g->size << 16);
+    bool dirty = !s_gpu_texture_valid || s_gpu_texture_key != key || MapDirty(g);
+    for (unsigned w = 0; !dirty && w < 16 * 1024; w += 256)
+        dirty = BlockDirty(tile_base + w) != 0;
+    if (!dirty) return true;
+
+    s_gpu_texture_valid = false;
+    // Retire the previous GPU frame before mapping its texture for CPU writes.
+    if (s_gpu_front) return false;
+    if (!s_gpu_ready) {
+        if (!glInit()) return false;
+        glViewport(0, 0, 255, 191);
+        glMatrixMode(GL_PROJECTION);
+        glLoadIdentity();
+        glMatrixMode(GL_MODELVIEW);
+        glLoadIdentity();
+        glClearColor(0, 0, 0, 0);
+        glClearDepth(0x7fff);
+        glEnable(GL_TEXTURE_2D);
+        s_gpu_ready = true;
+    }
+
+    vramSetBankD(VRAM_D_LCD);
+    volatile uint32_t *dst = (volatile uint32_t *)VRAM_D;
+    const unsigned width = 32u << (g->size & 1);
+    const unsigned height = 32u << (g->size >> 1);
+    for (unsigned ty = 0; ty < height; ++ty) {
+        const unsigned bottom = ty >= 32 ? width * 32 : 0;
+        for (unsigned tx = 0; tx < width; ++tx) {
+            const unsigned map = g->map_word + bottom + ((ty & 31u) * 32) +
+                                 (tx >= 32 ? 1024 : 0) + (tx & 31u);
+            const uint16_t e = ppu->vram[map & 0x7fffu];
+            uint32_t tile[8];
+            ConvertTile(tile, ppu->vram, tile_base + (e & 1023u) * 16u, 4);
+            const unsigned palette = (e >> 6) & 0x70u;
+            volatile uint32_t *out = dst + ty * width * 16 + tx * 2;
+            for (unsigned y = 0; y < 8; ++y, out += width * 2) {
+                const uint32_t packed = tile[y ^ (e & 0x8000u ? 7u : 0u)];
+                uint32_t words[2] = {0, 0};
+                for (unsigned x = 0; x < 8; ++x) {
+                    const unsigned n = (packed >> ((x ^ (e & 0x4000u ? 7u : 0u)) * 4)) & 15u;
+                    words[x >> 2] |= (n ? palette | n : 0u) << ((x & 3u) * 8);
+                }
+                out[0] = words[0];
+                out[1] = words[1];
+            }
+        }
+    }
+    vramSetBankD(VRAM_D_TEXTURE_SLOT0);
+    s_gpu_texture_valid = true;
+    s_gpu_texture_key = key;
+    return true;
+}
+
+static void GpuQuad(int top, int bottom, int z, int u, int v)
+{
+    const int y0 = 4096 - (top * 8192 + 96) / 192;
+    const int y1 = 4096 - (bottom * 8192 + 96) / 192;
+    glTexCoord2t16(u * 16, v * 16);
+    glVertex3v16(-4096, y0, z);
+    glTexCoord2t16((u + 256) * 16, v * 16);
+    glVertex3v16(4096, y0, z);
+    glTexCoord2t16((u + 256) * 16, (v + bottom - top) * 16);
+    glVertex3v16(4096, y1, z);
+    glTexCoord2t16(u * 16, (v + bottom - top) * 16);
+    glVertex3v16(-4096, y1, z);
+}
+
+static void BuildGpuPlane(const LineTables *t, const MapGeom *g)
+{
+    // The 3D tile texture and its 128-entry palette use the base of D and G.
+    // Prepare can run while the previous texture is being read; palette changes
+    // are committed in VBlank with the other 2D palettes.
+    glPolyFmt(POLY_CULL_NONE | POLY_ALPHA(31));
+    GFX_TEX_FORMAT = 0;
+    glBegin(GL_QUADS);
+    for (int y = 0, end; y < kLines; y = end) {
+        const uint16_t fixed = t->regs[t->src[y]].fixedColor;
+        for (end = y + 1; end < kLines && t->regs[t->src[end]].fixedColor == fixed; ++end) {}
+        glColor(fixed);
+        GpuQuad(y, end, 2048, 0, 0);
+    }
+    glEnd();
+
+    const unsigned us = 5u + (g->size & 1), vs = 5u + (g->size >> 1);
+    const unsigned umask = (8u << us) - 1, vmask = (8u << vs) - 1;
+    GFX_PAL_FORMAT = 0;
+    GFX_TEX_FORMAT = (us << 20) | (vs << 23) | ((unsigned)GL_RGB256 << 26) |
+                     GL_TEXTURE_WRAP_S | GL_TEXTURE_WRAP_T | GL_TEXTURE_COLOR0_TRANSPARENT;
+    glColor(RGB15(31, 31, 31));
+    glBegin(GL_QUADS);
+    for (int y = 0, end; y < kLines; y = end) {
+        const uint32_t scroll = t->scroll[t->src[y]][0];
+        for (end = y + 1; end < kLines && t->scroll[t->src[end]][0] == scroll; ++end) {}
+        GpuQuad(y, end, 0, scroll & umask, ((scroll >> 16) + y) & vmask);
+    }
+    glEnd();
+}
+#endif
 
 static bool TileEmpty(uint32_t base_word, int bpp, int n)
 {
@@ -600,7 +817,7 @@ static int LowBg(const Layering *layers, int layer)
 }
 
 static Layering AssignLayering(bool bg3prio, const bool present[3][2], const bool obj_present[4],
-                               bool allow_split, bool allow_two_splits)
+                               bool allow_split, bool allow_two_splits, bool record_stats)
 {
     enum { kObj = 4 };
     typedef struct { int8_t layer, high; } Slot;  // layer kObj+p = OBJ priority p
@@ -639,7 +856,7 @@ static Layering AssignLayering(bool bg3prio, const bool present[3][2], const boo
             L.low_layer[1] = 1;
             continue;
         }
-        g_ards_video_hw_stats.unsplit_layers++;
+        if (record_stats) g_ards_video_hw_stats.unsplit_layers++;
         merge_drop[l] = 0;  // keep the high half's position: it usually carries the shapes
     }
     int level = 0, max_index = -1;
@@ -656,7 +873,7 @@ static Layering AssignLayering(bool bg3prio, const bool present[3][2], const boo
         const int low = LowBg(&L, o.layer);
         const int index = !o.high && low >= 0 ? low : o.layer;
         if (index < max_index) { level++; max_index = -1; }
-        if (level > 3) g_ards_video_hw_stats.priority_clamps++;
+        if (record_stats && level > 3) g_ards_video_hw_stats.priority_clamps++;
         const uint8_t ds = (uint8_t)(level > 3 ? 3 : level);
         L.bg[o.layer][o.high] = ds;
         if (merge_drop[o.layer] == 0) L.bg[o.layer][0] = ds;  // the merged low half
@@ -735,6 +952,9 @@ void ArdsVideoHw_Init(int crop_top)
     videoSetMode(MODE_1_2D);
     vramSetBankA(VRAM_A_MAIN_BG_0x06000000);
     vramSetBankB(VRAM_B_MAIN_BG_0x06020000);
+#ifdef ARDS_RASTER_COMPOSITE
+    vramSetBankD(VRAM_D_LCD);
+#endif
     vramSetBankE(VRAM_E_MAIN_SPRITE);
     vramSetBankF(VRAM_F_BG_EXT_PALETTE_SLOT23);
     lcdMainOnTop();
@@ -747,6 +967,12 @@ void ArdsVideoHw_Init(int crop_top)
     s_cgram_valid = false;
     s_front = NULL;
     s_back = 0;
+#ifdef ARDS_GPU_COMPOSITE
+    s_gpu_ready = s_gpu_front = s_gpu_back = s_gpu_texture_valid = false;
+#endif
+#ifdef ARDS_RASTER_COMPOSITE
+    s_output_front = s_output_back = kTiled;
+#endif
     irqSet(IRQ_VBLANK, VblankHandler);
     irqEnable(IRQ_VBLANK);
 }
@@ -763,6 +989,9 @@ void ArdsVideoHw_BeginScanout(void)
         g_ards_idle_ticks += ArdsClock() - t0;
     }
     s_regs_valid = false;
+#ifdef ARDS_RASTER_COMPOSITE
+    s_output_back = kTiled;
+#endif
     g_sr_ppu_scanout_line = ScanoutLine;
 }
 
@@ -821,6 +1050,50 @@ static uint16_t PrepareBg2Band(const FrameRegs *band)
                       BG_TILE_BASE(kBg2BandTiles / 16384));
 }
 
+// If BG2 could not be split, it normally keeps the high priority. Recover
+// the low priority on rows without any visible high tiles, independently of
+// which priorities appear elsewhere in the map.
+static bool PrepareBg2PriorityBands(const LineTables *t, const FrameRegs *bg2,
+                                    const MapGeom *map, bool low_rows[kLines])
+{
+    const uint16_t *vram = g_snes->ppu->vram;
+    const unsigned tile_base = PPU_bgTileAdr(bg2, 1);
+    unsigned prior_first = UINT32_MAX, prior_last = UINT32_MAX, prior_y = UINT32_MAX;
+    bool prior_low = false, any_low = false;
+    for (int k = 0; k < kLines; ++k) {
+        const int row = t->src[k];
+        const FrameRegs *r = &t->regs[row];
+        if (PPU_forcedBlank(r) || PPU_mode(r) != 1 || !(r->screenEnabled[0] & 2u) ||
+            !SameLayerSource(bg2, r, 1) || (r->bgmode & 0x20u) || (r->mosaic & 2u))
+            continue;
+
+        const uint32_t scroll = t->scroll[row][1];
+        const unsigned x = scroll & 0x3ffu;
+        const unsigned ty = ((scroll >> 16) + (unsigned)k) >> 3;
+        const unsigned first = x >> 3, last = (x + 255u) >> 3;
+        if (first != prior_first || last != prior_last || ty != prior_y) {
+            prior_first = first;
+            prior_last = last;
+            prior_y = ty;
+            const unsigned bottom = (map->size & 2) && (ty & 32u)
+                ? (map->size & 1 ? 2048u : 1024u) : 0;
+            const unsigned map_row = map->map_word + bottom + (ty & 31u) * 32u;
+            prior_low = true;
+            for (unsigned tx = first; tx <= last; ++tx) {
+                const unsigned right = (map->size & 1) && (tx & 32u) ? 1024u : 0;
+                const uint16_t entry = vram[(map_row + right + (tx & 31u)) & 0x7fffu];
+                if ((entry & 0x2000u) && !TileEmpty(tile_base, 4, entry & 0x3ff)) {
+                    prior_low = false;
+                    break;
+                }
+            }
+        }
+        low_rows[k] = prior_low;
+        any_low |= prior_low;
+    }
+    return any_low;
+}
+
 static bool SubscreenBg2Frame(const FrameRegs *r)
 {
     return (r->bgmode & 0x37u) == 1u && !PPU_interlace(r) &&
@@ -829,35 +1102,66 @@ static bool SubscreenBg2Frame(const FrameRegs *r)
            (r->cgwsel & 0xf2u) == 2u && r->cgadsub == 1u;
 }
 
-// In this Mode 1 combination, BG3 is the sole subscreen addend and only
-// the two 4bpp main backgrounds participate in the SNES colour math.
+// BG3 supplies an opaque addend, with its empty texels holding the fixed colour.
+// Either both main backgrounds or only BG2 take the addend.
 static bool SubscreenBg3Line(const FrameRegs *r)
 {
     return !PPU_forcedBlank(r) && PPU_mode(r) == 1 &&
            (r->screenEnabled[0] & 7u) == 3u && r->screenEnabled[1] == 4u &&
            !r->screenWindowed[0] && !r->screenWindowed[1] &&
-           (r->cgwsel & 0xf2u) == 2u && r->cgadsub == 3u;
+           (r->cgwsel & 0xf2u) == 2u && (r->cgadsub == 3u || r->cgadsub == 2u);
+}
+
+static bool OpaqueBg2Map(const FrameRegs *r, const MapGeom *g)
+{
+    const uint16_t *vram = g_snes->ppu->vram;
+    const unsigned base = PPU_bgTileAdr(r, 1);
+    uint32_t checked[32] = {0};
+    for (unsigned i = 0; i < (unsigned)g->blocks * 1024u; ++i) {
+        const unsigned tile = vram[(g->map_word + i) & 0x7fffu] & 0x3ffu;
+        const uint32_t bit = 1u << (tile & 31u);
+        if (checked[tile >> 5] & bit) continue;
+        checked[tile >> 5] |= bit;
+        if (!Opaque4bppTile(vram, base + tile * 16u)) return false;
+    }
+    return true;
 }
 
 typedef struct {
     const FrameRegs *source;
     unsigned priority;
     uint16_t in_front, behind;
+    bool bg2_only;
 } SubscreenPlan;
 
 static SubscreenPlan PlanSubscreenBg3(const LineTables *t, const bool present[3][2],
-                                     const bool obj_present[4])
+                                     const bool obj_present[4], const FrameRegs *bg2,
+                                     const MapGeom *bg2_map)
 {
     SubscreenPlan plan = {0};
     for (int k = 0; k < kLines; k++) {
         if (t->src[k] != k) continue;
         const FrameRegs *r = &t->regs[k];
         if (!SubscreenBg3Line(r)) continue;
-        if (plan.source && (!SameLayerSource(plan.source, r, 2) || plan.source->fixedColor != r->fixedColor))
+        if (plan.source && (!SameLayerSource(plan.source, r, 2) ||
+                            plan.source->fixedColor != r->fixedColor ||
+                            plan.source->cgadsub != r->cgadsub))
+            return (SubscreenPlan){0};
+        if (r->cgadsub == 2u && (!bg2 || !SameLayerSource(bg2, r, 1) ||
+                               (r->bgmode & 0x20u) || (r->mosaic & 2u)))
             return (SubscreenPlan){0};
         plan.source = r;
     }
     if (!plan.source) return plan;
+    if (plan.source->cgadsub == 2u) {
+        // DS BG1 (SNES BG2) and DS BG2 (the addend) are adjacent at a tied
+        // priority. Opaque BG2 hides the addend wherever a higher plane wins.
+        if (LowBg(&s_layering, 1) >= 0 || !OpaqueBg2Map(bg2, bg2_map))
+            return (SubscreenPlan){0};
+        plan.bg2_only = true;
+        plan.priority = s_layering.bg[1][present[1][1]];
+        return plan;
+    }
 
     // Leave foreground BG and sprite priorities intact. Insert the addend just
     // behind OBJ, then give the lower main BGs one additional priority level.
@@ -1166,6 +1470,71 @@ static void PrepareFixedWindow(LineTables *t, int lines, int bg)
     s_bldalpha = 0x1010;
 }
 
+typedef struct {
+    uint8_t inside, outside;
+    uint8_t left, right;
+} MainLayerWindow;
+
+static bool DecodeMainLayerWindow(const FrameRegs *r, const Layering *layers,
+                                  MainLayerWindow *out)
+{
+    *out = (MainLayerWindow){.inside = 0x3f, .outside = 0x3f, .left = 1, .right = 0};
+    if (PPU_forcedBlank(r) || PPU_mode(r) != 1) return true;
+    const unsigned selected = r->screenWindowed[0] & r->screenEnabled[0] & 0x17u;
+    int window = -1;
+    for (int layer = 0; layer < 5; ++layer) {
+        if (!(selected & (1u << layer))) continue;
+        const unsigned flags = r->layer_window_select >> (4 * layer) & 15u;
+        const unsigned enables = flags & 10u;
+        if (!enables) continue;
+        if (enables == 10u) return false;
+        const int selected_window = enables == 2u ? 0 : 1;
+        if (window >= 0 && window != selected_window) return false;
+        window = selected_window;
+        const bool inverted = (flags & (1u << (2 * window))) != 0;
+        unsigned planes = 1u << layer;
+        const int low = layer < 3 ? LowBg(layers, layer) : -1;
+        if (low >= 0) planes |= 1u << low;
+        if (inverted) out->outside &= (uint8_t)~planes;
+        else out->inside &= (uint8_t)~planes;
+    }
+    if (window >= 0) {
+        out->left = (uint8_t)(r->layer_window_bounds >> (16 * window));
+        out->right = (uint8_t)(r->layer_window_bounds >> (16 * window + 8));
+    }
+    return true;
+}
+
+static void PrepareMainLayerWindow(LineTables *t, const Layering *layers, bool available)
+{
+    t->use_layer_window = false;
+    t->layer_window_inside = t->layer_window_outside = 0x3f;
+    if (!available) return;
+
+    // HBlank DMA moves the boundary. DS inside/outside masks are set at VBlank.
+    // Empty and full intervals can instead enable or suppress planes directly.
+    MainLayerWindow active = {.inside = 0x3f, .outside = 0x3f};
+    bool seen = false, partial = false;
+    for (int k = 0; k < kLines; ++k) {
+        if (t->src[k] != k) continue;
+        const FrameRegs *r = &t->regs[k];
+        MainLayerWindow window;
+        if ((r->screenWindowed[1] & r->screenEnabled[1]) ||
+            !DecodeMainLayerWindow(r, layers, &window))
+            return;
+        if (window.inside == window.outside) continue;
+        seen = true;
+        if (window.left > window.right || (window.left == 0 && window.right == 255)) continue;
+        if (partial && (window.inside != active.inside || window.outside != active.outside))
+            return;
+        active = window;
+        partial = true;
+    }
+    t->use_layer_window = seen;
+    t->layer_window_inside = active.inside;
+    t->layer_window_outside = active.outside;
+}
+
 #ifdef ARDS_FRAMETIME  // test builds: per-SNES-frame Prepare ticks + what it rebuilt
 uint32_t g_ards_prep_ticks;  // accumulated this SNES frame; main.c logs + clears
 uint8_t g_ards_prep_flags;   // b0-2 map_changed, b3 vram dirty, b4 split, b5 not uniform, b6 cgram
@@ -1178,6 +1547,13 @@ void ArdsVideoHw_Prepare(void)
     uint8_t ff = 0;
 #endif
     g_sr_ppu_scanout_line = NULL;
+#ifdef ARDS_RASTER_COMPOSITE
+    if (s_output_back != kTiled) {
+        g_ards_video_hw_stats.frames++;
+        s_pending = true;
+        return;
+    }
+#endif
     const Ppu *ppu = g_snes ? g_snes->ppu : NULL;
     if (!ppu || !s_regs_valid) return;  // no scanout this frame: keep the last picture
     LineTables *t = &s_tables[s_back];
@@ -1248,7 +1624,7 @@ void ArdsVideoHw_Prepare(void)
     }
     const FrameRegs *mode1 = src[0] ? src[0] : src[1] ? src[1] : src[2] ? src[2] : &t->regs[0];
     s_layering = AssignLayering(PPU_bg3priority(mode1), present, obj_present, !m7,
-                                !m7 && !src[2] && !subscreen_bg3);
+                                !m7 && !src[2] && !subscreen_bg3, true);
     const Layering *L = &s_layering;
     const int split = L->low_layer[1];
     const bool sub_bg2 = !t->changes && !m7 && src[0] && split < 0 &&
@@ -1260,8 +1636,25 @@ void ArdsVideoHw_Prepare(void)
         map_changed[1] = MapDirty(&geom[1]);
         s_scan[1].key = 0;  // BG2's main-screen priority scan resumes when it returns
     }
+    bool gpu = false;
+#ifdef ARDS_GPU_COMPOSITE
+    // BG0 wins ties, so reserve priority 3 for the GPU underlay. BG3's
+    // transparent texels can represent the backdrop only on its low half.
+    if (!src[0] && src[1] && src[2] && !m7 && !present[2][1] &&
+        L->bg[1][0] < 3 && L->bg[1][1] < 3 && L->bg[2][0] < 3) {
+        const MapGeom gpu_geom = LayerGeom(&t->regs[0], 0);
+        if (GpuCompositeEligible(t, &gpu_geom) &&
+            PrepareGpuTexture(&t->regs[0], &gpu_geom, ppu)) {
+            BuildGpuPlane(t, &gpu_geom);
+            gpu = true;
+        }
+    }
+    // The 2D path clears the shared dirty bits, including writes that
+    // could have affected a texture we skipped this frame.
+    if (!gpu) s_gpu_texture_valid = false;
+#endif
     const SubscreenPlan addend = !m7 && !src[2] && subscreen_bg3
-        ? PlanSubscreenBg3(t, present, obj_present) : (SubscreenPlan){0};
+        ? PlanSubscreenBg3(t, present, obj_present, src[1], &geom[1]) : (SubscreenPlan){0};
     const FrameRegs *sub = addend.source;
     if (sub) {
         src[2] = sub;
@@ -1271,7 +1664,7 @@ void ArdsVideoHw_Prepare(void)
     }
     for (int l = 0; l < 3; l++)
         if (src[l]) PrepareBg(src[l], l, l == 2 ? 2 : 4, &geom[l], map_changed[l],
-                              LowBg(L, l), sub && l == 2);
+                              LowBg(L, l), (sub || gpu) && l == 2);
     uint16_t subtract = !m7 && !sub && !sub_bg2 && src[0] && src[1] && split != 2
         ? FindFixedSubtract(t) : 0;
     if (!PrepareSubtractMaps(geom, L, subtract != 0)) subtract = 0;
@@ -1281,7 +1674,7 @@ void ArdsVideoHw_Prepare(void)
     const uint16_t bg2_band_cnt = PrepareBg2Band(bg2_band);
     // The standard BG palette starts from CGRAM. SNES BG3's 4-colour palettes go to
     // extended palette slot 2. Rebuild and upload when CGRAM or the colour math changes.
-    const uint16_t fallback = sub ? sub->fixedColor : 0;
+    const uint16_t fallback = gpu ? ppu->cgram[0] & 0x7fffu : sub ? sub->fixedColor : 0;
     const uint16_t bg2_backdrop = sub_bg2 ? (mode1->fixedColor | 0x8000u) : 0;
     const uint32_t fixed_add = !t->changes && !m7 && !sub_bg2 && !sub ? FixedAddFrame(mode1) : 0;
     if (!s_cgram_valid || g_sr_ppu_cgram_gen != s_cgram_gen ||
@@ -1326,6 +1719,26 @@ void ArdsVideoHw_Prepare(void)
     // A uniform frame loads line 0 once and runs no HBlank DMA for these tables (see
     // HblankRestart), so only line 0 is filled. Otherwise repeated lines copy the line
     // before them.
+    bool bg2_low_rows[kLines] = {false};
+    bool bg2_priority_bands = false;
+    unsigned bg2_low_priority = L->bg[1][1];
+    if (!m7 && src[2] && !sub && !sub_bg2 && !subtract && !bg2_band &&
+        present[1][0] && present[1][1] && LowBg(L, 1) < 0) {
+        bool low_present[3][2];
+        memcpy(low_present, present, sizeof low_present);
+        low_present[1][1] = false;
+        const Layering low = AssignLayering(PPU_bg3priority(mode1), low_present,
+                                            obj_present, true, false, false);
+        if (memcmp(low.low_layer, L->low_layer, sizeof L->low_layer) == 0 &&
+            memcmp(low.obj, L->obj, sizeof L->obj) == 0 &&
+            memcmp(low.bg[0], L->bg[0], sizeof L->bg[0]) == 0 &&
+            memcmp(low.bg[2], L->bg[2], sizeof L->bg[2]) == 0 &&
+            low.bg[1][0] != L->bg[1][1]) {
+            bg2_low_priority = low.bg[1][0];
+            bg2_priority_bands = PrepareBg2PriorityBands(t, src[1], &geom[1], bg2_low_rows);
+            if (bg2_priority_bands && !t->changes) t->changes = 1;
+        }
+    }
     const bool uniform = t->changes == 0;
     const int lines = uniform ? 1 : kLines;
     for (int k = 1; k < lines; k++)
@@ -1344,15 +1757,22 @@ void ArdsVideoHw_Prepare(void)
         else if (!src[2] && L->low_layer[0] < 0) window_bg = 2;
     }
     PrepareFixedWindow(t, lines, window_bg);
+    if (gpu) {
+        s_bldcnt = BLEND_ALPHA | BLEND_SRC_BG2 | BLEND_DST_BG0;
+        s_bldalpha = 0x1010;
+    }
     if (sub_bg2) {
         s_bldcnt = BLEND_ALPHA | 1u | ((2u | 0x20u) << 8);
         s_bldalpha = 0x1010;
     }
     if (sub) {
-        s_bldcnt = BLEND_ALPHA | 4u | addend.in_front | ((4u | addend.behind) << 8);
+        s_bldcnt = addend.bg2_only ? BLEND_ALPHA | 2u | (4u << 8)
+                                   : BLEND_ALPHA | 4u | addend.in_front | ((4u | addend.behind) << 8);
         s_bldalpha = 0x1010;
     }
     PrepareRasterSubtract(t, lines, !m7 && !sub && !sub_bg2 && !subtract && !t->use_fixed_window);
+    PrepareMainLayerWindow(t, L, !m7 && !sub && !sub_bg2 && !t->use_fixed_window &&
+                                 !t->use_raster_subtract);
     s_obj_snapped = false;
     // Dirty bits are cleared once per frame, so anything not converted this frame may
     // now be stale: reconvert it in full the next time it is shown.
@@ -1382,9 +1802,14 @@ void ArdsVideoHw_Prepare(void)
     for (int k = 0; k < lines; k++) {
         if (t->src[k] != k) {  // same registers as the line before
             t->dispcnt[k] = t->dispcnt[k - 1];
+            if (gpu) t->scroll[k][0] = 0;
             t->window_dma[k] = t->window_dma[k - 1];
             t->bgcnt[k][0] = t->bgcnt[k - 1][0];
             t->bgcnt[k][1] = t->bgcnt[k - 1][1];
+            if (bg2_priority_bands && !t->use_fixed_window) {
+                const unsigned priority = bg2_low_rows[k] ? bg2_low_priority : L->bg[1][1];
+                t->bgcnt[k][0] = (t->bgcnt[k][0] & ~(3u << 16)) | (priority << 16);
+            }
             continue;
         }
         const FrameRegs *r = &t->regs[k];
@@ -1399,7 +1824,7 @@ void ArdsVideoHw_Prepare(void)
             // low half's level.
             for (int l = 0; l < 3; l++) {
                 if ((on & (1 << l)) && src[l]) dispcnt |= DISPLAY_BG0_ACTIVE << l;
-                const bool high = s_scan[l].count[1] || !s_scan[l].count[0];
+                const bool high = present[l][1] || !present[l][0];
                 cnt[l] |= BG_PRIORITY(L->bg[l][high]);
             }
             for (int bg = 2; bg < 4; bg++) {
@@ -1413,6 +1838,11 @@ void ArdsVideoHw_Prepare(void)
                 cnt[1] = bg2_band_cnt;
                 if (split == 1) dispcnt &= ~DISPLAY_BG3_ACTIVE;
             }
+        }
+        if (gpu) {
+            dispcnt |= DISPLAY_BG0_ACTIVE | ENABLE_3D;
+            cnt[0] = BG_PRIORITY(3);
+            t->scroll[k][0] = 0;
         }
         if (subtract && FixedSubtractLine(r)) {
             for (int bg = 0; bg < 4; bg++)
@@ -1444,9 +1874,26 @@ void ArdsVideoHw_Prepare(void)
         }
         t->window_dma[k] = t->window_moves ? r->window_h : (uint32_t)r->fixedColor << 16;
         if (on & 0x10) dispcnt |= DISPLAY_SPR_ACTIVE;
+        if (t->use_layer_window) {
+            MainLayerWindow window;
+            (void)DecodeMainLayerWindow(r, L, &window);
+            t->window_dma[k] = 0;
+            if (window.inside != window.outside) {
+                if (window.left > window.right)
+                    dispcnt &= ~((uint32_t)(~window.outside & 0x1fu) << 8);
+                else if (window.left == 0 && window.right == 255)
+                    dispcnt &= ~((uint32_t)(~window.inside & 0x1fu) << 8);
+                else {
+                    dispcnt |= DISPLAY_WIN0_ON;
+                    t->window_dma[k] = WindowRange(window.left, window.right);
+                }
+            }
+        }
 #ifdef ARDS_LAYER_MASK  // test builds: show only these DISPCNT layer bits (0x1f00)
         dispcnt &= ~(uint32_t)0x1f00 | (ARDS_LAYER_MASK);
 #endif
+        if (bg2_priority_bands && bg2_low_rows[k] && !t->use_fixed_window)
+            cnt[1] = (cnt[1] & ~3u) | BG_PRIORITY(bg2_low_priority);
         t->dispcnt[k] = dispcnt;
         t->bgcnt[k][0] = cnt[0] | (uint32_t)cnt[1] << 16;
         t->bgcnt[k][1] = cnt[2] | (uint32_t)cnt[3] << 16;
@@ -1467,7 +1914,15 @@ void ArdsVideoHw_Prepare(void)
     if (s_obj_tiles_dirty) DC_FlushRange(s_obj_tile_stage, sizeof s_obj_tile_stage);
     DC_FlushRange(s_oam_stage, sizeof s_oam_stage);
     s_regs_valid = false;
+#ifdef ARDS_GPU_COMPOSITE
+    const int irq = enterCriticalSection();
+    s_gpu_back = gpu;
+    if (gpu) glFlush(0);
+#endif
     s_pending = true;
+#ifdef ARDS_GPU_COMPOSITE
+    leaveCriticalSection(irq);
+#endif
 #ifdef ARDS_FRAMETIME
     g_ards_prep_ticks += ArdsClock() - ft0;
     g_ards_prep_flags |= ff;
@@ -1477,6 +1932,25 @@ void ArdsVideoHw_Prepare(void)
 static void Commit(void)
 {
     HblankStop();  // channel 3 is both an HBlank channel and libnds' dmaCopy channel
+#ifdef ARDS_GPU_COMPOSITE
+    if (s_gpu_back) {
+        if (!s_gpu_front || s_pal_dirty) {
+            vramSetBankG(VRAM_G_LCD);
+            dmaCopyWords(3, s_bg_pal_stage, VRAM_G, 128 * sizeof(uint16_t));
+            vramSetBankG(VRAM_G_TEX_PALETTE_SLOT0);
+        }
+        g_ards_gpu_frames++;
+    }
+    s_gpu_front = s_gpu_back;
+#endif
+#ifdef ARDS_RASTER_COMPOSITE
+    s_output_front = s_output_back;
+    if (s_output_front != kTiled) {
+        videoSetMode(s_output_front == kBitmapB ? MODE_FB1 : MODE_FB3);
+        setBrightness(1, 0);
+        return;
+    }
+#endif
     for (int l = 0; l < 4; l++)
         if (s_map_bytes[l])
             dmaCopyWords(3, (uint8_t *)s_map_stage[l] + s_map_off[l],
@@ -1518,6 +1992,10 @@ static void Commit(void)
         REG_WININ = 0x3f3f;  // all layers and colour math inside either window
         REG_WINOUT = 0x1fu & ~(1u << next->window_bg);
         if (next->window_moves) BG_PALETTE[241] = next->window_color;
+    } else if (next->use_layer_window) {
+        REG_WIN0V = kLines;
+        REG_WININ = next->layer_window_inside;
+        REG_WINOUT = next->layer_window_outside;
     }
     s_front = next;
     s_back ^= 1;
@@ -1535,6 +2013,9 @@ static void VblankHandler(void)
         s_pending = false;
         g_ards_video_hw_stats.commits++;
     } else {
+#ifdef ARDS_RASTER_COMPOSITE
+        if (s_output_front != kTiled) return;
+#endif
         HblankRestart();
     }
 }

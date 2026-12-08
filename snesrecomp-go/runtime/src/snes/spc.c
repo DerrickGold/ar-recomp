@@ -42,11 +42,15 @@ static void write8(Spc *spc, uint16_t address, uint8_t value) {
 #endif
 static uint8_t fetch8(Spc *spc) {
     const uint16_t address = spc->pc++;
+#ifdef SPC_HOST_ACCESSORS
+    return read8(spc, address);
+#else
     Apu *apu = spc->apu;
     /* The first page has memory-mapped I/O and the last 64 bytes can map IPL ROM. */
     if (address >= 0x100u && address < 0xffc0u && apu != NULL)
         return apu->ram[address];
     return apu_cpuRead(apu, address);
+#endif
 }
 static uint16_t fetch16(Spc *spc) {
     const uint16_t low = fetch8(spc);

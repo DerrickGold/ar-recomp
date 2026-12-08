@@ -11,7 +11,7 @@
 //     16 for timer 2, from cycle 0) and port writes drained on a sample boundary before t;
 //   - uploads write their bytes, clear the ports and the port queue, and on the first
 //     upload jump to the entry point, then run until a stop PC (common_rtl.c).
-// The ARM7's answers on the ports are ignored: the ARM9 answers the game (spc_hle.c).
+// Live-port mode publishes the real output latches and tracks acknowledged writes.
 #include <nds.h>
 #include <stdbool.h>
 #include <stdint.h>
@@ -25,6 +25,39 @@ static uint8_t s_hidden[0x40];       // ARAM under the boot ROM while it is visi
 static bool s_rom_readable;
 static uint8_t s_dsp[0x80], s_dsp_adr;
 static uint8_t s_in[6], s_out[4];
+static bool s_live_ports;
+// A read joins open transactions. A same-port echo closes one and the host's
+// read acknowledges the participating latches. New input revokes old evidence.
+static uint8_t s_port_reads, s_port_ack, s_port_transactions[4], s_port_echoes[4];
+
+static void ForgetPort(unsigned port)
+{
+    const uint8_t keep = (uint8_t)~(1u << port);
+    s_port_reads &= keep;
+    s_port_ack &= keep;
+    s_port_transactions[port] = 0;
+    for (unsigned p = 0; p < 4; ++p) {
+        s_port_transactions[p] &= keep;
+        s_port_echoes[p] &= keep;
+    }
+}
+
+static void ResetPortEvidence(void)
+{
+    s_port_reads = s_port_ack = 0;
+    memset(s_port_transactions, 0, sizeof s_port_transactions);
+    memset(s_port_echoes, 0, sizeof s_port_echoes);
+}
+
+static void ObservePorts(unsigned mask)
+{
+    for (unsigned p = 0; p < 4; ++p) {
+        if (mask & (1u << p)) {
+            s_port_ack |= s_port_echoes[p];
+            s_port_echoes[p] = 0;
+        }
+    }
+}
 
 typedef struct { uint8_t divider, target, counter; bool enabled; } Timer7;
 static Timer7 s_timer[3];
@@ -79,7 +112,12 @@ static void SyncTimers(uint64_t t)
     s_timer_sync = t;
 }
 
-static void ApplyPort(const PortWrite7 *w) { s_in[w->port & 3u] = w->val; }
+static void ApplyPort(const PortWrite7 *w)
+{
+    const unsigned port = w->port & 3u;
+    if (s_live_ports && s_in[port] != w->val) ForgetPort(port);
+    s_in[port] = w->val;
+}
 
 static void DrainPorts(uint64_t t)
 {
@@ -94,7 +132,15 @@ static uint8_t IoRead(uint16_t a)
     switch (a) {
     case 0xf2: return s_dsp_adr;
     case 0xf3: return Dsp7_Read((uint8_t)(s_dsp_adr & 0x7fu));
-    case 0xf4: case 0xf5: case 0xf6: case 0xf7: case 0xf8: case 0xf9: return s_in[a - 0xf4u];
+    case 0xf4: case 0xf5: case 0xf6: case 0xf7:
+        if (s_live_ports) {
+            const uint8_t bit = (uint8_t)(1u << (a - 0xf4u));
+            s_port_reads |= bit;
+            for (unsigned p = 0; p < 4; ++p)
+                if (s_port_reads & (1u << p)) s_port_transactions[p] |= bit;
+        }
+        return s_in[a - 0xf4u];
+    case 0xf8: case 0xf9: return s_in[a - 0xf4u];
     case 0xfd: case 0xfe: case 0xff: {
         SyncTimers(s_t);
         Timer7 *t = &s_timer[a - 0xfdu];
@@ -116,14 +162,29 @@ static void IoWrite(uint16_t a, uint8_t v)
             if (!s_timer[i].enabled && on) { s_timer[i].divider = 0; s_timer[i].counter = 0; }
             s_timer[i].enabled = on;
         }
-        if (v & 0x10u) { s_in[0] = 0; s_in[1] = 0; }
-        if (v & 0x20u) { s_in[2] = 0; s_in[3] = 0; }
+        if (v & 0x10u) {
+            s_in[0] = 0; s_in[1] = 0;
+            if (s_live_ports) { ForgetPort(0); ForgetPort(1); }
+        }
+        if (v & 0x20u) {
+            s_in[2] = 0; s_in[3] = 0;
+            if (s_live_ports) { ForgetPort(2); ForgetPort(3); }
+        }
         s_ram[0xf1] = v;
         SetRomReadable((v & 0x80u) != 0);
         return;
     case 0xf2: s_dsp_adr = v; break;
     case 0xf3: if (s_dsp_adr < 0x80u) { s_dsp[s_dsp_adr] = v; Dsp7_Write(s_dsp_adr, v, s_t); } break;
-    case 0xf4: case 0xf5: case 0xf6: case 0xf7: s_out[a - 0xf4u] = v; break;
+    case 0xf4: case 0xf5: case 0xf6: case 0xf7: {
+        const unsigned port = a - 0xf4u;
+        s_out[port] = v;
+        if (s_live_ports) {
+            const uint8_t bit = (uint8_t)(s_port_reads & (1u << port));
+            s_port_echoes[port] = bit && s_in[port] == v ? s_port_transactions[port] : 0;
+            s_port_transactions[port] = bit;
+        }
+        break;
+    }
     case 0xf8: case 0xf9: s_in[a - 0xf4u] = v; break;
     case 0xfa: case 0xfb: case 0xfc: SyncTimers(s_t); s_timer[a - 0xfau].target = v; break;
     default: break;
@@ -203,6 +264,7 @@ ARM7_COLD static void Reset(void)
     s_dsp_adr = 0;
     memset(s_in, 0, sizeof s_in);
     memset(s_out, 0, sizeof s_out);
+    ResetPortEvidence();
     memset(s_timer, 0, sizeof s_timer);
     s_timer_sync = s_now = s_t = 0;
     s_next_op = 7;  // apu_reset: cpuCyclesLeft = 7
@@ -237,6 +299,7 @@ ARM7_COLD static void Upload(uint32_t entry, uint32_t requested_pc, uint32_t max
     s_qh = s_qt = 0;
     memset(s_in, 0, sizeof s_in);
     memset(s_out, 0, sizeof s_out);
+    ResetPortEvidence();
     if (s_rom_readable) {  // the first upload: leave the boot ROM, jump to the entry point
         SetRomReadable(false);
         s_next_op = s_now;
@@ -287,6 +350,7 @@ ARM7_COLD void Spc7_Pump(void)
     ArdsShared *sh = (ArdsShared *)ARDS_SHARED_ARM7;
     if (sh->magic != ARDS_SHARED_MAGIC) return;
     sh->arm7_ready = 1;
+    s_live_ports = sh->spc_live_ports;
     const volatile uint32_t *ring = (const volatile uint32_t *)(ARDS_SHARED_ARM7 + ARDS_RING_OFFSET);
     uint32_t r = sh->ring_read;
     const uint32_t w = sh->ring_write;
@@ -337,13 +401,22 @@ ARM7_COLD void Spc7_Pump(void)
             r += 3 + ((n + 3u) >> 2);
             break;
         }
+        case ARDS_MSG_OBSERVE: ObservePorts(m & 15u); r += 1; break;
         default: r = w; break;  // corrupt: drop the rest
         }
     }
-    sh->ring_read = r;
+    if (s_live_ports) {
+        uint32_t ack = s_port_ack;
+        for (uint32_t q = s_qh; q != s_qt; ++q)
+            ack &= ~(1u << s_q[q & (PORTQ - 1u)].port);
+        sh->spc_ack_mask = ack;
+        sh->spc_ports = (uint32_t)s_out[0] | (uint32_t)s_out[1] << 8 |
+                        (uint32_t)s_out[2] << 16 | (uint32_t)s_out[3] << 24;
+    }
     sh->spc_cycles_lo = (uint32_t)s_now;
     sh->spc_cycles_hi = (uint32_t)(s_now >> 32);
     sh->busy_ticks += Clock7() - t0;
+    sh->ring_read = r;
 #ifdef ARDS7_ARAMDUMP  // test builds: the ARM7's ARAM, for comparing with the ARM9's
     memcpy((void *)(ARDS_SHARED_ARM7 + ARDS_DSPLOG_OFFSET), s_ram, sizeof s_ram);
 #endif

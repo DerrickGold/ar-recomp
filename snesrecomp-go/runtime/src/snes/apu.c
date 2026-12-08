@@ -171,7 +171,8 @@ static void apply_port_write(Apu *apu, const ApuPortWrite *write) {
     const uint8_t port = (uint8_t)(write->port & 3u);
     apu->inPorts[port] = write->val;
 #if defined(SNESRECOMP_PLATFORM_HOOKS)
-    if (g_sr_apu_backend) g_sr_apu_backend->port_write(apu, port, write->val);
+    if (g_sr_apu_backend && g_sr_apu_backend->port_write)
+        g_sr_apu_backend->port_write(apu, port, write->val);
 #endif
     audio_trace_on_cpu_port_apply(port, write->val);
     if (sr_runner_audio_trace_enabled(SR_AUDIO_TRACE_MASK_APU_PORT_APPLY))

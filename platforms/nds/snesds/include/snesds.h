@@ -33,6 +33,8 @@ typedef struct SnesDsGame {
     // exact headerless ROM expected by this cartridge's generated code.
     const char *external_rom;
     const char *external_rom_sha256;
+    // Read the ARM7's real SPC ports. Mutually exclusive with a local port policy.
+    bool spc_live_ports;
 } SnesDsGame;
 
 // Runs the game; never returns on hardware.

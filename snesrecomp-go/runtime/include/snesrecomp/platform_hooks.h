@@ -19,7 +19,8 @@ struct SrSpcUploadContext;
 
 /* External APU: the SPC700 runs elsewhere (another CPU). The runtime still advances the APU
  * clocks and keeps the CPU-side ports on schedule, but never runs the SPC700; it reports what
- * the real APU would see, and port_write answers the CPU in its place. */
+ * the real APU would see. With no live read callback, port_write can answer
+ * the CPU in its place. */
 typedef struct SrApuBackend {
     void (*run)(uint32_t cycles);                              /* SPC cycles elapsed */
     void (*port_write)(Apu *apu, uint8_t port, uint8_t value); /* answer a CPU port write
@@ -31,6 +32,11 @@ typedef struct SrApuBackend {
     void (*pc_swap)(uint16_t low, uint16_t high, uint16_t replacement,
                     uint16_t aram_address, const uint8_t *aram,
                     uint32_t count);                           /* the runner's SPC PC swap */
+    /* Optional live replies from a remote SPC. A read observes one or more
+     * output latches at the current cycle. The following write may bypass
+     * dwell only when the remote side confirms consumption. */
+    void (*read_ports)(Apu *apu, uint8_t mask);
+    bool (*port_acknowledged)(uint8_t port);
 } SrApuBackend;
 extern const SrApuBackend *g_sr_apu_backend;  /* NULL: the SPC700 runs in-process */
 

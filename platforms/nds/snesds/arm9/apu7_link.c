@@ -1,9 +1,9 @@
 // ARM9 side of the ARM7 audio: forwards what the real APU would see (cycles run, CPU port
 // writes, uploads, resets) to the ARM7 through the shared ring (snesds/include/ards_shared.h).
-// It is the runtime's external APU backend (snesrecomp/platform_hooks.h). The game never
-// waits on the ARM7: the game's SPC driver policy answers the ports here. Messages are staged
-// in ARM9 memory (consecutive RUNs merged) and copied to the ring once per SNES frame.
+// Policy-based replies use the staged event stream once per SNES frame. Live replies
+// publish pending events before reading the ARM7 output latches.
 #include <nds.h>
+#include <stdlib.h>
 #include <string.h>
 
 #include "ards_shared.h"
@@ -22,10 +22,11 @@ uint32_t g_ards_apu7_ring_peak;  // peak published queue depth, in words
 
 static ArdsShared *Sh(void) { return (ArdsShared *)ARDS_SHARED_ARM9; }
 
-void ArdsApu7_Init(void)
+void ArdsApu7_Init(bool live_ports)
 {
     ArdsShared *sh = Sh();
     memset(sh, 0, sizeof *sh);
+    sh->spc_live_ports = live_ports;
     sh->magic = ARDS_SHARED_MAGIC;
     DC_FlushRange(sh, sizeof *sh);
     s_on = true;
@@ -146,9 +147,7 @@ static void ArdsApu7_PcSwap(uint16_t low, uint16_t high, uint16_t replacement, u
     memcpy(p + 3, aram, count);
 }
 
-// The game's SPC driver policy (snesds.h, spc_port_write) completes the backend: with it the
-// runtime never runs the SPC700 on the ARM9; the policy answers the CPU's port writes and
-// the ARM7 plays the real driver from the ring.
+// Either an ARM9 reply policy or a synchronous ARM7 reply completes this backend.
 static SrApuBackend s_backend = {
     .run = ArdsApu7_Run,
     .port_deliver = ArdsApu7_Port,
@@ -157,8 +156,50 @@ static SrApuBackend s_backend = {
     .pc_swap = ArdsApu7_PcSwap,
 };
 
+uint32_t g_ards_apu7_live_reads;
+uint32_t g_ards_apu7_live_writes_acknowledged;
+
+static ArdsShared *Sync(void)
+{
+    ArdsApu7_Flush();
+    ArdsShared *sh = Sh();
+    const uint32_t target = sh->ring_write;
+    for (unsigned tries = 0; tries < 1048576u; ++tries) {
+        DC_InvalidateRange((void *)&sh->ring_read, sizeof(*sh) - 32u);
+        if (sh->ring_read == target) return sh;
+        swiDelay(2);
+    }
+    abort();
+}
+
+static void ReadPorts(Apu *apu, uint8_t mask)
+{
+    const uint32_t ports = Sync()->spc_ports;
+    for (unsigned port = 0; port < 4; ++port)
+        if (mask & (1u << port)) apu->outPorts[port] = (uint8_t)(ports >> (port * 8u));
+    ++g_ards_apu7_live_reads;
+    *Reserve(1) = (uint32_t)ARDS_MSG_OBSERVE << 28 | mask;
+}
+
+static bool PortAcknowledged(uint8_t port)
+{
+    if (!(Sync()->spc_ack_mask & (1u << port))) return false;
+    ++g_ards_apu7_live_writes_acknowledged;
+    return true;
+}
+
+void ArdsApu7_SetLivePorts(void)
+{
+    s_backend.port_write = NULL;
+    s_backend.read_ports = ReadPorts;
+    s_backend.port_acknowledged = PortAcknowledged;
+    g_sr_apu_backend = &s_backend;
+}
+
 void ArdsApu7_SetPolicy(void (*policy)(Apu *, uint8_t, uint8_t))
 {
     s_backend.port_write = policy;
+    s_backend.read_ports = NULL;
+    s_backend.port_acknowledged = NULL;
     g_sr_apu_backend = policy ? &s_backend : NULL;
 }

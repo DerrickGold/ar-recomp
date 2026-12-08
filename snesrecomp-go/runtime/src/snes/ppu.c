@@ -7509,6 +7509,33 @@ bool PpuRenderNativeBackgroundView(Ppu *ppu,
     return true;
 }
 
+#if defined(SNESRECOMP_PLATFORM_HOOKS)
+void ppu_renderPlatformLine(Ppu *ppu, int line, uint32_t row[256])
+{
+    if (PPU_forcedBlank(ppu)) {
+        memset(row, 0, 256 * sizeof row[0]);
+        return;
+    }
+
+    const int y = line - 1;
+    for (int i = 0; i < kPpuObjSampleCacheCount; ++i)
+        ppu->objSampleCache[i].valid = false;
+    ppu->mode7SampleCache.valid = false;
+    update_brightness(ppu);
+    if (render_native_fast_line(ppu, y, row, 0, false, false, false, NULL, 0))
+        return;
+
+    const bool want_sub = PPU_addSubscreen(ppu) || PPU_pseudoHires(ppu) ||
+        PPU_mode(ppu) == 5 || PPU_mode(ppu) == 6;
+    for (int x = 0; x < 256; ++x) {
+        SrPpuPixel main, sub, original_main, original_sub;
+        resolve_screen_pair(ppu, x, y, false, 0, false, want_sub, false,
+                            &main, &sub, &original_main, &original_sub);
+        row[x] = color_rgb(ppu, final_color(ppu, x, &main, &sub));
+    }
+}
+#endif
+
 void ppu_runLine(Ppu *ppu, int line) {
     if (ppu == NULL) return;
     if (line == 0) {

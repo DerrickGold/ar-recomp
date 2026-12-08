@@ -22,7 +22,8 @@ extern const uint8_t g_ards_bench_aram[0x10000];
 #include "snes/rom.h"
 #endif
 extern Snes *g_snes;
-void ArdsApu7_Init(void);
+void ArdsApu7_Init(bool live_ports);
+void ArdsApu7_SetLivePorts(void);
 void ArdsApu7_Flush(void);
 void ArdsApu7_SetPolicy(void (*policy)(Apu *, uint8_t, uint8_t));
 #ifdef ARDS_SPC_HIST
@@ -199,7 +200,8 @@ static uint32_t ArdsReadPad(const SnesDsGame *game)
 
 int SnesDs_Run(const SnesDsGame *game)
 {
-    if (ARDS_SPC_HLE && game->spc_port_write) ArdsApu7_SetPolicy(game->spc_port_write);
+    if (game->spc_live_ports) ArdsApu7_SetLivePorts();
+    else if (ARDS_SPC_HLE && game->spc_port_write) ArdsApu7_SetPolicy(game->spc_port_write);
 #if defined(ARDS_DMA_FAST) && !ARDS_DMA_FAST  // test builds: -DARDS_DMA_FAST=0 compares the per-byte path
     g_sr_dma_fast = false;
 #endif
@@ -207,7 +209,7 @@ int SnesDs_Run(const SnesDsGame *game)
     { extern void ArdsApuTrace(unsigned kind, unsigned value); g_sr_apu_trace = ArdsApuTrace; }
 #endif
     PrintConsole *console = consoleDemoInit();
-    ArdsApu7_Init();  // before the runtime resets the APU: the ARM7 replays from here
+    ArdsApu7_Init(game->spc_live_ports);  // before the runtime resets the APU: the ARM7 replays from here
     defaultExceptionHandler();  // red register dump on data/prefetch aborts
 #if ARDS_VIDEO_SW
     ArdsVideo_Init(game->sw_frame, game->crop_top);

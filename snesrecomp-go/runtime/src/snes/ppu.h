@@ -554,6 +554,12 @@ void ppu_reset(Ppu *);
 bool ppu_checkOverscan(Ppu *);
 void ppu_handleVblank(Ppu *);
 void ppu_runLine(Ppu *, int);
+
+#if defined(SNESRECOMP_PLATFORM_HOOKS)
+/* Render the current scanout line's 256 native pixels as 0x00RRGGBB.
+ * Uses the live register and memory state without advancing the beam or HDMA. */
+void ppu_renderPlatformLine(Ppu *, int line, uint32_t row[256]);
+#endif
 void ppu_runMarginLine(Ppu *, int);
 void ppu_latchCounters(Ppu *, uint16_t h_count, uint16_t v_count);
 uint8_t ppu_read(Ppu *, uint8_t);

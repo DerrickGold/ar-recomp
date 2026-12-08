@@ -15,7 +15,7 @@ DECLARATION = re.compile(rf"^extern const uint8 {NAME}\[\d+\];\n", re.M)
 POOL = re.compile(r"^const uint8 sr_compact_run_data\[(\d+)\] = \{([^}]+)\};\n", re.M)
 POOL_DECLARATION = re.compile(r"^extern const uint8 sr_compact_run_data\[\d+\];\n", re.M)
 ALIAS = re.compile(rf"^#define ({NAME}) \(sr_compact_run_data \+ (\d+)u\) /\* (\d+) bytes, pc \$([0-9A-F]{{6}}) \*/\n", re.M)
-CALL = re.compile(rf"sr_compact_run(_block)?\(cpu, ({NAME})(?:, (0x[0-9A-Fa-f]+u))?\)")
+CALL = re.compile(rf"sr_compact_run(_block)?\(cpu, ({NAME})(?:, (0x[0-9A-Fa-f]+u|[A-Za-z_]\w*))?\)")
 
 
 def read_hot_file(path):
@@ -70,12 +70,14 @@ def pack(source, assets, hot, manifest=None):
     blob = bytearray()
     descriptors = {}
     offsets = {}
-    used_hot = hot & records.keys()
-    for warm, names in ((True, used_hot), (False, records.keys() - used_hot)):
+    # The cached descriptor can name only a record contained in a single page.
+    # Keep oversized records on the original direct execution path.
+    resident = {name: code for name, (code, _) in records.items() if len(code) >= PAGE_BYTES}
+    pageable = records.keys() - resident.keys()
+    used_hot = hot & pageable
+    for warm, names in ((True, used_hot), (False, pageable - used_hot)):
         for name in sorted(names, key=lambda key: (records[key][1], key)):
             record, _ = records[name]
-            if len(record) >= PAGE_BYTES:
-                raise ValueError(f"packed record does not fit in a page: {name}")
             if record not in offsets:
                 if len(blob) % PAGE_BYTES + len(record) > PAGE_BYTES:
                     pad_to_page(blob)
@@ -91,22 +93,30 @@ def pack(source, assets, hot, manifest=None):
     asset = f"ir-{hashlib.sha256(blob).hexdigest()[:12]}.bin"
     def replace_call(match):
         block, name, pc = match.groups()
+        if name in resident:
+            return match[0]
         descriptor = f"0x{descriptors[name]:08x}u"
         if block and pc:
             return f"sr_compact_run_cached_block(cpu, {descriptor}, {pc})"
         return f"sr_compact_run_cached(cpu, {descriptor})"
 
     sources[support] = POOL.sub("", RECORD.sub("", sources[support]))
+    for name, data in sorted(resident.items()):
+        values = ", ".join(f"0x{byte:02x}" for byte in data)
+        sources[support] += f"\nconst uint8 {name}[{len(data)}] = {{{values}}};\n"
     for path, content in sources.items():
         sources[path] = CALL.sub(replace_call, content)
-        if re.search(NAME, sources[path]) or "sr_compact_run_data" in sources[path]:
+        if set(re.findall(NAME, sources[path])) - resident.keys() or "sr_compact_run_data" in sources[path]:
             raise ValueError(f"{path}: an unsupported reference to a packed record remains")
     declaration = "void sr_compact_run(CpuState *cpu, const uint8 *code);"
     contents = POOL_DECLARATION.sub("", ALIAS.sub("", DECLARATION.sub("", header_text)))
     if contents.count(declaration) != 1 or re.search(NAME, contents):
         raise ValueError(f"{header}: unexpected compact runtime declarations")
+    resident_declarations = "".join(
+        f"extern const uint8 {name}[{len(data)}];\n" for name, data in sorted(resident.items())
+    )
     metadata = (
-        f'{declaration}\nvoid sr_compact_run_cached(CpuState *cpu, uint32 descriptor);\n'
+        f'{resident_declarations}{declaration}\nvoid sr_compact_run_cached(CpuState *cpu, uint32 descriptor);\n'
         '#define sr_compact_run_cached_block(cpu, descriptor, pc) do { \\\n'
         '    cpu_trace_block((cpu), (pc)); \\\n'
         '    sr_compact_run_cached((cpu), (descriptor)); \\\n'
@@ -123,7 +133,9 @@ def pack(source, assets, hot, manifest=None):
         if path.read_text() != content:
             path.write_text(content)
     header.write_text(contents.replace(declaration, metadata))
-    print(f"{len(records)} records, {len(used_hot)} preloaded, {hot_bytes} resident bytes, {len(blob)} NitroFS bytes")
+    print(f"{len(pageable)} paged records, {len(used_hot)} preloaded, {hot_bytes} preloaded bytes, "
+          f"{len(blob)} NitroFS bytes, {len(resident)} oversized records kept resident "
+          f"({sum(map(len, resident.values()))} bytes)")
 
 
 if __name__ == "__main__":

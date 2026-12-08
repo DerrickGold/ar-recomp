@@ -3,6 +3,7 @@
 #include <nds.h>
 
 #include "spc7.h"
+#include "ards_shared.h"
 
 static volatile bool s_exit;
 
@@ -10,7 +11,6 @@ static void PowerButton(void) { s_exit = true; }
 static void VBlank(void) { inputGetAndSend(); }
 
 #ifdef ARDS7_PROFILE  // test builds: sample the interrupted ARM7 PC at 8 kHz
-#include "ards_shared.h"
 static void Sample(void)
 {
     // The BIOS IRQ entry pushes r0-r3, r12, lr_irq at the top of the IRQ stack (0x0380FFC0).
@@ -54,7 +54,11 @@ int main(void)
     timerStart(2, ClockDivider_64, TIMER_FREQ_64(1000), Dsp7_Tick);  // S-DSP -> DS channels
     while (!s_exit) {
         Spc7_Pump();
-        swiWaitForVBlank();
+        const ArdsShared *sh = (const ArdsShared *)ARDS_SHARED_ARM7;
+        if (sh->magic == ARDS_SHARED_MAGIC && sh->spc_live_ports)
+            swiDelay(16);
+        else
+            swiWaitForVBlank();
     }
     return 0;
 }

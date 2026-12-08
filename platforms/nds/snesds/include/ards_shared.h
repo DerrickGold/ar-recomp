@@ -2,10 +2,9 @@
 // It sits in the DS's normal 0x02 window, below the ARM7 binary (0x02380000). In the 32 MB
 // layout the ARM9 reaches that window at 0x0C000000 + offset.
 //
-// The APU event ring: the ARM9 runs the game and answers the sound driver's port handshakes
-// itself (spc_hle.c), so the game never waits on the ARM7. It forwards, in order, what the
-// real APU would have seen: cycles to run, CPU port writes and SPC uploads. The ARM7 replays
-// them through the shared SPC700 interpreter and turns the S-DSP register writes into sound.
+// The ARM9 sends cycles, port writes and uploads in order. The ARM7 runs the SPC700
+// and translates the S-DSP writes into sound. A game can either answer port reads
+// with an ARM9 policy or synchronize with the ARM7 for live replies.
 #ifndef ARDS_SHARED_H
 #define ARDS_SHARED_H
 
@@ -98,6 +97,7 @@ enum {
     ARDS_MSG_PCSWAP = 6,  // runner compare_exchange_spc_pc, held until it matches: bits 0-7
                           // ARAM byte count; then low | high << 16, replacement | ARAM
                           // address << 16, the bytes (padded)
+    ARDS_MSG_OBSERVE = 7, // low 4 bits: output latches read by the CPU
 };
 
 // The ARM9 writes only the first cache line and the ARM7 only the others, so the ARM9 can
@@ -107,7 +107,8 @@ typedef struct ArdsShared {
     volatile uint32_t magic;       // set by the ARM9 once the header is initialised
     volatile uint32_t ring_write;  // words
     volatile uint32_t bench_flag;  // test builds: 1 = an ARAM image is at ARDS_BENCH_OFFSET
-    uint32_t pad9[5];
+    volatile uint32_t spc_live_ports;  // request synchronous port transport
+    uint32_t pad9[4];
     // ARM7 -> ARM9.
     volatile uint32_t ring_read;   // words
     volatile uint32_t arm7_ready;
@@ -117,6 +118,8 @@ typedef struct ArdsShared {
     volatile uint32_t bench_done, bench_ticks, bench_cycles;
     volatile uint32_t idle_skips;  // test builds (ARDS7_PROFILE)
     volatile uint32_t dsp_ticks;   // ARM7 ticks spent in the 1 kHz S-DSP tick IRQ
+    volatile uint32_t spc_ports;   // packed output latches after ring replay
+    volatile uint32_t spc_ack_mask; // observed transactions ready to overwrite
 } ArdsShared;
 
 #endif
