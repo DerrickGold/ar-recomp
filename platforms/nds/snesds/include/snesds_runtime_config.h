@@ -18,11 +18,11 @@
 #define SNESRECOMP_EDGE_DIGEST_BUFFER_BYTES 256
 #define SNESRECOMP_EXTERNAL_SPC_PC_HISTOGRAM 1
 
-/* ARM7 owns SPC timing and audio. Use the remote poll helper for eligible
- * generated loops, with scalar accesses when the host declines a batch. */
+/* ARM7 owns SPC timing and audio. Games can opt into remote poll helpers
+ * for eligible generated loops with SNESDS_SPC_BATCHING in tools/env.sh. */
 #define SNESRECOMP_BATCH_APU_POLLS 0
 #ifndef SNESRECOMP_REMOTE_APU_POLLS
-#define SNESRECOMP_REMOTE_APU_POLLS 1
+#define SNESRECOMP_REMOTE_APU_POLLS 0
 #endif
 #define SNESRECOMP_LOCAL_DSP 0
 

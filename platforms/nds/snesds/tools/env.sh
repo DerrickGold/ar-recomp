@@ -11,5 +11,14 @@ export MELONDS_BIGRAM=${MELONDS_BIGRAM:-$HOME/Documents/Programming/melonDS-bigr
 #                   needed by the build scripts)
 : "${SNESDS_ROOT:?set SNESDS_ROOT to the snesds/ folder}"
 export SNESDS_ROOT SNESDS_RUNTIME
+# A game opts in before sourcing this file. Both processors must use the same mode.
+export SNESDS_SPC_BATCHING=${SNESDS_SPC_BATCHING:-off}
+case "$SNESDS_SPC_BATCHING" in
+    off) SNESDS_SPC_DEFS= ;;
+    polls) SNESDS_SPC_DEFS="-DSNESRECOMP_REMOTE_APU_POLLS=1 -DARDS_BATCH_APU_POLLS=1" ;;
+    packets) SNESDS_SPC_DEFS="-DSNESRECOMP_REMOTE_APU_POLLS=1 -DARDS_BATCH_APU_POLLS=1 -DARDS_CHUNK_APU_TRANSFERS=1" ;;
+    *) echo "SNESDS_SPC_BATCHING must be off, polls, or packets" >&2; return 2 ;;
+esac
+
 # The runtime config every snes-ds game builds its core and port with (docs/PORTING.md 2.0).
-export SNESDS_RUNTIME_DEFS="-DSNESRECOMP_TRACE=0 -DSNESRECOMP_REVERSE_DEBUG=0 -DSYSTEM_VOLUME_MIXER_AVAILABLE=0 -include snesds_runtime_config.h -DSNESRECOMP_PLATFORM_HOOKS=1"
+export SNESDS_RUNTIME_DEFS="-DSNESRECOMP_TRACE=0 -DSNESRECOMP_REVERSE_DEBUG=0 -DSYSTEM_VOLUME_MIXER_AVAILABLE=0 -include snesds_runtime_config.h -DSNESRECOMP_PLATFORM_HOOKS=1 $SNESDS_SPC_DEFS"

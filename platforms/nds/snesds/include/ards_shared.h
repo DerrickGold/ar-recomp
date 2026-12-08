@@ -14,13 +14,12 @@
 #define ARDS_STOCK_RAM 0
 #endif
 
-/* Both ARM programs use the same transport defaults. Diagnostic builds may
- * turn either path off when they compile the matched ARM9 and ARM7 pair. */
+/* snesds/tools/env.sh applies the same opt-in to ARM9 and ARM7. */
 #ifndef ARDS_BATCH_APU_POLLS
-#define ARDS_BATCH_APU_POLLS 1
+#define ARDS_BATCH_APU_POLLS 0
 #endif
 #ifndef ARDS_CHUNK_APU_TRANSFERS
-#define ARDS_CHUNK_APU_TRANSFERS 1
+#define ARDS_CHUNK_APU_TRANSFERS 0
 #endif
 
 #define ARDS_SHARED_MAGIC 0xA4D5A7E1u

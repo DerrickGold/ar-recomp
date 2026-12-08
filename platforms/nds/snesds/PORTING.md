@@ -24,10 +24,14 @@ in the game adapter.
   For a new or unknown driver, set `SnesDsGame.spc_live_ports` to ask the
   actual ARM7 SPC to answer CPU reads. The ring sends cycle advances and port
   writes in order. It only waives the port-write dwell after the SPC ran an
-  acknowledged transaction and the CPU observed its echo. The shared
-  runtime batches recognized port-compare waits by default while preserving
-  each read's SPC cycle boundary.
-- To batch payloads and tokens, supply a verified upload-loop callback in
+  acknowledged transaction and the CPU observed its echo.
+- Individual live port accesses are the default. After validating a game
+  against that path, set `SNESDS_SPC_BATCHING=polls` before sourcing
+  `snesds/tools/env.sh` to batch recognized port-compare waits, or set
+  `SNESDS_SPC_BATCHING=packets` to also batch payloads and tokens. Rebuild
+  the game core and both ARM programs together when changing modes.
+  Set `SNESDS_SPC_BATCHING=off` to use individual accesses.
+- Packet mode also needs a verified upload-loop callback in
   `SnesDsGame.spc_packet_wait`. The shared backend sends its bounded chunks
   to ARM7 and retains the normal port path for other traffic. The callback
   owns the game's source pointer, token convention, and CPU continuation.
