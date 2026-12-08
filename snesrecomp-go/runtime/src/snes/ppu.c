@@ -7586,7 +7586,37 @@ void ppu_runMarginLine(Ppu *ppu, int line) {
     if (ppu != NULL) render_line(ppu, line);
 }
 
+static inline uint8_t ppu_read_vram_data(Ppu *ppu, bool high) {
+    const uint16_t value = ppu->vramReadBuffer;
+    if (ppu->vramIncrementOnHigh == high) {
+        ppu->vramReadBuffer = ppu->vram[remap_vram(ppu) & 0x7fffu];
+        ppu->vramPointer += ppu->vramIncrement;
+    }
+    return high ? (uint8_t)(value >> 8) : (uint8_t)value;
+}
+
 #if defined(SNESRECOMP_PLATFORM_HOOKS)
+void ppu_dmaVramLowReadFast(Ppu *ppu, uint8_t *dst, uint32_t bytes) {
+    /* Reading the low port leaves the latch alone when VMAIN advances on high. */
+    if (ppu->vramIncrementOnHigh) {
+        memset(dst, (uint8_t)ppu->vramReadBuffer, bytes);
+        return;
+    }
+    if (ppu->vramRemapMode == 0u && ppu->vramIncrement == 1u) {
+        /* Keep the buffered first byte and the prefetch after the final byte. */
+        uint16_t pointer = ppu->vramPointer;
+        uint16_t latch = ppu->vramReadBuffer;
+        for (uint32_t i = 0; i < bytes; ++i, ++pointer) {
+            dst[i] = (uint8_t)latch;
+            latch = ppu->vram[pointer & 0x7fffu];
+        }
+        ppu->vramPointer = pointer;
+        ppu->vramReadBuffer = latch;
+        return;
+    }
+    for (uint32_t i = 0; i < bytes; ++i) dst[i] = ppu_read_vram_data(ppu, false);
+}
+
 /* DMA fast path (g_sr_dma_fast): a general DMA into $2118/$2119 as one loop. Same VRAM pointer, remap and
  * increment rules as ppu_write 0x18/0x19, minus the per-byte call chain. The caller
  * (dma.c) only uses this with runner memory-write events off. `step` is 0 for a
@@ -7696,22 +7726,8 @@ uint8_t ppu_read(Ppu *ppu, uint8_t address) {
             else { result = (uint8_t)(ppu->oam[ppu->oamAdr++] >> 8);
                    if (ppu->oamAdr == 0u) ppu->oamInHigh = true; }
             ppu->oamSecondWrite = !ppu->oamSecondWrite; return result;
-        case 0x39: {
-            uint16_t value = ppu->vramReadBuffer;
-            if (!ppu->vramIncrementOnHigh) {
-                ppu->vramReadBuffer = ppu->vram[remap_vram(ppu) & 0x7fffu];
-                ppu->vramPointer += ppu->vramIncrement;
-            }
-            return (uint8_t)value;
-        }
-        case 0x3a: {
-            uint16_t value = ppu->vramReadBuffer;
-            if (ppu->vramIncrementOnHigh) {
-                ppu->vramReadBuffer = ppu->vram[remap_vram(ppu) & 0x7fffu];
-                ppu->vramPointer += ppu->vramIncrement;
-            }
-            return (uint8_t)(value >> 8);
-        }
+        case 0x39: return ppu_read_vram_data(ppu, false);
+        case 0x3a: return ppu_read_vram_data(ppu, true);
         case 0x3b:
             result = !ppu->cgramSecondWrite ? (uint8_t)ppu->cgram[ppu->cgramPointer]
                 : (uint8_t)((ppu->cgram[ppu->cgramPointer++] >> 8) & 0x7fu);

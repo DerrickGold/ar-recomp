@@ -200,6 +200,9 @@ static uint32_t ArdsReadPad(const SnesDsGame *game)
 
 int SnesDs_Run(const SnesDsGame *game)
 {
+#if ARDS_CHUNK_APU_TRANSFERS
+    g_sr_apu_packet_wait = game->spc_live_ports ? game->spc_packet_wait : NULL;
+#endif
     if (game->spc_live_ports) ArdsApu7_SetLivePorts();
     else if (ARDS_SPC_HLE && game->spc_port_write) ArdsApu7_SetPolicy(game->spc_port_write);
 #if defined(ARDS_DMA_FAST) && !ARDS_DMA_FAST  // test builds: -DARDS_DMA_FAST=0 compares the per-byte path

@@ -18,6 +18,9 @@
 #include <string.h>
 
 #include "ards_shared.h"
+#if ARDS_CHUNK_APU_TRANSFERS
+#include "snesrecomp/apu_packets.h"
+#endif
 #include "spc7.h"
 
 static uint8_t s_ram[0x10000] __attribute__((aligned(4)));
@@ -279,6 +282,9 @@ ARM7_COLD static void Reset(void)
 
 ARM7_COLD void Spc7_Init(void) { Reset(); }
 
+#if ARDS_CHUNK_APU_TRANSFERS
+ARM7_COLD
+#endif
 static void PushPort(uint8_t port, uint8_t val, uint64_t target)
 {
     if (s_qt - s_qh >= PORTQ) { ApplyPort(&s_q[s_qh & (PORTQ - 1u)]); ++s_qh; }
@@ -345,6 +351,102 @@ static void DataWrite(uint16_t addr, uint8_t v)
     else s_ram[addr] = v;
 }
 
+#if ARDS_BATCH_APU_POLLS
+static unsigned PollPorts(uint32_t message, uint32_t long_polls)
+{
+    const unsigned port = (message >> 16) & 3u;
+    const bool word = (message & (1u << 18)) != 0;
+    const unsigned mask = (word ? 3u : 1u) << port;
+    const uint16_t token = (uint16_t)message;
+    for (unsigned count = 1; count <= 32; ++count, long_polls >>= 1) {
+        RunTo(s_now + 2u + (long_polls & 1u));
+        uint16_t value = s_out[port];
+        if (word) value |= (uint16_t)s_out[port + 1u] << 8;
+        ObservePorts(mask);
+        if (value == token) return count;
+    }
+    return 32;
+}
+#endif
+
+#if ARDS_CHUNK_APU_TRANSFERS
+static bool PortConsumed(unsigned port)
+{
+    if (!(s_port_ack & (1u << port))) return false;
+    for (uint32_t q = s_qh; q != s_qt; ++q) {
+        if (s_q[q & (PORTQ - 1u)].port == port) return false;
+    }
+    return true;
+}
+
+ARM7_COLD static void PacketBeat(const SrApuPacketRequest *request, SrApuPacketReply *reply)
+{
+    uint32_t cycles;
+    if (reply->elapsed_cycles == 0) {
+        cycles = request->first_cycles;
+        reply->phase = request->phase_after_first;
+    } else {
+        const uint64_t next = reply->phase + request->phase_step;
+        cycles = (uint32_t)(next >> SR_APU_PACKET_PHASE_BITS);
+        reply->phase = next & (SR_APU_PACKET_PHASE_UNIT - 1u);
+    }
+    RunTo(s_now + cycles);
+    reply->elapsed_cycles += cycles;
+}
+
+ARM7_COLD static uint64_t PacketWrite(SrApuPacketRequest *state, uint64_t sample, unsigned port, uint8_t value)
+{
+    const unsigned shift = port * 8u;
+    const bool hold = (state->valid_mask & (1u << port)) &&
+        value != (uint8_t)(state->last_values >> shift) && !PortConsumed(port);
+    const uint64_t target = sr_apu_port_deadline(sample, state->port_clock, state->last_target[port],
+                                                 hold, state->minimum_dwell, state->maximum_lead);
+    state->last_target[port] = target;
+    state->port_clock = target;
+    state->valid_mask |= 1u << port;
+    state->last_values = (state->last_values & ~(0xffu << shift)) | ((uint32_t)value << shift);
+    PushPort((uint8_t)port, value, target);
+    return target;
+}
+
+ARM7_COLD static void TransferPackets(void)
+{
+    const SrApuPacketRequest *request =
+        (const SrApuPacketRequest *)(ARDS_SHARED_ARM7 + ARDS_PACKET_REQUEST_OFFSET);
+    SrApuPacketReply *reply = (SrApuPacketReply *)(ARDS_SHARED_ARM7 + ARDS_PACKET_REPLY_OFFSET);
+    SrApuPacketRequest state = *request;
+    uint8_t token = (uint8_t)request->token;
+    reply->count = reply->tail_polls = reply->elapsed_cycles = 0;
+    for (unsigned i = 0; i < request->count; ++i) {
+        unsigned polls = 0;
+        do {
+            PacketBeat(request, reply);
+            reply->last_reply = s_out[0];
+            ObservePorts(1u);
+            ++polls;
+        } while (reply->last_reply != token && polls < 256u);
+        if (reply->last_reply != token) {
+            reply->tail_polls = polls;
+            break;
+        }
+
+        SrApuPacketTiming *timing = &reply->packets[i];
+        timing->polls = polls;
+        PacketBeat(request, reply);
+        timing->data_cycle = reply->elapsed_cycles;
+        const uint64_t sample = request->sample_clock + ((request->dsp_slot + reply->elapsed_cycles) >> 5);
+        const uint16_t value = request->words[i];
+        timing->target[2] = PacketWrite(&state, sample, 2u, (uint8_t)(value >> 8));
+        timing->target[1] = PacketWrite(&state, sample, 1u, (uint8_t)value);
+        PacketBeat(request, reply);
+        timing->token_cycle = reply->elapsed_cycles;
+        const uint64_t token_sample = request->sample_clock + ((request->dsp_slot + reply->elapsed_cycles) >> 5);
+        timing->target[0] = PacketWrite(&state, token_sample, 0u, ++token);
+        reply->count++;
+    }
+}
+#endif
+
 ARM7_COLD void Spc7_Pump(void)
 {
     ArdsShared *sh = (ArdsShared *)ARDS_SHARED_ARM7;
@@ -402,6 +504,15 @@ ARM7_COLD void Spc7_Pump(void)
             break;
         }
         case ARDS_MSG_OBSERVE: ObservePorts(m & 15u); r += 1; break;
+#if ARDS_BATCH_APU_POLLS
+        case ARDS_MSG_POLL:
+            sh->spc_poll_count = PollPorts(m, RingWord(ring, r + 1));
+            r += 2;
+            break;
+#endif
+#if ARDS_CHUNK_APU_TRANSFERS
+        case ARDS_MSG_PACKETS: TransferPackets(); r += 1; break;
+#endif
         default: r = w; break;  // corrupt: drop the rest
         }
     }
@@ -416,6 +527,7 @@ ARM7_COLD void Spc7_Pump(void)
     sh->spc_cycles_lo = (uint32_t)s_now;
     sh->spc_cycles_hi = (uint32_t)(s_now >> 32);
     sh->busy_ticks += Clock7() - t0;
+    __asm__ volatile("" ::: "memory");  // Publish shared replies before retiring the command.
     sh->ring_read = r;
 #ifdef ARDS7_ARAMDUMP  // test builds: the ARM7's ARAM, for comparing with the ARM9's
     memcpy((void *)(ARDS_SHARED_ARM7 + ARDS_DSPLOG_OFFSET), s_ram, sizeof s_ram);

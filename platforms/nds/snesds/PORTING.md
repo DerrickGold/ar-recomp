@@ -24,7 +24,15 @@ in the game adapter.
   For a new or unknown driver, set `SnesDsGame.spc_live_ports` to ask the
   actual ARM7 SPC to answer CPU reads. The ring sends cycle advances and port
   writes in order. It only waives the port-write dwell after the SPC ran an
-  acknowledged transaction and the CPU observed its echo.
+  acknowledged transaction and the CPU observed its echo. The shared
+  runtime batches recognized port-compare waits by default while preserving
+  each read's SPC cycle boundary.
+- To batch payloads and tokens, supply a verified upload-loop callback in
+  `SnesDsGame.spc_packet_wait`. The shared backend sends its bounded chunks
+  to ARM7 and retains the normal port path for other traffic. The callback
+  owns the game's source pointer, token convention, and CPU continuation.
+  Validate those details against the original loop before registering a
+  callback for another driver.
 - For a known driver, validate `SnesDsGame.spc_port_write` against the real
   driver before using it as a fast ARM9 reply policy. The actual SPC700 and
   audio output still run on ARM7. A null policy with live ports disabled
@@ -52,6 +60,11 @@ in the game adapter.
   checkpoint to catch unsupported modes, windowing, color math, and
   scanline effects. Keep any fixes that apply to other games in the shared
   platform code and add a replay that exercises the behavior.
+- The shared DMA fast paths are on by default. They include mode 0
+  `$2139` VRAM readback to contiguous WRAM, including full-bank transfers.
+  Register observers, WRAM write hooks, and unsupported transfers use the
+  per-byte path. For a DMA comparison build, pass `-DARDS_DMA_FAST=0` in
+  `ARDS_CFLAGS`.
 
 ### Experimental GPU compositing
 

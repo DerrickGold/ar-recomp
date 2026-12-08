@@ -105,3 +105,33 @@ func TestApuPortZeroPollEmission(t *testing.T) {
 		})
 	}
 }
+
+func TestApuPortComparePollEmission(t *testing.T) {
+	for _, tc := range []struct {
+		name                 string
+		x, port, branch, rel byte
+		want                 string
+	}{
+		{"byte token", 1, 0x40, 0xd0, 0xfb, "cpu_poll_apu_port_x(cpu, 0x008000u, 0x2140u, 1u)"},
+		{"word token", 0, 0x42, 0xd0, 0xfb, "cpu_poll_apu_port_x(cpu, 0x008000u, 0x2142u, 2u)"},
+		{"word crossing port range", 0, 0x43, 0xd0, 0xfb, ""},
+		{"wait while equal", 1, 0x40, 0xf0, 0xfb, ""},
+		{"forward branch", 1, 0x40, 0xd0, 0x00, ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			image := make(rom.Image, 0x8000)
+			copy(image, []byte{0xec, tc.port, 0x21, tc.branch, tc.rel, 0x6b})
+			r, err := EmitFunction(image, 0, 0x8000, 1, tc.x, FunctionOptions{Name: "Poll"})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if tc.want == "" {
+				if strings.Contains(r.Source, "cpu_poll_apu_port_x(") {
+					t.Fatal(r.Source)
+				}
+			} else if !strings.Contains(r.Source, " && !"+tc.want) {
+				t.Fatal(r.Source)
+			}
+		})
+	}
+}

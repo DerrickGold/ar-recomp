@@ -234,8 +234,6 @@ bool dma_cycle(Dma *dma) {
 #include "cart.h"
 #include "cart_map_internal.h"
 #include "ppu.h"
-void ppu_dmaVramFast(Ppu *ppu, const uint8_t *src, uint32_t bytes, uint32_t step);
-void ppu_dmaOamFast(Ppu *ppu, const uint8_t *src, uint32_t bytes, uint32_t step);
 
 static SrCartAddress dma_rom_span(const Cart *cart, uint8_t bank, uint16_t offset,
                                   uint32_t len) {
@@ -251,14 +249,22 @@ static SrCartAddress dma_rom_span(const Cart *cart, uint8_t bank, uint16_t offse
     return first;
 }
 
+static uint8_t *dma_wram_span(Snes *snes, uint8_t bank, uint16_t offset, uint32_t len) {
+    const uint32_t end = (uint32_t)offset + len;
+    if (!snes->ram || !len || end > 0x10000u) return NULL;
+    if (bank == 0x7eu || bank == 0x7fu)
+        return snes->ram + ((uint32_t)(bank & 1u) << 16) + offset;
+    if ((bank & 0x7fu) < 0x40u && end <= 0x2000u)
+        return snes->ram + offset;
+    return NULL;
+}
+
 /* Host pointer for `len` contiguous A-bus bytes from bank:offset, or NULL. */
 static const uint8_t *dma_fast_source(Snes *snes, uint8_t bank, uint16_t offset, uint32_t len) {
     if (len == 0u || (uint32_t)offset + len > 0x10000u) return NULL;
-    if (bank == 0x7eu || bank == 0x7fu)
-        return snes->ram + ((uint32_t)(bank & 1u) << 16) + offset;
-    const bool system = bank < 0x40u || (bank >= 0x80u && bank < 0xc0u);
-    if (system && offset < 0x8000u)
-        return (uint32_t)offset + len <= 0x2000u ? snes->ram + offset : NULL;
+    const bool system = (bank & 0x7fu) < 0x40u;
+    if (bank == 0x7eu || bank == 0x7fu || (system && offset < 0x8000u))
+        return dma_wram_span(snes, bank, offset, len);
     if (snes->cart == NULL || snes->cart->rom == NULL) return NULL;
     const SrCartAddress first = dma_rom_span(snes->cart, bank, offset, len);
     if (first.region != SR_CART_REGION_ROM) return NULL;
@@ -300,20 +306,27 @@ static bool dma_fast_paged(Snes *snes, const DmaChannel *channel,
 }
 #endif
 
-/* DS port: a whole general-DMA channel into VRAM ($2118/$2119, mode 1) in one call.
+/* DS port: transfer a whole supported general-DMA channel in one call.
  * Returns false to fall back to the byte path. */
 bool g_sr_dma_fast = true;  /* snesrecomp/platform_hooks.h */
-static bool dma_fast_path(Dma *dma, DmaChannel *channel) {
-    if (!g_sr_dma_fast || channel->fromB || channel->decrement || channel->offIndex != 0u ||
-        sr_runner_event_enabled(SR_EVENT_MASK_MEMORY_WRITE | SR_EVENT_MASK_REGISTER_ACCESS))
+static bool dma_fast_readback(Dma *dma, const DmaChannel *channel, uint32_t bytes) {
+    if (channel->bAdr != 0x39u || channel->mode != 0u || channel->fixed ||
+        g_snes_wram_write_hook != NULL || dma->snes->ppu == NULL)
         return false;
+    uint8_t *dst = dma_wram_span(dma->snes, channel->aBank, channel->aAdr, bytes);
+    if (!dst) return false;
+
+    ppu_dmaVramLowReadFast(dma->snes->ppu, dst, bytes);
+    return true;
+}
+
+static bool dma_fast_write(Dma *dma, const DmaChannel *channel, uint32_t bytes) {
     const bool vram = channel->bAdr == 0x18u && channel->mode == 1u;
     /* Mode 0 into one PPU register (OAM $2104, CGRAM $2122, ...): the byte path is
      * snes_read (side-effect free for WRAM/ROM) then snes_writeBBus, whose only effect
      * below $2140 with no runner events is ppu_write. Do exactly that, minus the decode. */
     const bool ppu_single = channel->mode == 0u && channel->bAdr < 0x40u;
     if (!vram && !ppu_single) return false;
-    const uint32_t bytes = channel->size ? channel->size : 0x10000u;
     const uint8_t *src = dma_fast_source(dma->snes, channel->aBank, channel->aAdr,
                                          channel->fixed ? 1u : bytes);
     if (src == NULL) {
@@ -337,6 +350,19 @@ static bool dma_fast_path(Dma *dma, DmaChannel *channel) {
     } else if (src != NULL) {
         ppu_dmaVramFast(dma->snes->ppu, src, bytes, channel->fixed ? 0u : 1u);
     }
+    return true;
+}
+
+static bool dma_fast_path(Dma *dma, DmaChannel *channel) {
+    if (!g_sr_dma_fast || channel->decrement || channel->offIndex != 0u ||
+        sr_runner_event_enabled(SR_EVENT_MASK_MEMORY_WRITE | SR_EVENT_MASK_REGISTER_ACCESS))
+        return false;
+
+    const uint32_t bytes = channel->size ? channel->size : 0x10000u;
+    const bool ok = channel->fromB ? dma_fast_readback(dma, channel, bytes)
+                                   : dma_fast_write(dma, channel, bytes);
+    if (!ok) return false;
+
     if (!channel->fixed) channel->aAdr = (uint16_t)(channel->aAdr + bytes);
     channel->size = 0u;
     channel->offIndex = 0u;  /* transfer_byte resets it when size reaches 0 too */

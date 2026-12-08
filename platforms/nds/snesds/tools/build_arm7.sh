@@ -19,7 +19,7 @@ mkdir -p $O
 SNES=$SNESDS_RUNTIME/src/snes
 F="-mcpu=arm7tdmi -O2 -std=gnu11 -ffunction-sections -fdata-sections -Wall -Wno-unused-function
    -specs=$BLOCKSDS/sys/crts/ds_arm7.specs -D__NDS__ -D__BLOCKSDS__ -DARM7 $ARDS7_CFLAGS
-   -I$BLOCKSDS/libs/libnds/include -I$S/include -I$S/arm7 -I$SNES"
+   -I$BLOCKSDS/libs/libnds/include -I$S/include -I$S/arm7 -I$SNES -I$SNESDS_RUNTIME/include"
 arm-none-eabi-gcc $F -mthumb -c $S/arm7/main.c -o $O/main.o
 arm-none-eabi-gcc $F -mthumb -c $S/arm7/dsp7.c -o $O/dsp7.o
 arm-none-eabi-gcc $F -marm $SPC7_OPT -c $S/arm7/spc7.c -o $O/spc7.o

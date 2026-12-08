@@ -35,6 +35,10 @@ typedef struct SnesDsGame {
     const char *external_rom_sha256;
     // Read the ARM7's real SPC ports. Mutually exclusive with a local port policy.
     bool spc_live_ports;
+    // Optional adapter for a verified upload loop in live-port mode. Returning
+    // true advances the loop and resumes at its compare. False falls back to
+    // the shared poll batching or the original scalar loop.
+    bool (*spc_packet_wait)(CpuState *cpu, uint32_t pc, uint16_t address, uint8_t width);
 } SnesDsGame;
 
 // Runs the game; never returns on hardware.

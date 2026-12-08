@@ -14,9 +14,20 @@
 #define ARDS_STOCK_RAM 0
 #endif
 
+/* Both ARM programs use the same transport defaults. Diagnostic builds may
+ * turn either path off when they compile the matched ARM9 and ARM7 pair. */
+#ifndef ARDS_BATCH_APU_POLLS
+#define ARDS_BATCH_APU_POLLS 1
+#endif
+#ifndef ARDS_CHUNK_APU_TRANSFERS
+#define ARDS_CHUNK_APU_TRANSFERS 1
+#endif
+
 #define ARDS_SHARED_MAGIC 0xA4D5A7E1u
 
 #define ARDS_RING_OFFSET 0x1000u
+#define ARDS_PACKET_REQUEST_OFFSET 0x100u
+#define ARDS_PACKET_REPLY_OFFSET 0x200u
 #if ARDS_STOCK_RAM
 /* Reserve the upper end of the ARM9 region for audio, immediately below
  * the ARM7 image at 0x02380000. Keep ds_arm9_4mb.mem in sync. */
@@ -98,6 +109,8 @@ enum {
                           // ARAM byte count; then low | high << 16, replacement | ARAM
                           // address << 16, the bytes (padded)
     ARDS_MSG_OBSERVE = 7, // low 4 bits: output latches read by the CPU
+    ARDS_MSG_PACKETS = 9, // request and reply are in the shared header
+    ARDS_MSG_POLL = 8,    // token in bits 0–15, port in 16–17, word flag in 18; next word: cycle bitmap
 };
 
 // The ARM9 writes only the first cache line and the ARM7 only the others, so the ARM9 can
@@ -120,6 +133,7 @@ typedef struct ArdsShared {
     volatile uint32_t dsp_ticks;   // ARM7 ticks spent in the 1 kHz S-DSP tick IRQ
     volatile uint32_t spc_ports;   // packed output latches after ring replay
     volatile uint32_t spc_ack_mask; // observed transactions ready to overwrite
+    volatile uint32_t spc_poll_count; // reads performed by the last POLL command
 } ArdsShared;
 
 #endif

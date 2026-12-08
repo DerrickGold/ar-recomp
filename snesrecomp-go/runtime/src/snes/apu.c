@@ -58,6 +58,7 @@ static const uint8_t k_recomp_boot_rom[0x40] = {
  * here. The clocks still advance and CPU port writes still arrive on schedule; the backend
  * answers them the way the sound driver would and forwards what the real APU would see. */
 const SrApuBackend *g_sr_apu_backend;
+bool (*g_sr_apu_packet_wait)(struct CpuState *, uint32_t pc, uint16_t address, uint8_t width);
 void (*g_sr_apu_trace)(unsigned kind, unsigned value);
 #endif
 
@@ -181,12 +182,7 @@ static void apply_port_write(Apu *apu, const ApuPortWrite *write) {
             write->val, apu->cycleClock, 0u, 0u, NULL);
 }
 
-void apu_schedulePortWrite(Apu *apu, uint8_t port, uint8_t value,
-                           uint64_t target_sample) {
-    if (apu == NULL) return;
-#if defined(SNESRECOMP_PLATFORM_HOOKS)
-    if (g_sr_apu_backend) g_sr_apu_backend->port_deliver(port, value, target_sample);
-#endif
+static void queue_port_write(Apu *apu, uint8_t port, uint8_t value, uint64_t target_sample) {
     if (apu->portQTail - apu->portQHead >= APU_PORT_QUEUE_LEN) {
         apply_port_write(apu, &apu->portQueue[
             apu->portQHead & (APU_PORT_QUEUE_LEN - 1u)]);
@@ -200,6 +196,21 @@ void apu_schedulePortWrite(Apu *apu, uint8_t port, uint8_t value,
     ++apu->portQTail;
 }
 
+void apu_schedulePortWrite(Apu *apu, uint8_t port, uint8_t value,
+                           uint64_t target_sample) {
+    if (apu == NULL) return;
+#if defined(SNESRECOMP_PLATFORM_HOOKS)
+    if (g_sr_apu_backend) g_sr_apu_backend->port_deliver(port, value, target_sample);
+#endif
+    queue_port_write(apu, port, value, target_sample);
+}
+
+#if defined(SNESRECOMP_PLATFORM_HOOKS)
+void apu_recordExternalPortWrite(Apu *apu, uint8_t port, uint8_t value, uint64_t target_sample) {
+    queue_port_write(apu, port, value, target_sample);
+}
+#endif
+
 static void drain_port_queue(Apu *apu) {
     while (apu->portQHead != apu->portQTail) {
         ApuPortWrite *write = &apu->portQueue[
@@ -211,14 +222,18 @@ static void drain_port_queue(Apu *apu) {
 }
 
 #if defined(SNESRECOMP_PLATFORM_HOOKS)
-static void external_apu_advance(Apu *apu, uint32_t cycles) {
-    g_sr_apu_backend->run(cycles);
+void apu_accountExternalCycles(Apu *apu, uint32_t cycles) {
     const uint32_t slot = (uint32_t)apu->dspSlot + cycles;
     apu->cycleClock += cycles;
     apu->cycles += cycles;
     apu->sampleClock += slot >> 5;
     apu->dspSlot = (uint8_t)(slot & 31u);
     drain_port_queue(apu);
+}
+
+static void external_apu_advance(Apu *apu, uint32_t cycles) {
+    g_sr_apu_backend->run(cycles);
+    apu_accountExternalCycles(apu, cycles);
 }
 #endif
 

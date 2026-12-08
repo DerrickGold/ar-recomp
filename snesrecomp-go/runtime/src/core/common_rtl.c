@@ -1,4 +1,5 @@
 #include "snesrecomp/platform_hooks.h"
+#include "snesrecomp/apu_packets.h"
 #include "snesrecomp/support/utf8_fs.h"
 
 #include "snesrecomp/game/runtime.h"
@@ -804,6 +805,131 @@ unsigned rtl_poll_apu_port_zero(unsigned port, uint8_t *status) {
     return polls;
 }
 
+static void remember_apu_port_write(Apu *apu, unsigned port, uint8_t value, uint64_t target) {
+    apu->portLastTarget[port] = target;
+    apu->portLastVal[port] = value;
+    apu->portLastValid[port] = 1u;
+    apu->portClock = target;
+    apu->portClockNs = 0u;
+}
+
+#if defined(SNESRECOMP_PLATFORM_HOOKS)
+unsigned rtl_poll_apu_port_equal(unsigned port, unsigned width, uint16_t token, uint16_t *value) {
+    if (!g_sr_apu_backend || !g_sr_apu_backend->poll_ports || !g_snes || !g_snes->apu ||
+        g_snes_apu_port_read_hook || g_snes_hardware_read_hook || RtlApuProfileIsEnabled() ||
+        audio_trace_enabled() || sr_runner_audio_trace_enabled(UINT64_MAX))
+        return 0u;
+
+    RtlApuLock();
+    const double initial_fraction = g_snes->apuCatchupCycles;
+    if (g_apu_catchup_suppressed || g_apu_last_sync_cycles != g_apu_pace_cycles_estimate ||
+        initial_fraction < 0.0 || initial_fraction >= 1.0) {
+        RtlApuUnlock();
+        return 0u;
+    }
+
+    /* Match the scalar read's repeated add/truncate/subtract rounding. */
+    const double step = RTL_APU_PORT_ACCESS_CYCLE_ESTIMATE * 2.0 / 7.0;
+    double fractions[32];
+    uint16_t cycles[32];
+    double fraction = initial_fraction;
+    uint32_t long_polls = 0;
+    unsigned elapsed = 0;
+    for (unsigned i = 0; i < 32; ++i) {
+        fraction += step;
+        const unsigned whole = (unsigned)fraction;
+        fraction -= whole;
+        long_polls |= (uint32_t)(whole - 2u) << i;
+        elapsed += whole;
+        cycles[i] = (uint16_t)elapsed;
+        fractions[i] = fraction;
+    }
+
+    Apu *apu = g_snes->apu;
+    const unsigned polls = g_sr_apu_backend->poll_ports(apu, port, width, token, long_polls);
+    if (polls) {
+        apu_accountExternalCycles(apu, cycles[polls - 1u]);
+        g_snes->apuCatchupCycles = fractions[polls - 1u];
+        g_main_cpu_cycles_estimate += polls * RTL_HARDWARE_ACCESS_CYCLE_ESTIMATE;
+        g_apu_pace_cycles_estimate += polls * RTL_APU_PORT_ACCESS_CYCLE_ESTIMATE;
+        g_apu_last_sync_cycles = g_apu_pace_cycles_estimate;
+        *value = apu->outPorts[port];
+        if (width == 2u) *value |= (uint16_t)apu->outPorts[port + 1u] << 8;
+    }
+    RtlApuUnlock();
+    return polls;
+}
+#endif
+
+#if defined(SNESRECOMP_PLATFORM_HOOKS) && SNESRECOMP_REMOTE_APU_POLLS
+static void record_external_packet_write(Apu *apu, unsigned port, uint8_t value, uint64_t target) {
+    remember_apu_port_write(apu, port, value, target);
+    apu_recordExternalPortWrite(apu, (uint8_t)port, value, target);
+}
+
+bool RtlApuTransferPackets(uint8_t token, const uint16_t *words, unsigned count,
+                           SrApuPacketReply *reply) {
+    if (!g_sr_apu_backend || !g_sr_apu_backend->transfer_packets ||
+        g_sr_apu_backend->port_write || g_rtl_game_audio || !g_snes || !g_snes->apu ||
+        !count || count > SR_APU_PACKET_WORDS || g_sr_apu_trace ||
+        g_snes_apu_port_read_hook || g_snes_hardware_read_hook || RtlApuProfileIsEnabled() ||
+        audio_trace_enabled() || sr_runner_audio_trace_enabled(UINT64_MAX) ||
+        sr_runner_event_enabled(SR_EVENT_MASK_MEMORY_WRITE | SR_EVENT_MASK_REGISTER_ACCESS))
+        return false;
+
+    RtlApuLock();
+    const double fraction = g_snes->apuCatchupCycles;
+    if (g_apu_catchup_suppressed || g_apu_last_sync_cycles != g_apu_pace_cycles_estimate ||
+        fraction < 0.0 || fraction >= 1.0) {
+        RtlApuUnlock();
+        return false;
+    }
+
+    Apu *apu = g_snes->apu;
+    const double step = RTL_APU_PORT_ACCESS_CYCLE_ESTIMATE * 2.0 / 7.0;
+    /* The first add rounds onto the binary64 grid between 2 and 4. Each
+     * later add and removal of whole cycles is exact on that grid. */
+    const double first = fraction + step;
+    const unsigned first_cycles = (unsigned)first;
+    SrApuPacketRequest request = {
+        .sample_clock = apu->sampleClock, .port_clock = apu->portClock,
+        .phase_after_first = (uint64_t)((first - first_cycles) * SR_APU_PACKET_PHASE_UNIT),
+        .phase_step = (uint64_t)(step * SR_APU_PACKET_PHASE_UNIT),
+        .first_cycles = first_cycles, .dsp_slot = apu->dspSlot, .count = count, .token = token,
+        .minimum_dwell = APU_PORT_MIN_DWELL, .maximum_lead = 8u * RTL_APU_TICK_MAX_FRAMES,
+    };
+    for (unsigned port = 0; port < 3; ++port) {
+        request.last_target[port] = apu->portLastTarget[port];
+        request.valid_mask |= (uint32_t)(apu->portLastValid[port] != 0) << port;
+        request.last_values |= (uint32_t)apu->portLastVal[port] << (port * 8u);
+    }
+    memcpy(request.words, words, count * sizeof(*words));
+    g_sr_apu_backend->transfer_packets(&request, reply);
+
+    uint32_t elapsed = 0;
+    unsigned accesses = reply->tail_polls;
+    for (unsigned i = 0; i < reply->count; ++i) {
+        const SrApuPacketTiming *timing = &reply->packets[i];
+        apu_accountExternalCycles(apu, timing->data_cycle - elapsed);
+        record_external_packet_write(apu, 2u, (uint8_t)(words[i] >> 8), timing->target[2]);
+        apu_accountExternalCycles(apu, 0u);
+        record_external_packet_write(apu, 1u, (uint8_t)words[i], timing->target[1]);
+        apu_accountExternalCycles(apu, timing->token_cycle - timing->data_cycle);
+        record_external_packet_write(apu, 0u, ++token, timing->target[0]);
+        elapsed = timing->token_cycle;
+        accesses += timing->polls + 2u;
+    }
+    if (reply->tail_polls) apu_accountExternalCycles(apu, reply->elapsed_cycles - elapsed);
+    apu->outPorts[0] = (uint8_t)reply->last_reply;
+    g_snes->apuCatchupCycles = (double)reply->phase / SR_APU_PACKET_PHASE_UNIT;
+    g_main_cpu_cycles_estimate += accesses * RTL_HARDWARE_ACCESS_CYCLE_ESTIMATE;
+    g_apu_pace_cycles_estimate += accesses * RTL_APU_PORT_ACCESS_CYCLE_ESTIMATE;
+    g_apu_last_sync_cycles = g_apu_pace_cycles_estimate;
+    RtlApuUnlock();
+    return true;
+}
+#endif
+
 void RtlAdvanceApuTimeline(void) {
     Apu *apu;
     uint64_t target;
@@ -961,23 +1087,15 @@ void RtlApuWrite(uint16 address, uint8 value) {
 
     apu = g_snes->apu;
     produced = apu->sampleClock;
-    target = apu->portClock > produced ? apu->portClock : produced;
-    if (!handshaked && apu->portLastValid[port] && value != apu->portLastVal[port]
+    bool hold = !handshaked && apu->portLastValid[port] && value != apu->portLastVal[port];
 #if defined(SNESRECOMP_PLATFORM_HOOKS)
-        && !(g_sr_apu_backend && g_sr_apu_backend->port_acknowledged &&
-             g_sr_apu_backend->port_acknowledged((uint8_t)port))
+    if (hold && g_sr_apu_backend && g_sr_apu_backend->port_acknowledged &&
+        g_sr_apu_backend->port_acknowledged((uint8_t)port))
+        hold = false;
 #endif
-    ) {
-        uint64_t floor = apu->portLastTarget[port] + APU_PORT_MIN_DWELL;
-        uint64_t ceiling = produced +
-            8u * RTL_APU_TICK_MAX_FRAMES;
-        if (target < floor) target = floor < ceiling ? floor : ceiling;
-    }
-    apu->portLastTarget[port] = target;
-    apu->portLastVal[port] = value;
-    apu->portLastValid[port] = 1u;
-    apu->portClock = target;
-    apu->portClockNs = 0u;
+    target = sr_apu_port_deadline(produced, apu->portClock, apu->portLastTarget[port],
+                                  hold, APU_PORT_MIN_DWELL, 8u * RTL_APU_TICK_MAX_FRAMES);
+    remember_apu_port_write(apu, port, value, target);
     if (RtlApuProfileIsEnabled()) {
         uint64_t latency = target > produced ? target - produced : 0u;
         apuprof_max(&s_apuprof_sched_lat_max, latency);

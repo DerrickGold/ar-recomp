@@ -1,3 +1,4 @@
+#include "snesrecomp/platform_hooks.h"
 #include "snesrecomp/game/bootstrap.h"
 #include "snesrecomp/game/generated_support.h"
 #include "paired_tail_internal.h"
@@ -670,6 +671,40 @@ bool cpu_poll_apu_port_zero(CpuState *cpu, uint32 resume_pc24, uint16 address) {
     return status == 0u;
 #endif
 }
+
+#if defined(SNESRECOMP_PLATFORM_HOOKS) && SNESRECOMP_REMOTE_APU_POLLS
+bool cpu_poll_apu_port_x(CpuState *cpu, uint32 resume_pc24, uint16 address, uint8 width) {
+#if !SNESRECOMP_TRACE && !SNESRECOMP_WATCHDOG && !SNESRECOMP_TRACE_RECORDER && \
+    SNESRECOMP_BLOCK_TRACE_MODE != SNESRECOMP_BLOCK_TRACE_FULL
+    if (cpu == NULL || width != 2u - (cpu->x_flag & 1u) ||
+        (cpu->DB & 0x7fu) >= 0x40u || address < 0x2140u || address + width > 0x2144u ||
+        s_execution_checkpoint_active ||
+        sr_runner_event_enabled(SR_EVENT_MASK_REGISTER_ACCESS | SR_EVENT_MASK_EXECUTION_BLOCK))
+        return false;
+
+    if (g_sr_apu_packet_wait && g_sr_apu_packet_wait(cpu, resume_pc24, address, width))
+        return false;
+
+    const uint16 token = width == 1u ? (uint8)cpu_read_x16(cpu) : cpu_read_x16(cpu);
+    uint16 value;
+    const unsigned polls = rtl_poll_apu_port_equal(address & 3u, width, token, &value);
+    if (!polls) return false;
+
+    for (unsigned i = 0; i < polls; ++i) cpu_trace_block(cpu, resume_pc24);
+    const uint16 difference = token - value;
+    cpu->_flag_C = token >= value;
+    cpu->_flag_Z = token == value;
+    cpu->_flag_N = (difference >> (width * 8u - 1u)) & 1u;
+    return cpu->_flag_Z;
+#else
+    (void)cpu;
+    (void)resume_pc24;
+    (void)address;
+    (void)width;
+    return false;
+#endif
+}
+#endif
 
 #if SNESRECOMP_TRACE || SNESRECOMP_BLOCK_TRACE_MODE == SNESRECOMP_BLOCK_TRACE_FULL
 void cpu_trace_block(CpuState *cpu, uint32 pc24) {

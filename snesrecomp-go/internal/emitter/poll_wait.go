@@ -44,6 +44,21 @@ func memoryPollWait(block *cfg.Block, taken decoder.DecodeKey) string {
 	return fmt.Sprintf("cpu_poll_wait(cpu, 0x%06xu, %s, %du); ", taken.PC&0xffffff, address, width)
 }
 
+// A CPX/BNE self-loop changes only comparison flags between reads. Its
+// unchanged X supplies the expected upload token for the remote APU.
+func apuPortComparePoll(block *cfg.Block, taken decoder.DecodeKey) string {
+	if taken != block.Entry || len(block.Instructions) != 2 {
+		return ""
+	}
+	read, branch := block.Instructions[0].Instruction, block.Instructions[1].Instruction
+	width := 2 - int(read.X&1)
+	if read.Mnemonic != "CPX" || read.Mode != cpu65816.ABS ||
+		read.Operand < 0x2140 || read.Operand+uint32(width) > 0x2144 || branch.Mnemonic != "BNE" {
+		return ""
+	}
+	return fmt.Sprintf(" && !cpu_poll_apu_port_x(cpu, 0x%06xu, 0x%04xu, %du)", taken.PC&0xffffff, read.Operand, width)
+}
+
 // An 8-bit absolute LDA/BNE self-loop can combine APU output polls if the
 // runtime verifies that the data bank maps the address to the hardware latch.
 func apuPortZeroPoll(block *cfg.Block, taken decoder.DecodeKey) string {

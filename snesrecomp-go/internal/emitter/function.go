@@ -465,7 +465,7 @@ func EmitFunction(image rom.Image, bank byte, start uint16, entryM, entryX uint8
 					fall, taken := successor(block.Successors, 0), successor(block.Successors, 1)
 					if taken != nil {
 						poll := memoryPollWait(block, *taken)
-						apuPoll := apuPortZeroPoll(block, *taken)
+						apuPoll := apuPortZeroPoll(block, *taken) + apuPortComparePoll(block, *taken)
 						lines = append(lines, fmt.Sprintf("if (%s == %d%s) { %s%s }", flagExpression(op.Flag), op.TakeIf, apuPoll, poll, gotoOrTail(context, name, bank, key, *taken, local, options)))
 					}
 					if fall != nil {

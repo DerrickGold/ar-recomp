@@ -5,8 +5,8 @@
  * change tracking for platform renderers, and a bulk DMA path.
  *
  * Only built with SNESRECOMP_PLATFORM_HOOKS. Without it none of this exists and the runtime
- * is unchanged. The platform sets these globals itself, before SnesInit unless noted; every
- * hook defaults to off. */
+ * is unchanged. The platform sets these globals itself, before SnesInit unless noted.
+ * Hooks default to off unless documented otherwise. */
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
@@ -21,6 +21,9 @@ struct SrSpcUploadContext;
  * clocks and keeps the CPU-side ports on schedule, but never runs the SPC700; it reports what
  * the real APU would see. With no live read callback, port_write can answer
  * the CPU in its place. */
+struct SrApuPacketRequest;
+struct SrApuPacketReply;
+
 typedef struct SrApuBackend {
     void (*run)(uint32_t cycles);                              /* SPC cycles elapsed */
     void (*port_write)(Apu *apu, uint8_t port, uint8_t value); /* answer a CPU port write
@@ -37,8 +40,21 @@ typedef struct SrApuBackend {
      * dwell only when the remote side confirms consumption. */
     void (*read_ports)(Apu *apu, uint8_t mask);
     bool (*port_acknowledged)(uint8_t port);
+    /* Optional compare polling for a remote SPC. Observe up to 32 consecutive
+     * reads, two cycles apart plus one cycle for each set bit in long_polls.
+     * Stop at the first matching token and update outPorts for the ports read.
+     * Return the number of reads performed, or zero to decline. */
+    unsigned (*poll_ports)(Apu *apu, unsigned port, unsigned width,
+                           uint16_t token, uint32_t long_polls);
+    void (*transfer_packets)(const struct SrApuPacketRequest *, struct SrApuPacketReply *);
 } SrApuBackend;
+/* An optional adapter hook can handle a verified token-upload loop at its
+ * taken compare backedge. Returning true resumes at the same compare. */
+struct CpuState;
+extern bool (*g_sr_apu_packet_wait)(struct CpuState *, uint32_t pc, uint16_t address, uint8_t width);
 extern const SrApuBackend *g_sr_apu_backend;  /* NULL: the SPC700 runs in-process */
+bool RtlApuTransferPackets(uint8_t token, const uint16_t *words, unsigned count,
+                           struct SrApuPacketReply *reply);
 
 /* Optional APU diagnostics: CPU port writes (kind 0x10|port) and upload headers (0x20-0x24). */
 extern void (*g_sr_apu_trace)(unsigned kind, unsigned value);
@@ -57,8 +73,9 @@ extern uint32_t g_sr_ppu_cgram_gen;  /* bumped by every CGRAM data write ($2122)
 extern uint32_t g_sr_ppu_vram_dirty[128];  /* 1 bit per 16-byte VRAM chunk whose contents
                                               changed; the platform clears it */
 
-/* General DMA to VRAM, OAM and other PPU registers as one loop instead of per-byte bus
- * calls (skipped while memory-write or register-access events are on). Default on. */
+/* General DMA fast paths for writes to PPU registers and VRAM low-byte reads to WRAM.
+ * Transfers fall back to per-byte bus calls while memory-write or register-access events
+ * are on. Default on. */
 extern bool g_sr_dma_fast;
 
 #if SNESRECOMP_ROM_SHADOW

@@ -10,6 +10,9 @@
 #include "snes/apu.h"
 #include "snesrecomp/platform_hooks.h"
 #include "snesrecomp/spc_upload.h"
+#if ARDS_CHUNK_APU_TRANSFERS
+#include "snesrecomp/apu_packets.h"
+#endif
 
 // 32 KB: a full frame of RUN/PORT traffic is a few hundred words; uploads come in 16 KB
 // chunks (4098 words each) and flush to the ring as the stage fills.
@@ -188,11 +191,62 @@ static bool PortAcknowledged(uint8_t port)
     return true;
 }
 
+#if ARDS_BATCH_APU_POLLS
+uint32_t g_ards_apu7_poll_batches;
+uint32_t g_ards_apu7_batched_reads;
+
+static unsigned PollPorts(Apu *apu, unsigned port, unsigned width,
+                          uint16_t token, uint32_t long_polls)
+{
+    uint32_t *command = Reserve(2);
+    command[0] = (uint32_t)ARDS_MSG_POLL << 28 | (width == 2u ? 1u << 18 : 0u) |
+                 port << 16 | token;
+    command[1] = long_polls;
+    const ArdsShared *sh = Sync();
+    const uint32_t ports = sh->spc_ports;
+    for (unsigned i = port; i < port + width; ++i) apu->outPorts[i] = ports >> (i * 8u);
+    ++g_ards_apu7_poll_batches;
+    g_ards_apu7_batched_reads += sh->spc_poll_count;
+    return sh->spc_poll_count;
+}
+#endif
+
+#if ARDS_CHUNK_APU_TRANSFERS
+_Static_assert(ARDS_PACKET_REQUEST_OFFSET + sizeof(SrApuPacketRequest) <= ARDS_PACKET_REPLY_OFFSET,
+               "packet request must not overlap reply");
+_Static_assert(ARDS_PACKET_REPLY_OFFSET + sizeof(SrApuPacketReply) <= ARDS_RING_OFFSET,
+               "packet reply must fit the shared header");
+uint32_t g_ards_apu7_packet_chunks, g_ards_apu7_packet_words, g_ards_apu7_packet_polls;
+
+static void TransferPackets(const SrApuPacketRequest *request, SrApuPacketReply *reply)
+{
+    SrApuPacketRequest *shared_request = (SrApuPacketRequest *)(ARDS_SHARED_ARM9 + ARDS_PACKET_REQUEST_OFFSET);
+    const SrApuPacketReply *shared_reply = (const SrApuPacketReply *)(ARDS_SHARED_ARM9 + ARDS_PACKET_REPLY_OFFSET);
+    *shared_request = *request;
+    DC_FlushRange(shared_request, sizeof(*shared_request));
+    *Reserve(1) = (uint32_t)ARDS_MSG_PACKETS << 28;
+    Sync();
+    DC_InvalidateRange((void *)shared_reply, sizeof(*shared_reply));
+    *reply = *shared_reply;
+    ++g_ards_apu7_packet_chunks;
+    g_ards_apu7_packet_words += reply->count;
+    g_ards_apu7_packet_polls += reply->tail_polls;
+    for (unsigned i = 0; i < reply->count; ++i)
+        g_ards_apu7_packet_polls += reply->packets[i].polls;
+}
+#endif
+
 void ArdsApu7_SetLivePorts(void)
 {
     s_backend.port_write = NULL;
     s_backend.read_ports = ReadPorts;
     s_backend.port_acknowledged = PortAcknowledged;
+#if ARDS_BATCH_APU_POLLS
+    s_backend.poll_ports = PollPorts;
+#endif
+#if ARDS_CHUNK_APU_TRANSFERS
+    s_backend.transfer_packets = TransferPackets;
+#endif
     g_sr_apu_backend = &s_backend;
 }
 
@@ -201,5 +255,7 @@ void ArdsApu7_SetPolicy(void (*policy)(Apu *, uint8_t, uint8_t))
     s_backend.port_write = policy;
     s_backend.read_ports = NULL;
     s_backend.port_acknowledged = NULL;
+    s_backend.poll_ports = NULL;
+    s_backend.transfer_packets = NULL;
     g_sr_apu_backend = policy ? &s_backend : NULL;
 }

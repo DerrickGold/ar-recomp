@@ -77,6 +77,11 @@ void apu_cycle(Apu *apu);
 void apu_runCycles(Apu *apu, uint32_t cycles);
 /* Run up to the first completed cycle with a zero output latch. Returns
  * cycles executed, including zero if the latch already matches. */
+#if defined(SNESRECOMP_PLATFORM_HOOKS)
+/* Account for cycles already executed by the external APU. */
+void apu_accountExternalCycles(Apu *apu, uint32_t cycles);
+void apu_recordExternalPortWrite(Apu *apu, uint8_t port, uint8_t value, uint64_t target_sample);
+#endif
 uint32_t apu_runCyclesUntilPortZero(Apu *apu, uint32_t cycles, unsigned port);
 uint8_t apu_cpuRead(Apu *apu, uint16_t address);
 void apu_cpuWrite(Apu *apu, uint16_t address, uint8_t value);

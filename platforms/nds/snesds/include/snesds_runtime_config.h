@@ -18,8 +18,12 @@
 #define SNESRECOMP_EDGE_DIGEST_BUFFER_BYTES 256
 #define SNESRECOMP_EXTERNAL_SPC_PC_HISTOGRAM 1
 
-/* The ARM7 drives the audio output and receives individually timed writes. */
+/* ARM7 owns SPC timing and audio. Use the remote poll helper for eligible
+ * generated loops, with scalar accesses when the host declines a batch. */
 #define SNESRECOMP_BATCH_APU_POLLS 0
+#ifndef SNESRECOMP_REMOTE_APU_POLLS
+#define SNESRECOMP_REMOTE_APU_POLLS 1
+#endif
 #define SNESRECOMP_LOCAL_DSP 0
 
 #include "snesrecomp/runtime_config.h"
