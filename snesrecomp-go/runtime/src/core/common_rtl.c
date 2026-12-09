@@ -1191,6 +1191,13 @@ static bool upload_spc_image(CpuState *cpu, bool update_result,
         if (customize_before != NULL)
             memcpy(customize_before, g_snes->apu->ram,
                    SR_APU_RAM_BYTE_COUNT);
+        else
+            /* Without the before-image, ARAM bytes the callbacks change outside
+             * the upload helpers go unrecorded and an external SPC never gets
+             * them. Say so: a game on a small heap should track its writes
+             * (RTL_GAME_AUDIO_CAP_SPC_UPLOAD_TRACKED_WRITES). */
+            fprintf(stderr, "SPC upload %06lx: no memory to diff untracked ARAM "
+                    "writes\n", (unsigned long)source24);
     }
     if (prepare_raw != NULL) {
         success = prepare_raw(cpu, &upload, source24);

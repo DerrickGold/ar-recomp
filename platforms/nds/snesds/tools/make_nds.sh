@@ -14,17 +14,9 @@ rm -rf build/game/nitrofs && mkdir -p build/game/nitrofs
 [ -n "$2" ] && cp "$2" build/game/nitrofs/save.srm
 [ -n "$3" ] && cp "$3" build/game/nitrofs/replay.rec
 [ -n "$4" ] && cp "$4" build/game/nitrofs/post.rec  # test builds with ARDS_WARP: input after the warp
+# Native code pages go into one indexed archive, nitro:/pages.bin (tools/pack_pages.py).
 if [ -n "${ARDS_CODE_PAGES_DIR:-}" ]; then
-    found_page=0
-    for page in "$ARDS_CODE_PAGES_DIR"/p*-s*.bin; do
-        [ -f "$page" ] || continue
-        cp "$page" build/game/nitrofs/
-        found_page=1
-    done
-    if [ "$found_page" = 0 ]; then
-        echo "No native pages found in $ARDS_CODE_PAGES_DIR" >&2
-        exit 1
-    fi
+    python3 -I "$SNESDS_ROOT/tools/pack_pages.py" "$ARDS_CODE_PAGES_DIR" build/game/nitrofs/pages.bin
 fi
 if [ "${ARDS_STOCK_RAM:-0}" = 1 ]; then
     A7=${ARDS_ARM7:-build/arm7-stock/arm7.elf}

@@ -3,7 +3,8 @@
 // The SPC700 replay (spc7.c) runs a frame of SPC time in a burst, so every S-DSP write is
 // queued with its SPC cycle and applied by a 1 kHz timer IRQ (Dsp7_Tick) that follows SPC
 // time about two frames behind. Voice v plays on DS channel k_voice_ch[v] (1 and 3 are the echo):
-//   - samples: BRR decoded once to 16-bit PCM in main RAM (cache cleared on every upload);
+//   - samples: BRR decoded once to 16-bit PCM (main RAM, or VRAM C/D in stock-RAM builds;
+//     cache cleared on every upload);
 //     the BRR loop point becomes the channel's repeat point;
 //   - pitch -> channel timer through a reciprocal table (no division at run time);
 //   - VOLL/VOLR x envelope x MVOL -> channel volume and pan;
@@ -24,16 +25,25 @@
 #include "ards_shared.h"
 #include "spc7.h"
 
-// ARM7-private main RAM (snesds/include/ards_shared.h): pitch table, event queue, PCM cache.
+// ARM7-private memory (snesds/include/ards_shared.h): pitch table, event queue, PCM cache.
 #define PRIV (ARDS_SHARED_ARM7 + ARDS_ARM7_PRIVATE_OFFSET)
 #define PITCH_TABLE ((uint16_t *)PRIV)
 #define EVENTS ((volatile uint32_t *)(PRIV + 0x8000u))
 #define EVENT_MAX 8192u  // entries of 2 words
-#define PCM_INDEX ((PcmEntry *)(PRIV + 0x18000u))
+#if ARDS_ARM7_PCM_VRAM
+// Stock RAM: the PCM cache is VRAM banks C and D, mapped to the ARM7 by the ARM9
+// (ArdsApu7_Init) before it publishes the shared header.
+#define PCM_REGION ARDS_ARM7_PCM_VRAM_ADDR
+#define ECHO_REGION (PRIV + 0x18000u)
+#else
+#define PCM_REGION (PRIV + 0x18000u)
+#define ECHO_REGION (PRIV + 0x58000u)
+#endif
+#define PCM_INDEX ((PcmEntry *)PCM_REGION)
 #define PCM_INDEX_MAX 64u
-#define PCM_BASE ((int16_t *)(PRIV + 0x18400u))
-#define PCM_END ((int16_t *)(PRIV + 0x58000u))
-#define ECHO_BUF(side) ((uint32_t *)(PRIV + 0x58000u + (side) * 0x4000u))  // 16 KB each
+#define PCM_BASE ((int16_t *)(PCM_REGION + 0x400u))
+#define PCM_END ((int16_t *)(PCM_REGION + 0x40000u))
+#define ECHO_BUF(side) ((uint32_t *)(ECHO_REGION + (side) * 0x4000u))  // 16 KB each
 
 #define LATENCY 34133u   // SPC cycles behind the replay (two frames)
 #define TICK 1024u       // SPC cycles per 1 kHz tick (32 samples)

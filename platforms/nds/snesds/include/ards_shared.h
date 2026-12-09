@@ -29,18 +29,28 @@
 #define ARDS_PACKET_REPLY_OFFSET 0x200u
 #if ARDS_STOCK_RAM
 /* Reserve the upper end of the ARM9 region for audio, immediately below
- * the ARM7 image at 0x02380000. Keep ds_arm9_4mb.mem in sync. */
+ * the ARM7 image at 0x02380000. Keep ds_arm9_4mb.mem in sync.
+ * The 256 KiB decoded-sample cache lives outside main RAM: the ARM9 maps VRAM
+ * banks C and D to the ARM7 (0x06000000-0x0603FFFF), which the stock renderer
+ * leaves unused. Main RAM keeps the pitch table, DSP events and echo lines. */
+#define ARDS_ARM7_PCM_VRAM 1
+#define ARDS_ARM7_PCM_VRAM_ADDR 0x06000000u
 #if ARDS_STOCK_PACKED_IR
 /* 64 KiB audio ring. Keep the DSP-private region at its original address. */
-#define ARDS_SHARED_ARM7 0x0230E000u
+#define ARDS_SHARED_ARM7 0x0234E000u
 #define ARDS_RING_WORDS (16u * 1024u)
 #define ARDS_ARM7_PRIVATE_OFFSET 0x12000u
 #else
-#define ARDS_SHARED_ARM7 0x022FE000u
+#define ARDS_SHARED_ARM7 0x0233E000u
 #define ARDS_RING_WORDS (32u * 1024u)
 #define ARDS_ARM7_PRIVATE_OFFSET 0x22000u
 #endif
 #define ARDS_SHARED_ARM9 ARDS_SHARED_ARM7
+/* The 256 KiB of main RAM the sample cache used to take, directly below the
+ * audio area, holds a second run of ROM cache pages. The ARM9 heap ends there. */
+#define ARDS_STOCK_ROM_CACHE2_SIZE (256u * 1024u)
+#define ARDS_STOCK_ROM_CACHE2_ADDR (ARDS_SHARED_ARM7 - ARDS_STOCK_ROM_CACHE2_SIZE)
+#define ARDS_STOCK_HEAP_END ARDS_STOCK_ROM_CACHE2_ADDR
 /* The stock ARM7 image is limited to its first 64 KiB. The following
  * 64 KiB hold the ARM9's two tilemap staging buffers. Then comes the
  * 256 KiB ROM and code reservation below the retail transfer region. */
@@ -83,6 +93,7 @@
 #error ARM7 diagnostics need the larger RAM layout
 #endif
 #else
+#define ARDS_ARM7_PCM_VRAM 0
 #define ARDS_SHARED_ARM7 0x02200000u
 #define ARDS_SHARED_ARM9 0x0C200000u
 #define ARDS_RING_WORDS (128u * 1024u)  // 512 KB
@@ -94,7 +105,11 @@
 #define ARDS_PROF7_OFFSET 0x140000u     // (below the ARM7 binary at 0x02380000) test builds: ARM7 PC samples, u32 per 4-byte bucket
 #define ARDS_PROF7_BASE 0x037F8000u     // from the start of ARM7 IWRAM
 #define ARDS_PROF7_BUCKETS (96u * 1024u / 4u)
+#if ARDS_ARM7_PCM_VRAM
+#define ARDS_ARM7_PRIVATE_SIZE 0x20000u    // ARM7: pitch table, S-DSP events and echo
+#else
 #define ARDS_ARM7_PRIVATE_SIZE 0x60000u    // ARM7: pitch table, S-DSP events, PCM and echo
+#endif
 
 // Ring messages (32-bit words; the top 4 bits are the kind).
 enum {

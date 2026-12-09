@@ -19,8 +19,8 @@ build stages. See `build-nds/nds/build.log` for the detailed output from the
 latest run. On failure, the terminal shows the failed command and its last
 diagnostic lines.
 
-The build generates the banks, links the ARM9 and ARM7 programs, and packages
-the code overlays into NitroFS. The input ROM is needed at build time to
+The build generates the banks, links the ARM9 and ARM7 programs, and packs
+the code overlays into one indexed NitroFS file, `pages.bin`. The input ROM is needed at build time to
 generate the code. The default cartridge reads the matching headerless retail
 US ROM from
 `fat:/actraiser.sfc` at runtime. Put `actraiser.sfc` at the root of a

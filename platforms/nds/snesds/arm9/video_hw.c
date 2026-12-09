@@ -48,6 +48,10 @@
 #include "ards_shared.h"
 #include "video.h"
 
+#if ARDS_ARM7_PCM_VRAM && (defined(ARDS_GPU_COMPOSITE) || defined(ARDS_RASTER_COMPOSITE))
+#error The composite renderers use VRAM D, which stock-RAM builds give to the ARM7
+#endif
+
 extern Snes *g_snes;
 
 static uint32_t s_line_gen, s_cgram_gen;

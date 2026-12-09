@@ -178,8 +178,8 @@ def main():
                 build(args, work, snesds, log)
             (work / "build/game/ards.nds").replace(cartridge)
             if args.checkpoints:
-                # Keep the ELF and NitroFS files for the replay runner. Page images
-                # are already copied into build/game/nitrofs by the packager.
+                # Keep the ELF and NitroFS files for the replay runner. The packager
+                # already put the page images into build/game/nitrofs/pages.bin.
                 artifacts = args.output / "replay-assets"
                 if artifacts.exists():
                     shutil.rmtree(artifacts)

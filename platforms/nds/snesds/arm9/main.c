@@ -83,7 +83,7 @@ void ArdsCacheRegion3(void);  // coroutine.S
 __attribute__((constructor(101))) static void ArdsHeapInit(void)
 {
 #if ARDS_STOCK_RAM
-    fake_heap_end = (char *)ARDS_SHARED_ARM9;
+    fake_heap_end = (char *)ARDS_STOCK_HEAP_END;
 #else
     ArdsCacheRegion3();
     fake_heap_start = (char *)0x0C800000;
@@ -211,7 +211,10 @@ int SnesDs_Run(const SnesDsGame *game)
 #ifdef ARDS_APU_TRACE  // test builds: CPU port writes and uploads into the APU trace ring
     { extern void ArdsApuTrace(unsigned kind, unsigned value); g_sr_apu_trace = ArdsApuTrace; }
 #endif
-    PrintConsole *console = consoleDemoInit();
+    // The text console uses VRAM H: stock-RAM builds give banks C and D to the ARM7.
+    videoSetModeSub(MODE_0_2D);
+    vramSetBankH(VRAM_H_SUB_BG);
+    PrintConsole *console = consoleInit(NULL, 0, BgType_Text4bpp, BgSize_T_256x256, 15, 0, false, true);
     ArdsApu7_Init(game->spc_live_ports);  // before the runtime resets the APU: the ARM7 replays from here
     defaultExceptionHandler();  // red register dump on data/prefetch aborts
 #if ARDS_VIDEO_SW

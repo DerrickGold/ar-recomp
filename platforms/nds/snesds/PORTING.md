@@ -96,6 +96,26 @@ GPU frames in the experimental build.
 - Check every packed page against the real slot capacity after linking.
   Measure peak pinned slots, loads, and evictions during gameplay and
   transitions. Include indirectly entered and resumable code in the plan.
+  `make_nds.sh` packs the linked images into the indexed `nitro:/pages.bin`,
+  which the loader keeps open. Opening each image by name walks the NitroFS
+  directory: with 1,728 images (288 pages for 6 slots) that lookup averaged
+  6.4 ms of a 9.2 ms cold load, versus 0.2 ms for the archive index in the
+  interpreter. The loader still reads loose `pXXXX-sN.bin` files when no archive
+  is present.
+- Stock-RAM builds keep the ARM7's 256 KiB decoded-sample cache in VRAM
+  banks C and D, which the ARM9 maps to the ARM7 at startup. The 256 KiB of
+  main RAM this frees is a second run of ROM cache pages below the audio
+  area, and the bottom-screen console uses bank H. The composite renderers
+  need bank D, so they are limited to expanded-memory builds. Confirm audio
+  on real hardware: the emulator plays samples from ARM7-mapped VRAM, and a
+  console has not been tested.
+- A game whose SPC upload callbacks write ARAM directly should record those
+  writes through the upload helpers and declare
+  `RTL_GAME_AUDIO_CAP_SPC_UPLOAD_TRACKED_WRITES`. Otherwise each upload needs
+  a 64 KiB before-image from the heap, and the runtime prints a warning and
+  cannot forward the callbacks' changes to the ARM7 when that allocation
+  fails. A callback that needs ROM bytes must read through the pager
+  (`RtlReadRom`): paged builds have no resident ROM pointer.
 - Run the ROM-free cartridge in melonDS interpreter mode with the retail
   memory map and verify the log reports 4 MiB and JIT off. Expanded-memory
   runs can isolate correctness problems during bring-up.

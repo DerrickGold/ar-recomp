@@ -21,7 +21,7 @@ typedef struct {
     void *entry;
 } SnesDsCodeLease;
 
-/* Image path /pXXXX-sN.bin contains page XXXX linked at slot N's base.
+/* Page XXXX's image for slot N is linked at slot N's base (SnesDs_OverlayLoadPage).
  * Use only on the game thread. Keep the lease until the activation returns. */
 bool SnesDs_CodeAcquire(SnesDsCodeCache *cache, unsigned page,
                         size_t entry_offset, SnesDsCodeLease *lease);

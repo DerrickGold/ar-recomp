@@ -1,5 +1,4 @@
 #include "snesds_code_cache.h"
-#include <stdio.h>
 
 bool SnesDs_CodeAcquire(SnesDsCodeCache *cache, unsigned page,
                         size_t entry_offset, SnesDsCodeLease *lease)
@@ -27,12 +26,8 @@ bool SnesDs_CodeAcquire(SnesDsCodeCache *cache, unsigned page,
         return false;
     }
     if (!candidate->overlay.loaded_size || candidate->page != page) {
-        char path[32];
         const bool evicts = candidate->overlay.loaded_size != 0;
-        int length = snprintf(path, sizeof(path), "nitro:/p%04x-s%u.bin",
-                              page, candidate_index);
-        if (length < 0 || (size_t)length >= sizeof(path) ||
-            !SnesDs_OverlayLoad(&candidate->overlay, path)) {
+        if (!SnesDs_OverlayLoadPage(&candidate->overlay, page, candidate_index)) {
             ++cache->errors;
             return false;
         }

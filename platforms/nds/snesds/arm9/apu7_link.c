@@ -27,6 +27,11 @@ static ArdsShared *Sh(void) { return (ArdsShared *)ARDS_SHARED_ARM9; }
 
 void ArdsApu7_Init(bool live_ports)
 {
+#if ARDS_ARM7_PCM_VRAM
+    // The ARM7's sample cache: VRAM C at 0x06000000 and D at 0x06020000 on its bus.
+    vramSetBankC(VRAM_C_ARM7_0x06000000);
+    vramSetBankD(VRAM_D_ARM7_0x06020000);
+#endif
     ArdsShared *sh = Sh();
     memset(sh, 0, sizeof *sh);
     sh->spc_live_ports = live_ports;

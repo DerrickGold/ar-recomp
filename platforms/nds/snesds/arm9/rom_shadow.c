@@ -11,7 +11,10 @@
 enum {
     kPageSize = 8 * 1024,
 #if ARDS_STOCK_RAM
-    kCacheSlots = ARDS_STOCK_ROM_CACHE_SIZE / kPageSize,
+    // Two fixed runs of pages (ards_shared.h): the original reservation, then the
+    // main RAM freed by moving the ARM7's sample cache into VRAM.
+    kFirstRunSlots = ARDS_STOCK_ROM_CACHE_SIZE / kPageSize,
+    kCacheSlots = kFirstRunSlots + ARDS_STOCK_ROM_CACHE2_SIZE / kPageSize,
 #else
     kCacheSlots = 48,
 #endif
@@ -27,6 +30,8 @@ typedef struct RomSlot {
     uint32_t page;
     uint64_t last_access;
 } RomSlot;
+
+_Static_assert(kCacheSlots < kUncached, "ROM cache slots must fit the page table");
 
 static struct {
     FILE *file;
@@ -45,6 +50,15 @@ static struct {
 } s;
 
 SnesDsRomShadowStats g_ards_rom_shadow_stats;
+
+static uint8_t *SlotBytes(unsigned slot)
+{
+#if ARDS_STOCK_RAM
+    if (slot >= kFirstRunSlots)
+        return (uint8_t *)ARDS_STOCK_ROM_CACHE2_ADDR + (slot - kFirstRunSlots) * kPageSize;
+#endif
+    return s.bytes + slot * kPageSize;
+}
 
 static bool InitCache(FILE *file, size_t payload_offset, size_t size,
                       const uint8_t *reference)
@@ -170,7 +184,7 @@ static const uint8_t *Page(uint32_t page)
             ++g_ards_rom_shadow_stats.evictions;
         }
 
-        uint8_t *bytes = s.bytes + slot * kPageSize;
+        uint8_t *bytes = SlotBytes(slot);
         const size_t base = (size_t)page * kPageSize;
         if (fseek(s.file, (long)(s.payload_offset + base), SEEK_SET) ||
             fread(bytes, 1, kPageSize, s.file) != kPageSize) {
@@ -194,7 +208,7 @@ static const uint8_t *Page(uint32_t page)
         s.slots[slot].last_access = ++s.access;
         s.last_slot = slot;
     }
-    return s.bytes + slot * kPageSize;
+    return SlotBytes(slot);
 }
 
 #if ARDS_ROM_SHADOW
@@ -257,7 +271,7 @@ bool sr_platform_rom_patch(uint32_t offset, const void *bytes, size_t size)
         const uint32_t position = offset + i;
         const uint8_t slot = s.page_slots[position / kPageSize];
         if (slot != kUncached)
-            s.bytes[slot * kPageSize + position % kPageSize] = source[i];
+            SlotBytes(slot)[position % kPageSize] = source[i];
         s.patches[s.patch_count++] = (RomPatch){position, source[i]};
     }
     g_ards_rom_shadow_stats.patch_bytes = s.patch_count;
