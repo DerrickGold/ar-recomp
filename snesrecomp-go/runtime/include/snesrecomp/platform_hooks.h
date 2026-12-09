@@ -70,6 +70,7 @@ extern uint32_t g_sr_ppu_reg_gen;    /* bumped by writes to the line-state regis
                                         OBSEL, BGMODE, BGnSC, BGnmNBA, scroll, M7SEL + matrix,
                                         TM/TS, CGWSEL/CGADSUB/COLDATA, SETINI */
 extern uint32_t g_sr_ppu_cgram_gen;  /* bumped by every CGRAM data write ($2122) */
+extern uint32_t g_sr_ppu_oam_gen;    /* bumped by every OAM data write ($2104), DMA included */
 extern uint32_t g_sr_ppu_vram_dirty[128];  /* 1 bit per 16-byte VRAM chunk whose contents
                                               changed; the platform clears it */
 

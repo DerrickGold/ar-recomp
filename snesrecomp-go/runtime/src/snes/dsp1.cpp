@@ -42,6 +42,8 @@ void decode(const std::uint8_t* image, bool bigEndian, Upd77c25Program& program)
 }
 
 
+}  // namespace
+
 // The interpreter: the program image and the core running it.
 struct Dsp1Interpreter {
   Upd77c25Program program;
@@ -101,7 +103,7 @@ struct Dsp1Interpreter {
 };
 
 // The translated program's state as the interpreter's, and back.
-Upd77c25State toInterpreter(const SrUpd77c25State& n) {
+static Upd77c25State toInterpreter(const SrUpd77c25State& n) {
   Upd77c25State s;
   s.product = n.product;
   s.pc = n.pc;
@@ -123,7 +125,7 @@ Upd77c25State toInterpreter(const SrUpd77c25State& n) {
   return s;
 }
 
-void fromInterpreter(const Upd77c25State& s, SrUpd77c25State& n) {
+static void fromInterpreter(const Upd77c25State& s, SrUpd77c25State& n) {
   n.product = s.product;
   n.pc = s.pc;
   n.rp = s.rp;
@@ -143,7 +145,6 @@ void fromInterpreter(const Upd77c25State& s, SrUpd77c25State& n) {
   n.flag_b = s.flagB;
 }
 
-}  // namespace
 
 // A device runs the interpreter, a translated program, or both in step. With both, the
 // interpreter answers and every access checks the translation against it.

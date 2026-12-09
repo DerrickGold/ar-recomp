@@ -14,6 +14,7 @@ uint8 g_ram[kSnesWramSize];
 CpuReturnScope *g_cpu_return_scope, *g_cpu_owned_unwind_scope;
 int g_recomp_stack_top;
 static uint8 rom[0x100000];
+const uint8 *g_rom = rom;  /* reads above $8000 index the image directly */
 static uint8 save_ram[0x8000];
 uint8 *g_sram = save_ram;
 int g_sram_size = sizeof(save_ram);
@@ -379,6 +380,27 @@ static void test_hirom_memory_routing(void) {
     cpu_write8(&cpu, 0x30u, 0x6010u, 0x7bu);
     check(cpu_read8(&cpu, 0xb0u, 0x6010u) == 0x7bu,
           "save RAM keeps $20-$3F on a DSP-1 board");
+
+    /* With an image loaded, the upper half of a bank reads it at the board's own
+     * offset, in every mirror, and the WRAM banks stay WRAM. */
+    cart.romSize = 0x80000u;
+    rom[0x058123u] = 0xabu;
+    rom[0x058124u] = 0xcdu;
+    rom[0x05ffffu] = 0x11u;
+    check(cpu_read8(&cpu, 0x05u, 0x8123u) == 0xabu && cpu_read8(&cpu, 0x85u, 0x8123u) == 0xabu &&
+          cpu_read8(&cpu, 0xc5u, 0x8123u) == 0xabu && cpu_read8(&cpu, 0xcdu, 0x8123u) == 0xabu,
+          "HiROM upper-half reads index the image by bank and address, wrapped to its size");
+    check(cpu_read16(&cpu, 0x85u, 0x8123u) == 0xcdabu, "a word read takes both bytes from the image");
+    check(cpu_read8(&cpu, 0x05u, 0xffffu) == 0x11u, "the last byte of a bank is still that bank's");
+    g_ram[0x8123u] = 0x5au;
+    g_ram[0x18123u] = 0xa5u;
+    check(cpu_read8(&cpu, 0x7eu, 0x8123u) == 0x5au && cpu_read8(&cpu, 0x7fu, 0x8123u) == 0xa5u,
+          "the WRAM banks are not ROM above $8000");
+    cart.type = SR_CART_MAPPING_LOROM;
+    rom[0x010123u] = 0x77u;
+    check(cpu_read8(&cpu, 0x02u, 0x8123u) == 0x77u && cpu_read8(&cpu, 0x82u, 0x8123u) == 0x77u,
+          "LoROM upper-half reads use 32 KiB banks");
+    cart.romSize = 0u;
     g_snes = NULL;
 }
 

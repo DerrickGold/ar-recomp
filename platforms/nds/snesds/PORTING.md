@@ -76,6 +76,42 @@ with ordinary cartridges build the base manifest.
   per-byte path. For a DMA comparison build, pass `-DARDS_DMA_FAST=0` in
   `ARDS_CFLAGS`.
 
+### Opt-in tiled-renderer features
+
+These are off unless a game's build passes them in `ARDS_CFLAGS`, so a port that
+does not need them compiles the renderer it had.
+
+- `-DARDS_VIDEO_MODE0=1` shows Mode 0 bands: up to three of the mode's 2bpp
+  layers on DS BG0-2, as 256-colour text layers with extended palettes. A
+  racing game's horizon above a Mode 7 floor is the case it was written for.
+  The layers reuse the Mode 1 tile areas, so a frame shows Mode 0 layers only
+  when no line shows a Mode 1 layer, and switching between the two reconverts
+  the tiles. Each layer has one DS priority (BG1/BG2 in front of BG3/BG4);
+  per-tile priority is ignored. A fourth enabled layer is dropped and counted
+  in `stats.layer_conflicts`.
+- `-DARDS_OBJ_TABLES=2` handles a game that rewrites OAM part-way down the
+  screen, as a split-screen game does for its lower view. Sprites of the first
+  table show above the line where the rewrite took effect and sprites of the
+  second below it, each with the OBSEL in force. When the second table's name
+  base differs it gets the lower half of the DS OBJ grid, which costs 16 KiB of
+  staging RAM. A sprite the boundary cuts through shows whole. The runtime
+  counts OAM data writes in `g_sr_ppu_oam_gen` for this.
+- With `ARDS_OBJ_TABLES=2`, `SnesDsGame.split_top` and `split_lower` replace the
+  single 192-line crop with two 96-line bands while the game is rewriting OAM
+  mid-screen: SNES lines `split_top..` on the upper half of the DS screen and
+  `split_lower..` on the lower. Pick the bands from a reference frame so that
+  each half keeps its HUD. The frame after the split screen starts or ends
+  still uses the other crop.
+- `-DARDS_VIDEO_M7_WINDOW=1` shows a fixed colour added to the Mode 7 floor
+  inside the colour window, the technique behind a shape drawn by moving the
+  window every line. The DS brightens BG3 inside WIN0/WIN1; the window edges
+  ride the per-line Mode 7 table as a fifth word, since `WIN0H`/`WIN1H` follow
+  BG3's affine registers. The DS scales towards white where the SNES adds, so
+  the tint is close and not equal. Colour math on sprites is not reproduced.
+
+Check each against a reference frame from the desktop build, and run another
+port's replay after changing the shared renderer.
+
 ### Experimental GPU compositing
 
 For the Mode 1 case with BG2, low-priority BG3, and OBJ on the main

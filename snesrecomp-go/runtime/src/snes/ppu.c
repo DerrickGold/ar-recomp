@@ -6,7 +6,7 @@ uint32_t g_sr_ppu_vram_dirty[128];
 #define SR_PPU_VRAM_DIRTY(i) (g_sr_ppu_vram_dirty[(i) >> 8] |= 1u << (((i) >> 3) & 31u))
 bool g_sr_ppu_headless;
 void (*g_sr_ppu_scanout_line)(const Ppu *ppu, int line);
-uint32_t g_sr_ppu_reg_gen, g_sr_ppu_cgram_gen;
+uint32_t g_sr_ppu_reg_gen, g_sr_ppu_cgram_gen, g_sr_ppu_oam_gen;
 #else
 #define SR_PPU_VRAM_DIRTY(i) ((void)0)
 #endif
@@ -7626,6 +7626,7 @@ void ppu_dmaVramLowReadFast(Ppu *ppu, uint8_t *dst, uint32_t bytes) {
  * state held in locals. */
 void ppu_dmaOamFast(Ppu *ppu, const uint8_t *src, uint32_t bytes, uint32_t step) {
     uint8_t adr = ppu->oamAdr, buffer = ppu->oamBuffer;
+    ++g_sr_ppu_oam_gen;
     bool high = ppu->oamInHigh, second = ppu->oamSecondWrite, wrote = false;
     for (uint32_t i = 0; i < bytes; ++i) {
         const uint8_t value = src[i * step];
@@ -7763,6 +7764,7 @@ void ppu_write(Ppu *ppu, uint8_t address, uint8_t value) {
                          : address < 64u ? UINT32_C(0xf3001) >> (address - 32u) : 0u;
         g_sr_ppu_reg_gen += m & 1u;
         g_sr_ppu_cgram_gen += address == 0x22u;
+        g_sr_ppu_oam_gen += address == 0x04u;
     }
 #endif
     switch (address) {

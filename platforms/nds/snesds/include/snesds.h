@@ -39,6 +39,11 @@ typedef struct SnesDsGame {
     // true advances the loop and resumes at its compare. False falls back to
     // the shared poll batching or the original scalar loop.
     bool (*spc_packet_wait)(CpuState *cpu, uint32_t pc, uint16_t address, uint8_t width);
+    // Optional, in a build with -DARDS_OBJ_TABLES=2: while the game rewrites OAM part-way
+    // down the screen (a split screen), show two 96-line bands instead of the single crop:
+    // SNES lines split_top.. on the upper half of the DS screen and split_lower.. on the
+    // lower. Both zero keeps crop_top.
+    uint8_t split_top, split_lower;
 } SnesDsGame;
 
 // Runs the game; never returns on hardware.

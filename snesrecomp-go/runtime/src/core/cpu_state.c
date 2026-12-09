@@ -84,6 +84,35 @@ static int chip_window(uint8 bank, uint16 address) {
            g_snes->cart != NULL && cart_chip_window(g_snes->cart, bank, address);
 }
 
+/* Above $8000, outside the two WRAM banks, both mapped boards hold ROM and nothing
+ * else: registers, save RAM and a coprocessor's ports all sit below. Returns the ROM
+ * offset of such an address, or -1 for the general path. This is the bulk of a game's
+ * table and script reads, so it skips the classification the other regions need. */
+static inline int32 rom_half_offset(uint8 bank, uint16 address) {
+#if SNESRECOMP_ROM_SHADOW
+    (void)bank; (void)address;
+    return -1;  /* a shadowed ROM checks every read against its copy */
+#else
+    const Cart *cart;
+    uint32 raw, size;
+    if (address < 0x8000u || (uint8)(bank - 0x7eu) <= 1u || g_snes == NULL) return -1;
+    cart = g_snes->cart;
+    if (cart == NULL || (size = cart->romSize) == 0u) return -1;
+    if (cart->type == SR_CART_MAPPING_HIROM) raw = ((uint32)(bank & 0x3fu) << 16) | address;
+    else if (cart->type == SR_CART_MAPPING_LOROM) raw = ((uint32)(bank & 0x7fu) << 15) | (address & 0x7fffu);
+    else return -1;
+    return (int32)sr_cart_wrap_offset(raw, size);
+#endif
+}
+
+static inline uint8 rom_byte_at(uint32 offset) {
+#if SNESRECOMP_ROM_PAGING
+    return RtlReadRomByteAt(offset);
+#else
+    return g_rom[offset];
+#endif
+}
+
 static void pace_hardware(uint16 address) {
     g_main_cpu_cycles_estimate += RTL_HARDWARE_ACCESS_CYCLE_ESTIMATE;
     if (address >= 0x2140u && address <= 0x217fu) {
@@ -99,6 +128,10 @@ uint8 cpu_read8(CpuState *cpu, uint8 bank, uint16 address) {
     int offset = ram_offset(bank, address);
     int save_offset;
     if (offset >= 0) return cpu->ram[offset];
+    {
+        const int32 rom = rom_half_offset(bank, address);
+        if (rom >= 0) return rom_byte_at((uint32)rom);
+    }
     if (hardware_register(bank, address)) {
         pace_hardware(address);
         return ReadReg(address);
@@ -122,6 +155,12 @@ uint16 cpu_read16(CpuState *cpu, uint8 bank, uint16 address) {
     if (hardware_register(bank, address) && address != 0xffffu) {
         pace_hardware(address);
         return ReadRegWord(address);
+    }
+    if (address != 0xffffu) {
+        /* Both bytes in the same ROM half; a 64 KiB or larger image keeps them adjacent. */
+        const int32 rom = rom_half_offset(bank, address);
+        if (rom >= 0 && ((uint32)rom & 0xffffu) != 0xffffu)
+            return (uint16)rom_byte_at((uint32)rom) | ((uint16)rom_byte_at((uint32)rom + 1u) << 8);
     }
     return (uint16)cpu_read8(cpu, bank, address) |
            ((uint16)cpu_read8(cpu, (uint8)(bank + (address == 0xffffu)),

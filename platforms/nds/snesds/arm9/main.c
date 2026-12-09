@@ -221,6 +221,7 @@ int SnesDs_Run(const SnesDsGame *game)
     ArdsVideo_Init(game->sw_frame, game->crop_top);
 #else
     ArdsVideoHw_Init(game->crop_top);
+    ArdsVideoHw_SetSplitCrop(game->split_top, game->split_lower);
 #endif
     printf("%s (%s video)\n", game->title, ARDS_VIDEO_SW ? "software" : "hardware");
     ArdsStats_Init(console, game->title);  // after the banner: from here logs use the bottom 2 rows

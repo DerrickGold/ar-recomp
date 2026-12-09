@@ -19,6 +19,9 @@ typedef struct {
 extern ArdsVideoHwStats g_ards_video_hw_stats;
 
 void ArdsVideoHw_Init(int crop_top);
+// With -DARDS_OBJ_TABLES=2: the first SNES line of each 96-line band shown while the game
+// rewrites OAM mid-screen. Both zero (the default) keeps the single crop.
+void ArdsVideoHw_SetSplitCrop(int top, int lower);
 void ArdsVideoHw_BeginScanout(void);  // before RtlGameDrawPpuFrame: skip pixel work
 void ArdsVideoHw_Prepare(void);  // read the SNES PPU, convert into staging + VRAM tiles
 void ArdsVideoHw_Commit(void);   // no-op: the vblank IRQ uploads prepared frames

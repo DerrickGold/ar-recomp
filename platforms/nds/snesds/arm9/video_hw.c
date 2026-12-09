@@ -38,6 +38,25 @@
 // take subscreen BG2 with the DS backdrop supplying the fixed-colour fallback.
 // Grayscale HDMA subtraction on the 4bpp backgrounds can stream the palette
 // itself through HBlank DMA, leaving BG3 in its separate extended palette.
+//
+// Two additions are opt-in per game, in ARDS_CFLAGS:
+//  -DARDS_VIDEO_MODE0=1: bands in SNES Mode 0 show up to three of its 2bpp layers on DS
+//    BG0-2 as 256-colour text layers with extended palettes (a racing game's horizon over
+//    a Mode 7 floor). The layers reuse the Mode 1 tile areas, so a frame shows Mode 0
+//    layers only when no line shows a Mode 1 layer. One DS priority per layer: BG1/BG2 in
+//    front of BG3/BG4, per-tile priority ignored.
+//  -DARDS_OBJ_TABLES=2: a game that rewrites OAM part-way down the screen gets both tables:
+//    sprites of the first above the line where the rewrite took effect, sprites of the
+//    second below it, each with the OBSEL in force for it. The second table's OBJ tiles go
+//    in the lower half of the DS OBJ grid when its name base differs from the first's.
+//    Such a game can also ask (ArdsVideoHw_SetSplitCrop) for two 96-line bands while it
+//    does this, in place of the single 192-line crop: one band from each half of a split
+//    screen, so neither half loses its edge of the picture.
+//  -DARDS_VIDEO_M7_WINDOW=1: a fixed colour added to the Mode 7 floor inside the colour
+//    window (a shape drawn by moving the window every line) becomes a DS brightness
+//    increase inside WIN0/WIN1. The window edges ride the Mode 7 table as a fifth word per
+//    line: WIN0H and WIN1H follow BG3's affine registers. The DS scales towards white
+//    where the SNES adds, so the tint is close, not equal.
 #include <nds.h>
 #include <string.h>
 
@@ -52,6 +71,16 @@
 #error The composite renderers use VRAM D, which stock-RAM builds give to the ARM7
 #endif
 
+#ifndef ARDS_VIDEO_MODE0
+#define ARDS_VIDEO_MODE0 0
+#endif
+#ifndef ARDS_OBJ_TABLES
+#define ARDS_OBJ_TABLES 1
+#endif
+#ifndef ARDS_VIDEO_M7_WINDOW
+#define ARDS_VIDEO_M7_WINDOW 0
+#endif
+
 extern Snes *g_snes;
 
 static uint32_t s_line_gen, s_cgram_gen;
@@ -61,8 +90,41 @@ static uint16_t s_bg2_backdrop;  // bit 15 marks an active backdrop override
 static uint32_t s_fixed_add;    // 15-bit addend and CGADSUB targets in the upper half
 ArdsVideoHwStats g_ards_video_hw_stats;
 
-enum { kBgCount = 3, kLines = 192, kRasterPaletteWords = 64 };
+enum { kBgCount = 3, kLines = 192, kRasterPaletteWords = 64, kAffineWords = 4 + ARDS_VIDEO_M7_WINDOW };
 static int kCropTop = 16;  // 224 -> 192: the first SNES line shown (the game's descriptor)
+#if ARDS_OBJ_TABLES > 1
+// Two-band crop: the first SNES line of each 96-line band, and whether this frame uses it
+// (the frame before rewrote OAM mid-screen).
+enum { kBandLines = kLines / 2 };
+static uint8_t s_split_top, s_split_lower;
+static bool s_bands, s_bands_next;
+#else
+enum { s_bands = 0 };
+#endif
+
+// SNES rows above DS line k: DS line k shows SNES row k + RowOffset(k).
+static inline int RowOffset(int k)
+{
+#if ARDS_OBJ_TABLES > 1
+    if (s_bands) return k < kBandLines ? s_split_top : s_split_lower - kBandLines;
+#endif
+    (void)k;
+    return kCropTop;
+}
+
+// The DS line that shows SNES row `row`, or -1.
+static inline int DsLine(int row)
+{
+#if ARDS_OBJ_TABLES > 1
+    if (s_bands) {
+        if (row >= s_split_top && row < s_split_top + kBandLines) return row - s_split_top;
+        if (row >= s_split_lower && row < s_split_lower + kBandLines) return row - s_split_lower + kBandLines;
+        return -1;
+    }
+#endif
+    const int k = row - kCropTop;
+    return k >= 0 && k < kLines ? k : -1;
+}
 
 // The PPU registers that configure a whole frame, sampled on the first DS line. Field
 // names match struct Ppu so the PPU_* accessor macros work on it.
@@ -86,7 +148,7 @@ typedef struct {
 // Line tables: entry k is loaded for DS line k; one spare entry for the HBlank of line 191.
 typedef struct {
     uint32_t scroll[kLines + 1][4];  // BG0HOFS|BG0VOFS<<16 .. BG3, including split copies
-    uint32_t affine[kLines + 1][4];  // PA|PB<<16, PC|PD<<16, X, Y (0x04000030)
+    uint32_t affine[kLines + 1][kAffineWords];  // PA|PB<<16, PC|PD<<16, X, Y (0x04000030)[, WIN0H|WIN1H<<16]
     uint32_t bgcnt[kLines + 1][2];   // BG0CNT|BG1CNT<<16, BG2CNT|BG3CNT<<16
     uint32_t dispcnt[kLines + 1];
     uint32_t window_dma[kLines + 1]; // window coordinates, or fixed-colour palette entries 240–241
@@ -94,6 +156,7 @@ typedef struct {
     uint8_t src[kLines];             // line whose regs/scroll line k repeats (k = its own)
     uint16_t changes;                // lines k > 0 with src[k] == k: 0 = uniform frame
     bool use_affine, use_fixed_window, use_raster_subtract;
+    bool use_m7_window;
     bool window_moves, window_obj_math, use_layer_window;
     uint8_t layer_window_inside, layer_window_outside;
     uint8_t window_bg;
@@ -107,7 +170,7 @@ static LineTables *volatile s_front;  // read by the vblank handler
 static int s_back;
 
 static bool s_regs_valid;
-static TileWindow s_bg_win[kBgCount], s_obj_win[2];
+static TileWindow s_bg_win[kBgCount], s_obj_win[4];
 static TileWindow s_bg2_band_win;
 static uint16_t s_bg2_band_map[64 * 64] __attribute__((aligned(32)));
 static uint32_t s_bg2_band_key;
@@ -147,6 +210,9 @@ static LayerScan s_scan[3];
 static uint16_t s_layer_cnt[4];  // BGxCNT minus priority, for the layers converted this frame
 static bool s_forced_blank;
 static uint16_t s_bldcnt, s_bldalpha;  // REG_BLDCNT / REG_BLDALPHA for the next commit
+#if ARDS_VIDEO_M7_WINDOW
+static uint16_t s_bldy;  // REG_BLDY for a brightened Mode 7 window
+#endif
 static bool s_m7_valid;  // mode 7 map/tiles converted at least once
 static int s_brightness;
 
@@ -199,14 +265,27 @@ static int Sign13(int v) { v &= 0x1fff; return (v & 0x1000) ? v - 0x2000 : v; }
 // OBJ snapshot (SnapObj): sprites are taken at the first scanout line that shows them, not
 // after the frame, because a raster IRQ later in the scanout may already upload the next
 // frame's sprite tiles or OAM.
+enum { kObjWindows = 2 * ARDS_OBJ_TABLES };
 static uint16_t s_oam_snap[256];
 static uint8_t s_high_snap[32];
 static FrameRegs s_obj_regs;
 static bool s_obj_snapped;
-static uint32_t s_obj_tile_stage[512 * 8] __attribute__((aligned(32)));
-static bool s_obj_tiles_dirty;
-static uint32_t s_obj_prior[2][16];  // dirty bits SnapObj consumed, per OBJ window block
+// One 16 KB half of the DS OBJ grid per OAM table: rows 0-15, then rows 16-31.
+static uint32_t s_obj_tile_stage[ARDS_OBJ_TABLES][512 * 8] __attribute__((aligned(32)));
+static bool s_obj_tiles_dirty[ARDS_OBJ_TABLES];
+static uint32_t s_obj_prior[kObjWindows][16];  // dirty bits a snapshot consumed, per OBJ window block
+static uint8_t s_obj_live;  // OBJ windows converted for this frame, one bit each
 static void SnapObj(const Ppu *ppu, const FrameRegs *r);
+#if ARDS_OBJ_TABLES > 1
+// The table a mid-screen OAM rewrite left, and the DS line it shows from (0 = none).
+static uint16_t s_oam_snap2[256];
+static uint8_t s_high_snap2[32];
+static FrameRegs s_obj_regs2;
+static int s_obj_split;
+static uint32_t s_obj_oam_gen;
+static uint8_t s_obj_quad2[2];  // DS grid quadrant of the second table's two name tables
+static void SnapObjLower(const Ppu *ppu, const FrameRegs *r, int k);
+#endif
 
 static uint16_t WindowRange(uint8_t left, uint8_t right)
 {
@@ -277,8 +356,8 @@ static void ComposeBitmapLine(Ppu *ppu, int line, int row)
 static void ScanoutLine(const Ppu *ppu, int line)
 {
     // Beam line `line` draws screen row line-1 with sample_y = line; DS line 0 = row 16.
-    const int k = line - kCropTop - 1;
-    if (k < 0 || k >= kLines) return;
+    const int k = DsLine(line - 1);
+    if (k < 0) return;
 #ifdef ARDS_RASTER_COMPOSITE
     if (k == 0) SelectFrameOutput(ppu);
     if (s_output_back != kTiled) {
@@ -321,12 +400,21 @@ static void ScanoutLine(const Ppu *ppu, int line)
                                  .fixedColor = ppu->fixedColor,
                                  .window_h = window_h, .layer_window_select = layer_window_select,
                                  .layer_window_bounds = layer_window_bounds};
-        for (int l = 0; l < 3; l++)
+        // A Mode 0 line records all four layers, by SNES number: Prepare moves the ones
+        // shown onto DS BG0-2.
+        const int scrolls = ARDS_VIDEO_MODE0 && PPU_mode(ppu) == 0 ? 4 : 3;
+        for (int l = 0; l < scrolls; l++)
             t->scroll[k][l] = (ppu->hScroll[l] & 0x3ffu) |
-                              ((uint32_t)(ppu->vScroll[l] + kCropTop + 1) & 0x3ffu) << 16;
+                              ((uint32_t)(ppu->vScroll[l] + RowOffset(k) + 1) & 0x3ffu) << 16;
         const int p = k ? t->src[k - 1] : 0;
-        if (k && !memcmp(&t->regs[k], &t->regs[p], sizeof t->regs[0]) &&
-            !memcmp(t->scroll[k], t->scroll[p], 3 * sizeof t->scroll[0][0])) {
+        // Word compares: a frame with per-line HDMA gets here on every line, and the
+        // library's byte-wise memcmp was 4% of such a frame.
+        _Static_assert(sizeof t->regs[0] % sizeof(uint32_t) == 0, "FrameRegs compares as words");
+        bool same = k != 0;
+        for (unsigned i = 0; same && i < sizeof t->regs[0] / sizeof(uint32_t); i++)
+            same = ((const uint32_t *)&t->regs[k])[i] == ((const uint32_t *)&t->regs[p])[i];
+        for (int l = 0; same && l < scrolls; l++) same = t->scroll[k][l] == t->scroll[p][l];
+        if (same) {
             t->src[k] = (uint8_t)p;
         } else {
             t->src[k] = (uint8_t)k;
@@ -339,6 +427,14 @@ static void ScanoutLine(const Ppu *ppu, int line)
         const FrameRegs *r = &t->regs[t->src[k]];
         if (!PPU_forcedBlank(r) && (r->screenEnabled[0] & 0x10)) SnapObj(ppu, r);
     }
+#if ARDS_OBJ_TABLES > 1
+    else if (!s_obj_split && g_sr_ppu_oam_gen != s_obj_oam_gen) {
+        // OAM was rewritten after the first table was taken: the lines from here on
+        // show the new one.
+        const FrameRegs *r = &t->regs[t->src[k]];
+        if (!PPU_forcedBlank(r) && (r->screenEnabled[0] & 0x10)) SnapObjLower(ppu, r, k);
+    }
+#endif
     if (PPU_mode(ppu) == 7) {
         // ppu.c mode7_line_transform for this line (no flips).
         const int a = ppu->m7matrix[0], b = ppu->m7matrix[1];
@@ -379,7 +475,7 @@ static void HblankRestart(void)
     if (!t) return;
     const bool uniform = t->changes == 0;  // every line repeats line 0's registers
     HblankStart(0, t->scroll[0], 4, &REG_BG0HOFS, uniform);
-    if (t->use_affine) HblankStart(1, t->affine[0], 4, &REG_BG3PA, false);
+    if (t->use_affine) HblankStart(1, t->affine[0], kAffineWords, &REG_BG3PA, false);
     else if (t->use_raster_subtract)
         HblankStart(1, s_raster_pal[t == &s_tables[1]][0], kRasterPaletteWords, BG_PALETTE, uniform);
     else if (t->use_fixed_window) {
@@ -798,6 +894,88 @@ static void PrepareBg(const FrameRegs *r, int layer, int bpp, const MapGeom *g, 
     if (split) s_layer_cnt[low_bg] = (uint16_t)(common | BG_MAP_BASE(kMapOffset[low_bg] / 2048));
 }
 
+#if ARDS_VIDEO_MODE0
+// ---- Mode 0 ----
+// Up to three of Mode 0's 2bpp layers, on DS BG0-2 as 256-colour text layers. Layers with
+// the same SNES tile address share one converted set. Colours come from extended
+// palettes: DS BG0 and BG2 both read slot 2 (BG0 through its alternate-slot bit), so BG2
+// takes palettes 8-15 there, and BG1 reads slot 3.
+enum { kM0Layers = 3 };
+static const uint32_t kM0TileBase[kM0Layers] = {112 * 1024, 48 * 1024, 208 * 1024};
+static const uint8_t kM0CharBase[kM0Layers] = {7, 3, 13};
+static const uint16_t kM0Tiles[kM0Layers] = {1024, 1024, 768};  // 8bpp tiles each area holds
+static TileWindow s_m0_win[kM0Layers];
+static uint16_t s_m0_ext_stage[16][4] __attribute__((aligned(32)));  // [0-7] DS BG1, [8-15] DS BG2
+static uint32_t s_m0_pal_key;  // which SNES layers the staged palettes belong to, 0 = none
+
+// Converts the layers `r` shows and returns how many: bg[slot] is the SNES layer on DS BG `slot`.
+static int PrepareMode0(const FrameRegs *r, uint8_t bg[kM0Layers])
+{
+    int count = 0;
+    for (int l = 0; l < 4; l++) {
+        if (!(r->screenEnabled[0] & (1u << l))) continue;
+        if (count == kM0Layers) { g_ards_video_hw_stats.layer_conflicts++; break; }
+        bg[count++] = (uint8_t)l;
+    }
+    // One tile area per distinct tile address.
+    uint32_t area_base[kM0Layers];
+    int areas = 0, area_of[kM0Layers];
+    for (int slot = 0; slot < count; slot++) {
+        const uint32_t base = PPU_bgTileAdr(r, bg[slot]);
+        int a = 0;
+        while (a < areas && area_base[a] != base) a++;
+        if (a == areas) area_base[areas++] = base;
+        area_of[slot] = a;
+    }
+    for (int a = 0; a < areas; a++)
+        SyncWindow(&s_m0_win[a], area_base[a], 2, kM0Tiles[a],
+                   (volatile uint32_t *)((uint8_t *)BG_GFX + kM0TileBase[a]), false, false);
+    for (int a = areas; a < kM0Layers; a++) s_m0_win[a].bpp = 0;
+    // These areas are the Mode 1 layers' too: those convert afresh when they return.
+    for (int l = 0; l < kBgCount; l++) s_bg_win[l].bpp = 0;
+    if (areas == kM0Layers) s_bg2_band_win.bpp = 0;
+
+    const uint8_t *hi = s_map_hi_lut;
+    const uint16_t *vram = g_snes->ppu->vram;
+    static const uint16_t kSize[4] = {BG_32x32, BG_64x32, BG_32x64, BG_64x64};
+    for (int slot = 0; slot < count; slot++) {
+        const MapGeom g = LayerGeom(r, bg[slot]);
+        const bool map_changed = MapDirty(&g);
+        const uint16_t palette = slot == 2 ? 0x8000u : 0u;
+        const uint32_t key = g.map_word | (uint32_t)g.size << 15 | (uint32_t)bg[slot] << 17 | 3u << 30;
+        const bool rebuild = s_map_key[slot] != key;
+        if (rebuild || map_changed) {
+            uint16_t *dst = s_map_stage[slot];
+            const int n = g.blocks * 1024;
+            int first = n, last = 0;
+            for (int i = 0; i < n; i += 8) {
+                if (!rebuild) {
+                    if (!(i & 255) && !BlockDirty(g.map_word + i)) { i += 248; continue; }
+                    if (!ChunkDirty(g.map_word + i)) continue;
+                }
+                if (i < first) first = i;
+                last = i + 8;
+                for (int j = i; j < i + 8; j++) {
+                    const uint16_t e = vram[(g.map_word + j) & 0x7fffu];
+                    dst[j] = (uint16_t)((e & 0xff) | hi[e >> 8] << 8 | palette);
+                }
+            }
+            if (last > first) {
+                s_map_off[slot] = (uint16_t)(first * 2);
+                s_map_bytes[slot] = (uint16_t)((last - first) * 2);
+            }
+            s_map_key[slot] = key;
+            g_ards_video_hw_stats.maps_converted++;
+        }
+        s_scan[slot].key = 0;  // the Mode 1 priority counts for this DS layer are gone
+        s_layer_cnt[slot] = (uint16_t)(kSize[g.size] | BG_TILE_BASE(kM0CharBase[area_of[slot]]) |
+                                       BG_COLOR_256 | BG_MAP_BASE(kMapOffset[slot] / 2048) |
+                                       (slot < 2 ? BIT(13) : 0));
+    }
+    return count;
+}
+#endif
+
 // SNES mode 1 layering, front to back:
 //   [BG3 high if BGMODE bit 3] OBJ3 BG1h BG2h OBJ2 BG1l BG2l OBJ1 [BG3 high] OBJ0 BG3l
 // The DS draws, per pixel, the BG with the lowest priority value (lowest BG number on a
@@ -895,23 +1073,103 @@ static Layering AssignLayering(bool bg3prio, const bool present[3][2], const boo
 static void SnapObj(const Ppu *ppu, const FrameRegs *r)
 {
     const uint32_t before = g_ards_video_hw_stats.tiles_converted;
-    SyncWindow(&s_obj_win[0], PPU_objTileAdr1(r), 4, 256, s_obj_tile_stage, true, false);
-    SyncWindow(&s_obj_win[1], PPU_objTileAdr2(r), 4, 256, s_obj_tile_stage + 16 * 8, true, false);
-    s_obj_tiles_dirty = g_ards_video_hw_stats.tiles_converted != before;
+    SyncWindow(&s_obj_win[0], PPU_objTileAdr1(r), 4, 256, s_obj_tile_stage[0], true, false);
+    SyncWindow(&s_obj_win[1], PPU_objTileAdr2(r), 4, 256, s_obj_tile_stage[0] + 16 * 8, true, false);
+    s_obj_tiles_dirty[0] = g_ards_video_hw_stats.tiles_converted != before;
     for (int w = 0; w < 2; w++) {
         uint32_t *bits = &g_sr_ppu_vram_dirty[(s_obj_win[w].base_word & 0x7fffu) >> 8];
         memcpy(s_obj_prior[w], bits, sizeof s_obj_prior[w]);
         memset(bits, 0, sizeof s_obj_prior[w]);
     }
+    s_obj_live = 3;
     memcpy(s_oam_snap, ppu->oam, sizeof s_oam_snap);
     memcpy(s_high_snap, ppu->highOam, sizeof s_high_snap);
     s_obj_regs = *r;
     s_obj_snapped = true;
+#if ARDS_OBJ_TABLES > 1
+    s_obj_split = 0;
+    s_obj_oam_gen = g_sr_ppu_oam_gen;
+    s_obj_tiles_dirty[1] = false;
+#endif
 }
+
+#if ARDS_OBJ_TABLES > 1
+// The table in OAM from DS line k on. A name table at an address the first snapshot
+// already converted shares its tiles; another one gets a quadrant of the grid's lower half.
+static void SnapObjLower(const Ppu *ppu, const FrameRegs *r, int k)
+{
+    const uint32_t before = g_ards_video_hw_stats.tiles_converted;
+    for (int n = 0; n < 2; n++) {
+        const uint32_t base = n ? PPU_objTileAdr2(r) : PPU_objTileAdr1(r);
+        if (base == s_obj_win[0].base_word) { s_obj_quad2[n] = 0; continue; }
+        if (base == s_obj_win[1].base_word) { s_obj_quad2[n] = 1; continue; }
+        const int w = 2 + n;
+        s_obj_quad2[n] = (uint8_t)w;
+        SyncWindow(&s_obj_win[w], base, 4, 256, s_obj_tile_stage[1] + n * 16 * 8, true, false);
+        uint32_t *bits = &g_sr_ppu_vram_dirty[(base & 0x7fffu) >> 8];
+        memcpy(s_obj_prior[w], bits, sizeof s_obj_prior[w]);
+        memset(bits, 0, sizeof s_obj_prior[w]);
+        s_obj_live |= (uint8_t)(1u << w);
+    }
+    s_obj_tiles_dirty[1] = g_ards_video_hw_stats.tiles_converted != before;
+    memcpy(s_oam_snap2, ppu->oam, sizeof s_oam_snap2);
+    memcpy(s_high_snap2, ppu->highOam, sizeof s_high_snap2);
+    s_obj_regs2 = *r;
+    s_obj_split = k;
+}
+
+// Adds to the DS OAM, from entry `out` on, one table's sprites that reach DS lines
+// [top, bottom). Returns the next free entry.
+static int EmitObj(const uint16_t *oam, const uint8_t *high, const FrameRegs *r,
+                   const uint8_t quad[2], int top, int bottom, int out)
+{
+    static const uint16_t kDsSize[65] = {[8] = ATTR1_SIZE_8, [16] = ATTR1_SIZE_16,
+                                         [32] = ATTR1_SIZE_32, [64] = ATTR1_SIZE_64};
+    const uint8_t *ds_prio = s_layering.obj;  // from AssignLayering
+    const int obj_size = PPU_objSize(r);
+    for (int i = 0; i < 128 && out < 128; i++) {
+        const uint16_t w0 = oam[i * 2], w1 = oam[i * 2 + 1];
+        const uint8_t hi = (uint8_t)(high[i >> 2] >> ((i & 3) * 2));
+        const int size = kPpuSpriteSizes[obj_size][hi & 2 ? 1 : 0];
+        int x = (w0 & 0xff) | (hi & 1) << 8;
+        if (x >= 256) x -= 512;
+        int y = w0 >> 8;
+        if (y + size > 256) y -= 256;
+        y -= RowOffset(top);
+        if ((size != 8 && size != 16 && size != 32 && size != 64) || y >= bottom || y + size <= top || x + size <= 0)
+            continue;
+        const int attr = w1 >> 8, name = (w1 & 0xff) | (attr & 1) << 8;
+        const int q = quad[name >> 8];
+        const int slot = (q >> 1) * 512 + ((name & 0xff) >> 4 << 5 | (q & 1) << 4 | (name & 15));
+        uint16_t *o = &s_oam_stage[out++ * 4];
+        o[0] = (uint16_t)(ATTR0_SQUARE | ATTR0_COLOR_16 | (y & 0xff));
+        o[1] = (uint16_t)(kDsSize[size] | (x & 0x1ff) | (attr & 0x40 ? ATTR1_FLIP_X : 0) |
+                          (attr & 0x80 ? ATTR1_FLIP_Y : 0));
+        o[2] = (uint16_t)(slot | ATTR2_PRIORITY(ds_prio[(attr >> 4) & 3]) |
+                          ATTR2_PALETTE((attr >> 1) & 7));
+        o[3] = 0;
+    }
+    return out;
+}
+#endif
 
 // Builds the DS OAM from the snapshot, with this frame's layering.
 static void PrepareObj(const FrameRegs *r)
 {
+#if ARDS_OBJ_TABLES > 1
+    if (s_obj_split) {
+        // The first table's sprites that start above the split, then the second's that
+        // reach below it. A sprite the split cuts through shows whole.
+        static const uint8_t kFirst[2] = {0, 1};
+        int out = EmitObj(s_oam_snap, s_high_snap, r, kFirst, 0, s_obj_split, 0);
+        out = EmitObj(s_oam_snap2, s_high_snap2, &s_obj_regs2, s_obj_quad2, s_obj_split, kLines, out);
+        for (; out < 128; out++) {
+            uint16_t *o = &s_oam_stage[out * 4];
+            o[0] = ATTR0_DISABLED; o[1] = 0; o[2] = 0; o[3] = 0;
+        }
+        return;
+    }
+#endif
     static const uint16_t kDsSize[65] = {[8] = ATTR1_SIZE_8, [16] = ATTR1_SIZE_16,
                                          [32] = ATTR1_SIZE_32, [64] = ATTR1_SIZE_64};
     const uint8_t *ds_prio = s_layering.obj;  // from AssignLayering
@@ -981,8 +1239,22 @@ void ArdsVideoHw_Init(int crop_top)
     irqEnable(IRQ_VBLANK);
 }
 
+void ArdsVideoHw_SetSplitCrop(int top, int lower)
+{
+#if ARDS_OBJ_TABLES > 1
+    s_split_top = (uint8_t)top;
+    s_split_lower = (uint8_t)lower;
+#else
+    (void)top;
+    (void)lower;
+#endif
+}
+
 void ArdsVideoHw_BeginScanout(void)
 {
+#if ARDS_OBJ_TABLES > 1
+    s_bands = s_bands_next;
+#endif
     // The staging buffers and back line table belong to the vblank handler until the
     // previous frame is shown; only a game running faster than 60 Hz ever waits here.
     if (s_pending) {
@@ -1590,6 +1862,17 @@ void ArdsVideoHw_Prepare(void)
     }
     for (int m = 0; m < 8; m++)
         if (modes_seen & (1u << m)) st->mode_frames[m]++;
+#if ARDS_VIDEO_MODE0
+    // Mode 0 layers show only in a frame with no Mode 1 layer: they use the same tile areas.
+    const FrameRegs *m0 = NULL;
+    if ((modes_seen & 1u) && !src[0] && !src[1] && !src[2])
+        for (int k = 0; k < kLines && !m0; k++) {
+            const FrameRegs *r = &t->regs[k];
+            if (t->src[k] == k && PPU_mode(r) == 0 && !PPU_forcedBlank(r) && (r->screenEnabled[0] & 0xfu)) m0 = r;
+        }
+    uint8_t m0_bg[kM0Layers] = {0, 0, 0};
+    int m0_count = 0;
+#endif
     st->last_bgmode = t->regs[0].bgmode;
     st->last_main = t->regs[0].screenEnabled[0];
     st->last_sub = t->regs[0].screenEnabled[1];
@@ -1601,12 +1884,14 @@ void ArdsVideoHw_Prepare(void)
 
     // BG tiles, tilemaps and Mode 7 can share VRAM with OBJ. Give them the complete
     // set of writes, while retaining only post-snapshot writes for next frame's OBJ.
-    uint32_t obj_late[2][16];
-    for (int w = 0; w < 2; w++) {
+    uint32_t obj_late[kObjWindows][16];
+    for (int w = 0; w < kObjWindows; w++) {
+        if (!(s_obj_live >> w & 1)) continue;
         const unsigned block = (s_obj_win[w].base_word & 0x7fffu) >> 8;
         memcpy(obj_late[w], &g_sr_ppu_vram_dirty[block], sizeof obj_late[w]);
     }
-    for (int w = 0; w < 2; w++) {
+    for (int w = 0; w < kObjWindows; w++) {
+        if (!(s_obj_live >> w & 1)) continue;
         const unsigned block = (s_obj_win[w].base_word & 0x7fffu) >> 8;
         for (int b = 0; b < 16; b++) g_sr_ppu_vram_dirty[block + b] |= s_obj_prior[w][b];
     }
@@ -1669,6 +1954,19 @@ void ArdsVideoHw_Prepare(void)
     for (int l = 0; l < 3; l++)
         if (src[l]) PrepareBg(src[l], l, l == 2 ? 2 : 4, &geom[l], map_changed[l],
                               LowBg(L, l), (sub || gpu) && l == 2);
+#if ARDS_VIDEO_MODE0
+    if (m0) {
+        m0_count = PrepareMode0(m0, m0_bg);
+        // Sprites against the layer groups: OBJ3 in front of everything, OBJ2 in front of
+        // BG1/BG2, OBJ1 and OBJ0 in front of BG3/BG4 only.
+        static const uint8_t kObjLevel[4] = {2, 2, 1, 0};
+        memcpy(s_layering.obj, kObjLevel, sizeof s_layering.obj);
+    } else if (src[0] || src[1] || src[2]) {
+        for (int a = 0; a < kM0Layers; a++) s_m0_win[a].bpp = 0;
+    }
+    const uint32_t m0_pal_key = m0 ? 1u | (uint32_t)m0_bg[0] << 4 | (uint32_t)m0_bg[1] << 8 |
+                                         (uint32_t)m0_bg[2] << 12 | (uint32_t)m0_count << 16 : 0u;
+#endif
     uint16_t subtract = !m7 && !sub && !sub_bg2 && src[0] && src[1] && split != 2
         ? FindFixedSubtract(t) : 0;
     if (!PrepareSubtractMaps(geom, L, subtract != 0)) subtract = 0;
@@ -1681,6 +1979,10 @@ void ArdsVideoHw_Prepare(void)
     const uint16_t fallback = gpu ? ppu->cgram[0] & 0x7fffu : sub ? sub->fixedColor : 0;
     const uint16_t bg2_backdrop = sub_bg2 ? (mode1->fixedColor | 0x8000u) : 0;
     const uint32_t fixed_add = !t->changes && !m7 && !sub_bg2 && !sub ? FixedAddFrame(mode1) : 0;
+#if ARDS_VIDEO_MODE0
+    if (s_m0_pal_key != m0_pal_key) s_cgram_valid = false;
+    s_m0_pal_key = m0_pal_key;
+#endif
     if (!s_cgram_valid || g_sr_ppu_cgram_gen != s_cgram_gen ||
         s_subscreen_fallback != fallback || s_subtract_color != subtract ||
         s_bg2_backdrop != bg2_backdrop || s_fixed_add != fixed_add) {
@@ -1711,6 +2013,17 @@ void ArdsVideoHw_Prepare(void)
                     s_ext_pal_stage[p][c] = AddColor(s_ext_pal_stage[p][c], add);
             s_ext_pal_stage[p][4] = fallback;
         }
+#if ARDS_VIDEO_MODE0
+        // Mode 0 gives each layer its own 32 colours: eight palettes of four.
+        for (int slot = 0; slot < m0_count; slot++)
+            for (int p = 0; p < 8; p++)
+                for (int c = 0; c < 4; c++) {
+                    const uint16_t colour = ppu->cgram[m0_bg[slot] * 32 + p * 4 + c] & 0x7fff;
+                    if (slot == 0) s_ext_pal_stage[p][c] = colour;
+                    else s_m0_ext_stage[(slot - 1) * 8 + p][c] = colour;
+                }
+        DC_FlushRange(s_m0_ext_stage, sizeof s_m0_ext_stage);
+#endif
         for (int i = 0; i < 128; i++) s_obj_pal_stage[i] = ppu->cgram[128 + i] & 0x7fff;
         if (targets & 0x10u)
             for (int i = 64; i < 128; i++)
@@ -1745,6 +2058,14 @@ void ArdsVideoHw_Prepare(void)
     }
     const bool uniform = t->changes == 0;
     const int lines = uniform ? 1 : kLines;
+#if ARDS_VIDEO_MODE0
+    if (m0)
+        for (int k = 0; k < lines; k++) {
+            if (t->src[k] != k || PPU_mode(&t->regs[k]) != 0) continue;
+            const uint32_t by_layer[4] = {t->scroll[k][0], t->scroll[k][1], t->scroll[k][2], t->scroll[k][3]};
+            for (int slot = 0; slot < m0_count; slot++) t->scroll[k][slot] = by_layer[m0_bg[slot]];
+        }
+#endif
     for (int k = 1; k < lines; k++)
         if (t->src[k] != k) memcpy(t->scroll[k], t->scroll[k - 1], 3 * sizeof t->scroll[0][0]);
     for (int bg = 2; bg < 4; bg++) {
@@ -1754,7 +2075,33 @@ void ArdsVideoHw_Prepare(void)
     }
     if (m7) PrepareMode7(m7, !s_m7_valid);
     ArdsBlend(mode1, L, m7 != NULL);
+#if ARDS_VIDEO_M7_WINDOW
+    // A fixed colour added to the floor inside the colour window, on some Mode 7 line.
+    const FrameRegs *m7_window = NULL;
+    for (int k = 0; m7 && k < kLines && !m7_window; k++) {
+        const FrameRegs *r = &t->regs[k];
+        if (t->src[k] == k && PPU_mode(r) == 7 && !PPU_forcedBlank(r) && r->window_h &&
+            (r->cgadsub & 0xc1u) == 0x01u) m7_window = r;
+    }
+    t->use_m7_window = m7_window != NULL;
+    for (int k = 0; k < kLines; k++) {
+        const FrameRegs *r = &t->regs[t->src[k]];
+        t->affine[k][4] = m7_window && (r->cgadsub & 0xc1u) == 0x01u ? r->window_h : 0;
+    }
+    if (m7_window) {
+        // The fixed colour's mean level as the DS coefficient, in sixteenths towards white.
+        const unsigned c = m7_window->fixedColor;
+        const unsigned level = (c & 31u) + (c >> 5 & 31u) + (c >> 10 & 31u);
+        s_bldy = (uint16_t)((level * 16u + 46u) / 93u);
+        s_bldcnt = BLEND_FADE_WHITE | BLEND_SRC_BG3 | (m7_window->cgadsub & 0x20u ? BLEND_SRC_BACKDROP : 0);
+    }
+#endif
     PrepareObj(&s_obj_regs);
+#if ARDS_OBJ_TABLES > 1
+    // A frame that swapped sprite tables part-way down is a split screen: the next one
+    // shows a band of each half, if the game gave the bands.
+    s_bands_next = s_obj_split && (s_split_top || s_split_lower);
+#endif
     int window_bg = -1;
     if (!m7 && !sub && !sub_bg2 && !subtract) {
         if (split < 0) window_bg = 3;
@@ -1789,6 +2136,9 @@ void ArdsVideoHw_Prepare(void)
     if (any_dirty) {
         for (int l = 0; l < 3; l++) {
             if (src[l]) continue;
+#if ARDS_VIDEO_MODE0
+            if (l < m0_count) continue;  // a Mode 0 layer converted this frame
+#endif
             s_bg_win[l].bpp = 0;
             s_scan[l].key = 0;
             if (l != 2 || L->low_layer[0] < 0) s_map_key[l] = 0;
@@ -1796,8 +2146,12 @@ void ArdsVideoHw_Prepare(void)
         if (split < 0) s_map_key[3] = 0;
         if (!m7) s_m7_valid = false;
         memset(g_sr_ppu_vram_dirty, 0, sizeof g_sr_ppu_vram_dirty);
-        for (int w = 0; w < 2; w++)
-            memcpy(&g_sr_ppu_vram_dirty[(s_obj_win[w].base_word & 0x7fffu) >> 8], obj_late[w], sizeof obj_late[w]);
+        for (int w = 0; w < kObjWindows; w++) {
+            // A window no snapshot converted this frame may be stale: convert it whole next time.
+            if (!(s_obj_live >> w & 1)) { s_obj_win[w].bpp = 0; continue; }
+            uint32_t *bits = &g_sr_ppu_vram_dirty[(s_obj_win[w].base_word & 0x7fffu) >> 8];
+            for (int b = 0; b < 16; b++) bits[b] |= obj_late[w][b];
+        }
     }
     if (m7) s_m7_valid = true;
 
@@ -1823,6 +2177,13 @@ void ArdsVideoHw_Prepare(void)
         uint16_t cnt[4] = {s_layer_cnt[0], s_layer_cnt[1], s_layer_cnt[2], s_layer_cnt[3]};
         if (mode == 7) {
             if (on & 1) dispcnt |= DISPLAY_BG3_ACTIVE;
+#if ARDS_VIDEO_MODE0
+        } else if (mode == 0 && m0) {
+            for (int slot = 0; slot < m0_count; slot++) {
+                if (on & (1u << m0_bg[slot])) dispcnt |= DISPLAY_BG0_ACTIVE << slot;
+                cnt[slot] |= BG_PRIORITY(m0_bg[slot] < 2 ? 1 : 2);
+            }
+#endif
         } else if (mode == 1) {
             // Priorities from AssignLayering. A layer drawn only by its low half uses the
             // low half's level.
@@ -1843,6 +2204,11 @@ void ArdsVideoHw_Prepare(void)
                 if (split == 1) dispcnt &= ~DISPLAY_BG3_ACTIVE;
             }
         }
+#if ARDS_VIDEO_M7_WINDOW
+        // Both windows on every line, empty where the SNES window is: with no window
+        // enabled the DS applies the brightening to the whole line.
+        if (t->use_m7_window) dispcnt |= DISPLAY_WIN0_ON | DISPLAY_WIN1_ON;
+#endif
         if (gpu) {
             dispcnt |= DISPLAY_BG0_ACTIVE | ENABLE_3D;
             cnt[0] = BG_PRIORITY(3);
@@ -1915,7 +2281,8 @@ void ArdsVideoHw_Prepare(void)
     DC_FlushRange(t, sizeof *t);
     for (int l = 0; l < 4; l++)
         if (s_map_bytes[l]) DC_FlushRange((uint8_t *)s_map_stage[l] + s_map_off[l], s_map_bytes[l]);
-    if (s_obj_tiles_dirty) DC_FlushRange(s_obj_tile_stage, sizeof s_obj_tile_stage);
+    for (int half = 0; half < ARDS_OBJ_TABLES; half++)
+        if (s_obj_tiles_dirty[half]) DC_FlushRange(s_obj_tile_stage[half], sizeof s_obj_tile_stage[half]);
     DC_FlushRange(s_oam_stage, sizeof s_oam_stage);
     s_regs_valid = false;
 #ifdef ARDS_GPU_COMPOSITE
@@ -1963,8 +2330,10 @@ static void Commit(void)
         if (s_subtract_map[i].bytes)
             dmaCopyWords(3, s_subtract_stage[i], (uint8_t *)BG_GFX + s_subtract_map[i].base * 2048,
                          s_subtract_map[i].bytes);
-    if (s_obj_tiles_dirty)
-        dmaCopyWords(3, s_obj_tile_stage, SPRITE_GFX, sizeof s_obj_tile_stage);
+    for (int half = 0; half < ARDS_OBJ_TABLES; half++)
+        if (s_obj_tiles_dirty[half])
+            dmaCopyWords(3, s_obj_tile_stage[half], (uint8_t *)SPRITE_GFX + half * sizeof s_obj_tile_stage[0],
+                         sizeof s_obj_tile_stage[half]);
     if (s_bg2_band_bytes)
         dmaCopyWords(3, s_bg2_band_map, (uint8_t *)BG_GFX + kMapM7, s_bg2_band_bytes);
     dmaCopyWords(3, s_oam_stage, OAM, sizeof s_oam_stage);  // word 3 (affine) stays 0
@@ -1983,6 +2352,16 @@ static void Commit(void)
         // Extended palettes are only CPU/DMA-visible while the bank is mapped to LCDC.
         vramSetBankF(VRAM_F_LCD);
         dmaCopyWords(3, s_ext_pal_stage, VRAM_F, sizeof s_ext_pal_stage);  // slot 2 = first 8 KB
+#if ARDS_VIDEO_MODE0
+        if (s_m0_pal_key) {
+            // Slot 3's palettes 0-7 (DS BG1), then slot 2's palettes 8-15 (DS BG2).
+            for (int p = 0; p < 8; p++)
+                for (int c = 0; c < 4; c++) {
+                    VRAM_F[(16 + p) * 256 + c] = s_m0_ext_stage[p][c];
+                    VRAM_F[(8 + p) * 256 + c] = s_m0_ext_stage[8 + p][c];
+                }
+        }
+#endif
         vramSetBankF(VRAM_F_BG_EXT_PALETTE_SLOT23);
     }
     setBrightness(1, s_brightness);
@@ -2001,6 +2380,15 @@ static void Commit(void)
         REG_WININ = next->layer_window_inside;
         REG_WINOUT = next->layer_window_outside;
     }
+#if ARDS_VIDEO_M7_WINDOW
+    else if (next->use_m7_window) {
+        REG_WIN0V = kLines;
+        REG_WIN1V = kLines;
+        REG_WININ = 0x3f3f;  // every layer, and the brightening, inside either window
+        REG_WINOUT = 0x1f;   // every layer and no effect outside
+        REG_BLDY = s_bldy;
+    }
+#endif
     s_front = next;
     s_back ^= 1;
     HblankRestart();
