@@ -836,6 +836,7 @@ func regenerate(args []string) error {
 	pruneProvenCallMX := flags.Bool("prune-proven-call-mx", false, "prune impossible direct-call M/X cases using block-local proofs")
 	exactDirectCallMX := flags.Bool("experimental-exact-direct-call-mx", false, "globally inferred direct-call widths, independent of analysis facts; not per-site proofs (isolated output required)")
 	storedTargets := flags.Bool("experimental-stored-targets", false, "emit open literal handler-slot address references as cold AOT roots; not a closed target proof (use isolated output)")
+	threadedTargets := flags.Bool("experimental-threaded-targets", false, "emit routines passed in X/Y to a call-through helper and handler addresses in threaded-interpreter scripts as cold AOT roots; an open inventory (use isolated output)")
 	parkedWaits := flags.Bool("experimental-parked-waits", false, "park closed WAI loops; requires a host adapter handling RECOMP_RETURN_PARKED_WAIT and isolated output")
 	internalTails := flags.Bool("experimental-internal-tails", false, "expose existing decoded jump destinations as cold resumable-region entries; no new code discovery (isolated output required)")
 	regionReport := flags.String("region-report", "", "write a report of lowered IR regions and known paths to this JSON file")
@@ -894,7 +895,7 @@ func regenerate(args []string) error {
 		return errors.New("--experimental-proven-analysis and --analysis-db are mutually exclusive")
 	}
 	useProvenAnalysis := *provenAnalysis || strings.TrimSpace(*analysisDB) != ""
-	if useProvenAnalysis || *exactDirectCallMX || *storedTargets || *parkedWaits || *internalTails || len(observedCensus) > 0 {
+	if useProvenAnalysis || *exactDirectCallMX || *storedTargets || *threadedTargets || *parkedWaits || *internalTails || len(observedCensus) > 0 {
 		requestedOutput, pathErr := filepath.Abs(*outDir)
 		if pathErr != nil {
 			return fmt.Errorf("resolve --out-dir: %w", pathErr)
@@ -966,6 +967,7 @@ func regenerate(args []string) error {
 		OutlineFunctionEntry:          *outlineFunctionEntry,
 		PruneProvenCallMX:             *pruneProvenCallMX,
 		ExperimentalStoredTargets:     *storedTargets,
+		ExperimentalThreadedTargets:   *threadedTargets,
 		ExperimentalParkedWaits:       *parkedWaits,
 		ExperimentalInternalTails:     *internalTails,
 		RegionReport:                  *regionReport,

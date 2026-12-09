@@ -55,14 +55,17 @@ type Options struct {
 	OutlineFunctionEntry          bool
 	PruneProvenCallMX             bool
 	ExperimentalStoredTargets     bool
-	ExperimentalParkedWaits       bool
-	ExperimentalInternalTails     bool
-	compactShipping               bool
-	ObservedDispatchCensus        []string
-	RegionReport                  string
-	RegionRoots                   []RegionRoot
-	RegionDispatch                []RegionDispatch
-	Progress                      func(string, ...any)
+	// ExperimentalThreadedTargets roots routines passed in a register to a
+	// call-through helper and handler addresses in threaded-interpreter scripts.
+	ExperimentalThreadedTargets bool
+	ExperimentalParkedWaits     bool
+	ExperimentalInternalTails   bool
+	compactShipping             bool
+	ObservedDispatchCensus      []string
+	RegionReport                string
+	RegionRoots                 []RegionRoot
+	RegionDispatch              []RegionDispatch
+	Progress                    func(string, ...any)
 }
 
 type Report struct {
@@ -107,60 +110,62 @@ type bankState struct {
 }
 
 type repository struct {
-	image                     rom.Image
-	experimentalStoredTargets bool
-	parkClosedWaits           bool
-	allowDecodeBudgetStubs    bool
-	banks                     []*bankState
-	byBank                    map[byte]*bankState
-	names                     map[uint32]string
-	canonical                 map[uint32]map[[2]uint8]struct{}
-	dispatchHelpers           map[uint32]string
-	nativeReturnBarriers      [][2]uint32
-	provenDispatchMX          map[uint32]struct{}
-	provenResumePCs           map[uint32]struct{}
-	provenResumeEdges         map[decoder.Variant]map[decoder.ResumeEdge]struct{}
-	provenContinuationCalls   map[decoder.Variant]map[decoder.ResumeEdge]decoder.Variant
-	flattenedResumeEdges      map[decoder.Variant]map[decoder.ResumeEdge]struct{}
-	dormantEntryRoots         map[decoder.Variant]struct{}
-	templateFreeEntryRoots    map[decoder.Variant]struct{}
-	templateFreeEntryFacts    int
-	templateFreeSynthesized   int
-	staticEntryDiscoveries    map[decoder.Variant]analysis.EntryFact
-	sharedRegionBodies        int
-	sharedRegionWrappers      int
-	sharedRegionFallbacks     int
-	sharedContinuationBodies  int
-	sharedContinuationEdges   int
-	sharedContinuationCalls   int
-	exactDirectCallMX         bool
-	outlineTailTransfers      bool
-	rdnmiReadSites            bool
-	shipHooks                 bool
-	compactShipping           bool
-	compactCode               bool
-	inventoryRegions          bool
-	shareIRRoutines           bool
-	shareResolvedDispatch     bool
-	sharedIRRoutineStats      emitter.CompactIRFunctionStats
-	sharedIntersectionStats   emitter.IntersectionStats
-	compactCatalog            *codegen.CompactCatalog
-	compactMacroSelection     map[string]bool
-	compactHotBlocks          map[uint32]struct{}
-	shareReturnBlocks         bool
-	outlineFunctionEntry      bool
-	pruneProvenCallMX         bool
-	exitMX                    map[decoder.Variant]decoder.MX
-	allDataRegions            []decoder.DataRegion
-	forceVariants             map[uint32][2]uint8
-	validVariants             map[uint32]map[[2]uint8]struct{}
-	provenEquivalent          map[uint32]map[[2]uint8]map[[2]uint8]struct{}
-	exactStaticVariants       map[codegen.Variant]struct{}
-	observedVariants          map[codegen.Variant]struct{}
-	unresolved                map[codegen.Variant]struct{}
-	cumulativeDirty           map[codegen.Variant]struct{}
-	cumulativeEmit            map[codegen.Variant]struct{}
-	cumulativePrune           map[codegen.Variant]struct{}
+	image                       rom.Image
+	experimentalStoredTargets   bool
+	experimentalThreadedTargets bool
+	parkClosedWaits             bool
+	allowDecodeBudgetStubs      bool
+	banks                       []*bankState
+	byBank                      map[byte]*bankState
+	names                       map[uint32]string
+	canonical                   map[uint32]map[[2]uint8]struct{}
+	dispatchHelpers             map[uint32]string
+	nativeReturnBarriers        [][2]uint32
+	provenDispatchMX            map[uint32]struct{}
+	provenResumePCs             map[uint32]struct{}
+	provenResumeEdges           map[decoder.Variant]map[decoder.ResumeEdge]struct{}
+	provenContinuationCalls     map[decoder.Variant]map[decoder.ResumeEdge]decoder.Variant
+	flattenedResumeEdges        map[decoder.Variant]map[decoder.ResumeEdge]struct{}
+	dormantEntryRoots           map[decoder.Variant]struct{}
+	templateFreeEntryRoots      map[decoder.Variant]struct{}
+	templateFreeEntryFacts      int
+	templateFreeSynthesized     int
+	staticEntryDiscoveries      map[decoder.Variant]analysis.EntryFact
+	sharedRegionBodies          int
+	sharedRegionWrappers        int
+	sharedRegionFallbacks       int
+	sharedContinuationBodies    int
+	sharedContinuationEdges     int
+	sharedContinuationCalls     int
+	exactDirectCallMX           bool
+	outlineTailTransfers        bool
+	rdnmiReadSites              bool
+	shipHooks                   bool
+	compactShipping             bool
+	compactCode                 bool
+	inventoryRegions            bool
+	shareIRRoutines             bool
+	shareResolvedDispatch       bool
+	sharedIRRoutineStats        emitter.CompactIRFunctionStats
+	sharedIntersectionStats     emitter.IntersectionStats
+	compactCatalog              *codegen.CompactCatalog
+	compactMacroSelection       map[string]bool
+	compactHotBlocks            map[uint32]struct{}
+	shareReturnBlocks           bool
+	outlineFunctionEntry        bool
+	pruneProvenCallMX           bool
+	exitMX                      map[decoder.Variant]decoder.MX
+	allDataRegions              []decoder.DataRegion
+	discoveryCache              *decoder.DiscoveryCache
+	forceVariants               map[uint32][2]uint8
+	validVariants               map[uint32]map[[2]uint8]struct{}
+	provenEquivalent            map[uint32]map[[2]uint8]map[[2]uint8]struct{}
+	exactStaticVariants         map[codegen.Variant]struct{}
+	observedVariants            map[codegen.Variant]struct{}
+	unresolved                  map[codegen.Variant]struct{}
+	cumulativeDirty             map[codegen.Variant]struct{}
+	cumulativeEmit              map[codegen.Variant]struct{}
+	cumulativePrune             map[codegen.Variant]struct{}
 }
 
 var bankConfigRE = regexp.MustCompile(`(?i)^bank([0-9a-f]+)\.cfg$`)
@@ -303,6 +308,7 @@ func Run(options Options) (Report, error) {
 	repo.outlineFunctionEntry = options.OutlineFunctionEntry
 	repo.pruneProvenCallMX = options.PruneProvenCallMX
 	repo.experimentalStoredTargets = options.ExperimentalStoredTargets
+	repo.experimentalThreadedTargets = options.ExperimentalThreadedTargets
 	repo.parkClosedWaits = options.ExperimentalParkedWaits
 	repo.allowDecodeBudgetStubs = options.ExperimentalStoredTargets && options.AllowStubs
 	report := Report{Banks: len(repo.banks)}
@@ -732,6 +738,29 @@ func mergeVariantDemand(left, right variantDemandEvidence) variantDemandEvidence
 	return left
 }
 
+// reportIndexProvenance summarises where the index register of every indexed
+// indirect call and jump comes from, once discovery has settled. With
+// SNESRECOMP_INDEX_PROVENANCE set it also writes one line per site and function.
+func (repo *repository) reportIndexProvenance(graphs []*decoder.Graph, jobs int) {
+	sites := decoder.TraceIndexedIndirectSites(repo.image, graphs, repo.allDataRegions, jobs)
+	fmt.Fprintln(os.Stderr, "v2regen:", decoder.IndexProvenanceSummary(sites))
+	path := os.Getenv("SNESRECOMP_INDEX_PROVENANCE")
+	if path == "" {
+		return
+	}
+	var report strings.Builder
+	for _, site := range sites {
+		kind := "JMP"
+		if site.Call {
+			kind = "JSR"
+		}
+		fmt.Fprintf(&report, "%06X %s in %06X M%dX%d %-15s %s\n", site.SitePC, kind, site.FunctionEntry, site.M, site.X, site.Kind, site.Expression)
+	}
+	if err := os.WriteFile(path, []byte(report.String()), 0600); err != nil {
+		fmt.Fprintln(os.Stderr, "v2regen: index provenance report:", err)
+	}
+}
+
 func (repo *repository) discoverVariants(jobs int) (int, error) {
 	totalAdded := 0
 	for round := 0; round < variantDiscoveryRoundLimit; round++ {
@@ -764,6 +793,9 @@ func (repo *repository) discoverVariants(jobs int) (int, error) {
 				}
 			}
 			lock.Lock()
+			if repo.experimentalThreadedTargets && !repo.experimentalStoredTargets {
+				graphs = append(graphs, graph)
+			}
 			if repo.experimentalStoredTargets {
 				graphs = append(graphs, graph)
 				if entry.End == nil && entry.ExitMX == nil && entry.TailCallPC == nil && entry.EntrySOffset == 0 &&
@@ -804,6 +836,32 @@ func (repo *repository) discoverVariants(jobs int) (int, error) {
 				}
 			}
 		}
+		if repo.experimentalThreadedTargets {
+			// Graph order follows worker scheduling; both queries are set-valued.
+			passed := decoder.RegisterPassedCallTargets(repo.image, graphs)
+			if repo.discoveryCache == nil {
+				repo.discoveryCache = decoder.NewDiscoveryCache()
+			}
+			scripts := decoder.ScanThreadedScripts(repo.image, graphs, repo.allDataRegions, jobs, repo.discoveryCache)
+			scripted := scripts.Targets
+			anchored := decoder.AnchoredCodePointerTargets(repo.image, graphs, repo.allDataRegions)
+			walked, limits := decoder.IndexedDispatchWalkTargets(repo.image, graphs, repo.allDataRegions, scripts, jobs, repo.discoveryCache)
+			if len(limits) != 0 {
+				fmt.Fprintf(os.Stderr, "v2regen: warning: the traced dispatch walk reached a limit (%s); some reachable routines are not rooted\n", strings.Join(limits, "; "))
+			}
+			fmt.Fprintf(os.Stderr, "v2regen: threaded targets: %d passed in a register, %d in interpreter scripts, %d in anchored tables, %d on traced dispatch walks\n", len(passed), len(scripted), len(anchored), len(walked))
+			addresses := append(passed, scripted...)
+			addresses = append(addresses, anchored...)
+			addresses = append(addresses, walked...)
+			for _, address := range addresses {
+				for m := uint8(0); m < 2; m++ {
+					for x := uint8(0); x < 2; x++ {
+						v := codegen.Variant{Address: address, M: m, X: x}
+						demands[v] = mergeVariantDemand(demands[v], variantDemandEvidence{})
+					}
+				}
+			}
+		}
 		added := repo.applyDemands(demands)
 		if added == 0 && repo.experimentalStoredTargets {
 			// Reuse conditional native stream analysis only after the cheaper
@@ -831,6 +889,9 @@ func (repo *repository) discoverVariants(jobs int) (int, error) {
 		}
 		totalAdded += added
 		if added == 0 {
+			if repo.experimentalThreadedTargets {
+				repo.reportIndexProvenance(graphs, jobs)
+			}
 			return totalAdded, nil
 		}
 	}
