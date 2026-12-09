@@ -34,7 +34,19 @@ void WatchdogFrameEnd(void);
 extern void (*g_watchdog_yield_hook)(void);
 #endif
 extern int g_recomp_stack_top;
-#if SNESRECOMP_MINIMAL_ACTIVATION_STACK
+#if SNESRECOMP_MINIMAL_ACTIVATION_STACK && SNESRECOMP_COMPACT_SHIPPING
+/* A compact shipping build has no names to keep: every generated entry is
+ * unnamed. Keep the depth, which return and transfer ownership are indexed
+ * by, and nothing else. A pop is inline at every exit of every generated
+ * function, so this is most of what an activation costs in code. */
+static inline void RecompStackPush(const char *name) {
+    (void)name;
+    if (g_recomp_stack_top < kRuntimeRecompStackCapacity) ++g_recomp_stack_top;
+}
+static inline void RecompStackPop(void) {
+    if (g_recomp_stack_top > 0) --g_recomp_stack_top;
+}
+#elif SNESRECOMP_MINIMAL_ACTIVATION_STACK
 /* Keep game-visible call names while omitting boundary-audit records. */
 static inline void RecompStackPush(const char *name) {
     if (name == NULL) name = "(unnamed)";

@@ -67,6 +67,25 @@ typedef struct CpuReturnScope {
     int reset_activation_depth;
 } CpuReturnScope;
 extern CpuReturnScope *g_cpu_return_scope;
+
+/* -DSNESRECOMP_CALL_STATS counts each kind of call, return and transfer, to
+ * show which paths a game actually takes. Indices are SrCallStat. */
+typedef enum SrCallStat {
+    SR_STAT_CALL, SR_STAT_CALL_LONG, SR_STAT_ENTER, SR_STAT_ENTER_TAIL_CONTEXT,
+    SR_STAT_RETURN, SR_STAT_RETURN_BALANCED, SR_STAT_RETURN_OWNED_UNWIND,
+    SR_STAT_RETURN_ACCEPTED, SR_STAT_RETURN_PUSHED_TARGET, SR_STAT_RETURN_ANCESTOR,
+    SR_STAT_RETURN_UNOWNED_TAIL, SR_STAT_RETURN_DISPATCH,
+    SR_STAT_LEAVE_NORMAL, SR_STAT_LEAVE_OTHER,
+    SR_STAT_TAIL_OWNED, SR_STAT_TAIL_UNOWNED, SR_STAT_PAIRED_DRIVER,
+    SR_STAT_PAIRED_HANDED_UP, SR_STAT_DISPATCH_ONCE, SR_STAT_DISPATCH_LEAF,
+    SR_STAT_COUNT
+} SrCallStat;
+#ifdef SNESRECOMP_CALL_STATS
+extern unsigned long long g_sr_call_stats[SR_STAT_COUNT];
+#define SR_CALL_STAT(index) ((void)++g_sr_call_stats[index])
+#else
+#define SR_CALL_STAT(index) ((void)0)
+#endif
 extern CpuReturnScope *g_cpu_owned_unwind_scope;
 extern int g_recomp_stack_top;
 
@@ -194,6 +213,28 @@ int sr_call_leave_long(CpuState *cpu, CpuReturnScope *scope,
                        RecompReturn result, uint16 call_stack,
                        uint8 saved_pb);
 
+/* A generated direct call with its callee chosen at build time: one function
+ * for each live M/X width, and the site's guest PC. pc_flags holds the PC of
+ * the JSR/JSL in bits 0-23, the expected M and X in bits 24 and 25 (for the
+ * call-width probe) and bit 26 for a long call. slots has four entries
+ * indexed (M << 1) | X; a NULL slot names its missing variant in missing.
+ * sr_call_site is sr_call_enter, the callee and sr_call_leave in one
+ * function, so the ordinary call that returns to its own site crosses one
+ * boundary rather than three. */
+typedef RecompReturn (*SrCallee)(CpuState *cpu);
+typedef struct SrCallRoute {
+    uint32 address;
+    const SrCallee *slots;
+    const char *const *missing;
+} SrCallRoute;
+typedef struct SrCallSite {
+    const SrCallRoute *route;
+    uint32 pc_flags;
+} SrCallSite;
+enum { SR_CALL_SITE_LONG = 0x04000000u };
+int sr_call_site(CpuState *cpu, uint16 entry_stack, const char *caller,
+                 const SrCallSite *site);
+
 enum {
     SR_RETURN_LONG = 1u,
     SR_RETURN_OWN_FRAME_WORD = 2u,
@@ -209,6 +250,39 @@ RecompReturn sr_return_native(CpuState *cpu, uint16 entry_stack, uint8 hrv,
                               uint32 source, const char *name, int exit_mx,
                               const CpuReturnScope *return_origin,
                               unsigned flags);
+/* sr_return_native for an RTS (or RTL) with no exit-width assertion, return
+ * origin or trace edge, which is nearly every return a game makes. The entry
+ * context is the packed value sr_function_enter returned. A return that finds
+ * S where the function was entered pops the frame and is done; anything else
+ * goes to sr_return_native. */
+RecompReturn sr_return_plain(CpuState *cpu, uint32 entry_context,
+                             uint32 source, const char *name);
+RecompReturn sr_return_plain_long(CpuState *cpu, uint32 entry_context,
+                                  uint32 source, const char *name);
+#if defined(__GNUC__) || defined(__clang__)
+/* Generated code spells every return as sr_return_native. Where the last
+ * three arguments are the constants of a plain return, route the site to the
+ * four-argument entry: the choice is made when the C is compiled. A compact
+ * shipping build carries no function names, so none is passed. */
+#if SNESRECOMP_COMPACT_SHIPPING
+#define SR_RETURN_SITE_NAME(name) ((const char *)0)
+#else
+#define SR_RETURN_SITE_NAME(name) (name)
+#endif
+#define SR_RETURN_ENTRY_CONTEXT(entry_stack, hrv) \
+    ((uint32)(uint16)(entry_stack) | ((uint32)(uint8)(hrv) << 16))
+#define sr_return_native(cpu, entry_stack, hrv, source, name, exit_mx, return_origin, flags) \
+    ((__builtin_constant_p(exit_mx) && __builtin_constant_p(flags) && \
+      __builtin_constant_p((return_origin) == 0) && (exit_mx) < 0 && \
+      (return_origin) == 0 && ((flags) & ~(unsigned)SR_RETURN_LONG) == 0u) \
+        ? (((flags) & SR_RETURN_LONG) \
+            ? sr_return_plain_long((cpu), SR_RETURN_ENTRY_CONTEXT(entry_stack, hrv), \
+                                   (source), SR_RETURN_SITE_NAME(name)) \
+            : sr_return_plain((cpu), SR_RETURN_ENTRY_CONTEXT(entry_stack, hrv), \
+                              (source), SR_RETURN_SITE_NAME(name))) \
+        : (sr_return_native)((cpu), (entry_stack), (hrv), (source), (name), (exit_mx), \
+                             (return_origin), (flags)))
+#endif
 
 static inline uint8 cpu_read_b(const CpuState *cpu) {
     return (uint8)(cpu->A >> 8);
@@ -301,6 +375,81 @@ static inline uint16 cpu_read16_bank_wrap(CpuState *cpu, uint8 bank, uint16 addr
 void cpu_write8(CpuState *cpu, uint8 bank, uint16 address, uint8 value);
 void cpu_write16(CpuState *cpu, uint8 bank, uint16 address, uint16 value);
 
+#if SNESRECOMP_FAST_BUS
+/* Bank-zero entry points and call-site selection (see runtime_config.h). The
+ * names below stay the general functions; a macro routes each call through an
+ * inline that picks the cheapest entry the arguments allow. Low RAM is banks
+ * $00-$3F and $80-$BF below $2000, the same test the general function makes. */
+uint8 sr_bus0_read8(CpuState *cpu, uint16 address);
+uint16 sr_bus0_read16(CpuState *cpu, uint16 address);
+/* A direct-page word: the second byte wraps inside bank zero. */
+uint16 sr_bus0_read16_dp(CpuState *cpu, uint16 address);
+void sr_bus0_write8(CpuState *cpu, uint16 address, uint8 value);
+void sr_bus0_write16(CpuState *cpu, uint16 address, uint16 value);
+#ifdef SNESRECOMP_FAST_BUS_HIROM_SIZE
+extern const uint8 *g_rom;
+#endif
+
+static inline uint8 sr_bus_read8(CpuState *cpu, uint8 bank, uint16 address) {
+#if SNESRECOMP_FAST_BUS > 1
+    if (address < 0x2000u && !(bank & 0x40u)) return cpu->ram[address];
+#ifdef SNESRECOMP_FAST_BUS_HIROM_SIZE
+    if (address >= 0x8000u && (uint8)(bank - 0x7eu) > 1u)
+        return g_rom[(((uint32)(bank & 0x3fu) << 16) | address) &
+                     (SNESRECOMP_FAST_BUS_HIROM_SIZE - 1u)];
+#endif
+#endif
+    if (__builtin_constant_p(bank) && bank == 0u) return sr_bus0_read8(cpu, address);
+    return (cpu_read8)(cpu, bank, address);
+}
+
+static inline uint16 sr_bus_read16(CpuState *cpu, uint8 bank, uint16 address) {
+#if SNESRECOMP_FAST_BUS > 1
+    if (address < 0x1fffu && !(bank & 0x40u))
+        return (uint16)(cpu->ram[address] | (cpu->ram[address + 1u] << 8));
+#ifdef SNESRECOMP_FAST_BUS_HIROM_SIZE
+    if (address >= 0x8000u && address != 0xffffu && (uint8)(bank - 0x7eu) > 1u) {
+        const uint8 *at = g_rom + ((((uint32)(bank & 0x3fu) << 16) | address) &
+                                   (SNESRECOMP_FAST_BUS_HIROM_SIZE - 1u));
+        return (uint16)(at[0] | (at[1] << 8));
+    }
+#endif
+#endif
+    if (__builtin_constant_p(bank) && bank == 0u) return sr_bus0_read16(cpu, address);
+    return (cpu_read16)(cpu, bank, address);
+}
+
+static inline void sr_bus_write8(CpuState *cpu, uint8 bank, uint16 address, uint8 value) {
+#if SNESRECOMP_FAST_BUS > 1 && SNESRECOMP_COMPACT_SHIPPING
+    if (address < 0x2000u && !(bank & 0x40u)) {
+        cpu->ram[address] = value;
+        return;
+    }
+#endif
+    if (__builtin_constant_p(bank) && bank == 0u) sr_bus0_write8(cpu, address, value);
+    else (cpu_write8)(cpu, bank, address, value);
+}
+
+static inline void sr_bus_write16(CpuState *cpu, uint8 bank, uint16 address, uint16 value) {
+#if SNESRECOMP_FAST_BUS > 1 && SNESRECOMP_COMPACT_SHIPPING
+    if (address < 0x1fffu && !(bank & 0x40u)) {
+        cpu->ram[address] = (uint8)value;
+        cpu->ram[address + 1u] = (uint8)(value >> 8);
+        return;
+    }
+#endif
+    if (__builtin_constant_p(bank) && bank == 0u) sr_bus0_write16(cpu, address, value);
+    else (cpu_write16)(cpu, bank, address, value);
+}
+
+#ifndef SNESRECOMP_FAST_BUS_IMPLEMENTATION
+#define cpu_read8(cpu, bank, address) sr_bus_read8((cpu), (bank), (address))
+#define cpu_read16(cpu, bank, address) sr_bus_read16((cpu), (bank), (address))
+#define cpu_write8(cpu, bank, address, value) sr_bus_write8((cpu), (bank), (address), (value))
+#define cpu_write16(cpu, bank, address, value) sr_bus_write16((cpu), (bank), (address), (value))
+#endif
+#endif
+
 // Generated code may use these only for fully proven WRAM transfers.
 // Byte loads/stores preserve the bus's little-endian and alignment behavior.
 static inline uint8 sr_read_wram8(CpuState *cpu, uint32 offset) {
@@ -327,8 +476,15 @@ static inline void sr_write_wram16(CpuState *cpu, uint32 offset, uint16 value) {
 
 
 static inline uint16 cpu_read16_dp(CpuState *cpu, uint16 address) {
+#if SNESRECOMP_FAST_BUS > 1
+    if (address < 0x1fffu) return (uint16)(cpu->ram[address] | (cpu->ram[address + 1u] << 8));
+#endif
+#if SNESRECOMP_FAST_BUS
+    return sr_bus0_read16_dp(cpu, address);
+#else
     return (uint16)cpu_read8(cpu, 0u, address) |
            ((uint16)cpu_read8(cpu, 0u, (uint16)(address + 1u)) << 8);
+#endif
 }
 
 extern void (*g_cpu_brk_hook)(CpuState *cpu);

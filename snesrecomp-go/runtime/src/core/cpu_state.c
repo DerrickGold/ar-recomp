@@ -1,3 +1,5 @@
+/* This file defines the general bus functions, so it sees their real names. */
+#define SNESRECOMP_FAST_BUS_IMPLEMENTATION 1
 #include "snesrecomp/game/cpu.h"
 
 #include "snesrecomp/game/bootstrap.h"
@@ -125,6 +127,44 @@ uint16 cpu_read16(CpuState *cpu, uint8 bank, uint16 address) {
            ((uint16)cpu_read8(cpu, (uint8)(bank + (address == 0xffffu)),
                               (uint16)(address + 1u)) << 8);
 }
+
+#if SNESRECOMP_FAST_BUS
+/* Bank zero: low RAM first, then whatever else the address is. */
+uint8 sr_bus0_read8(CpuState *cpu, uint16 address) {
+    if (address < 0x2000u) return cpu->ram[address];
+    return cpu_read8(cpu, 0u, address);
+}
+
+uint16 sr_bus0_read16(CpuState *cpu, uint16 address) {
+    if (address < 0x1fffu) return (uint16)(cpu->ram[address] | (cpu->ram[address + 1u] << 8));
+    return cpu_read16(cpu, 0u, address);
+}
+
+uint16 sr_bus0_read16_dp(CpuState *cpu, uint16 address) {
+    if (address < 0x1fffu) return (uint16)(cpu->ram[address] | (cpu->ram[address + 1u] << 8));
+    return (uint16)cpu_read8(cpu, 0u, address) |
+           ((uint16)cpu_read8(cpu, 0u, (uint16)(address + 1u)) << 8);
+}
+
+/* The general functions raise the memory-write event, so a watched build stays
+ * on them. */
+void sr_bus0_write8(CpuState *cpu, uint16 address, uint8 value) {
+    if (address < 0x2000u && !sr_runner_event_enabled(SR_EVENT_MASK_MEMORY_WRITE)) {
+        cpu->ram[address] = value;
+        return;
+    }
+    cpu_write8(cpu, 0u, address, value);
+}
+
+void sr_bus0_write16(CpuState *cpu, uint16 address, uint16 value) {
+    if (address < 0x1fffu && !sr_runner_event_enabled(SR_EVENT_MASK_MEMORY_WRITE)) {
+        cpu->ram[address] = (uint8)value;
+        cpu->ram[address + 1u] = (uint8)(value >> 8);
+        return;
+    }
+    cpu_write16(cpu, 0u, address, value);
+}
+#endif
 
 uint8 cpu_read8_at(CpuState *cpu, uint8 bank, uint16 address, uint32 read_site_pc24) {
     if (address != 0x4210u || !hardware_register(bank, address))
@@ -285,25 +325,47 @@ static struct {
     RecompReturn (*function)(CpuState *);
 } s_dispatch_cache[kDispatchCacheSize];
 
-static RecompReturn (*dispatch_lookup_mirrored(CpuState *cpu, uint32 pc24,
-                                               int *mirrored))(CpuState *) {
+/* Two entries to a set, the more recently used first. Handlers of one table
+ * sit a few bytes apart, and folding the address bytes keeps those apart, but
+ * two tables in step then share sets: with one entry each they evict each
+ * other on every dispatch. */
+static NOINLINE RecompReturn (*dispatch_cache_miss(CpuState *cpu, uint32 pc24, uint32 key,
+                                                   unsigned set, int *mirrored))(CpuState *) {
+    RecompReturn (*function)(CpuState *);
+    if ((s_dispatch_cache[set + 1u].key & ~0x40000000u) == key) {
+        const uint32 stored = s_dispatch_cache[set + 1u].key;
+        function = s_dispatch_cache[set + 1u].function;
+        *mirrored = (stored >> 30) & 1u;
+        s_dispatch_cache[set + 1u] = s_dispatch_cache[set];
+        s_dispatch_cache[set].key = stored;
+        s_dispatch_cache[set].function = function;
+        return function;
+    }
+#ifdef SNESRECOMP_DISPATCH_STATS
+    --g_sr_dispatch_stats[1];
+    ++g_sr_dispatch_stats[0];
+#endif
+    function = dispatch_lookup_mirrored_slow(cpu, pc24, mirrored);
+    s_dispatch_cache[set + 1u] = s_dispatch_cache[set];
+    s_dispatch_cache[set].key = key | (*mirrored ? 0x40000000u : 0u);
+    s_dispatch_cache[set].function = function;
+    return function;
+}
+
+static inline RecompReturn (*dispatch_lookup_mirrored(CpuState *cpu, uint32 pc24,
+                                                      int *mirrored))(CpuState *) {
     const uint32 key = 0x80000000u | ((uint32)(cpu->m_flag & 1u) << 25) |
                        ((uint32)(cpu->x_flag & 1u) << 24) | (pc24 & 0xffffffu);
-    const unsigned slot = (pc24 ^ (pc24 >> 8) ^ (pc24 >> 16)) &
-                          (kDispatchCacheSize - 1u);
+    const unsigned set = ((pc24 ^ (pc24 >> 8) ^ (pc24 >> 16)) << 1) &
+                         (kDispatchCacheSize - 2u);
 #ifdef SNESRECOMP_DISPATCH_STATS
-    extern unsigned g_sr_dispatch_stats[2];
-    ++g_sr_dispatch_stats[(s_dispatch_cache[slot].key & ~0x40000000u) == key];
+    ++g_sr_dispatch_stats[1];
 #endif
-    if ((s_dispatch_cache[slot].key & ~0x40000000u) == key) {
-        *mirrored = (s_dispatch_cache[slot].key >> 30) & 1u;
-        return s_dispatch_cache[slot].function;
+    if ((s_dispatch_cache[set].key & ~0x40000000u) == key) {
+        *mirrored = (s_dispatch_cache[set].key >> 30) & 1u;
+        return s_dispatch_cache[set].function;
     }
-    RecompReturn (*function)(CpuState *) =
-        dispatch_lookup_mirrored_slow(cpu, pc24, mirrored);
-    s_dispatch_cache[slot].key = key | (*mirrored ? 0x40000000u : 0u);
-    s_dispatch_cache[slot].function = function;
-    return function;
+    return dispatch_cache_miss(cpu, pc24, key, set, mirrored);
 }
 #else
 #define dispatch_lookup_mirrored dispatch_lookup_mirrored_slow
@@ -317,6 +379,10 @@ static int dispatch_source_is_continuation(CpuState *cpu,
                               (uint16)source_pc24);
     return source_opcode == 0x60u || source_opcode == 0x6bu;
 }
+
+#ifdef SNESRECOMP_CALL_STATS
+unsigned long long g_sr_call_stats[SR_STAT_COUNT];
+#endif
 
 void cpu_dispatch_diagnostic_reset(void) {
     memset(g_missing_dispatch_warning, 0, sizeof(g_missing_dispatch_warning));
@@ -443,18 +509,80 @@ void cpu_trace_missing_pushed_target(CpuState *cpu, uint32 pc24,
     record_dispatch(pc24, source_pc24 & 0xffffffu, cpu, 0, 0, 1, 1, NULL);
 }
 
+/* Run a body the registry resolved: the recursion guard, the target's bank,
+ * an unpaired host return and any live transport, then the body itself. */
+static inline RecompReturn dispatch_enter(CpuState *cpu, uint32 pc24,
+                                          RecompReturn (*function)(CpuState *),
+                                          uint16 miss_restore_stack,
+                                          uint32 source_pc24) {
+    unsigned index;
+    unsigned live = 0u;
+    for (index = 0u; index < g_dispatch_depth_count; ++index) {
+        if (g_dispatch_depth[index] == pc24) ++live;
+    }
+    if (live >= 24u) {
+        if (sr_runner_event_enabled(SR_EVENT_MASK_ERROR)) {
+            sr_runner_emit_error(
+                g_snes, SR_RUNNER_ERROR_DISPATCH_RECURSION_LIMIT,
+                SR_EVENT_ERROR_RECOVERABLE, pc24, source_pc24,
+                "dispatch-recursion-limit");
+        }
+        cpu->S = miss_restore_stack;
+        return RECOMP_RETURN_NORMAL;
+    }
+    /* A registry body may be shared with a mirrored bank, but native PB is
+     * the actual control-flow target. In particular an unpaired RTL can
+     * arrive here with the dispatcher's previous PB still live. Install it
+     * on every driver iteration, after any legacy target redirection, before
+     * the compiled body reads a PB-relative jump table or executes PHK. */
+    cpu->PB = (uint8)(pc24 >> 16);
+    cpu->host_return_valid = 0u;
+    /* Native HLE continuations select their authored registry body while
+     * retaining the unsplit body's live PB/hint, including entry observers.
+     * The generated prologue still consumes the independent owner metadata. */
+    sr_apply_native_continuation_transport(cpu);
+    if (g_dispatch_depth_count < kDispatchDepthCapacity) {
+        g_dispatch_depth[g_dispatch_depth_count++] = pc24;
+        {
+            RecompReturn result = function(cpu);
+            --g_dispatch_depth_count;
+            return result;
+        }
+    }
+    return function(cpu);
+}
+
+static NOINLINE RecompReturn dispatch_once_general(
+        CpuState *cpu, uint32 pc24, uint16 miss_restore_stack, uint32 source_pc24,
+        RecompReturn (*function)(CpuState *), int mirrored);
+
 RecompReturn sr_dispatch_once_from(CpuState *cpu, uint32 pc24,
                                   uint16 miss_restore_stack,
                                   uint32 source_pc24) {
     RecompReturn (*function)(CpuState *);
-    unsigned index;
-    unsigned live = 0u;
     int mirrored;
     pc24 &= 0xffffffu;
     source_pc24 &= 0xffffffu;
     function = sr_take_native_continuation_leaf(pc24);
+    SR_CALL_STAT(function != NULL ? SR_STAT_DISPATCH_LEAF : SR_STAT_DISPATCH_ONCE);
     mirrored = 0;
     if (function == NULL) function = dispatch_lookup_mirrored(cpu, pc24, &mirrored);
+    /* A body was found and nobody is listening for dispatches: nothing is left
+     * of the general path but running it. */
+    if (function != NULL
+#if !SNESRECOMP_SEMANTIC_DISPATCH_TRACE
+        && !sr_runner_event_enabled(SR_EVENT_MASK_DYNAMIC_DISPATCH)
+#endif
+        )
+        return dispatch_enter(cpu, pc24, function, miss_restore_stack, source_pc24);
+    return dispatch_once_general(cpu, pc24, miss_restore_stack, source_pc24, function,
+                                 mirrored);
+}
+
+static NOINLINE RecompReturn dispatch_once_general(
+        CpuState *cpu, uint32 pc24, uint16 miss_restore_stack, uint32 source_pc24,
+        RecompReturn (*function)(CpuState *), int mirrored) {
+    unsigned index;
 #if !SNESRECOMP_SEMANTIC_DISPATCH_TRACE
     record_dispatch(pc24, source_pc24, cpu, function != NULL, mirrored,
                     0, 0, g_last_recomp_func);
@@ -531,39 +659,7 @@ RecompReturn sr_dispatch_once_from(CpuState *cpu, uint32 pc24,
         cpu->S = miss_restore_stack;
         return RECOMP_RETURN_NORMAL;
     }
-    for (index = 0u; index < g_dispatch_depth_count; ++index) {
-        if (g_dispatch_depth[index] == pc24) ++live;
-    }
-    if (live >= 24u) {
-        if (sr_runner_event_enabled(SR_EVENT_MASK_ERROR)) {
-            sr_runner_emit_error(
-                g_snes, SR_RUNNER_ERROR_DISPATCH_RECURSION_LIMIT,
-                SR_EVENT_ERROR_RECOVERABLE, pc24, source_pc24,
-                "dispatch-recursion-limit");
-        }
-        cpu->S = miss_restore_stack;
-        return RECOMP_RETURN_NORMAL;
-    }
-    /* A registry body may be shared with a mirrored bank, but native PB is
-     * the actual control-flow target. In particular an unpaired RTL can
-     * arrive here with the dispatcher's previous PB still live. Install it
-     * on every driver iteration, after any legacy target redirection, before
-     * the compiled body reads a PB-relative jump table or executes PHK. */
-    cpu->PB = (uint8)(pc24 >> 16);
-    cpu->host_return_valid = 0u;
-    /* Native HLE continuations select their authored registry body while
-     * retaining the unsplit body's live PB/hint, including entry observers.
-     * The generated prologue still consumes the independent owner metadata. */
-    sr_apply_native_continuation_transport(cpu);
-    if (g_dispatch_depth_count < kDispatchDepthCapacity) {
-        g_dispatch_depth[g_dispatch_depth_count++] = pc24;
-        {
-            RecompReturn result = function(cpu);
-            --g_dispatch_depth_count;
-            return result;
-        }
-    }
-    return function(cpu);
+    return dispatch_enter(cpu, pc24, function, miss_restore_stack, source_pc24);
 }
 
 RecompReturn cpu_dispatch_pc_from(CpuState *cpu, uint32 pc24,

@@ -183,6 +183,14 @@ int g_sr_entry_mx_check_enabled;
 int g_sr_mx_history_enabled;
 const char *g_sr_trap_function;
 void cpu_dbg_funcname(const char *name) { (void)name; }
+/* sr_call_site reports a width with no compiled body; no case here has one. */
+RecompReturn sr_missing_mx_variant_warn(CpuState *cpu, uint32 target_pc24,
+                                        uint8 requested_m, uint8 requested_x,
+                                        const char *function_name) {
+    (void)cpu; (void)target_pc24; (void)requested_m; (void)requested_x;
+    (void)function_name;
+    return RECOMP_RETURN_NORMAL;
+}
 void sr_entry_mx_fail(CpuState *cpu, int expected_m, int expected_x,
                       const char *name, uint32 pc24) {
     (void)cpu; (void)expected_m; (void)expected_x; (void)name; (void)pc24;

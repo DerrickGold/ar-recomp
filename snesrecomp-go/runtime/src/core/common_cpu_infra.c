@@ -53,19 +53,19 @@ SNESRECOMP_HOT_BSS uint32 g_sr_current_guest_block;
 SNESRECOMP_HOT_BSS uint32 g_tailcall_pc24;
 SNESRECOMP_HOT_BSS uint16 g_tailcall_miss_s;
 SNESRECOMP_HOT_BSS uint32 g_tailcall_src24;
-SNESRECOMP_HOT_BSS static SrTailcallEntryContext g_tailcall_context;
+SNESRECOMP_HOT_BSS SrTailcallEntryContext g_tailcall_context;
 /* The slot's one-shot identity; consumers only compare it for equality. An
  * install the generated code also performs takes the next generated serial.
  * An HLE physical-footer request stands for a native RTS, which installs
  * nothing, so it takes a tagged serial instead: the generated count stays the
  * reference's and every live serial stays unique (neither counter can reach
  * the tag bit in practice, as neither can wrap). */
-SNESRECOMP_HOT_BSS static uint64 g_tailcall_context_serial;
-SNESRECOMP_HOT_BSS static uint64 g_tailcall_generated_serials;
+SNESRECOMP_HOT_BSS uint64 g_tailcall_context_serial;
+SNESRECOMP_HOT_BSS uint64 g_tailcall_generated_serials;
 SNESRECOMP_HOT_BSS static uint64 g_tailcall_footer_serials;
 #define SR_HLE_FOOTER_SERIAL_TAG (UINT64_C(1) << 63)
-SNESRECOMP_HOT_BSS static bool g_tailcall_context_valid;
-SNESRECOMP_HOT_BSS static int g_hle_tail_request_depth;
+SNESRECOMP_HOT_BSS bool g_tailcall_context_valid;
+SNESRECOMP_HOT_BSS int g_hle_tail_request_depth;
 /* Serial the pending HLE request installed; meaningful only with its depth. */
 static uint64 g_hle_tail_request_serial;
 SNESRECOMP_HOT_BSS PairedTailDriver *g_sr_paired_tail_driver;
@@ -787,7 +787,7 @@ static SrTailcallEntryContext tailcall_context(uint16 entry_stack, uint8 inherit
 }
 
 void cpu_tailcall_inherit_return_context(uint16 entry_stack, uint8 hrv) {
-    install_tailcall_context(tailcall_context(entry_stack, hrv, false, false, hrv, 0), false);
+    sr_tail_inherit_return_context(entry_stack, hrv);
 }
 
 void sr_inherit_native_continuation_context(uint16 entry_stack, uint8 inherited_hrv,
@@ -817,12 +817,7 @@ void sr_reinstall_hle_tail_context(uint64 request_serial, uint16 entry_stack,
 }
 
 void sr_apply_native_continuation_transport(CpuState *cpu) {
-    if (cpu != NULL && g_tailcall_context_valid &&
-        g_tailcall_context.preserve_live_transport && !g_tailcall_context.transport_applied) {
-        cpu->PB = g_tailcall_context.live_pb;
-        cpu->host_return_valid = g_tailcall_context.live_hrv;
-        g_tailcall_context.transport_applied = true;
-    }
+    if (cpu != NULL) sr_tail_apply_transport(cpu);
 }
 
 int cpu_take_tailcall_return_context(uint16 *entry_stack, uint8 *hrv) {
@@ -853,19 +848,11 @@ void sr_set_native_continuation_leaf(uint32 pc24, SrNativeContinuationLeaf leaf)
 }
 
 SrNativeContinuationLeaf sr_take_native_continuation_leaf(uint32 pc24) {
-    if (!g_tailcall_context_valid || g_tailcall_context.native_leaf == NULL) return NULL;
-    const SrNativeContinuationLeaf leaf =
-        (pc24 & kNativeContinuationPcMask) == g_tailcall_context.native_leaf_pc
-            ? g_tailcall_context.native_leaf : NULL;
-    /* Taking the first dispatch clears only selection. The real prologue still
-     * consumes independent ownership and retains entry-observer live edits. */
-    g_tailcall_context.native_leaf = NULL;
-    g_tailcall_context.native_leaf_pc = 0;
-    return leaf;
+    return sr_tail_take_leaf(pc24);
 }
 
 uint64 sr_tailcall_context_token(void) {
-    return g_tailcall_context_valid ? g_tailcall_context_serial : 0;
+    return sr_tail_context_token();
 }
 
 void sr_discard_tailcall_context(uint64 token) {
@@ -876,7 +863,9 @@ void sr_discard_tailcall_context(uint64 token) {
 static inline uint32 function_entry_context(CpuState *cpu, uint16 stack_offset) {
     uint16 entry_s = (uint16)(cpu->S + stack_offset);
     uint8 hrv = cpu->host_return_valid;
-    (void)cpu_take_tailcall_entry_context(cpu, &entry_s, &hrv);
+    SR_CALL_STAT(SR_STAT_ENTER);
+    if (cpu_take_tailcall_entry_context(cpu, &entry_s, &hrv))
+        SR_CALL_STAT(SR_STAT_ENTER_TAIL_CONTEXT);
     if (g_recomp_stack_top >= 1) {
         g_cpu_entry_s[g_recomp_stack_top - 1] = entry_s;
         g_cpu_entry_hrv[g_recomp_stack_top - 1] = hrv;
@@ -904,10 +893,7 @@ NOINLINE uint32 sr_function_enter_unnamed(CpuState *cpu, uint16 stack_offset) {
 
 void cpu_tailcall_request(uint32 pc24, uint16 miss_stack,
                           uint32 source_pc24) {
-    g_hle_tail_request_depth = 0;
-    g_tailcall_pc24 = pc24 & 0xffffffu;
-    g_tailcall_miss_s = miss_stack;
-    g_tailcall_src24 = source_pc24 & 0xffffffu;
+    sr_tail_request(pc24, miss_stack, source_pc24);
 }
 
 /* The request's install is the transfer's own; record its depth and serial. */
@@ -1196,7 +1182,7 @@ void RecompStackDump(void) {
     fprintf(stderr, "Recomp call stack (%d deep):\n", g_recomp_stack_top);
     for (frame = g_recomp_stack_top - 1; frame >= 0; --frame) {
         fprintf(stderr, "  [%d] %s\n", g_recomp_stack_top - 1 - frame,
-                g_recomp_stack[frame]);
+                g_recomp_stack[frame] != NULL ? g_recomp_stack[frame] : "(unnamed)");
     }
 }
 

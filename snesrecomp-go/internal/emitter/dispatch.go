@@ -346,7 +346,7 @@ func emitIndexedIndirectDispatch(context *codegen.Context, instruction *cpu65816
 			if isJSRLike {
 				lines = append(lines, fmt.Sprintf("    case %d: break; /* null entry */", index))
 			} else {
-				lines = append(lines, fmt.Sprintf("    case %d: return RECOMP_RETURN_NORMAL; /* null entry */", index))
+				lines = append(lines, fmt.Sprintf("    case %d: RecompStackPop(); return RECOMP_RETURN_NORMAL; /* null entry */", index))
 			}
 			continue
 		}
@@ -417,8 +417,10 @@ func emitSharedIndexedDispatch(context *codegen.Context, instruction *cpu65816.I
 	lines := []string{
 		"{ /* shared resolved indexed dispatch */",
 		fmt.Sprintf("  int _dispatch_result = sr_compact_dispatch_indexed(cpu, &%s, %s);", table, tailContext),
-		"  if (_dispatch_result == RECOMP_RETURN_PARKED_WAIT || _dispatch_result == RECOMP_RETURN_OWNED_UNWIND) { RecompStackPop(); }",
-		"  if (_dispatch_result >= 0) { return (RecompReturn)_dispatch_result; }",
+		// Every result that leaves this function retires its activation: a
+		// parked wait or owned unwind, and equally a skip or tail call the
+		// callee passed up. The block pass only pops before a bare return.
+		"  if (_dispatch_result >= 0) { RecompStackPop(); return (RecompReturn)_dispatch_result; }",
 	}
 	if instruction.DispatchReturn != nil {
 		lines = append(lines, dispatchReturnTransfer(context, instruction, local, m, x)...)

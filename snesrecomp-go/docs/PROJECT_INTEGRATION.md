@@ -667,6 +667,94 @@ compiles by itself. The build log reports the budget, every unit that must
 compile alone, the peak concurrency and estimate, and the archive-and-link
 time.
 
+## Bus specialisation
+
+Generated code reaches memory through `cpu_read8`, `cpu_read16`, `cpu_write8`
+and `cpu_write16`, which take a bank and an address and work out at run time
+whether that is RAM, a register, save RAM, a coprocessor port or ROM. Much of
+that is known when the C is compiled: a direct-page or stack access is always
+bank zero, and most accesses land in the 8 KiB of low RAM.
+
+`SNESRECOMP_FAST_BUS` (see `runtime_config.h`) lets the C compiler use it,
+with no change to the generator's output:
+
+- `1` routes an access whose bank is a compile-time zero to a bank-zero entry
+  point. That function takes one argument fewer and tries low RAM first, so the
+  call site is smaller as well as faster, and a 16-bit direct-page read is one
+  call where it was two.
+- `2` also reads low RAM at the call site, with no call. It grows each site, so
+  apply it per file: the shared compact operations and the runtime are a few
+  thousand sites that serve the whole game. With
+  `SNESRECOMP_FAST_BUS_HIROM_SIZE` set to the size of a HiROM image held whole
+  in memory, the upper half of a bank is read straight from the image.
+
+Low-RAM stores are inline only in a compact shipping build, whose runtime
+refuses the memory-write subscriptions an inline store would not serve.
+Define the switch for the runtime and the generated code alike; levels may
+differ between files, but the runtime needs at least `1` to provide the entry
+points. `snesrecomp_runtime_cpu_state_fast_bus` runs the CPU bus contract
+through the specialised paths.
+
+On one 512 KiB HiROM game on a Nintendo DS (ARM9, Thumb `-Os` with the hot
+runtime files as ARM `-O2`), level 1 everywhere plus level 2 in the shared
+operations and the runtime ran 4.5% more frames in the same time and made the
+code 32 KiB smaller. The shipping profile on top brought that to 5.3% and
+373 KiB.
+
+## Call, return and transfer paths
+
+A guest subroutine call keeps three records besides the return address it
+pushes: a return scope, an activation depth and, for a jump from one generated
+function into another, a one-shot transfer context. They are what lets a
+return that does not match its call (a discarded frame, a pushed target, a
+jump table reached through `RTS`) find the right host frame. Nearly every
+call a game makes needs none of that, and the runtime has a short path for
+each ordinary case. None is a build option: a build gets them from the
+runtime it links.
+
+- **Direct calls.** Compact code calls `sr_call_site` with the callee's route
+  and the site's guest PC. It is `sr_call_enter`, the callee and
+  `sr_call_leave` in one function: the call that returns to its own site
+  crosses one runtime boundary, not three. `sr_compact_call` in generated code
+  is this function, and the route and site layouts are the runtime's
+  (`SrCallRoute`, `SrCallSite`).
+- **Returns.** Generated code spells every return `sr_return_native` with eight
+  arguments. Where the last three are the constants of a plain `RTS` or `RTL`
+  the header routes the site to `sr_return_plain`, which takes four. A return
+  that finds S where its function was entered, under a paired host caller with
+  no scope below the frame, steps over the frame and pops the activation;
+  anything else goes on to `sr_return_native`. A trace build reports every
+  return's target and so always takes the general function.
+- **Transfers.** The jump from one generated function into another runs a copy
+  of the paired-tail driver with its six constant arguments folded, and the
+  context operations it and the dispatcher use are inline in the runtime's own
+  files.
+- **Dispatch.** A registry lookup that finds a body, with no dispatch
+  subscriber, goes straight to running it. The dispatch cache
+  (`SNESRECOMP_DISPATCH_CACHE`, off unless a port sets a size) holds two
+  entries to a set: two jump tables whose handlers alternate no longer evict
+  each other on every dispatch.
+
+A compact shipping build with `SNESRECOMP_MINIMAL_ACTIVATION_STACK` keeps only
+the activation depth: its generated entries are unnamed, so there is no name
+to record on entry or to restore at each exit, and plain returns pass no
+function name.
+
+`-DSNESRECOMP_CALL_STATS` counts each kind of call, return and transfer in
+`g_sr_call_stats` (indices are `SrCallStat` in `game/cpu.h`), to show which of
+these paths a game takes before changing any of them.
+`OPTIMIZATION_HANDOVER.md` lists the changes that were considered and not
+made, here and in every other part of the frame, with what each should save
+and where to start.
+
+Measured on two DS ports against the runtime before these paths, each over
+the same emulated time. One game, a 512 KiB HiROM title whose race frame makes
+about 256 calls, 313 returns and 162 transfers: 4.8% more frames and 160 KiB
+less code. A 4 MiB title built from generated code that predates
+`sr_call_site`, so with the other paths alone: 1% to 2% more frames and
+183 KiB less code. Its WRAM was byte-identical at the same game frame, with
+that code and regenerated.
+
 ## DSP-1 cartridges
 
 A HiROM cartridge whose header names a DSP-1 has the chip's two ports at

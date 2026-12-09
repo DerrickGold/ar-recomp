@@ -58,4 +58,72 @@ void sr_discard_tailcall_context(uint64 token);
 RecompReturn sr_dispatch_once_from(CpuState *cpu, uint32 pc24,
                                   uint16 miss_stack, uint32 source_pc24);
 
+/* The one-shot context slot itself, and the bodies of its smallest operations.
+ * A transfer between two generated functions installs a context, makes a
+ * request, takes a token and has the dispatcher consult the slot twice, in
+ * three source files; as calls those cost more than the transfer does. The
+ * functions of the same purpose declared above and in generated_support.h are
+ * these bodies, and remain the interface for everything outside the runtime's
+ * own call, return and dispatch paths. */
+extern SrTailcallEntryContext g_tailcall_context;
+extern uint64 g_tailcall_context_serial;
+extern uint64 g_tailcall_generated_serials;
+extern bool g_tailcall_context_valid;
+extern int g_hle_tail_request_depth;
+extern uint32_t g_tailcall_pc24;
+extern uint16_t g_tailcall_miss_s;
+extern uint32_t g_tailcall_src24;
+
+/* cpu_tailcall_inherit_return_context: ownership only, no live transport. */
+static inline void sr_tail_inherit_return_context(uint16 entry_stack, uint8 hrv) {
+    if (!++g_tailcall_generated_serials) ++g_tailcall_generated_serials;
+    g_tailcall_context = (SrTailcallEntryContext){
+        .entry_stack = entry_stack, .inherited_hrv = hrv, .live_hrv = hrv};
+    g_tailcall_context_serial = g_tailcall_generated_serials;
+    g_tailcall_context_valid = true;
+}
+
+/* cpu_tailcall_request */
+static inline void sr_tail_request(uint32 pc24, uint16 miss_stack, uint32 source_pc24) {
+    g_hle_tail_request_depth = 0;
+    g_tailcall_pc24 = pc24 & 0xffffffu;
+    g_tailcall_miss_s = miss_stack;
+    g_tailcall_src24 = source_pc24 & 0xffffffu;
+}
+
+/* sr_tailcall_context_token */
+static inline uint64 sr_tail_context_token(void) {
+    return g_tailcall_context_valid ? g_tailcall_context_serial : 0;
+}
+
+/* sr_apply_native_continuation_transport, for a CPU known to exist. */
+static inline void sr_tail_apply_transport(CpuState *cpu) {
+    if (g_tailcall_context_valid && g_tailcall_context.preserve_live_transport &&
+        !g_tailcall_context.transport_applied) {
+        cpu->PB = g_tailcall_context.live_pb;
+        cpu->host_return_valid = g_tailcall_context.live_hrv;
+        g_tailcall_context.transport_applied = true;
+    }
+}
+
+/* sr_take_native_continuation_leaf */
+static inline SrNativeContinuationLeaf sr_tail_take_leaf(uint32 pc24) {
+    if (!g_tailcall_context_valid || g_tailcall_context.native_leaf == NULL) return NULL;
+    const SrNativeContinuationLeaf leaf =
+        (pc24 & 0xffffffu) == g_tailcall_context.native_leaf_pc
+            ? g_tailcall_context.native_leaf : NULL;
+    /* Taking the first dispatch clears only selection. The real prologue still
+     * consumes independent ownership and retains entry-observer live edits. */
+    g_tailcall_context.native_leaf = NULL;
+    g_tailcall_context.native_leaf_pc = 0;
+    return leaf;
+}
+
+/* cpu_take_tailcall_return_context with nothing to hand back: drop the slot. */
+static inline void sr_tail_drop_context(void) {
+    if (!g_tailcall_context_valid) return;
+    g_tailcall_context_valid = false;
+    g_hle_tail_request_depth = 0;
+}
+
 #endif

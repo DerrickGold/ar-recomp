@@ -122,6 +122,44 @@ GPU frames in the experimental build.
   cannot forward the callbacks' changes to the ARM7 when that allocation
   fails. A callback that needs ROM bytes must read through the pager
   (`RtlReadRom`): paged builds have no resident ROM pointer.
+- A game whose ROM is small enough can keep it whole in RAM: build the core
+  without `SNESRECOMP_ROM_PAGING` and the ARM9 with `ARDS_ROM_PAGING=0`. Reads
+  above `$8000` then index the image directly. Paged or not, the CPU bus takes
+  those reads straight to the ROM offset without classifying the address first.
+- Two generator and runtime options cut both time and size and are worth
+  trying before any paging work: the compact shipping profile
+  (`compact-code.json`, with `SNESRECOMP_COMPACT_SHIPPING=1` for the runtime, the
+  generated code and the ARM9 build alike) and `SNESRECOMP_FAST_BUS`
+  (snesrecomp-go `docs/PROJECT_INTEGRATION.md`, "Bus specialisation"). Check a
+  shipping build's WRAM and pixels against the bring-up build on the desktop
+  first: it has no trace to debug with.
+- **ITCM.** `itcm_runtime.txt` lists the runtime functions every game's frame
+  runs through: the scanline loop, plain returns, dispatch, the bus (about
+  13 KB of the 32 KB). `itcm_compact.txt` adds the entry points only compact
+  generated code calls (about 2 KB); a game generated without
+  `--compact-code` lists `sr_call_enter` and `sr_call_leave` in its own list
+  instead. Give the lists to the link, the port's own last, comma-separated,
+  in `SNESDS_ITCM_LIST`. A `?` before a name marks a function only some
+  configurations have. On one game the lists were 7% more frames in the same
+  time; on another, whose list was already full, the rebuilt list and the
+  runtime changes together were 9.5%. `-DARDS_SCANOUT_ITCM=1` adds the DS
+  layer's per-line capture (about 0.7 KB). The linker fails when ITCM
+  overflows: check the fit in `build/game/game.map`.
+- `SNESRECOMP_FAST_BUS` defaults to 1 here (bank-zero bus entry points; see
+  snesrecomp-go `docs/PROJECT_INTEGRATION.md`). A port's `core.mk` raises it to
+  2 for its runtime objects and shared compact code. Note that `ARDS_CFLAGS`
+  reaches the DS layer's files only: a define for the runtime or the generated
+  code goes through the port's `core.mk`.
+- The line capture trusts `g_sr_ppu_reg_gen` and `g_sr_ppu_window_gen`: with
+  neither moved, a line repeats the one before without being looked at. Port
+  code that writes PPU register fields directly, mid-frame, must bump the one
+  that covers the field (`platform_hooks.h`).
+- `snesds_runtime_config.h` keeps a 64-entry ring of the guest blocks last
+  run, which every block writes and which is only ever read out of a RAM dump.
+  A port that does not use it can define
+  `SNESRECOMP_BLOCK_TRACE_MODE=SNESRECOMP_BLOCK_TRACE_LATEST` for the core and
+  the generated code: one store of the current block. On one game that was 2%
+  more frames and 72 KiB less code.
 - Run the ROM-free cartridge in melonDS interpreter mode with the retail
   memory map and verify the log reports 4 MiB and JIT off. Expanded-memory
   runs can isolate correctness problems during bring-up.
@@ -129,3 +167,11 @@ GPU frames in the experimental build.
   pixels. Record sound checks, load counts, and gameplay FPS over sustained
   windows. Record transition delays separately. Check a DLDI-enabled
   flashcart on hardware before claiming hardware support.
+
+## What is left
+
+`snesrecomp-go/docs/OPTIMIZATION_HANDOVER.md` is the handover for speed and
+size work across the runtime, the generator and this layer. Its sections D
+(scanline, line capture, prepare), E (the DSP-1), F (ITCM and DTCM) and G (the
+4 MiB fit) concern DS ports directly, and it gives the measurements, the
+checks a change must pass, and the emulator's cost model.

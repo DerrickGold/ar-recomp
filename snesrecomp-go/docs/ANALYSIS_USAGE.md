@@ -185,6 +185,10 @@ and specializes transfers whose complete 8-bit or 16-bit address range
 resolves to WRAM. It retains guest return addresses, dispatch entries and
 hard missing-width guards.
 
+The runtime follows the profile where it can. Plain return sites pass no
+function name, and with `SNESRECOMP_MINIMAL_ACTIVATION_STACK` the activation
+stack records its depth alone, so each function exit is one decrement.
+
 Compile both the generated code and the runtime with
 `SNESRECOMP_COMPACT_SHIPPING=1` and tracing disabled. The generated
 `compact_v2.h` advertises this requirement with

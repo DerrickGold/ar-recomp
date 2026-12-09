@@ -1,0 +1,7 @@
+# The runtime entry points that only compact generated code calls (v2regen --compact-code),
+# for a port's ITCM list after itcm_runtime.txt. About 2 KB as ARM code. A game generated
+# without --compact-code calls none of these: its call sites use sr_call_enter and
+# sr_call_leave, which its own list should name instead.
+sr_call_site
+?sr_function_enter_unnamed
+sr_tail_transfer

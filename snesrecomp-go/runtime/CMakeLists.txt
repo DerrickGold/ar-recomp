@@ -364,6 +364,18 @@ if(BUILD_TESTING)
     add_test(NAME snesrecomp_runtime_cpu_state
         COMMAND snesrecomp_runtime_cpu_state_test)
 
+    # The same contract with the bus specialisation on: the test's own calls and
+    # the unit under test both go through the bank-zero entry points and the
+    # inline low-RAM reads (runtime_config.h, SNESRECOMP_FAST_BUS).
+    add_executable(snesrecomp_runtime_cpu_state_fast_bus_test
+        tests/cpu_state_test.c src/core/cpu_state.c)
+    target_compile_definitions(snesrecomp_runtime_cpu_state_fast_bus_test PRIVATE
+        SNESRECOMP_FAST_BUS=2)
+    target_link_libraries(snesrecomp_runtime_cpu_state_fast_bus_test PRIVATE
+        snesrecomp_runtime)
+    add_test(NAME snesrecomp_runtime_cpu_state_fast_bus
+        COMMAND snesrecomp_runtime_cpu_state_fast_bus_test)
+
     add_executable(snesrecomp_runtime_cpu_boot_protocol_test tests/cpu_boot_protocol_test.c)
     target_link_libraries(snesrecomp_runtime_cpu_boot_protocol_test PRIVATE snesrecomp_runtime)
     add_test(NAME snesrecomp_runtime_cpu_boot_protocol COMMAND snesrecomp_runtime_cpu_boot_protocol_test)
@@ -563,6 +575,7 @@ if(BUILD_TESTING)
         snesrecomp_runtime_launcher_test
         snesrecomp_runtime_keybinds_test
         snesrecomp_runtime_cpu_state_test
+        snesrecomp_runtime_cpu_state_fast_bus_test
         snesrecomp_runtime_support_test
         snesrecomp_runtime_sha256_test
         snesrecomp_runtime_ppu_test

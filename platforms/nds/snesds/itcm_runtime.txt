@@ -1,0 +1,33 @@
+# Runtime functions every game's frame runs through, for a port's ITCM list
+# (SNESDS_ITCM_LIST accepts several lists, comma-separated: this one, itcm_compact.txt for
+# a game generated with --compact-code, then the port's own).
+# About 13 KB of the 32 KB as ARM code. Format: [?]function[@object.o], '?' for a function
+# only some configurations have; see tools/itcm_objects.py.
+#
+# Picked from profiles of a Mode 7 racing frame: what runs for every scanline, every guest
+# call and every bus access. On that game the list was 7% more frames in the same time.
+
+# Scanline: the HDMA walk and the registers it writes
+run_ppu_scanout@runner_ppu_services.o
+ppu_write
+ppu_runLine
+snes_setBeamPosition
+
+# Returns, transfers and dispatch
+sr_return_plain
+sr_return_plain_long
+?paired_tail_plain
+sr_dispatch_once_from
+cpu_dispatch_pc_from
+cpu_dispatch_has_entry
+
+# Bus
+cpu_read8
+cpu_read16
+cpu_write8
+cpu_write16
+?sr_bus0_read8
+?sr_bus0_read16
+?sr_bus0_read16_dp
+?sr_bus0_write8
+?sr_bus0_write16

@@ -57,7 +57,10 @@ func TestSharedIndexedDispatchPreservesOwnerContract(t *testing.T) {
 			if shared {
 				prefix = "Shared"
 			}
-			lines := emitIndirectDispatch(ctx, &kind.site, kind.local)
+			// Through the block pass, as in a generated function: it is what
+			// retires the activation before a bare return, so a result the
+			// dispatch passes up must leave the same activation depth either way.
+			lines := emitBlockStatements(decoder.DecodeKey{PC: kind.site.Address}, emitIndirectDispatch(ctx, &kind.site, kind.local))
 			code := strings.Join(lines, "\n")
 			if shared && (strings.Contains(code, "switch (_idx)") || !strings.Contains(code, "sr_compact_dispatch_indexed")) {
 				t.Fatalf("%s did not use shared dispatch:\n%s", kind.name, code)

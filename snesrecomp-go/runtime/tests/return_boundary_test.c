@@ -173,15 +173,34 @@ static Snapshot run(int outlined, uint16 stack, int displacement, unsigned flags
     memory[(uint16)(stack + 1)] = (uint8)word;
     memory[(uint16)(stack + 2)] = (uint8)(word >> 8);
     memory[(uint16)(stack + 3)] = 0x9d;
-    current.result = outlined ? sr_return_native(&cpu, entry, hrv, 0x808765, "Returner", mx, g_cpu_return_scope, flags)
-                             : reference(&cpu, entry, hrv, 0x808765, mx, g_cpu_return_scope, flags);
+    /* 2: the plain entries, which take no exit width, origin or trace edge. */
+    if (outlined == 2)
+        current.result = (flags & SR_RETURN_LONG)
+            ? sr_return_plain_long(&cpu, (uint32)entry | ((uint32)hrv << 16), 0x808765, "Returner")
+            : sr_return_plain(&cpu, (uint32)entry | ((uint32)hrv << 16), 0x808765, "Returner");
+    else
+        current.result = outlined ? sr_return_native(&cpu, entry, hrv, 0x808765, "Returner", mx, g_cpu_return_scope, flags)
+                                  : reference(&cpu, entry, hrv, 0x808765, mx, g_cpu_return_scope, flags);
     current.cpu = cpu;
     check(current.pops == 1 && g_recomp_stack_top == 2, "exactly one activation pop");
     g_cpu_return_scope = NULL; active = NULL;
     return current;
 }
+/* A plain return that finds S where its function was entered does not read
+ * the frame it steps over: the bytes decide nothing. Everything else it does,
+ * and every other return, is the reference's, so compare without the reads. */
+static Snapshot without_frame_reads(Snapshot snapshot) {
+    Snapshot kept = snapshot;
+    unsigned i;
+    kept.count = 0;
+    memset(kept.events, 0, sizeof(kept.events));
+    for (i = 0; i < snapshot.count; ++i)
+        if (snapshot.events[i].kind != 1) kept.events[kept.count++] = snapshot.events[i];
+    return kept;
+}
+
 int main(void) {
-    const uint16 stacks[] = {0x1ff0, 0, 0xfffe};
+    const uint16 stacks[] = {0x1ff0, 0, 0xfffe, 0x1ffd, 0x1ffe};
     const int shifts[] = {-4, 0, 1, 4};
     const int skips[] = {-1, 0, 1, 3};
     unsigned s, d, flags, state, a, k;
@@ -198,6 +217,15 @@ int main(void) {
                                 if (memcmp(&before, &after, sizeof(before)) != 0) {
                                     fprintf(stderr, "case s=%u d=%u flags=%u state=%u a=%u k=%u mx=%d\n", s, d, flags, state, a, k, mx);
                                     check(0, "CPU/event sequence mismatch"); return 1;
+                                }
+                                if (mx == -1 && (flags & ~(unsigned)SR_RETURN_LONG) == 0u) {
+                                    Snapshot plain = without_frame_reads(
+                                        run(2, stacks[s], shifts[d], flags, state, (int)a, skips[k], mx));
+                                    Snapshot expected = without_frame_reads(before);
+                                    if (memcmp(&expected, &plain, sizeof(expected)) != 0) {
+                                        fprintf(stderr, "plain case s=%u d=%u flags=%u state=%u a=%u k=%u\n", s, d, flags, state, a, k);
+                                        check(0, "plain return differs from the reference"); return 1;
+                                    }
                                 }
                             }
     return failures ? 1 : 0;

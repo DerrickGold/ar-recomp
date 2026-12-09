@@ -76,44 +76,14 @@ func (catalog *CompactCatalog) writeCompactRoutes(h, c *strings.Builder, used ma
 			registryIndex[row.Slots] = i
 		}
 	}
-	layout := `
-typedef RecompReturn (*SrCompactCallee)(CpuState *cpu);
-typedef struct SrCompactRoute {
-    uint32 address;
-    SrCompactCallee slots[4];
-    const char *const *missing;
-} SrCompactRoute;
-typedef struct SrCompactCallSite {
-    const SrCompactRoute *route;
-    uint32 pc_flags;
-} SrCompactCallSite;
-int sr_compact_call(CpuState *cpu, uint16 entry_s, const char *caller, const SrCompactCallSite *site);
-`
-	if len(registryIndex) != 0 {
-		layout = strings.Replace(layout, "SrCompactCallee slots[4];", "const SrCompactCallee *slots;", 1)
-	}
-	h.WriteString(layout)
-	c.WriteString(`
-NOINLINE int sr_compact_call(CpuState *cpu, uint16 entry_s, const char *caller, const SrCompactCallSite *site) {
-    const SrCompactRoute *route = site->route;
-    uint32 pc = site->pc_flags & 0xffffffu;
-    unsigned m = (site->pc_flags >> 24) & 1u;
-    unsigned x = (site->pc_flags >> 25) & 1u;
-    int long_call = (site->pc_flags & 0x04000000u) != 0u;
-    CpuReturnScope scope;
-    uint8 saved_pb = 0;
-    uint16 call_s = long_call
-        ? sr_call_enter_long(cpu, &scope, &saved_pb, (uint8)(route->address >> 16), (uint16)(pc + 3u),
-                             (uint16)(pc + 4u), entry_s, m, x, caller, pc)
-        : sr_call_enter(cpu, &scope, (uint16)(pc + 2u), (uint16)(pc + 3u), entry_s, m, x, caller, pc);
-    unsigned mx = ((cpu->m_flag & 1u) << 1) | (cpu->x_flag & 1u);
-    SrCompactCallee callee = route->slots[mx];
-    RecompReturn result = callee ? callee(cpu)
-        : sr_missing_mx_variant_warn(cpu, route->address, mx >> 1, mx & 1u, route->missing[mx]);
-    return long_call ? sr_call_leave_long(cpu, &scope, result, call_s, saved_pb)
-                     : sr_call_leave(cpu, &scope, result, call_s);
-}
-
+	// The runtime owns the route and site layouts and the call itself, so the
+	// whole direct call is one function there. The compact names stay as the
+	// generated code's spelling.
+	h.WriteString(`
+typedef SrCallee SrCompactCallee;
+typedef SrCallRoute SrCompactRoute;
+typedef SrCallSite SrCompactCallSite;
+#define sr_compact_call(cpu, entry_s, caller, site) sr_call_site((cpu), (entry_s), (caller), (site))
 `)
 	names, callees := make([]string, 0, len(routes)), map[string]bool{}
 	for name, route := range routes {
@@ -153,7 +123,7 @@ NOINLINE int sr_compact_call(CpuState *cpu, uint16 entry_s, const char *caller, 
 		vector := "{" + strings.Join(slots[:], ", ") + "}"
 		if index, found := registryIndex[route.slots]; found {
 			vector = fmt.Sprintf("g_dispatch_table[%d].variant", index)
-		} else if len(registryIndex) != 0 {
+		} else {
 			fmt.Fprintf(c, "static const SrCompactCallee %s_slots[4] = %s;\n", name, vector)
 			vector = name + "_slots"
 		}
