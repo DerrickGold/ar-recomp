@@ -6,7 +6,7 @@ uint32_t g_sr_ppu_vram_dirty[128];
 #define SR_PPU_VRAM_DIRTY(i) (g_sr_ppu_vram_dirty[(i) >> 8] |= 1u << (((i) >> 3) & 31u))
 bool g_sr_ppu_headless;
 void (*g_sr_ppu_scanout_line)(const Ppu *ppu, int line);
-uint32_t g_sr_ppu_reg_gen, g_sr_ppu_cgram_gen, g_sr_ppu_oam_gen;
+uint32_t g_sr_ppu_reg_gen, g_sr_ppu_cgram_gen, g_sr_ppu_oam_gen, g_sr_ppu_window_gen;
 #else
 #define SR_PPU_VRAM_DIRTY(i) ((void)0)
 #endif
@@ -7627,6 +7627,20 @@ void ppu_dmaVramLowReadFast(Ppu *ppu, uint8_t *dst, uint32_t bytes) {
 void ppu_dmaOamFast(Ppu *ppu, const uint8_t *src, uint32_t bytes, uint32_t step) {
     uint8_t adr = ppu->oamAdr, buffer = ppu->oamBuffer;
     ++g_sr_ppu_oam_gen;
+#if defined(__BYTE_ORDER__) && __BYTE_ORDER__ == __ORDER_LITTLE_ENDIAN__
+    if (step == 1u && adr == 0u && !ppu->oamInHigh && !ppu->oamSecondWrite &&
+        bytes == sizeof(ppu->oam) + sizeof(ppu->highOam)) {
+        /* A full upload writes 256 little-endian low-table words, then
+         * 16 high-table words. Each low word leaves its first byte latched. */
+        memcpy(ppu->oam, src, sizeof(ppu->oam));
+        memcpy(ppu->highOam, src + sizeof(ppu->oam), sizeof(ppu->highOam));
+        ppu->oamAdr = 16u;
+        ppu->oamBuffer = src[sizeof(ppu->oam) - 2u];
+        ppu->oamInHigh = true;
+        ppu->objScanlineMasksValid = false;
+        return;
+    }
+#endif
     bool high = ppu->oamInHigh, second = ppu->oamSecondWrite, wrote = false;
     for (uint32_t i = 0; i < bytes; ++i) {
         const uint8_t value = src[i * step];
@@ -7753,18 +7767,42 @@ uint8_t ppu_read(Ppu *ppu, uint8_t address) {
     }
 }
 
+#if SNESRECOMP_ROM_PAGING
+void ppu_hdmaWriteCgram(Ppu *ppu, uint8_t address, uint8_t low, uint8_t high) {
+    ppu->cgramPointer = (uint8_t)(address + 1u);
+    ppu->cgramSecondWrite = false;
+    ppu->cgramBuffer = low;
+    ppu->cgram[address] = (uint16_t)(low | ((uint16_t)(high & 0x7fu) << 8));
+#if defined(SNESRECOMP_PLATFORM_HOOKS)
+    g_sr_ppu_cgram_gen += 2u;
+#endif
+    if (ppu->cgramRgbValid) update_cgram_color(ppu, address);
+}
+#endif
+
 void ppu_write(Ppu *ppu, uint8_t address, uint8_t value) {
     if (ppu == NULL) return;
 #if defined(SNESRECOMP_PLATFORM_HOOKS)
 #ifdef SNESRECOMP_PPUW_STATS
     { extern uint32_t g_sr_ppuw_stats[64]; ++g_sr_ppuw_stats[address & 63u]; }
 #endif
-    {
-        const uint32_t m = address < 32u ? UINT32_C(0xfc1fffa3) >> address
-                         : address < 64u ? UINT32_C(0xf3001) >> (address - 32u) : 0u;
-        g_sr_ppu_reg_gen += m & 1u;
-        g_sr_ppu_cgram_gen += address == 0x22u;
-        g_sr_ppu_oam_gen += address == 0x04u;
+    if (address < 64u) {
+        /* 1: a line-state register (platform_hooks.h lists them); 2: CGRAM data;
+         * 4: OAM data; 8: a window or mosaic register. The Mode 7 matrix, which a
+         * frame may write on every line, is none of these, so test before touching
+         * a counter. */
+        static const uint8_t kChange[64] = {
+            1, 1, 0, 0, 4, 1, 8, 1, 1, 1, 1, 1, 1, 1, 1, 1,
+            1, 1, 1, 1, 1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0,
+            0, 0, 2, 8, 8, 8, 8, 8, 8, 8, 8, 8, 1, 1, 8, 8,
+            1, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0};
+        const unsigned change = kChange[address];
+        if (change != 0u) {
+            if (change & 1u) ++g_sr_ppu_reg_gen;
+            else if (change & 2u) ++g_sr_ppu_cgram_gen;
+            else if (change & 4u) ++g_sr_ppu_oam_gen;
+            else ++g_sr_ppu_window_gen;
+        }
     }
 #endif
     switch (address) {

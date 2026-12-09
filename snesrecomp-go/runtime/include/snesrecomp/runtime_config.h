@@ -72,9 +72,10 @@
 #endif
 
 /* Entries in the dispatch cache, which remembers where the registry search
- * for a guest address and width ended; two to a set. Zero disables it. */
+ * for a guest address and width ended; two to a set. Zero disables it. The
+ * registry is a constant of the program, so an entry never goes stale. */
 #ifndef SNESRECOMP_DISPATCH_CACHE
-#define SNESRECOMP_DISPATCH_CACHE 0
+#define SNESRECOMP_DISPATCH_CACHE 256
 #endif
 #if SNESRECOMP_DISPATCH_CACHE < 0 || SNESRECOMP_DISPATCH_CACHE == 1 || \
     (SNESRECOMP_DISPATCH_CACHE & (SNESRECOMP_DISPATCH_CACHE - 1)) != 0

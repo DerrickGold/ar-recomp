@@ -67,8 +67,16 @@ extern void (*g_sr_ppu_scanout_line)(const Ppu *ppu, int line);
 
 /* Change tracking for platform renderers, maintained by ppu_write and the DMA fast path. */
 extern uint32_t g_sr_ppu_reg_gen;    /* bumped by writes to the line-state registers: INIDISP,
-                                        OBSEL, BGMODE, BGnSC, BGnmNBA, scroll, M7SEL + matrix,
-                                        TM/TS, CGWSEL/CGADSUB/COLDATA, SETINI */
+                                        OBSEL, BGMODE, BGnSC, BGnmNBA, scroll, M7SEL,
+                                        TM/TS, CGWSEL/CGADSUB/COLDATA, SETINI. Not by the
+                                        Mode 7 matrix ($211B-$2120): HDMA rewrites it on
+                                        every line, and a renderer that draws from it reads
+                                        it on every line anyway */
+extern uint32_t g_sr_ppu_window_gen; /* bumped by writes to the window and mosaic registers:
+                                        MOSAIC, W12SEL-WOBJLOG ($2123-$212B, positions
+                                        included), TMW/TSW. With g_sr_ppu_reg_gen unchanged
+                                        as well, no register a line is drawn from has
+                                        changed but the Mode 7 matrix */
 extern uint32_t g_sr_ppu_cgram_gen;  /* bumped by every CGRAM data write ($2122) */
 extern uint32_t g_sr_ppu_oam_gen;    /* bumped by every OAM data write ($2104), DMA included */
 extern uint32_t g_sr_ppu_vram_dirty[128];  /* 1 bit per 16-byte VRAM chunk whose contents

@@ -236,19 +236,42 @@ void sr_platform_rom_shadow_check_span(uint32_t offset, uint32_t length)
 #endif
 
 #if ARDS_ROM_PAGING
+static inline const uint8_t *ReadPage(uint32_t page)
+{
+    /* Page() leaves the most recent slot marked as used. Repeated reads from
+     * that slot have no cache bookkeeping to do. */
+    const uint8_t slot = s.last_slot;
+    if (slot != kUncached && s.slots[slot].page == page)
+        return SlotBytes(slot);
+    return Page(page);
+}
+
 uint8_t sr_platform_rom_read8(uint32_t offset)
 {
-    return Page(offset / kPageSize)[offset % kPageSize];
+    return ReadPage(offset / kPageSize)[offset % kPageSize];
 }
 
 void sr_platform_rom_copy(uint32_t offset, void *dest, size_t size)
 {
     uint8_t *out = dest;
+    const uint32_t position = offset % kPageSize;
+    /* HDMA usually copies two or four bytes. These spans need one page
+     * lookup and can be copied with byte loads at any alignment. */
+    if ((size == 2u || size == 4u) && position <= kPageSize - size) {
+        const uint8_t *source = ReadPage(offset / kPageSize) + position;
+        out[0] = source[0];
+        out[1] = source[1];
+        if (size == 4u) {
+            out[2] = source[2];
+            out[3] = source[3];
+        }
+        return;
+    }
     while (size) {
         const size_t within = offset % kPageSize;
         const size_t available = kPageSize - within;
         const size_t chunk = size < available ? size : available;
-        memcpy(out, Page(offset / kPageSize) + within, chunk);
+        memcpy(out, ReadPage(offset / kPageSize) + within, chunk);
         out += chunk;
         offset += chunk;
         size -= chunk;

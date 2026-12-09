@@ -1,16 +1,23 @@
 #!/usr/bin/env python3
-"""itcm_objects.py LIST LIB OUTDIR: for the functions in LIST, copy their objects out of
-build/core with .text.<fn> renamed to .itcm.<fn> (the BlocksDS linker script puts
-.itcm.* in ITCM). Prints the object paths to link ahead of LIB."""
+"""itcm_objects.py LIST[,LIST...] LIB OUTDIR: for the functions in the lists, copy their
+objects out of build/core with .text.<fn> renamed to .itcm.<fn> (the BlocksDS linker script
+puts .itcm.* in ITCM). Prints the object paths to link ahead of LIB.
+
+A line is function[@object.o]. A leading '?' marks a function that only some builds have
+(a configuration's entry point, a function the compiler may inline): it is skipped when
+the library does not define it. Any other missing or ambiguous name is an error."""
 import collections, os, subprocess, sys
 
 lst, lib, out = sys.argv[1:4]
 want = []
-for line in open(lst):
-    line = line.split('#')[0].strip()
-    if line:
-        fn, _, member = line.partition('@')
-        want.append((fn, member))
+for path in lst.split(','):
+    for line in open(path):
+        line = line.split('#')[0].strip()
+        if line:
+            optional = line.startswith('?')
+            fn, _, member = line.lstrip('?').partition('@')
+            if (fn, member) not in [w[:2] for w in want]:
+                want.append((fn, member, optional))
 defs = collections.defaultdict(list)  # fn -> [(member, size)]
 for l in subprocess.run(['arm-none-eabi-nm', '-A', '-S', lib], capture_output=True, text=True).stdout.splitlines():
     p = l.split()
@@ -19,8 +26,12 @@ for l in subprocess.run(['arm-none-eabi-nm', '-A', '-S', lib], capture_output=Tr
         defs[p[3]].append((member, int(p[1], 16)))
 by_member = collections.defaultdict(list)
 total = 0
-for fn, member in want:
+placed = 0
+for fn, member, optional in want:
     found = [d for d in defs.get(fn, []) if not member or d[0] == member]
+    if not found and optional:
+        continue
+    placed += 1
     if len(found) != 1:
         sys.exit(f"itcm_objects: {fn}{'@' + member if member else ''}: {len(found)} definitions {found[:4]}")
     by_member[found[0][0]].append(fn)
@@ -38,4 +49,4 @@ for member, fns in sorted(by_member.items()):
     dst = os.path.join(out, member)
     subprocess.run(args + [paths[member], dst], check=True)
     print(dst)
-print(f"itcm_objects: {len(want)} functions, {total} bytes", file=sys.stderr)
+print(f"itcm_objects: {placed} functions, {total} bytes", file=sys.stderr)

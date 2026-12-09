@@ -17,9 +17,14 @@ typedef enum HdmaSpace { HDMA_NONE, HDMA_WRAM, HDMA_ROM } HdmaSpace;
 typedef struct HdmaCursor {
     HdmaSpace space;
     uint32_t offset;
+#if !SNESRECOMP_ROM_PAGING
+    const uint8_t *resident;
+    uint32_t size;
+#endif
 } HdmaCursor;
 
 typedef struct PpuScanoutHdma {
+    struct PpuScanoutHdma *next;
     HdmaCursor table;
     HdmaCursor indirect;
     uint8_t repeat_count;
@@ -111,16 +116,33 @@ static bool capture_presentation_digest(
     return true;
 }
 
+#ifdef SNESRECOMP_HDMA_STATS
+/* Writes HDMA made to each B-bus register, by low address byte. */
+unsigned long long g_sr_hdma_stats[256];
+#endif
+
+/* Resident sources can keep their host base for the lifetime of scanout.
+ * Paged ROM cursors instead keep only the physical offset. */
+static inline HdmaCursor scanout_hdma_source(HdmaSpace space, uint32_t offset,
+                                            const uint8_t *base, uint32_t size) {
+    return (HdmaCursor){space, offset
+#if !SNESRECOMP_ROM_PAGING
+        , base, size
+#endif
+    };
+}
+
 static HdmaCursor scanout_hdma_cursor(const Snes *snes, uint32_t address) {
     const uint8_t bank = (uint8_t)(address >> 16);
     const uint16_t offset = (uint16_t)address;
     if (snes == NULL) return (HdmaCursor){0};
     if (snes->ram != NULL) {
         if (bank == 0x7eu || bank == 0x7fu)
-            return (HdmaCursor){HDMA_WRAM, ((uint32_t)(bank & 1u) << 16) + offset};
+            return scanout_hdma_source(HDMA_WRAM, ((uint32_t)(bank & 1u) << 16) + offset,
+                                       snes->ram, kSnesWramSize);
         if ((bank < 0x40u || (bank >= 0x80u && bank < 0xc0u)) &&
             offset < 0x2000u)
-            return (HdmaCursor){HDMA_WRAM, offset};
+            return scanout_hdma_source(HDMA_WRAM, offset, snes->ram, kSnesWramSize);
     }
     if (snes->cart == NULL || snes->cart->romSize == 0u)
         return (HdmaCursor){0};
@@ -133,12 +155,14 @@ static HdmaCursor scanout_hdma_cursor(const Snes *snes, uint32_t address) {
             snes->cart->romSize, 0u);
     }
     return mapped.region == SR_CART_REGION_ROM
-        ? (HdmaCursor){HDMA_ROM, mapped.offset} : (HdmaCursor){0};
+        ? scanout_hdma_source(HDMA_ROM, mapped.offset, snes->cart->rom, snes->cart->romSize)
+        : (HdmaCursor){0};
 }
 
 /* Physical cursors keep a stream linear across ROM pages and WRAM halves.
  * No cache pointer survives a guest register callback or a coroutine yield. */
-static bool scanout_hdma_read(const Snes *snes, HdmaCursor *cursor, uint8_t *value) {
+static inline bool scanout_hdma_read(const Snes *snes, HdmaCursor *cursor, uint8_t *value) {
+#if SNESRECOMP_ROM_PAGING
     if (cursor->space == HDMA_WRAM && cursor->offset < kSnesWramSize) {
         *value = snes->ram[cursor->offset++];
         return true;
@@ -148,13 +172,42 @@ static bool scanout_hdma_read(const Snes *snes, HdmaCursor *cursor, uint8_t *val
             *value = snes->cart->rom[cursor->offset++];
             return true;
         }
-#if SNESRECOMP_ROM_PAGING
         *value = sr_platform_rom_read8(cursor->offset++);
         return true;
-#endif
     }
+#else
+    if (cursor->resident && cursor->offset < cursor->size) {
+        *value = cursor->resident[cursor->offset++];
+        return true;
+    }
+#endif
     return false;
 }
+
+/* The next `length` bytes of a stream as memory, when all of them are in WRAM
+ * or in a ROM image held whole. The pointer is good for this transfer only:
+ * WRAM and the image do not move, but a paged ROM has no such span, and a
+ * stream that ends inside the transfer must stop at the byte it ends on. */
+static inline const uint8_t *scanout_hdma_span(const Snes *snes, const HdmaCursor *cursor,
+                                              unsigned length) {
+#if SNESRECOMP_ROM_PAGING
+    if (cursor->space == HDMA_WRAM) {
+        return cursor->offset + length <= kSnesWramSize ? snes->ram + cursor->offset : NULL;
+    }
+    if (cursor->space == HDMA_ROM && snes->cart->rom != NULL &&
+        cursor->offset + length <= snes->cart->romSize)
+        return snes->cart->rom + cursor->offset;
+    return NULL;
+#else
+    return cursor->resident && cursor->offset + length <= cursor->size
+        ? cursor->resident + cursor->offset : NULL;
+#endif
+}
+
+#if SNESRECOMP_ROM_PAGING && !defined(SNESRECOMP_PPUW_STATS)
+enum { kHdmaBg2ScrollPair = 0x10u, kHdmaCgramPair = 0x20u };
+#endif
+enum { kHdmaIndirect = 0x40u, kHdmaMode7Pairs = 0x80u };
 
 static void scanout_hdma_init(
         const Snes *snes, PpuScanoutHdma *scanout,
@@ -165,12 +218,30 @@ static void scanout_hdma_init(
     scanout->table = scanout_hdma_cursor(
         snes, ((uint32_t)channel->aBank << 16) | channel->aAdr);
     scanout->mode = (uint8_t)(channel->mode |
-        (channel->indirect ? 0x40u : 0u));
+        (channel->indirect ? kHdmaIndirect : 0u));
+#if SNESRECOMP_ROM_PAGING && !defined(SNESRECOMP_PPUW_STATS)
+    if ((channel->mode & 3u) == 2u && channel->bAdr == 0x0fu)
+        scanout->mode |= kHdmaBg2ScrollPair;
+    if ((channel->mode & 3u) == 3u && channel->bAdr == 0x21u)
+        scanout->mode |= kHdmaCgramPair;
+#endif
+#if !SNESRECOMP_ROM_PAGING
+    /* Modes 2/6 repeat the same register twice, while modes 3/7 also
+     * repeat its successor. They must both be Mode 7 word registers. */
+    if ((channel->mode & 2u) && channel->bAdr >= 0x1bu &&
+        channel->bAdr + (channel->mode & 1u) <= 0x20u)
+        scanout->mode |= kHdmaMode7Pairs;
+#endif
     scanout->b_address = channel->bAdr;
     scanout->indirect_bank = channel->indBank;
 }
 
-static void scanout_hdma_line(Snes *snes, PpuScanoutHdma *channel) {
+/* Folded into each of the two line loops that call it: up to eight calls a
+ * line would otherwise each save and restore the loop's registers. */
+#if defined(__GNUC__) || defined(__clang__)
+__attribute__((always_inline))
+#endif
+static inline void scanout_hdma_line(Snes *snes, PpuScanoutHdma *channel) {
     static const uint8_t offsets[8][4] = {
         {0, 0, 0, 0}, {0, 1, 0, 1}, {0, 0, 0, 0}, {0, 0, 1, 1},
         {0, 1, 2, 3}, {0, 1, 0, 1}, {0, 0, 0, 0}, {0, 0, 1, 1},
@@ -179,9 +250,7 @@ static void scanout_hdma_line(Snes *snes, PpuScanoutHdma *channel) {
     bool transfer = false;
     uint8_t mode;
     uint8_t index;
-    if (snes == NULL || snes->ppu == NULL || channel == NULL ||
-        channel->table.space == HDMA_NONE)
-        return;
+    if (snes->ppu == NULL) return;
     mode = channel->mode & 7u;
     if ((channel->repeat_count & 0x7fu) == 0u) {
         if (!scanout_hdma_read(snes, &channel->table, &channel->repeat_count) ||
@@ -189,7 +258,7 @@ static void scanout_hdma_line(Snes *snes, PpuScanoutHdma *channel) {
             channel->table.space = HDMA_NONE;
             return;
         }
-        if ((channel->mode & 0x40u) != 0u) {
+        if ((channel->mode & kHdmaIndirect) != 0u) {
             uint8_t low, high;
             if (!scanout_hdma_read(snes, &channel->table, &low) ||
                 !scanout_hdma_read(snes, &channel->table, &high)) {
@@ -203,9 +272,100 @@ static void scanout_hdma_line(Snes *snes, PpuScanoutHdma *channel) {
         transfer = true;
     }
     if (transfer || (channel->repeat_count & 0x80u) != 0u) {
-        for (index = 0u; index < lengths[mode]; ++index) {
-            HdmaCursor *source = (channel->mode & 0x40u) != 0u
-                ? &channel->indirect : &channel->table;
+        HdmaCursor *const source = (channel->mode & kHdmaIndirect) != 0u
+            ? &channel->indirect : &channel->table;
+        const unsigned length = lengths[mode];
+        const uint8_t *bytes = scanout_hdma_span(snes, source, length);
+#if SNESRECOMP_ROM_PAGING
+        uint8_t buffered[4];
+        if (bytes == NULL && source->space == HDMA_ROM &&
+            source->offset + length <= snes->cart->romSize &&
+            !sr_runner_event_enabled(SR_EVENT_MASK_REGISTER_ACCESS |
+                                     SR_EVENT_MASK_MEMORY_WRITE)) {
+            /* Own the bytes across writes. A short stream or an observer
+             * uses the byte-at-a-time path, which interleaves reads and writes. */
+            if (length == 1u)
+                buffered[0] = sr_platform_rom_read8(source->offset);
+            else
+                sr_platform_rom_copy(source->offset, buffered, length);
+            bytes = buffered;
+        }
+#endif
+        if (bytes != NULL) {
+#if SNESRECOMP_ROM_PAGING && !defined(SNESRECOMP_PPUW_STATS)
+            /* Modes 2/6 write BG2HOFS twice. Modes 3/7 write CGADD twice
+             * and then commit one color. Their intermediate latch states
+             * are observable only through the byte-level writer. */
+            if ((channel->mode & (kHdmaBg2ScrollPair | kHdmaCgramPair)) != 0u &&
+                !sr_runner_event_enabled(SR_EVENT_MASK_REGISTER_ACCESS |
+                                         SR_EVENT_MASK_MEMORY_WRITE)) {
+                Ppu *const ppu = snes->ppu;
+                if ((channel->mode & kHdmaBg2ScrollPair) != 0u) {
+                    ppu->hScroll[1] = (uint16_t)(((uint16_t)bytes[1] << 8 | bytes[0]) & 0x3ffu);
+                    ppu->scrollPrev = ppu->scrollPrev2 = bytes[1];
+#if defined(SNESRECOMP_PLATFORM_HOOKS)
+                    g_sr_ppu_reg_gen += 2u;
+#endif
+#ifdef SNESRECOMP_HDMA_STATS
+                    g_sr_hdma_stats[0x0f] += 2u;
+#endif
+                } else {
+                    ppu_hdmaWriteCgram(ppu, bytes[1], bytes[2], bytes[3]);
+#ifdef SNESRECOMP_HDMA_STATS
+                    g_sr_hdma_stats[0x21] += 2u;
+                    g_sr_hdma_stats[0x22] += 2u;
+#endif
+                }
+                source->offset += length;
+                --channel->repeat_count;
+                return;
+            }
+#endif
+            /* The whole transfer lies in memory that can be addressed directly.
+             * Same bytes, same registers, same order as the loop below, with the
+             * cursor advanced once and the channel's fields read once. */
+            Ppu *const ppu = snes->ppu;
+            const unsigned base = 0x2100u + channel->b_address;
+            const uint8_t *const offset = offsets[mode];
+            /* Subscriptions change only inside a callback, and a line register's
+             * store makes none: read the mask again after anything that can. */
+            bool observed = sr_runner_event_enabled(SR_EVENT_MASK_REGISTER_ACCESS);
+#if !SNESRECOMP_ROM_PAGING
+            if ((channel->mode & kHdmaMode7Pairs) && !observed) {
+                const unsigned matrix = channel->b_address - 0x1bu;
+                ppu_writeMode7Pair(ppu, matrix, bytes[0], bytes[1]);
+#ifdef SNESRECOMP_HDMA_STATS
+                g_sr_hdma_stats[channel->b_address] += 2;
+#endif
+                if (length == 4u) {
+                    ppu_writeMode7Pair(ppu, matrix + 1u, bytes[2], bytes[3]);
+#ifdef SNESRECOMP_HDMA_STATS
+                    g_sr_hdma_stats[channel->b_address + 1u] += 2;
+#endif
+                }
+            } else
+#endif
+            for (index = 0u; index < length; ++index) {
+                const uint16_t reg = (uint16_t)(base + offset[index]);
+                const uint8_t value = bytes[index];
+#ifdef SNESRECOMP_HDMA_STATS
+                ++g_sr_hdma_stats[reg & 0xffu];
+#endif
+                if (!ppu_writeLineRegister(ppu, (uint8_t)reg, value)) {
+                    ppu_write(ppu, (uint8_t)reg, value);
+                    observed = sr_runner_event_enabled(SR_EVENT_MASK_REGISTER_ACCESS);
+                }
+                if (observed) {
+                    sr_runner_emit_register_access(
+                        snes, true, reg, value, 1u);
+                    observed = sr_runner_event_enabled(SR_EVENT_MASK_REGISTER_ACCESS);
+                }
+            }
+            source->offset += length;
+            --channel->repeat_count;
+            return;
+        }
+        for (index = 0u; index < length; ++index) {
             const uint16_t reg = (uint16_t)(
                 0x2100u + channel->b_address + offsets[mode][index]);
             uint8_t value;
@@ -213,7 +373,11 @@ static void scanout_hdma_line(Snes *snes, PpuScanoutHdma *channel) {
                 channel->table.space = HDMA_NONE;
                 break;
             }
-            ppu_write(snes->ppu, (uint8_t)reg, value);
+#ifdef SNESRECOMP_HDMA_STATS
+            ++g_sr_hdma_stats[reg & 0xffu];
+#endif
+            if (!ppu_writeLineRegister(snes->ppu, (uint8_t)reg, value))
+                ppu_write(snes->ppu, (uint8_t)reg, value);
             if (sr_runner_event_enabled(SR_EVENT_MASK_REGISTER_ACCESS)) {
                 sr_runner_emit_register_access(
                     snes, true, reg, value, 1u);
@@ -223,17 +387,43 @@ static void scanout_hdma_line(Snes *snes, PpuScanoutHdma *channel) {
     --channel->repeat_count;
 }
 
-static void scanout_start_hdma(
+/* Follow the frame's active channels in hardware order. Unlink a channel
+ * when its table terminates or a transfer runs out of source bytes. The
+ * original array remains available for scanline observers. */
+#if defined(__GNUC__) || defined(__clang__)
+__attribute__((always_inline))
+#endif
+static inline void scanout_active_hdma_line(Snes *snes, PpuScanoutHdma **head) {
+    PpuScanoutHdma **link = head;
+    PpuScanoutHdma *channel;
+    while ((channel = *link) != NULL) {
+        scanout_hdma_line(snes, channel);
+        if (channel->table.space == HDMA_NONE)
+            *link = channel->next;
+        else
+            link = &channel->next;
+    }
+}
+
+static PpuScanoutHdma *scanout_start_hdma(
         Snes *snes, Dma *dma, uint8_t suppress_mask,
         PpuScanoutHdma scanout[SR_DMA_CHANNEL_COUNT]) {
+    PpuScanoutHdma *head = NULL;
+    PpuScanoutHdma **tail = &head;
     unsigned index;
-    if (snes == NULL || dma == NULL || scanout == NULL) return;
+    if (snes == NULL || dma == NULL || scanout == NULL) return NULL;
     for (index = 0u; index < SR_DMA_CHANNEL_COUNT; ++index) {
         DmaChannel *channel = &dma->channel[index];
         const bool selected = channel->hdmaActive &&
             (suppress_mask & (uint8_t)(1u << index)) == 0u;
         memset(&scanout[index], 0, sizeof(scanout[index]));
-        if (selected) scanout_hdma_init(snes, &scanout[index], channel);
+        if (selected) {
+            scanout_hdma_init(snes, &scanout[index], channel);
+            if (scanout[index].table.space != HDMA_NONE) {
+                *tail = &scanout[index];
+                tail = &scanout[index].next;
+            }
+        }
         if (selected && sr_runner_event_enabled(SR_EVENT_MASK_DMA)) {
             SrRunnerEvent event = {0};
             event.type = SR_EVENT_DMA_BEGIN;
@@ -254,6 +444,7 @@ static void scanout_start_hdma(
             sr_runner_emit_event(snes, SR_EVENT_MASK_DMA, &event);
         }
     }
+    return head;
 }
 
 static void scanout_surface_view_init(
@@ -351,7 +542,6 @@ static SrResult run_ppu_scanout(
     PpuScanoutHdma hdma[SR_DMA_CHANNEL_COUNT] = {{0}};
     int trigger;
     int line;
-    unsigned channel;
     const bool native_view =
         (SrPpuBackgroundView_Flags(view) & SR_PPU_BACKGROUND_VIEW_NATIVE_PAGE) != 0u;
     bool view_ready = view != NULL && !native_view;
@@ -385,7 +575,7 @@ static SrResult run_ppu_scanout(
     snes->diagnosticScanoutObserved = true;
     _Static_assert(SR_DMA_CHANNEL_COUNT == kDmaChannelCount,
                    "scanout HDMA channel count must match the runner");
-    scanout_start_hdma(
+    PpuScanoutHdma *active_hdma = scanout_start_hdma(
         snes, dma, (uint8_t)request->hdma_suppress_mask, hdma);
 
     trigger = snes->vIrqEnabled ? (int)snes->vTimer + 1 : -1;
@@ -415,9 +605,7 @@ static SrResult run_ppu_scanout(
                     view_ready = PpuRenderBackgroundViewLine(ppu, view, -margin);
             }
         }
-        for (channel = 0u; channel < SR_DMA_CHANNEL_COUNT; ++channel)
-            if (hdma[channel].table.space != HDMA_NONE)  /* idle channel: the call would return */
-                scanout_hdma_line(snes, &hdma[channel]);
+        scanout_active_hdma_line(snes, &active_hdma);
         if (request->line_callback != NULL) {
             SrPpuScanoutLineContext context;
             scanout_line_context_init(
@@ -427,30 +615,27 @@ static SrResult run_ppu_scanout(
         }
         if (line == trigger) trigger = scanout_irq(snes, request, line);
 #if defined(SNESRECOMP_PLATFORM_HOOKS)
-        /* Headless scanout sink: after line 0, with no HDMA channel left, no line observer
-         * and nothing rendered on the CPU, only the V-IRQ callback can change a register
-         * mid-frame. Lines without it just capture (ppu_runLine would call
-         * g_sr_ppu_scanout_line). The beam is set only where something can observe it: the
-         * IRQ line and the last line. snes_setBeamPosition's result depends only on its
-         * arguments and the vblank flag, and no vblank edge falls inside lines 1-224,
-         * so the skipped calls change nothing. */
+        /* Headless scanout sink: after line 0, with no line observer and nothing rendered
+         * on the CPU, a line is the capture (ppu_runLine would call g_sr_ppu_scanout_line),
+         * its HDMA transfers and, on one line, the V-IRQ callback, in the order the loop
+         * above runs them. The sink uses its explicit line argument. Retain beam
+         * updates at IRQs, at the last line, and while HDMA can notify register
+         * or PPU memory observers. DMA begin and frame events are outside this
+         * loop. HDMA's line-register writes do not use the beam, and visible
+         * lines have no vblank edge. */
         if (line == 0 && g_sr_ppu_scanout_line && request->line_callback == NULL &&
             !view_ready && !guards_ready) {
-            bool hdma_idle = true;
-            for (channel = 0u; channel < SR_DMA_CHANNEL_COUNT; ++channel)
-                hdma_idle &= hdma[channel].table.space == HDMA_NONE;
-            if (hdma_idle) {
-                for (line = 1; line <= (int)SR_PPU_NATIVE_HEIGHT; ++line) {
-                    if (line != trigger && line != (int)SR_PPU_NATIVE_HEIGHT) {
-                        g_sr_ppu_scanout_line(ppu, line);
-                        continue;
-                    }
+            for (line = 1; line <= (int)SR_PPU_NATIVE_HEIGHT; ++line) {
+                if (line == trigger || line == (int)SR_PPU_NATIVE_HEIGHT ||
+                    (active_hdma != NULL &&
+                     sr_runner_event_enabled(SR_EVENT_MASK_REGISTER_ACCESS |
+                                             SR_EVENT_MASK_MEMORY_WRITE)))
                     snes_setBeamPosition(snes, 0u, (uint16_t)line);
-                    g_sr_ppu_scanout_line(ppu, line);
-                    if (line == trigger) trigger = scanout_irq(snes, request, line);
-                }
-                break;
+                g_sr_ppu_scanout_line(ppu, line);
+                scanout_active_hdma_line(snes, &active_hdma);
+                if (line == trigger) trigger = scanout_irq(snes, request, line);
             }
+            break;
         }
 #endif
     }

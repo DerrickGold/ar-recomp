@@ -755,6 +755,40 @@ less code. A 4 MiB title built from generated code that predates
 183 KiB less code. Its WRAM was byte-identical at the same game frame, with
 that code and regenerated.
 
+## Scanline and HDMA cost
+
+Scanout walks the frame a line at a time: capture or render the line, run each
+active HDMA channel, and fire the V-IRQ callback on its line. A game that
+rewrites the Mode 7 matrix on every line makes over 1,500 HDMA register writes
+a frame, so the per-byte path matters. These are part of the runtime, not
+options.
+
+- **Line registers.** The Mode 7 matrix (`$211B`-`$2120`) and the window
+  positions (`$2126`-`$2129`) are plain stores. HDMA writes them through
+  `ppu_writeLineRegister` (`snes/ppu.h`), inline, and calls `ppu_write` for
+  everything else.
+- **Transfers read memory directly.** When all the bytes of a transfer lie in
+  WRAM or in a ROM image held whole, they are read through one pointer and the
+  stream is advanced once. A paged ROM, or a stream that ends inside the
+  transfer, takes the byte-at-a-time path, which is unchanged.
+- **Headless frames skip what nobody observes.** With a platform scanout hook
+  and no line callback, the beam position is set only on the IRQ line, the
+  last line, and every line while any event has a subscriber. This used to
+  apply only to frames with no HDMA.
+
+For platform renderers that draw from PPU state (`platform_hooks.h`), two
+counters say whether a line can differ from the one before:
+`g_sr_ppu_reg_gen` counts writes to the line-state registers, and
+`g_sr_ppu_window_gen` writes to the window and mosaic registers. The Mode 7
+matrix is in neither: a renderer that uses it reads it on every line. Both
+unchanged means the line repeats the last one in everything but the matrix.
+Code that changes those PPU fields without `ppu_write` must bump the counter
+itself.
+
+The dispatch cache (`SNESRECOMP_DISPATCH_CACHE`) is now on by default at 256
+entries. The registry is a constant of the program, so an entry cannot go
+stale.
+
 ## DSP-1 cartridges
 
 A HiROM cartridge whose header names a DSP-1 has the chip's two ports at

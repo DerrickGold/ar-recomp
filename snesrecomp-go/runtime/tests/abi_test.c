@@ -2,6 +2,7 @@
 #include "snesrecomp/game/generated_support.h"
 #include "snesrecomp/game/runtime.h"
 #include "snesrecomp/runner.h"
+#include "snesrecomp/platform_hooks.h"
 #include "runner_internal.h"
 #include "runner_game_module_internal.h"
 #include "runner_state_internal.h"
@@ -1170,6 +1171,176 @@ static int check_generation(const SnesRunnerApi *api, SrRunnerHandle *runner,
                     "load generation mismatch");
     failed |= check(generation.mutation_generation == mutation,
                     "mutation generation mismatch");
+    return failed;
+}
+
+#if defined(SNESRECOMP_PLATFORM_HOOKS)
+typedef struct TestHeadlessScanout {
+    Snes *snes;
+    unsigned dma_count, register_count, cgram_count, irq_count;
+    bool valid;
+} TestHeadlessScanout;
+
+static TestHeadlessScanout *s_headless_scanout;
+static uint16_t s_headless_beam[SR_PPU_NATIVE_HEIGHT + 1u];
+
+static void record_headless_beam(const Ppu *ppu, int line) {
+    (void)ppu;
+    s_headless_beam[line] = s_headless_scanout->snes->vPos;
+}
+
+static void observe_headless_hdma(void *user_data, SrRunnerHandle *runner,
+                                  const SrRunnerEvent *event) {
+    static const uint8_t channels[] = {1u, 4u, 7u};
+    static const uint8_t lines[] = {0u, 0u, 0u, 1u, 1u, 2u};
+    static const uint16_t registers[] = {
+        0x2100u, 0x2122u, 0x2100u, 0x2122u, 0x2100u, 0x2100u,
+    };
+    static const uint8_t values[] = {0x83u, 0x34u, 0x87u, 0x12u, 0x88u, 0x89u};
+    TestHeadlessScanout *observer = user_data;
+    (void)runner;
+    if (event->type == SR_EVENT_DMA_BEGIN) {
+        const unsigned index = observer->dma_count++;
+        observer->valid &= index < sizeof(channels) &&
+            event->dma_channel == channels[index] &&
+            (event->flags & SR_EVENT_DMA_HDMA) != 0u;
+    } else if (event->type == SR_EVENT_REGISTER_WRITE) {
+        const unsigned index = observer->register_count++;
+        observer->valid &= index < sizeof(lines) &&
+            observer->snes->vPos == lines[index] &&
+            event->address == registers[index] && event->value == values[index];
+    } else if (event->type == SR_EVENT_MEMORY_WRITE) {
+        ++observer->cgram_count;
+        observer->valid &= observer->snes->vPos == 1u &&
+            event->memory_region == SR_MEMORY_CGRAM &&
+            event->address == 0u && event->value == 0x1234u;
+    }
+}
+
+static void observe_headless_irq(void *user_data, uint32_t line) {
+    TestHeadlessScanout *observer = user_data;
+    Snes *snes = observer->snes;
+    observer->valid &= line == (observer->irq_count == 0u ? 2u : 5u) &&
+        snes->vPos == line && snes->inIrq;
+    snes->inIrq = false;
+    snes->vTimer = 4u;
+    snes->vIrqEnabled = ++observer->irq_count == 1u;
+}
+
+static int test_headless_scanout(const SnesRunnerApi *api, SrRunnerHandle *runner,
+                                 Snes *snes, uint8_t *wram, SrEventMask mask) {
+    static const struct {
+        uint8_t channel, reg, bytes[5];
+    } tables[] = {
+        {1u, 0u, {0x81u, 0x83u, 0u}},
+        {3u, 0u, {0x83u, 0x81u, 0x82u, 0x83u, 0u}},
+        {4u, 0x22u, {0x82u, 0x34u, 0x12u, 0u}},
+        {7u, 0u, {0x83u, 0x87u, 0x88u, 0x89u, 0u}},
+    };
+    TestHeadlessScanout observer = {.snes = snes, .valid = true};
+    SrPpuScanoutRequest request = {
+        .struct_size = sizeof(request),
+        .lifetime_generation = snes->abiLifetimeGeneration,
+        .irq_callback = observe_headless_irq,
+        .hdma_suppress_mask = 1u << 3,
+        .user_data = &observer,
+    };
+    SrPpuScanoutResult result = {.struct_size = sizeof(result)};
+    SrEventSubscription subscription = {
+        .struct_size = sizeof(subscription), .event_mask = mask,
+        .callback = observe_headless_hdma, .user_data = &observer,
+    };
+    const bool observes_hdma = (mask & (SR_EVENT_MASK_REGISTER_ACCESS |
+                                        SR_EVENT_MASK_MEMORY_WRITE)) != 0u;
+    uint64_t id = 0u;
+    dma_reset(snes->dma);
+    for (unsigned index = 0; index < sizeof(tables) / sizeof(tables[0]); ++index) {
+        DmaChannel *channel = &snes->dma->channel[tables[index].channel];
+        channel->aBank = 0x7eu;
+        channel->aAdr = (uint16_t)(0x100u + index * 0x10u);
+        channel->bAdr = tables[index].reg;
+        channel->mode = 0u;
+        channel->indirect = false;
+        memcpy(wram + channel->aAdr, tables[index].bytes, sizeof(tables[index].bytes));
+    }
+    ppu_write(snes->ppu, 0x21u, 0u);
+    snes_writeReg(snes, 0x420cu, 0x9au);
+    snes->vIrqEnabled = true;
+    snes->vTimer = 1u;
+    memset(s_headless_beam, 0xff, sizeof(s_headless_beam));
+    int failed = check(api->subscribe_events(runner, &subscription, &id) ==
+                       SR_RESULT_OK, "headless HDMA subscription failed");
+    s_headless_scanout = &observer;
+    g_sr_ppu_scanout_line = record_headless_beam;
+    failed |= check(api->run_ppu_scanout(runner, &request, &result) == SR_RESULT_OK,
+                    "headless HDMA scanout failed");
+    g_sr_ppu_scanout_line = NULL;
+    s_headless_scanout = NULL;
+    failed |= check(api->unsubscribe_events(runner, id) == SR_RESULT_OK,
+                    "headless HDMA unsubscribe failed");
+    failed |= check(observer.valid && observer.irq_count == 2u &&
+                    observer.dma_count == ((mask & SR_EVENT_MASK_DMA) ? 3u : 0u) &&
+                    observer.register_count == ((mask & SR_EVENT_MASK_REGISTER_ACCESS) ? 6u : 0u) &&
+                    observer.cgram_count == ((mask & SR_EVENT_MASK_MEMORY_WRITE) ? 1u : 0u) &&
+                    snes->ppu->cgram[0] == 0x1234u && snes->ppu->inidisp == 0x89u,
+                    "headless HDMA transfer, retirement or IRQ order mismatch");
+    failed |= check(s_headless_beam[1] == (observes_hdma ? 1u : 0u) &&
+                    s_headless_beam[5] == 5u && s_headless_beam[6] == 5u &&
+                    s_headless_beam[SR_PPU_NATIVE_HEIGHT] == SR_PPU_NATIVE_HEIGHT &&
+                    snes->inVblank,
+                    "headless scanout beam skipped an observable line or updated an idle line");
+    return failed;
+}
+#endif
+
+static int test_hdma_scroll_and_palette_words(const SnesRunnerApi *api,
+                                               SrRunnerHandle *runner,
+                                               Snes *snes, uint8_t *wram) {
+    static const uint8_t scroll[] = {0x81u, 0xf3u, 0xefu, 0u};
+    static const uint8_t palette[] = {0x81u, 0x32u, 0xffu, 0x5au, 0xe3u, 0u};
+    SrPpuScanoutRequest request = {
+        .struct_size = sizeof(request),
+        .lifetime_generation = snes->abiLifetimeGeneration,
+        .irq_callback = observe_test_ppu_scanout_irq,
+    };
+    SrPpuScanoutResult result = {.struct_size = sizeof(result)};
+    memcpy(wram + 0x100u, scroll, sizeof(scroll));
+    memcpy(wram + 0x110u, palette, sizeof(palette));
+    dma_reset(snes->dma);
+    snes->dma->channel[0].aBank = 0x7eu;
+    snes->dma->channel[0].aAdr = 0x100u;
+    snes->dma->channel[0].bAdr = 0x0fu;
+    snes->dma->channel[0].mode = 2u;
+    snes->dma->channel[0].indirect = false;
+    snes->dma->channel[1].aBank = 0x7eu;
+    snes->dma->channel[1].aAdr = 0x110u;
+    snes->dma->channel[1].bAdr = 0x21u;
+    snes->dma->channel[1].mode = 3u;
+    snes->dma->channel[1].indirect = false;
+    snes->vIrqEnabled = false;
+    snes_writeReg(snes, 0x420cu, 0x03u);
+
+    /* Start with unrelated scroll latches and a half-written CGRAM word. */
+    ppu_write(snes->ppu, 0x10u, 0x41u);
+    ppu_write(snes->ppu, 0x21u, 0x28u);
+    ppu_write(snes->ppu, 0x22u, 0xadu);
+#if defined(SNESRECOMP_PLATFORM_HOOKS)
+    const uint32_t scroll_gen = g_sr_ppu_reg_gen;
+    const uint32_t palette_gen = g_sr_ppu_cgram_gen;
+#endif
+    int failed = check(api->run_ppu_scanout(runner, &request, &result) == SR_RESULT_OK,
+                       "scroll and palette HDMA scanout failed");
+    const Ppu *ppu = snes->ppu;
+    failed |= check(ppu->hScroll[1] == 0x3f3u && ppu->scrollPrev == 0xefu &&
+                    ppu->scrollPrev2 == 0xefu && ppu->cgramPointer == 0u &&
+                    !ppu->cgramSecondWrite && ppu->cgramBuffer == 0x5au &&
+                    ppu->cgram[255] == 0x635au,
+                    "paired HDMA latches, masks or palette wrap differed");
+#if defined(SNESRECOMP_PLATFORM_HOOKS)
+    failed |= check(g_sr_ppu_reg_gen == scroll_gen + 2u &&
+                    g_sr_ppu_cgram_gen == palette_gen + 2u,
+                    "paired HDMA change counters differed");
+#endif
     return failed;
 }
 
@@ -5048,8 +5219,17 @@ int main(void) {
                         !snes->dma->channel[2].hdmaActive,
                     "zero scanout request armed a hardware-disabled channel");
 
+#if defined(SNESRECOMP_PLATFORM_HOOKS)
+    failed |= test_headless_scanout(api, runner, snes, wram,
+        SR_EVENT_MASK_DMA | SR_EVENT_MASK_REGISTER_ACCESS | SR_EVENT_MASK_MEMORY_WRITE);
+    failed |= test_headless_scanout(api, runner, snes, wram, SR_EVENT_MASK_REGISTER_ACCESS);
+    failed |= test_headless_scanout(api, runner, snes, wram, SR_EVENT_MASK_MEMORY_WRITE);
+    failed |= test_headless_scanout(api, runner, snes, wram, SR_EVENT_MASK_ERROR);
+#endif
+
     sr_runner_set_cpu_state_provider(snes, NULL, NULL, NULL);
     sr_runner_set_execution_state_provider(snes, NULL, NULL);
+    failed |= test_hdma_scroll_and_palette_words(api, runner, snes, wram);
     sr_runner_bind_ppu_services(snes, false);
     snes_free(snes);
     memset(wram, 0, sizeof(wram));

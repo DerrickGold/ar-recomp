@@ -83,7 +83,7 @@
 
 extern Snes *g_snes;
 
-static uint32_t s_line_gen, s_cgram_gen;
+static uint32_t s_line_gen, s_window_gen, s_cgram_gen;
 static bool s_cgram_valid, s_pal_dirty;
 static uint16_t s_subscreen_fallback, s_subtract_color;
 static uint16_t s_bg2_backdrop;  // bit 15 marks an active backdrop override
@@ -353,21 +353,12 @@ static void ComposeBitmapLine(Ppu *ppu, int line, int row)
 
 #endif
 
-static void ScanoutLine(const Ppu *ppu, int line)
+// Line k differs, or may differ, from the line before: work out what it is drawn from and
+// record it, or find that it repeats after all. Kept out of ScanoutLine so that the line
+// nothing was written for, which is most of them, pays for none of this.
+static __attribute__((noinline)) void CaptureLine(const Ppu *ppu, LineTables *t, int k)
 {
-    // Beam line `line` draws screen row line-1 with sample_y = line; DS line 0 = row 16.
-    const int k = DsLine(line - 1);
-    if (k < 0) return;
-#ifdef ARDS_RASTER_COMPOSITE
-    if (k == 0) SelectFrameOutput(ppu);
-    if (s_output_back != kTiled) {
-        ComposeBitmapLine(g_snes->ppu, line, k);
-        return;
-    }
-#endif
-    LineTables *t = &s_tables[s_back];
-    // No carried register written since the last captured line: repeat it. Otherwise
-    // capture, and still repeat if the values came out the same (HDMA rewrites).
+    // Capture, and still repeat if the values came out the same (HDMA rewrites).
     if (k == 0) {
         s_regs_valid = true;
         t->changes = 0;
@@ -423,6 +414,34 @@ static void ScanoutLine(const Ppu *ppu, int line)
     } else {
         t->src[k] = t->src[k - 1];
     }
+    s_window_gen = g_sr_ppu_window_gen;
+}
+
+// -DARDS_SCANOUT_ITCM=1 links the per-line path into ITCM. It runs once a scanline; a port
+// with room there (it is about 1 KB) gets it at a cycle an instruction.
+#if defined(ARDS_SCANOUT_ITCM) && ARDS_SCANOUT_ITCM
+__attribute__((section(".itcm.ScanoutLine"), long_call))
+#endif
+static void ScanoutLine(const Ppu *ppu, int line)
+{
+    // Beam line `line` draws screen row line-1 with sample_y = line; DS line 0 = row 16.
+    const int k = DsLine(line - 1);
+    if (k < 0) return;
+#ifdef ARDS_RASTER_COMPOSITE
+    if (k == 0) SelectFrameOutput(ppu);
+    if (s_output_back != kTiled) {
+        ComposeBitmapLine(g_snes->ppu, line, k);
+        return;
+    }
+#endif
+    LineTables *t = &s_tables[s_back];
+    // Neither counter moved since the line before was looked at: no register a line is
+    // drawn from was written, bar the Mode 7 matrix, which is read below on every line.
+    // The line before stood for its source's registers, so this one repeats that source.
+    if (k != 0 && g_sr_ppu_reg_gen == s_line_gen && g_sr_ppu_window_gen == s_window_gen)
+        t->src[k] = t->src[k - 1];
+    else
+        CaptureLine(ppu, t, k);
     if (!s_obj_snapped) {
         const FrameRegs *r = &t->regs[t->src[k]];
         if (!PPU_forcedBlank(r) && (r->screenEnabled[0] & 0x10)) SnapObj(ppu, r);
@@ -587,7 +606,12 @@ static void PrepareMode7(const FrameRegs *r, bool full)
     volatile uint32_t *map = (volatile uint32_t *)((uint8_t *)BG_GFX + kMapM7);
     volatile uint32_t *tiles = (volatile uint32_t *)((uint8_t *)BG_GFX + kTilesM7);
     for (uint32_t chunk = 0; chunk < 2048; chunk++) {
-        if (!full && !((g_sr_ppu_vram_dirty[chunk >> 5] >> (chunk & 31)) & 1u)) continue;
+        if (!full) {
+            // A clean word is 32 clean chunks: most frames change none of the 2048.
+            const uint32_t dirty = g_sr_ppu_vram_dirty[chunk >> 5];
+            if (!(chunk & 31u) && dirty == 0u) { chunk += 31u; continue; }
+            if (!((dirty >> (chunk & 31u)) & 1u)) continue;
+        }
         const uint16_t *v = &vram[chunk * 8];
         for (int k = 0; k < 2; k++, v += 4) {
             map[chunk * 2 + k] = (uint32_t)(v[0] & 0xff) | (v[1] & 0xff) << 8 |

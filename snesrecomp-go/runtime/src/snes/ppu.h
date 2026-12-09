@@ -567,6 +567,46 @@ void ppu_runMarginLine(Ppu *, int);
 void ppu_latchCounters(Ppu *, uint16_t h_count, uint16_t v_count);
 uint8_t ppu_read(Ppu *, uint8_t);
 void ppu_write(Ppu *, uint8_t, uint8_t);
+#if SNESRECOMP_ROM_PAGING
+/* Complete HDMA writes with no observers between their constituent bytes. */
+void ppu_hdmaWriteCgram(Ppu *, uint8_t address, uint8_t low, uint8_t high);
+#endif
+/* ppu_write for the registers per-line HDMA rewrites most: the Mode 7 matrix
+ * ($211B-$2120) and the window positions ($2126-$2129). Each is a store, as
+ * in ppu_write, with no cache to invalidate; a window position also counts as
+ * a window change for a platform renderer. Returns false, having done
+ * nothing, for any other register. */
+#if defined(SNESRECOMP_PLATFORM_HOOKS)
+extern uint32_t g_sr_ppu_window_gen;
+#endif
+/* Two consecutive writes to $211B-$2120 with no observation between them.
+ * The second write overwrites the transient word and leaves the high byte
+ * in the shared latch for the next register write. */
+static inline void ppu_writeMode7Pair(Ppu *ppu, unsigned matrix, uint8_t low, uint8_t high) {
+    const uint16_t word = (uint16_t)((uint16_t)high << 8 | low);
+    ppu->m7matrix[matrix] = (int16_t)(matrix < 4u ? word : word & 0x1fffu);
+    ppu->m7prev = high;
+}
+
+static inline bool ppu_writeLineRegister(Ppu *ppu, uint8_t address, uint8_t value) {
+    const unsigned matrix = (unsigned)address - 0x1bu;
+    const unsigned window = (unsigned)address - 0x26u;
+    if (matrix < 6u) {
+        ppu_writeMode7Pair(ppu, matrix, ppu->m7prev, value);
+        return true;
+    }
+    if (window < 4u) {
+#if defined(SNESRECOMP_PLATFORM_HOOKS)
+        ++g_sr_ppu_window_gen;
+#endif
+        if (window == 0u) ppu->window1left = value;
+        else if (window == 1u) ppu->window1right = value;
+        else if (window == 2u) ppu->window2left = value;
+        else ppu->window2right = value;
+        return true;
+    }
+    return false;
+}
 void ppu_saveload(Ppu *, SaveLoadInfo *);
 void PpuBeginDrawing(Ppu *, uint8_t *, size_t, uint32_t);
 bool PpuBeginDrawingSized(Ppu *, uint8_t *, size_t, uint32_t, uint32_t);

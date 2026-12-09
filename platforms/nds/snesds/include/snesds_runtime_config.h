@@ -15,6 +15,12 @@
 #ifndef SNESRECOMP_DISPATCH_CACHE
 #define SNESRECOMP_DISPATCH_CACHE 256
 #endif
+/* Bank-zero bus entry points for every access the compiler can see is in bank
+ * zero: faster and smaller at once (runtime_config.h). A port raises this to 2
+ * for its runtime and shared compact objects, or sets 0 to compare. */
+#ifndef SNESRECOMP_FAST_BUS
+#define SNESRECOMP_FAST_BUS 1
+#endif
 #define SNESRECOMP_EDGE_DIGEST_BUFFER_BYTES 256
 #define SNESRECOMP_EXTERNAL_SPC_PC_HISTOGRAM 1
 

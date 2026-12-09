@@ -34,6 +34,45 @@ static void transfer_state(SaveLoadInfo *base, void *data, size_t size) {
     }                                                                        \
 } while (0)
 
+/* The line-register store is ppu_write for the Mode 7 matrix and the window
+ * positions, and declines every other register. HDMA takes it per byte, so it
+ * must leave what ppu_write leaves, including the shared write-twice latch. */
+static void test_line_register_matches_write(void) {
+    static const uint8_t values[] = {0x00, 0x01, 0x7f, 0x80, 0xe0, 0xff};
+    Ppu *fast = ppu_init();
+    Ppu *reference = ppu_init();
+    unsigned address, value, round;
+    ppu_reset(fast);
+    ppu_reset(reference);
+    for (round = 0; round < 3; ++round)
+        for (address = 0x1a; address <= 0x2a; ++address)
+            for (value = 0; value < sizeof(values); ++value) {
+                const uint8_t byte = (uint8_t)(values[value] + round * 0x35u + address);
+                const bool line = (address >= 0x1b && address <= 0x20) ||
+                                  (address >= 0x26 && address <= 0x29);
+                const bool handled = ppu_writeLineRegister(fast, (uint8_t)address, byte);
+                CHECK(handled == line);
+                if (!handled) ppu_write(fast, (uint8_t)address, byte);
+                ppu_write(reference, (uint8_t)address, byte);
+                CHECK(memcmp(fast->m7matrix, reference->m7matrix, sizeof(fast->m7matrix)) == 0);
+                CHECK(fast->m7prev == reference->m7prev);
+                CHECK(fast->window1left == reference->window1left &&
+                      fast->window1right == reference->window1right &&
+                      fast->window2left == reference->window2left &&
+                      fast->window2right == reference->window2right);
+                CHECK(fast->m7sel == reference->m7sel &&
+                      fast->windowsel == reference->windowsel &&
+                      fast->wbgobjlog == reference->wbgobjlog);
+            }
+    for (address = 0; address < 0x40; ++address) {
+        const bool line = (address >= 0x1b && address <= 0x20) ||
+                          (address >= 0x26 && address <= 0x29);
+        if (!line) CHECK(!ppu_writeLineRegister(fast, (uint8_t)address, 0x5au));
+    }
+    ppu_free(fast);
+    ppu_free(reference);
+}
+
 static void test_register_memory_ports(Ppu *ppu) {
     ppu_reset(ppu);
 
@@ -3115,6 +3154,7 @@ int main(int argc, char **argv) {
         test_clamped_background_view();
         test_native_background_view();
         test_background_guards();
+        test_line_register_matches_write();
         ppu_free(ppu);
     }
     if (failures != 0) {
