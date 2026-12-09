@@ -361,6 +361,24 @@ static void test_hirom_memory_routing(void) {
     cpu_write8(&cpu, 0x30u, 0x6010u, 0x7bu);
     check(cpu_read8(&cpu, 0xb0u, 0x6010u) == 0x7bu,
           "HiROM SRAM CPU helpers agree across bank mirrors");
+
+    /* A DSP-1 board: the chip owns $00-$1F:6000-7FFF, so the CPU helpers must
+     * hand those to the cart instead of their own save-RAM decoding. No chip is
+     * attached here, so its window reads zero. */
+    cart.chip = SR_CART_CHIP_DSP1;
+    memset(save_ram, 0, sizeof(save_ram));
+    cpu_write16(&cpu, 0x00u, 0x6000u, 0x1234u);
+    cpu_write8(&cpu, 0x9fu, 0x7fffu, 0x56u);
+    {
+        unsigned index, touched = 0u;
+        for (index = 0u; index < sizeof(save_ram); ++index) touched |= save_ram[index];
+        check(touched == 0u, "chip-window writes must not land in save RAM");
+    }
+    check(cpu_read16(&cpu, 0x00u, 0x7000u) == 0u && cpu_read8(&cpu, 0x80u, 0x6000u) == 0u,
+          "chip-window reads come from the cart device");
+    cpu_write8(&cpu, 0x30u, 0x6010u, 0x7bu);
+    check(cpu_read8(&cpu, 0xb0u, 0x6010u) == 0x7bu,
+          "save RAM keeps $20-$3F on a DSP-1 board");
     g_snes = NULL;
 }
 

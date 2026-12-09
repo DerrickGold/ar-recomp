@@ -208,6 +208,13 @@ if(BUILD_TESTING)
     add_test(NAME snesrecomp_runtime_cart
         COMMAND snesrecomp_runtime_cart_test)
 
+    add_executable(snesrecomp_runtime_dsp1_test
+        tests/dsp1_test.c tests/runner_event_stub.c)
+    target_link_libraries(snesrecomp_runtime_dsp1_test PRIVATE
+        snesrecomp_runtime)
+    add_test(NAME snesrecomp_runtime_dsp1
+        COMMAND snesrecomp_runtime_dsp1_test)
+
     add_executable(snesrecomp_runtime_rom_test tests/rom_test.c)
     target_link_libraries(snesrecomp_runtime_rom_test PRIVATE
         snesrecomp_runtime)
@@ -538,6 +545,7 @@ if(BUILD_TESTING)
         snesrecomp_runtime_audio_timing_test
         snesrecomp_runtime_snapshot_load_test
         snesrecomp_runtime_cart_test
+        snesrecomp_runtime_dsp1_test
         snesrecomp_runtime_rom_test
         snesrecomp_runtime_dma_test
         snesrecomp_runtime_snes_test

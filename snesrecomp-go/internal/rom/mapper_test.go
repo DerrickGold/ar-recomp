@@ -73,3 +73,16 @@ func TestUnsupportedMappingFailsClosed(t *testing.T) {
 		t.Fatal("coprocessor mapper accepted")
 	}
 }
+
+func TestChipBoardAdmission(t *testing.T) {
+	for _, c := range []struct {
+		kind byte
+		ok   bool
+	}{{0x02, true}, {0x03, true}, {0x05, true}, {0x06, false}, {0x15, false}, {0x35, false}, {0xf5, false}} {
+		image := hiROMFixture()
+		image[0xffd6] = c.kind
+		if err := image.ValidateMapping(); (err == nil) != c.ok {
+			t.Fatalf("type $%02X: accepted=%v, want %v (%v)", c.kind, err == nil, c.ok, err)
+		}
+	}
+}

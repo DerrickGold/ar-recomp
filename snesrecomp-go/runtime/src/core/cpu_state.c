@@ -76,6 +76,12 @@ static int sram_offset(uint8 bank, uint16 address) {
     return (int)(offset % (uint32)g_sram_size);
 }
 
+/* A cartridge coprocessor's ports sit where a plain board has save RAM. */
+static int chip_window(uint8 bank, uint16 address) {
+    return address >= 0x6000u && address < 0x8000u && g_snes != NULL &&
+           g_snes->cart != NULL && cart_chip_window(g_snes->cart, bank, address);
+}
+
 static void pace_hardware(uint16 address) {
     g_main_cpu_cycles_estimate += RTL_HARDWARE_ACCESS_CYCLE_ESTIMATE;
     if (address >= 0x2140u && address <= 0x217fu) {
@@ -95,6 +101,7 @@ uint8 cpu_read8(CpuState *cpu, uint8 bank, uint16 address) {
         pace_hardware(address);
         return ReadReg(address);
     }
+    if (chip_window(bank, address)) return cart_read(g_snes->cart, bank, address);
     save_offset = sram_offset(bank, address);
     if (save_offset >= 0) return g_sram[save_offset];
 #if SNESRECOMP_ROM_SHADOW || SNESRECOMP_ROM_PAGING
@@ -153,6 +160,10 @@ void cpu_write8(CpuState *cpu, uint8 bank, uint16 address, uint8 value) {
     if (hardware_register(bank, address)) {
         pace_hardware(address);
         WriteReg(address, value);
+        return;
+    }
+    if (chip_window(bank, address)) {
+        cart_write(g_snes->cart, bank, address, value);
         return;
     }
     save_offset = sram_offset(bank, address);

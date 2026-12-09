@@ -61,6 +61,8 @@ static int score_header(const uint8_t *header, SrRomReadFunc *read, void *user,
     candidate->info.declared_rom_size = decode_capacity(header[0x17]);
     candidate->info.ram_size = candidate->chips == 0u
         ? 0u : decode_capacity(header[0x18]);
+    candidate->info.dsp = candidate->coprocessor == 0u &&
+                          candidate->chips >= 3u && candidate->chips <= 5u;
     candidate->info.region = header[0x19];
     candidate->info.version = header[0x1b];
     candidate->complement = read_le16(header + 0x1c);

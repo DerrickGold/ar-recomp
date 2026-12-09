@@ -46,6 +46,8 @@ set(SNESRECOMP_RUNNER_SOURCES
     ${SNESRECOMP_RUNNER_ROOT}/src/snes/spc.c
     ${SNESRECOMP_RUNNER_ROOT}/src/snes/dsp.c
     ${SNESRECOMP_RUNNER_ROOT}/src/snes/dsp_accuracy_unit.cpp
+    ${SNESRECOMP_RUNNER_ROOT}/src/snes/dsp1_unit.cpp
+    ${SNESRECOMP_RUNNER_ROOT}/src/core/dsp1_rtl.c
     ${SNESRECOMP_RUNNER_ROOT}/src/snes/audio_shadow.c
     ${SNESRECOMP_RUNNER_ROOT}/src/snes/dsp_shadow.c
     ${SNESRECOMP_RUNNER_ROOT}/src/snes/msu1.c

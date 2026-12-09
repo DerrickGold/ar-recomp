@@ -667,6 +667,52 @@ compiles by itself. The build log reports the budget, every unit that must
 compile alone, the peak concurrency and estimate, and the archive-and-link
 time.
 
+## DSP-1 cartridges
+
+A HiROM cartridge whose header names a DSP-1 has the chip's two ports at
+`$00-$1F/$80-$9F:$6000-$7FFF` (bit 12 selects the status register). The chip is
+a NEC uPD77C25 running Nintendo's program. That program is the player's to
+supply, like the ROM; neither the image nor anything derived from it belongs in
+a repository or a shared build.
+
+The desktop runtime source list includes the DSP-1 module. When assembling a
+custom runtime source list, add `src/snes/dsp1_unit.cpp` and
+`src/core/dsp1_rtl.c` for games that call the DSP-1 adapter API. The base
+cartridge code calls an attached chip through its operations table.
+
+A game adapter gives the cartridge its chip after the ROM is loaded, in one of
+two ways:
+
+- `RtlAttachDsp1Firmware(image, size)` interprets the 8,192-byte image at run
+  time. It accepts either byte order.
+- `RtlAttachDsp1Program(&g_sr_dsp1_program, NULL, 0)` runs a C translation of
+  the image, made at build time beside the generated game code:
+
+  ```sh
+  v2regen dsp1 --firmware dsp1.bin --out gen/dsp1_program.c
+  ```
+
+  The cartridge then needs no firmware at run time. The translation is one C
+  function with a label per reachable instruction. It keeps the chip's state,
+  instruction order and handshake, and stops where the interpreter does: at a
+  jump-on-RQM that goes backward or to itself while RQM is set. It leaves out
+  flag bytes nothing can read before they are formed again. A snapshot taken
+  one way loads the other way.
+
+Either way every access to the data register runs the program to its next wait
+for the host, so the chip always answers before the CPU's next instruction.
+
+To check a translation, pass the image as well:
+`RtlAttachDsp1Program(&g_sr_dsp1_program, image, size)`. The interpreter then
+answers the cartridge and the translation runs beside it; after every access
+the whole chip state and the cycle count of the two are compared.
+`RtlDsp1Diverged()` reports a mismatch, which is also printed once, and
+`RtlDsp1CheckedAccesses()` how many accesses were compared. Run a game's replays
+this way before shipping a build that uses the translation alone.
+
+LoROM DSP-1 boards and the other uPD77C25 programs (DSP-2, DSP-3, DSP-4) are
+not mapped by the runtime.
+
 ## Per-game conventions
 
 Carry forward the source project's neutral conventions:

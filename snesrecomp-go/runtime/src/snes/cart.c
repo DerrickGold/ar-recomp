@@ -1,11 +1,13 @@
 #include "cart.h"
 #include "cart_map_internal.h"
+#include "dsp1.h"
 #include "runner_internal.h"
 #include "saveload.h"
 #if SNESRECOMP_ROM_SHADOW || SNESRECOMP_ROM_PAGING
 #include "snesrecomp/platform_hooks.h"
 #endif
 
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -34,18 +36,40 @@ Cart *cart_init(Snes *snes) {
     return cart;
 }
 
+static void report_missing_dsp1(void) {
+    static bool reported;
+    if (reported) return;
+    reported = true;
+    fprintf(stderr, "The cartridge needs DSP-1 firmware: none is attached, "
+                    "so the chip reads as zero\n");
+}
+
+static void detach_dsp1(Cart *cart) {
+    if (cart->dsp1 != NULL) cart->dsp1_ops->free(cart->dsp1);
+    cart->dsp1 = NULL;
+    cart->dsp1_ops = NULL;
+}
+
+void cart_set_chip(Cart *cart, SrCartChip chip) {
+    if (cart == NULL) return;
+    if (chip != SR_CART_CHIP_DSP1) detach_dsp1(cart);
+    cart->chip = (uint8_t)chip;
+}
+
 void cart_free(Cart *cart) {
     if (cart == NULL) {
         return;
     }
+    detach_dsp1(cart);
     free(cart->rom);
     free(cart->ram);
     free(cart);
 }
 
 void cart_reset(Cart *cart) {
-    /* Battery-backed SRAM and immutable ROM both survive console reset. */
-    (void)cart;
+    /* Battery-backed SRAM and immutable ROM both survive console reset. The
+     * coprocessor shares the console's reset line. */
+    if (cart != NULL && cart->dsp1 != NULL) cart->dsp1_ops->reset(cart->dsp1);
 }
 
 void cart_load(Cart *cart, int type, uint8_t *rom, int rom_size, int ram_size) {
@@ -70,6 +94,7 @@ void cart_load(Cart *cart, int type, uint8_t *rom, int rom_size, int ram_size) {
 
     free(cart->rom);
     free(cart->ram);
+    cart_set_chip(cart, SR_CART_CHIP_NONE);
     cart->type = (uint8_t)type;
     cart->rom = new_rom;
     cart->romSize = (uint32_t)rom_size;
@@ -86,6 +111,7 @@ bool cart_load_paged(Cart *cart, int type, int rom_size, int ram_size) {
     if (ram_size && !ram) return false;
     free(cart->rom);
     free(cart->ram);
+    cart_set_chip(cart, SR_CART_CHIP_NONE);
     cart->type = (uint8_t)type;
     cart->rom = NULL;
     cart->romSize = (uint32_t)rom_size;
@@ -98,6 +124,14 @@ bool cart_load_paged(Cart *cart, int type, int rom_size, int ram_size) {
 uint8_t cart_read(Cart *cart, uint8_t bank, uint16_t address) {
     if (cart == NULL) {
         return 0u;
+    }
+    /* Bit 12 of the address selects the chip's status register. */
+    if (cart_chip_window(cart, bank, address)) {
+        if (cart->dsp1 == NULL) {
+            report_missing_dsp1();
+            return 0u;
+        }
+        return cart->dsp1_ops->read(cart->dsp1, (address & 0x1000u) != 0u);
     }
     const SrCartAddress mapped = sr_cart_map_read_inline(
         (SrCartMapping)cart->type, bank, address, cart->romSize, cart->ramSize);
@@ -120,7 +154,15 @@ uint8_t cart_read(Cart *cart, uint8_t bank, uint16_t address) {
 }
 
 void cart_write(Cart *cart, uint8_t bank, uint16_t address, uint8_t value) {
-    if (cart == NULL || cart->ram == NULL) {
+    if (cart == NULL) {
+        return;
+    }
+    if (cart_chip_window(cart, bank, address)) {
+        if (cart->dsp1 == NULL) report_missing_dsp1();
+        else cart->dsp1_ops->write(cart->dsp1, (address & 0x1000u) != 0u, value);
+        return;
+    }
+    if (cart->ram == NULL) {
         return;
     }
     const SrCartAddress mapped = sr_cart_map_write_inline(
@@ -141,5 +183,7 @@ void cart_write(Cart *cart, uint8_t bank, uint16_t address, uint8_t value) {
 void cart_saveload(Cart *cart, SaveLoadInfo *info) {
     if (cart != NULL && info != NULL && info->func != NULL) {
         info->func(info, cart->ram, cart->ramSize);
+        /* Only a board with its chip attached adds to the stream. */
+        if (cart->dsp1 != NULL) cart->dsp1_ops->saveload(cart->dsp1, info);
     }
 }

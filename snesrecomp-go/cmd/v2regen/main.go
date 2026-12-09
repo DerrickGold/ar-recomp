@@ -64,6 +64,8 @@ func run(args []string) error {
 		return crossReference(args[1:])
 	case "disasm":
 		return disassemble(args[1:])
+	case "dsp1":
+		return translateDsp1(args[1:])
 	case "rom-info":
 		return inspectROM(args[1:])
 	case "spc-disasm":
@@ -120,6 +122,7 @@ Commands:
   materialize        Write an isolated reduced cfg/DB/C bundle after equivalence checks
   xref               Find decoded instruction references to an address (no-write)
   disasm             Disassemble ROM code with live M/X tracking (no-write)
+  dsp1               Translate a DSP-1 (uPD77C25) firmware image to C
   rom-info           Report cartridge identity, header, and vectors (no-write)
   spc-disasm         Disassemble an SPC700 payload or ROM upload block (no-write)
   apu-audit          Validate live BRR samples and CPU/APU port handshakes

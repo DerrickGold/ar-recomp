@@ -33,6 +33,20 @@ uint8 RomReadByte(uint32 address);
 uint32 RtlRomOffset(uint32 address);
 size_t RtlRomSize(void);
 bool RtlReadRom(uint32 offset, void *dest, size_t size);
+/* Gives a DSP-1 cartridge its coprocessor program: the player's 8192-byte
+ * firmware dump, in either byte order. Call after the ROM is loaded. Returns
+ * false when no cartridge is loaded, the board is not one the runtime maps, or
+ * the image does not run as a DSP-1. */
+bool RtlAttachDsp1Firmware(const uint8 *firmware, size_t firmware_byte_size);
+/* The same for a program translated ahead of time (v2regen dsp1): the cartridge
+ * then needs no firmware at run time. Passing the image it was translated from
+ * as well runs the interpreter beside it and compares the two on every access;
+ * RtlDsp1Diverged then says whether they ever disagreed. */
+struct SrDsp1Program;
+bool RtlAttachDsp1Program(const struct SrDsp1Program *program,
+                          const uint8 *check_firmware, size_t firmware_byte_size);
+bool RtlDsp1Diverged(void);
+uint64 RtlDsp1CheckedAccesses(void);
 #if SNESRECOMP_ROM_PAGING
 uint8 RtlReadRomByteAt(uint32 offset);
 bool RtlPatchRom(uint32 offset, const void *bytes, size_t size);

@@ -49,6 +49,12 @@ in the game adapter.
 
 ## 3. Wire the game adapter and external ROM
 
+For a DSP-1 cartridge, append `runtime-dsp1-sources.txt` to the base
+`runtime-sources.txt` when assembling the ARM9 core source list. Use the
+adapter to attach the firmware or translated program after ROM load.
+Both manifests list paths relative to the snesrecomp-go runtime. Ports
+with ordinary cartridges build the base manifest.
+
 - Register reset and interrupt dispatch and implement the frame yield or
   polling seam used by the recompiled mainline. Validate NMI/IRQ transitions
   and coroutines against the host reference.

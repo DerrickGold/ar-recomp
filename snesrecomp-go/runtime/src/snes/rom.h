@@ -31,6 +31,8 @@ typedef struct SrRomInfo {
     uint8_t version;
     bool pal;
     char title[22];
+    /* The header declares a DSP coprocessor board (type $03-$05). */
+    bool dsp;
 } SrRomInfo;
 
 typedef struct SrRomImage {

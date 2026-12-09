@@ -104,7 +104,10 @@ func (image Image) ValidateMapping() error {
 			if mode != 0x20 && mode != 0x21 {
 				return fmt.Errorf("unsupported cartridge map mode $%02X at header $%X", p[0x15], h.Offset)
 			}
-			if p[0x16] > 2 {
+			// $00-$02 are plain ROM boards. $03-$05 add a DSP coprocessor, which
+			// the runtime models as a cartridge device: generated code reaches it
+			// through ordinary bus reads and writes.
+			if p[0x16] > 5 {
 				return fmt.Errorf("unsupported cartridge extension type $%02X at header $%X", p[0x16], h.Offset)
 			}
 		}
