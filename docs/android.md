@@ -75,6 +75,19 @@ AR_ANDROID_TARGET=aarch64-linux-android.28 AR_GRADLE_ARGS=-ParMinSdk=28 \
 
 It has been tried on a 2020 Fire HD 8 (Android 9) and the Android 15 emulator.
 
+To test compact code generation with the US ROM at `ar.sfc`, regenerate
+before packaging so `make android` picks up the compact sources.
+
+```sh
+tools/regen.sh --compact-code --allow-stubs
+AR_ANDROID_TARGET=aarch64-linux-android.28 AR_GRADLE_ARGS=-ParMinSdk=28 \
+  make android ROM=ar.sfc
+```
+
+Use `tools/regen.sh --allow-stubs` to regenerate the baseline for a comparison.
+Both modes currently report unresolved traps for the broad US configuration.
+The `--allow-stubs` flag keeps those runtime guards and allows the preview build.
+
 ## Build on the phone: the Android Builder (experimental)
 
 The Android Builder is an app that runs the Builder and Workshop on the phone
