@@ -57,6 +57,7 @@ typedef enum {
 } RefreshMode;
 
 enum { kVsyncRefreshHzMax = 1000 };
+enum { kGpuFramesInFlightAuto = 0, kGpuFramesInFlightMax = 3 };
 
 /* The explicit CRT choices reuse RenderResolution with a one-value offset. */
 enum {
@@ -387,6 +388,7 @@ typedef struct Settings {
   int refresh_mode;         /* RefreshMode */
   int vsync_refresh_hz;     /* zero follows the display's automatic policy */
   int frame_limit_fps;      /* target FPS when refresh_mode == Limit */
+  int gpu_frames_in_flight; /* Auto or maximum pending GPU presents */
   int gpu_backend;          /* GpuBackend; read once at renderer creation */
   bool show_fps;            /* completed host presents, top-right overlay */
   int performance_overlay; /* 0 off, 1 summary, 2 detailed pipeline diagnostics */

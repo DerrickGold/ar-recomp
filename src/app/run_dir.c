@@ -164,5 +164,6 @@ void RunDirRebaseEnvOutputs(void) {
   RebaseBareOutput("AR_FRAME_STREAM_TRACE");
   RebaseBareOutput("AR_FRAME_PACING_TRACE");
   RebaseBareOutput("AR_FRAME_SYNC_TRACE");
+  RebaseBareOutput("AR_INPUT_LATENCY_TRACE");
   RebaseBareOutput("AR_GPU_PREPARE_TRACE");
 }

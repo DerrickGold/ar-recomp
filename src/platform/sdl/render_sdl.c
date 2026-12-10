@@ -831,43 +831,35 @@ static bool WaitForActiveWindowSurface(void) {
   return true;
 }
 
-static bool PresentWindow(ArSdlRenderBackend *backend) {
-  const bool trace = backend->present_trace_enabled;
-  if (trace) backend->present_trace = (ArSdlPresentTrace){0};
-  const uint64_t started = trace ? SDL_GetTicksNS() : 0;
-  ConfigureMetalDrawables(backend);
-  if (SDL_GetRenderTarget(backend->renderer) != backend->output_target)
-    return SDL_SetError("ordered GPU present requires the default output target");
-  /* RenderPresent itself does not propagate its internal flush failure. */
-  if (!SDL_FlushRenderer(backend->renderer)) return false;
-  if (!SDL_RenderPresent(backend->renderer)) return false;
-  const uint64_t flushed = trace ? SDL_GetTicksNS() : started;
-  if (trace) backend->present_trace.flush_ns = flushed - started;
-  SDL_GPUTexture *source = SDL_GetPointerProperty(SDL_GetTextureProperties(backend->output_target),
-      SDL_PROP_TEXTURE_GPU_TEXTURE_POINTER, NULL);
-  if (!source) return SDL_SetError("ordered GPU output target has no native texture");
-  SDL_GPUCommandBuffer *commands = SDL_AcquireGPUCommandBuffer(backend->gpu_device);
-  if (!commands) return false;
-  const uint64_t command_acquired = trace ? SDL_GetTicksNS() : 0;
-  if (trace) backend->present_trace.command_ns = command_acquired - flushed;
-  SDL_GPUTexture *swapchain = NULL;
-  Uint32 width = 0, height = 0;
-  if (!WaitForActiveWindowSurface() ||
-      !SDL_WaitAndAcquireGPUSwapchainTexture(commands, backend->output_window,
-          &swapchain, &width, &height)) {
-    SDL_CancelGPUCommandBuffer(commands);
-    return false;
+static void ReleasePresentFences(ArSdlRenderBackend *backend) {
+  for (unsigned i = 0; i < SDL_arraysize(backend->present_fences); ++i) {
+    if (!backend->present_fences[i]) continue;
+    SDL_ReleaseGPUFence(backend->gpu_device, backend->present_fences[i]);
+    backend->present_fences[i] = NULL;
   }
-  const uint64_t acquired = trace ? SDL_GetTicksNS() : 0;
-  if (trace) {
-    backend->present_trace.acquire_ns = acquired - flushed;
-    backend->present_trace.swapchain_ns = acquired - command_acquired;
-  }
-  /* A hidden/minimized window can acquire successfully without an image.
-   * Still submit: SDL's Vulkan backend uses this swapchain-requesting buffer
-   * to retire preceding offscreen work and recycle its resources. Cancelling
-   * it indefinitely leaves completed work retained and forces buffer growth.
-   * This adds neither a blit nor a fence/readback wait when no image exists. */
+  backend->next_present_fence = 0;
+}
+
+static bool SubmitWindowCommands(ArSdlRenderBackend *backend,
+    SDL_GPUCommandBuffer *commands, bool has_drawable) {
+  if (!backend->poll_present_fences || !has_drawable)
+    return SDL_SubmitGPUCommandBuffer(commands);
+  SDL_GPUFence *fence = SDL_SubmitGPUCommandBufferAndAcquireFence(commands);
+  if (!fence) return false;
+  SDL_GPUFence **slot = &backend->present_fences[backend->next_present_fence];
+  if (*slot) SDL_ReleaseGPUFence(backend->gpu_device, *slot);
+  *slot = fence;
+  const unsigned limit = backend->frames_in_flight_applied
+      ? backend->applied_frames_in_flight : 2;
+  backend->next_present_fence = (backend->next_present_fence + 1) % limit;
+  return true;
+}
+
+static void BlitWindowImage(ArSdlRenderBackend *backend, ArSdlWindowImage image,
+                            SDL_GPUTexture *source) {
+  SDL_GPUCommandBuffer *commands = image.commands;
+  SDL_GPUTexture *swapchain = image.texture;
+  const Uint32 width = image.width, height = image.height;
   SDL_GPUTexture *overlay = backend->window_overlay_drawn && backend->window_overlay
       ? SDL_GetPointerProperty(SDL_GetTextureProperties(backend->window_overlay),
                                SDL_PROP_TEXTURE_GPU_TEXTURE_POINTER, NULL) : NULL;
@@ -881,7 +873,7 @@ static bool PresentWindow(ArSdlRenderBackend *backend) {
       .load_op = SDL_GPU_LOADOP_DONT_CARE, .filter = SDL_GPU_FILTER_LINEAR,
     };
     SDL_BlitGPUTexture(commands, &overlay_blit);
-  } else if (swapchain) {
+  } else if (swapchain && source) {
     /* A portrait split stacks the game over the chrome strip; together they
      * cover the whole swapchain image. */
     SDL_GPUTexture *chrome = backend->chrome_target ? SDL_GetPointerProperty(
@@ -907,11 +899,64 @@ static bool PresentWindow(ArSdlRenderBackend *backend) {
       };
       SDL_BlitGPUTexture(commands, &chrome_blit);
     }
+  } else if (swapchain) {
+    const SDL_GPUColorTargetInfo clear_target = {
+      .texture = swapchain, .clear_color = {0, 0, 0, 1},
+      .load_op = SDL_GPU_LOADOP_CLEAR, .store_op = SDL_GPU_STOREOP_STORE,
+    };
+    SDL_GPURenderPass *pass = SDL_BeginGPURenderPass(commands, &clear_target, 1, NULL);
+    if (pass) SDL_EndGPURenderPass(pass);
   }
-  /* Submission consumes the command buffer even on failure. Keep acquisition,
-   * blit recording and terminal submission inside this owner-thread call. */
+}
+
+static SDL_GPUTexture *WindowSourceTexture(ArSdlRenderBackend *backend) {
+  if (!backend->output_target) return NULL;
+  return SDL_GetPointerProperty(SDL_GetTextureProperties(backend->output_target),
+      SDL_PROP_TEXTURE_GPU_TEXTURE_POINTER, NULL);
+}
+
+static bool PresentWindow(ArSdlRenderBackend *backend) {
+  const bool trace = backend->present_trace_enabled;
+  if (trace) backend->present_trace = (ArSdlPresentTrace){0};
+  const uint64_t started = trace ? SDL_GetTicksNS() : 0;
+  ConfigureMetalDrawables(backend);
+  if (SDL_GetRenderTarget(backend->renderer) != backend->output_target)
+    return SDL_SetError("ordered GPU present requires the default output target");
+  /* RenderPresent itself does not propagate its internal flush failure. */
+  if (!SDL_FlushRenderer(backend->renderer)) return false;
+  if (!SDL_RenderPresent(backend->renderer)) return false;
+  const uint64_t flushed = trace ? SDL_GetTicksNS() : 0;
+  if (trace) backend->present_trace.flush_ns = flushed - started;
+  SDL_GPUTexture *source = WindowSourceTexture(backend);
+  if (!source) return SDL_SetError("ordered GPU output target has no native texture");
+  ArSdlWindowImage image = backend->pending_window_image;
+  backend->pending_window_image = (ArSdlWindowImage){0};
+  if (!image.commands) {
+    image.commands = SDL_AcquireGPUCommandBuffer(backend->gpu_device);
+    if (!image.commands) return false;
+    const uint64_t command_acquired = trace ? SDL_GetTicksNS() : 0;
+    if (!WaitForActiveWindowSurface() ||
+        !SDL_WaitAndAcquireGPUSwapchainTexture(image.commands, backend->output_window,
+            &image.texture, &image.width, &image.height)) {
+      SDL_CancelGPUCommandBuffer(image.commands);
+      return false;
+    }
+    if (trace) {
+      image.command_ns = command_acquired - flushed;
+      image.swapchain_ns = SDL_GetTicksNS() - command_acquired;
+    }
+  }
+  const uint64_t acquired = trace ? SDL_GetTicksNS() : 0;
+  if (trace) {
+    backend->present_trace.command_ns = image.command_ns;
+    backend->present_trace.swapchain_ns = image.swapchain_ns;
+    backend->present_trace.acquire_ns = image.command_ns + image.swapchain_ns;
+  }
+  /* Even without a drawable, submission retires the preceding offscreen work
+   * in SDL's Vulkan backend. A successful acquire must always be submitted. */
+  BlitWindowImage(backend, image, source);
   const uint64_t encoded = trace ? SDL_GetTicksNS() : 0;
-  const bool submitted = SDL_SubmitGPUCommandBuffer(commands);
+  const bool submitted = SubmitWindowCommands(backend, image.commands, image.texture != NULL);
   if (trace) {
     const uint64_t completed = SDL_GetTicksNS();
     backend->present_trace.submit_ns = completed - acquired;
@@ -969,6 +1014,70 @@ ArSdlPresentTrace ArSdlRenderBackend_LastPresentTrace(const ArRenderDevice *devi
   if (!device || device->ops != &kSdlRenderOps || !device->context)
     return (ArSdlPresentTrace){0};
   return ((const ArSdlRenderBackend *)device->context)->present_trace;
+}
+
+void ArSdlRenderBackend_EnablePresentFencePolling(const ArRenderDevice *device, bool enabled) {
+  if (!device || device->ops != &kSdlRenderOps || !device->context) return;
+  ArSdlRenderBackend *backend = device->context;
+  enabled = enabled && backend->output_window;
+  if (backend->poll_present_fences == enabled) return;
+  if (!enabled) ReleasePresentFences(backend);
+  backend->poll_present_fences = enabled;
+}
+
+bool ArSdlRenderBackend_PresentFenceReady(const ArRenderDevice *device) {
+  if (!device || device->ops != &kSdlRenderOps || !device->context) return true;
+  const ArSdlRenderBackend *backend = device->context;
+  SDL_GPUFence *fence = backend->present_fences[backend->next_present_fence];
+  return !fence || SDL_QueryGPUFence(backend->gpu_device, fence);
+}
+
+bool ArSdlRenderBackend_SupportsNonblockingAcquire(const ArRenderDevice *device) {
+  if (!device || device->ops != &kSdlRenderOps || !device->context) return false;
+  const ArSdlRenderBackend *backend = device->context;
+  return backend->output_window && SDL_GetBooleanProperty(
+      SDL_GetWindowProperties(backend->output_window),
+      "actraiser.vulkan.nonblocking_acquire.v1", false);
+}
+
+bool ArSdlRenderBackend_TryAcquireWindowImage(const ArRenderDevice *device, bool *ready) {
+  *ready = false;
+  if (!ArSdlRenderBackend_SupportsNonblockingAcquire(device))
+    return SDL_SetError("true nonblocking Vulkan acquire is unavailable");
+  ArSdlRenderBackend *backend = device->context;
+  SDL_assert(!backend->pending_window_image.commands);
+  const bool trace = backend->present_trace_enabled;
+  const uint64_t start = trace ? SDL_GetTicksNS() : 0;
+  ArSdlWindowImage image = {.commands = SDL_AcquireGPUCommandBuffer(backend->gpu_device)};
+  if (!image.commands) return false;
+  const uint64_t command_acquired = trace ? SDL_GetTicksNS() : 0;
+  const bool acquired = SDL_AcquireGPUSwapchainTexture(image.commands, backend->output_window,
+      &image.texture, &image.width, &image.height);
+  if (!acquired || !image.texture) {
+    /* No image or offscreen work has been recorded on this buffer. */
+    return SDL_CancelGPUCommandBuffer(image.commands) && acquired;
+  }
+  if (trace) {
+    image.command_ns = command_acquired - start;
+    image.swapchain_ns = SDL_GetTicksNS() - command_acquired;
+  }
+  backend->pending_window_image = image;
+  *ready = true;
+  return true;
+}
+
+bool ArSdlRenderBackend_FinishUnusedWindowImage(const ArRenderDevice *device) {
+  if (!device || device->ops != &kSdlRenderOps || !device->context) return false;
+  ArSdlRenderBackend *backend = device->context;
+  const ArSdlWindowImage image = backend->pending_window_image;
+  if (!image.commands) return false;
+  backend->pending_window_image = (ArSdlWindowImage){0};
+  /* SDL requires submission once it has handed out an image. Use the retained
+   * output if the ordinary draw bailed out before consuming the image. */
+  BlitWindowImage(backend, image, WindowSourceTexture(backend));
+  if (!SubmitWindowCommands(backend, image.commands, true))
+    SDL_LogError(SDL_LOG_CATEGORY_RENDER, "Couldn't retire a reserved Vulkan image: %s", SDL_GetError());
+  return true;
 }
 
 SDL_Renderer *ArSdlRenderBackend_Renderer(const ArRenderDevice *device) {
@@ -1469,6 +1578,7 @@ void ArSdlRenderBackend_Destroy(ArRenderDevice *device) {
   (void)FlushExternal(backend);
   backend->external_flush = NULL;
   backend->external_userdata = NULL;
+  (void)ArSdlRenderBackend_FinishUnusedWindowImage(device);
   SDL_Renderer *renderer = backend->renderer;
   const bool owns_renderer = backend->owns_renderer;
   const bool owns_context = backend->owns_context;
@@ -1478,6 +1588,7 @@ void ArSdlRenderBackend_Destroy(ArRenderDevice *device) {
   if (backend->chrome_target) SDL_DestroyTexture(backend->chrome_target);
   if (backend->window_overlay) SDL_DestroyTexture(backend->window_overlay);
   if (backend->scene_resolve) SDL_DestroyGPURenderState(backend->scene_resolve);
+  ReleasePresentFences(backend);
   ReleaseRegionStaging(backend);
   ArSdlSmaa_Reset(backend);
   /* No more draw states may be used after backend teardown. */
@@ -1516,6 +1627,7 @@ bool ArSdlRenderBackend_SetVSync(ArRenderDevice *device, int requested,
     const bool applied = SDL_SetGPUSwapchainParameters(backend->gpu_device, backend->output_window,
         SDL_GPU_SWAPCHAINCOMPOSITION_SDR, mode);
     if (applied) {
+      ReleasePresentFences(backend);
       backend->output_present_mode = mode;
       ConfigureMetalDrawables(backend);
     }
@@ -1547,6 +1659,7 @@ bool ArSdlRenderBackend_SetAllowedFramesInFlight(ArRenderDevice *device,
     return true;
   if (!SDL_SetGPUAllowedFramesInFlight(backend->gpu_device, requested))
     return false;
+  ReleasePresentFences(backend);
   backend->applied_frames_in_flight = requested;
   backend->frames_in_flight_applied = true;
   if (changed) *changed = true;

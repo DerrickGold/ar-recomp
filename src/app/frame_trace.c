@@ -20,6 +20,15 @@ struct FrameTrace {
 
 /* The host owns trace creation and shutdown. One live schema per filename. */
 static FrameTrace *s_open_traces;
+static FrameTrace *s_input_latency;
+
+void FrameTrace_SetInputLatency(FrameTrace *trace) {
+  s_input_latency = trace;
+}
+
+FrameTrace *FrameTrace_InputLatency(void) {
+  return s_input_latency;
+}
 
 typedef struct TracePublication {
   char *partial;
@@ -81,6 +90,22 @@ static void WriteGpuPrepare(FILE *file, const void *data, size_t size) {
           r->mask, r->ok);
 }
 
+static void WriteInputLatency(FILE *file, const void *data, size_t size) {
+  (void)size;
+  const FrameInputLatencyRow *r = data;
+  static const char *const kinds[] = {
+    [kFrameInputLatency_Keyboard] = "keyboard",
+    [kFrameInputLatency_Gamepad] = "gamepad",
+    [kFrameInputLatency_Touch] = "touch",
+    [kFrameInputLatency_Tick] = "tick",
+    [kFrameInputLatency_SynchronousPresent] = "sync",
+    [kFrameInputLatency_StreamPresent] = "stream",
+  };
+  fprintf(file, "%s,%" PRIu64 ",%" PRIu64 ",%d,%u,%u,%d,%u,%u\n",
+          kinds[r->kind], r->time_ns, r->event_ns, r->tick, r->inputs,
+          r->changed, r->interpolation, r->map_group, r->map_number);
+}
+
 static const struct {
   const char *header;
   DiagnosticWrite write;
@@ -107,6 +132,10 @@ static const struct {
   [kFrameTrace_GpuPrepare] = {
     "job,queued_ns,started_ns,submitted_ns,join_ns,joined_ns,mask,ok\n",
     WriteGpuPrepare, sizeof(FrameGpuPrepareTraceRow),
+  },
+  [kFrameTrace_InputLatency] = {
+    "kind,time_ns,event_ns,tick,inputs,changed,interpolation,map_group,map_number\n",
+    WriteInputLatency, sizeof(FrameInputLatencyRow),
   },
 };
 

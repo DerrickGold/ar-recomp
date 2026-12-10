@@ -637,6 +637,9 @@ if(BUILD_TESTING)
         add_test(NAME actraiser_frame_pacing_tool
             COMMAND ${Python3_EXECUTABLE}
                 ${CMAKE_SOURCE_DIR}/tests/frame_pacing_tool_test.py)
+        add_test(NAME actraiser_input_latency_tool
+            COMMAND ${Python3_EXECUTABLE}
+                ${CMAKE_SOURCE_DIR}/tests/input_latency_tool_test.py)
         add_test(NAME actraiser_metal_presentation_tool
             COMMAND ${Python3_EXECUTABLE}
                 ${CMAKE_SOURCE_DIR}/tests/metal_presentation_tool_test.py)

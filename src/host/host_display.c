@@ -11,6 +11,7 @@
  * its zero-tick capture restores the image without seeding temporal history. */
 #include "host_display.h"
 #include "app/runtime_log.h"
+#include "app/frame_trace.h"
 #include "action/action_voxel.h"
 #include "action/present_action_effects.h"
 #include "dev/dev_automation.h"
@@ -74,6 +75,7 @@ enum {
 typedef struct RetainedPresentFrame {
   FrameSlot slot;
   bool valid;
+  bool streamed;
 } RetainedPresentFrame;
 
 static RetainedPresentFrame s_retained_frame;
@@ -102,6 +104,7 @@ static HostDisplayPresentTrace s_present_trace;
 static HostDisplayYieldTrace s_yield_trace;
 static HostFrameRefreshClock s_refresh_clock;
 static HostDisplayPacingOptions CurrentPacingOptions(void);
+static uint64_t PresentIntervalNs(HostDisplayPresentMode mode);
 
 static bool FixedRefreshTimeline(void) {
   static int enabled = -1;
@@ -173,13 +176,14 @@ bool HostDisplay_CanPresentDuringProduction(void) {
       !RenderComparison_RequiresAuthenticFrame();
 }
 
-static void RetainFrame(const FrameSlot *slot) {
+static void RetainFrame(const FrameSlot *slot, bool streamed) {
   ActionVoxel_Retain(slot->diorama_voxel);
   ActionVoxel_Release(s_retained_frame.slot.diorama_voxel);
   DioramaTerrainSource_Retain(slot->diorama_terrain);
   DioramaTerrainSource_Release(s_retained_frame.slot.diorama_terrain);
   s_retained_frame.slot = *slot;
   s_retained_frame.valid = true;
+  s_retained_frame.streamed = streamed;
   s_retained_upload_complete = false;
   if (HostFrameProducer_Enabled() &&
       HostFramePacket_Supports(slot) && !RenderComparison_RequiresAuthenticFrame()) {
@@ -299,6 +303,22 @@ static HostDisplayPacingOptions CurrentPacingOptions(void) {
   };
 }
 
+uint64_t HostDisplay_NativePlayoutIntervalNs(void) {
+  const HostDisplayPacingOptions options = CurrentPacingOptions();
+  if (options.refresh_mode == kRefreshMode_Limit && s_producer_pacing && !options.vsync_active)
+    return HostDisplayPacing_FrameLimitIntervalNs(options);
+  if (options.refresh_mode != kRefreshMode_Vsync || !options.vsync_active ||
+      options.vsync_software_fallback || options.compositor_managed || !FixedRefreshTimeline())
+    return 0;
+  return s_refresh_clock.nominal_ns;
+}
+
+uint64_t HostDisplay_VsyncDrawTimeNs(uint64_t lead_ns) {
+  if (g_settings.refresh_mode != kRefreshMode_Vsync || !HostDisplay_NativePlayoutIntervalNs())
+    return 0;
+  return HostFrameRefreshClock_DrawTime(s_refresh_clock, lead_ns);
+}
+
 /* Advance an absolute deadline so scheduler oversleep is absorbed by the
  * following interval instead of permanently lowering the achieved rate. */
 static void ThrottlePresent(uint64_t interval_ns) {
@@ -365,7 +385,8 @@ void HostDisplay_LoadingCompleted(void) {
   s_first_gameplay_start_ns = 0;
 }
 
-bool HostDisplay_PresentCompositedFrame(HostDisplayPresentMode mode) {
+static bool PresentCompositedFrame(HostDisplayPresentMode mode,
+    const FrameSlot *source, bool streamed, bool interpolation) {
   if (mode == kHostDisplayPresent_Loading && PerformanceMetrics_Enabled()) {
     PerformanceContext context = {
       .scene = kPerformanceScene_Loading, .host_mode = 4,
@@ -390,6 +411,15 @@ bool HostDisplay_PresentCompositedFrame(HostDisplayPresentMode mode) {
   s_present_failure_reported = false;
 
   const uint64_t completed_at_ns = SDL_GetTicksNS();
+  FrameTrace *input_trace = source ? FrameTrace_InputLatency() : NULL;
+  if (input_trace) {
+    const FrameInputLatencyRow row = {
+      .kind = streamed ? kFrameInputLatency_StreamPresent : kFrameInputLatency_SynchronousPresent,
+      .time_ns = completed_at_ns, .tick = source->source_tick, .interpolation = interpolation,
+      .map_group = source->diorama_map_group, .map_number = source->diorama_map_number,
+    };
+    FrameTrace_Record(input_trace, &row, sizeof(row));
+  }
   if (resumed_gameplay) {
     s_first_gameplay_after_loading = false;
     const uint64_t started = s_first_gameplay_start_ns ? s_first_gameplay_start_ns : swap_start_ns;
@@ -445,6 +475,10 @@ bool HostDisplay_PresentCompositedFrame(HostDisplayPresentMode mode) {
   }
   HostDisplayPacing_RecordPresent(&s_fps_counter, completed_at_ns);
   return true;
+}
+
+bool HostDisplay_PresentCompositedFrame(HostDisplayPresentMode mode) {
+  return PresentCompositedFrame(mode, NULL, false, false);
 }
 
 void HostDisplay_SetWidescreenRuntimeAllowed(bool allowed) {
@@ -874,8 +908,10 @@ static void SetRenderVsync(int requested) {
   HostDisplayStatus_SetVsyncActive(active);
 }
 
-static void SetAllowedFramesInFlight(uint32_t requested) {
+static void ApplyFramesInFlight(RefreshMode mode) {
   if (!ArRenderDevice_IsReady(&g_render_device)) return;
+  const uint32_t requested = HostDisplayPacing_AllowedFramesInFlight(
+      mode, g_settings.gpu_frames_in_flight);
   bool changed = false;
   if (!ArSdlRenderBackend_SetAllowedFramesInFlight(
           &g_render_device, requested, &changed)) {
@@ -899,14 +935,12 @@ void HostDisplay_ApplyRefreshVsync(void) {
     UpdateDesktopVsyncModes(SDL_GetDisplayForWindow(g_window), true);
 #endif
   SetRenderVsync(mode == kRefreshMode_Vsync ? 1 : 0);
-  SetAllowedFramesInFlight(
-      HostDisplayPacing_AllowedFramesInFlight(mode));
+  ApplyFramesInFlight(mode);
 }
 
 void HostDisplay_DisableVsync(void) {
   SetRenderVsync(0);
-  SetAllowedFramesInFlight(
-      HostDisplayPacing_AllowedFramesInFlight(kRefreshMode_Unlimited));
+  ApplyFramesInFlight(kRefreshMode_Unlimited);
 }
 
 void HostDisplay_ResetVsyncPacing(void) {
@@ -1049,7 +1083,7 @@ bool HostDisplay_SubmitFrame(HostDisplayPresentMode mode, float alpha,
   PerformanceMetrics_End(pipeline);
 
   if (game_tick || camera_reseed) {
-    RetainFrame(&slot);
+    RetainFrame(&slot, false);
   }
   pipeline = PerformanceMetrics_Begin(kPerformance_Presentation);
   PresentFrame(&slot,
@@ -1061,8 +1095,10 @@ bool HostDisplay_SubmitFrame(HostDisplayPresentMode mode, float alpha,
 
   const uint64_t vsync_start_ms =
       performance_enabled ? SDL_GetTicks() : 0;
-  const bool presented = HostDisplay_PresentCompositedFrame(
-      camera_reseed ? kHostDisplayPresent_GameTick : mode);
+  const bool presented = PresentCompositedFrame(
+      camera_reseed ? kHostDisplayPresent_GameTick : mode,
+      game_tick || camera_reseed ? &slot : NULL, false,
+      game_tick && slot.diorama_active && slot.interp_setting_enabled && alpha >= 0.0f);
   if (presented && game_tick) s_tick_present_count++;
   if (presented && camera_reseed) s_represent_count++;
   if (presented && performance_enabled)
@@ -1078,7 +1114,7 @@ static bool StagePreparedFrame(const FrameSlot *slot) {
   const uint64_t start = trace_staging ? SDL_GetTicksNS() : 0;
   PresentUpload(slot);
   const uint64_t uploaded = trace_staging ? SDL_GetTicksNS() : 0;
-  RetainFrame(slot);
+  RetainFrame(slot, true);
   const uint64_t retained = trace_staging ? SDL_GetTicksNS() : 0;
   PresentActionEffects_PrepareSourcePackets(&s_retained_frame.slot, slot);
   if (trace_staging && slot->diorama_voxel_mode && slot->diorama_active)
@@ -1194,7 +1230,8 @@ bool HostDisplay_TryRepresentFrame(float alpha,
   const uint64_t vsync_start_ms =
       performance_enabled ? SDL_GetTicks() : 0;
   const uint64_t swap_start = s_present_trace_enabled ? SDL_GetTicksNS() : 0;
-  const bool completed = HostDisplay_PresentCompositedFrame(kHostDisplayPresent_GameTick);
+  const bool completed = PresentCompositedFrame(kHostDisplayPresent_GameTick,
+      &s_retained_frame.slot, s_retained_frame.streamed, use_interpolation);
   if (s_present_trace_enabled) {
     s_present_trace.swap_ns = SDL_GetTicksNS() - swap_start;
     const ArSdlPresentTrace backend = ArSdlRenderBackend_LastPresentTrace(&g_render_device);
@@ -1246,6 +1283,10 @@ PresentCadenceMetrics PresentCadence_GetMetrics(void) {
 }
 
 void HostDisplay_ApplySetting(const SettingDesc *desc) {
+  if (desc->field == &g_settings.gpu_frames_in_flight) {
+    ApplyFramesInFlight((RefreshMode)g_settings.refresh_mode);
+    return;
+  }
   if (desc->field == &g_settings.window_mode && g_window) {
     HostDisplay_ApplyWindowMode();
     HostDisplay_UpdateProperties();

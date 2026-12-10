@@ -69,11 +69,16 @@ static void TestOnlyExplicitLimitOwnsFrameLimitInterval(void) {
 }
 
 static void TestAllowedFramesInFlightPolicy(void) {
-  CHECK(HostDisplayPacing_AllowedFramesInFlight(kRefreshMode_Vsync) == 1);
-  CHECK(HostDisplayPacing_AllowedFramesInFlight(kRefreshMode_Uncapped) == 2);
-  CHECK(HostDisplayPacing_AllowedFramesInFlight(kRefreshMode_Limit) == 2);
-  CHECK(HostDisplayPacing_AllowedFramesInFlight(kRefreshMode_Unlimited) == 2);
-  CHECK(HostDisplayPacing_AllowedFramesInFlight(kRefreshMode_Count) == 1);
+  CHECK(HostDisplayPacing_AllowedFramesInFlight(kRefreshMode_Vsync, kGpuFramesInFlightAuto) == 1);
+  CHECK(HostDisplayPacing_AllowedFramesInFlight(kRefreshMode_Uncapped, kGpuFramesInFlightAuto) == 2);
+  CHECK(HostDisplayPacing_AllowedFramesInFlight(kRefreshMode_Limit, kGpuFramesInFlightAuto) == 2);
+  CHECK(HostDisplayPacing_AllowedFramesInFlight(kRefreshMode_Unlimited, kGpuFramesInFlightAuto) == 2);
+  CHECK(HostDisplayPacing_AllowedFramesInFlight(kRefreshMode_Count, kGpuFramesInFlightAuto) == 1);
+  CHECK(HostDisplayPacing_AllowedFramesInFlight(kRefreshMode_Unlimited, 1) == 1);
+  CHECK(HostDisplayPacing_AllowedFramesInFlight(kRefreshMode_Vsync, 2) == 2);
+  CHECK(HostDisplayPacing_AllowedFramesInFlight(kRefreshMode_Limit, 3) == 3);
+  CHECK(HostDisplayPacing_AllowedFramesInFlight(kRefreshMode_Vsync, -1) == 1);
+  CHECK(HostDisplayPacing_AllowedFramesInFlight(kRefreshMode_Uncapped, 4) == 2);
 }
 
 static void TestUiAndPausedIntervals(void) {

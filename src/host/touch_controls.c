@@ -46,10 +46,14 @@ typedef struct Layout {
 
 static Finger s_fingers[kTouchMaxFingers];
 static uint32_t s_held;        /* bit per kTouchButtonCount entry */
+static unsigned s_button_generation;
 static bool s_touch_seen;
 static bool s_external_gamepad;
 static SDL_Gamepad *s_gamepad;
 static SDL_JoystickID s_gamepad_id;
+static struct TouchButtonTime {
+  Uint64 source_ns, published_ns;
+} s_button_times[SDL_GAMEPAD_BUTTON_COUNT][2];
 static ArRenderExtentI s_output;
 static Uint64 s_last_touch_ms;
 static bool s_physical_input;   /* hides the overlay until the next touch */
@@ -69,6 +73,7 @@ static bool ControlsEnabled(void) {
 
 static void DisconnectGamepad(void) {
   memset(s_fingers, 0, sizeof s_fingers);
+  memset(s_button_times, 0, sizeof s_button_times);
   s_held = 0;
   if (s_gamepad) SDL_CloseGamepad(s_gamepad);
   if (s_gamepad_id) SDL_DetachVirtualJoystick(s_gamepad_id);
@@ -137,8 +142,20 @@ bool TouchControls_IsButtonEvent(const SDL_Event *event) {
       event->gbutton.which == s_gamepad_id;
 }
 
+Uint64 TouchControls_ButtonSourceTime(const SDL_Event *event) {
+  if (!TouchControls_IsButtonEvent(event) || event->gbutton.button >= SDL_GAMEPAD_BUTTON_COUNT)
+    return 0;
+  const struct TouchButtonTime time =
+      s_button_times[event->gbutton.button][event->type == SDL_EVENT_GAMEPAD_BUTTON_DOWN];
+  return time.published_ns <= event->gbutton.timestamp ? time.source_ns : 0;
+}
+
 bool TouchControls_IsMenuEvent(const SDL_Event *event) {
   return TouchControls_IsButtonEvent(event) && event->gbutton.button == kTouchMenuButton;
+}
+
+unsigned TouchControls_ButtonGeneration(void) {
+  return s_button_generation;
 }
 
 static void ComputeLayout(float w, float h, Layout *l) {
@@ -257,7 +274,7 @@ static uint32_t PadBits(const Layout *l, float x, float y) {
   return kSectorBits[sector];
 }
 
-static void PublishHeld(void) {
+static void PublishHeld(Uint64 touch_ns) {
   uint32_t held = 0;
   for (int i = 0; i < kTouchMaxFingers; i++) {
     if (s_fingers[i].role == kFinger_Pad) held |= s_fingers[i].pad;
@@ -271,18 +288,22 @@ static void PublishHeld(void) {
   if (changed && s_gamepad) {
     SDL_Joystick *joystick = SDL_GetGamepadJoystick(s_gamepad);
     SDL_LockJoysticks();
+    const Uint64 published_ns = SDL_GetTicksNS();
     for (int b = 0; b < kTouchButtonCount; b++) {
       if (!(changed & (1u << b))) continue;
       /* Physical identity must stay fixed when a mapping changes, including
        * between a finger's press and release during binding capture. */
       const int button = b == kTouchMenu ? kTouchMenuButton :
           INPUT_BIND_CODE(InputMap_DefaultBinding((InputAction)b, kInputClass_Gamepad));
-      SDL_SetJoystickVirtualButton(joystick, button, (held >> b) & 1u);
+      const bool down = (held >> b) & 1u;
+      if (SDL_SetJoystickVirtualButton(joystick, button, down))
+        s_button_times[button][down] = (struct TouchButtonTime){touch_ns, published_ns};
     }
     /* Flush each transition: DOWN and UP can arrive in the same event pump,
      * and a later poll would otherwise collapse a short tap to no input. */
     SDL_UpdateJoysticks();
     SDL_UnlockJoysticks();
+    ++s_button_generation;
   }
   s_held = held;
 }
@@ -339,7 +360,7 @@ bool TouchControls_HandleEvent(const SDL_Event *event) {
   if (event->type == SDL_EVENT_WINDOW_FOCUS_LOST ||
       event->type == SDL_EVENT_WILL_ENTER_BACKGROUND) {
     memset(s_fingers, 0, sizeof s_fingers);
-    PublishHeld();
+    PublishHeld(0);
     return false;
   }
   if (event->type != SDL_EVENT_FINGER_DOWN && event->type != SDL_EVENT_FINGER_MOTION &&
@@ -394,7 +415,7 @@ bool TouchControls_HandleEvent(const SDL_Event *event) {
       finger->role = kFinger_Free;
     }
   }
-  PublishHeld();
+  PublishHeld(event->tfinger.timestamp);
   return true;
 }
 
@@ -414,7 +435,7 @@ bool TouchControls_HitTest(float nx, float ny) {
 
 void TouchControls_ReleaseAll(void) {
   memset(s_fingers, 0, sizeof s_fingers);
-  PublishHeld();
+  PublishHeld(0);
 }
 
 static void DrawCircle(float cx, float cy, float radius, ArRenderColorF color) {

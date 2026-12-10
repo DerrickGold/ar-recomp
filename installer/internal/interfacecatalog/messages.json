@@ -3196,6 +3196,35 @@
     ]
   },
   {
+    "key": "setting.gpu_frames_in_flight.help",
+    "text": [
+      "Limit the frames queued for GPU presentation. Fewer can reduce input lag. More can improve throughput. Auto uses one with VSync and two otherwise.",
+      "Limite le nombre d’images en attente de présentation par le GPU. Une valeur basse peut réduire la latence. Une valeur haute peut améliorer le débit. Auto utilise une image avec VSync et deux dans les autres modes.",
+      "Begrenzt die zur GPU-Ausgabe vorgemerkten Bilder. Weniger Bilder können die Eingabeverzögerung senken. Mehr Bilder können den Durchsatz erhöhen. Auto nutzt mit VSync ein Bild, in anderen Modi zwei.",
+      "GPUの表示待ちフレーム数を制限します。少ないほど入力遅延を抑えられ、多いほど描画性能が上がる場合があります。自動ではVSync時に1フレーム、それ以外では2フレームです。"
+    ]
+  },
+  {
+    "key": "setting.gpu_frames_in_flight.label",
+    "text": ["GPU frames in flight", "Images GPU en attente", "GPU-Frames in Warteschlange", "GPU表示待ちフレーム数"]
+  },
+  {
+    "key": "setting.gpu_frames_in_flight.value.0",
+    "text": ["Auto", "Auto", "Auto", "自動"]
+  },
+  {
+    "key": "setting.gpu_frames_in_flight.value.1",
+    "text": ["1", "1", "1", "1"]
+  },
+  {
+    "key": "setting.gpu_frames_in_flight.value.2",
+    "text": ["2", "2", "2", "2"]
+  },
+  {
+    "key": "setting.gpu_frames_in_flight.value.3",
+    "text": ["3", "3", "3", "3"]
+  },
+  {
     "key": "setting.gpu_backend.help",
     "text": [
       "Automatic picks the default for your platform (Direct3D 12 on Windows). Try another API if you see graphics or performance problems. If it fails to start, the game uses Automatic.",

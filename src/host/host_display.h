@@ -130,10 +130,17 @@ HostDisplayPresentTrace HostDisplay_LastPresentTrace(void);
 /* Absolute next presentation deadline for the independent producer.
  * Zero means that clock is not active. */
 uint64_t HostDisplay_NextPresentationDeadline(void);
+/* The start of the measured draw window for the next software-paced frame. */
 /* Native content timestamp, not a CPU deadline or measured scanout time.
  * Vsync selects against the last completed output slot and advances by the
  * precise refresh period; ordinary queue recovery can leave it before now. */
 uint64_t HostDisplay_NativeFrameSampleTime(uint64_t now_ns);
+/* The interval of an observed VSync clock or an explicit software frame cap.
+ * Zero means the selected presentation mode has no eligible clock. */
+uint64_t HostDisplay_NativePlayoutIntervalNs(void);
+/* Earliest draw for experimental late VSync selection, or zero without a
+ * usable hardware refresh clock. */
+uint64_t HostDisplay_VsyncDrawTimeNs(uint64_t lead_ns);
 /* 0 immediate, 1 renderer refresh, 2 software deadline, 3 VSync probe. */
 int HostDisplay_PacingSource(void);
 /* Rolling completed backend presents per second. */

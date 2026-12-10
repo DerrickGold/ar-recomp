@@ -10,6 +10,9 @@
 /* Opaque identity tokens, never dereferenced as SDL objects. */
 static max_align_t s_renderer, s_window, s_target, s_source, s_swapchain, s_device, s_commands;
 static max_align_t s_region_staging;
+static max_align_t s_fences[3];
+static unsigned s_fences_issued, s_fences_released, s_released_fence_mask;
+static SDL_GPUFence *s_signaled_fence;
 static uint64_t s_clock;
 static uint64_t TestTicks(void) { return s_clock += 100; }
 static struct {
@@ -62,6 +65,25 @@ static bool TestSubmit(SDL_GPUCommandBuffer *commands) {
   ++s_test.submitted;
   return !s_test.fail_submit;
 }
+static SDL_GPUFence *TestSubmitWithFence(SDL_GPUCommandBuffer *commands) {
+  assert(s_fences_issued < SDL_arraysize(s_fences));
+  return TestSubmit(commands) ? (SDL_GPUFence *)&s_fences[s_fences_issued++] : NULL;
+}
+static bool TestQueryFence(SDL_GPUDevice *device, SDL_GPUFence *fence) {
+  assert(device == (SDL_GPUDevice *)&s_device);
+  return fence == s_signaled_fence;
+}
+static void TestReleaseFence(SDL_GPUDevice *device, SDL_GPUFence *fence) {
+  assert(device == (SDL_GPUDevice *)&s_device);
+  for (unsigned i = 0; i < s_fences_issued; ++i) {
+    if (fence != (SDL_GPUFence *)&s_fences[i]) continue;
+    assert(!(s_released_fence_mask & (1u << i)));
+    s_released_fence_mask |= 1u << i;
+    ++s_fences_released;
+    return;
+  }
+  assert(false);
+}
 static void TestReleaseTransfer(SDL_GPUDevice *device, SDL_GPUTransferBuffer *staging) {
   assert(device == (SDL_GPUDevice *)&s_device);
   assert(staging == (SDL_GPUTransferBuffer *)&s_region_staging);
@@ -86,6 +108,9 @@ static void TestBlit(SDL_GPUCommandBuffer *commands, const SDL_GPUBlitInfo *blit
 #define SDL_WaitAndAcquireGPUSwapchainTexture TestAcquireSwapchain
 #define SDL_CancelGPUCommandBuffer TestCancel
 #define SDL_SubmitGPUCommandBuffer TestSubmit
+#define SDL_SubmitGPUCommandBufferAndAcquireFence TestSubmitWithFence
+#define SDL_QueryGPUFence TestQueryFence
+#define SDL_ReleaseGPUFence TestReleaseFence
 #define SDL_ReleaseGPUTransferBuffer TestReleaseTransfer
 #define SDL_BlitGPUTexture TestBlit
 #define SDL_GetTicksNS TestTicks
@@ -184,6 +209,37 @@ static void CheckExternalSubmission(void) {
   memset(&s_test,0,sizeof(s_test));s_clock=0;
 }
 
+static void CheckPresentFencePolling(void) {
+  ArSdlRenderBackend backend = {
+    .renderer = (SDL_Renderer *)&s_renderer, .gpu_device = (SDL_GPUDevice *)&s_device,
+    .output_window = (SDL_Window *)&s_window, .output_target = (SDL_Texture *)&s_target,
+    .output_width = 640, .output_height = 480,
+  };
+  ArRenderDevice device = {0};
+  assert(ArRenderDevice_Init(&device, &kSdlRenderOps, &backend, (ArRenderCapabilities){0}));
+  ArSdlRenderBackend_EnablePresentFencePolling(&device, true);
+  for (unsigned frame = 0; frame < 2; ++frame) {
+    assert(ArSdlRenderBackend_PresentFenceReady(&device));
+    memset(&s_test, 0, sizeof(s_test));
+    assert(ArRenderDevice_Present(&device));
+  }
+  assert(s_fences_issued == 2 && s_fences_released == 0);
+  assert(!ArSdlRenderBackend_PresentFenceReady(&device));
+  memset(&s_test, 0, sizeof(s_test));
+  s_test.no_swapchain = true;
+  assert(ArRenderDevice_Present(&device));
+  assert(s_fences_issued == 2 && !ArSdlRenderBackend_PresentFenceReady(&device));
+
+  s_signaled_fence = (SDL_GPUFence *)&s_fences[0];
+  assert(ArSdlRenderBackend_PresentFenceReady(&device));
+  memset(&s_test, 0, sizeof(s_test));
+  assert(ArRenderDevice_Present(&device));
+  assert(s_fences_issued == 3 && s_fences_released == 1);
+  assert(!ArSdlRenderBackend_PresentFenceReady(&device));
+  ArSdlRenderBackend_EnablePresentFencePolling(&device, false);
+  assert(s_fences_released == 3 && ArSdlRenderBackend_PresentFenceReady(&device));
+}
+
 int main(void) {
   CheckExternalSubmission();
   ArSdlRenderBackend backend = {
@@ -246,6 +302,7 @@ int main(void) {
   backend.output_window = NULL; /* Externally bound legacy renderer. */
   assert(ArRenderDevice_Present(&device));
   assert(s_test.producers == 1 && !s_test.acquired && !s_test.submitted);
+  CheckPresentFencePolling();
   puts("render_sdl_present_test: PASS");
   return 0;
 }

@@ -4,6 +4,27 @@
 #include <dlfcn.h>
 #include <stdint.h>
 
+typedef struct MetalDisplayLinkAPI {
+  bool (SDLCALL *set_enabled)(SDL_Window *, bool);
+  bool (SDLCALL *ready)(SDL_Window *);
+} MetalDisplayLinkAPI;
+
+static const MetalDisplayLinkAPI *MetalDisplayLink(SDL_Window *window) {
+  if (!window || !SDL_IsMainThread()) return NULL;
+  return SDL_GetPointerProperty(SDL_GetWindowProperties(window),
+      "actraiser.metal.display_link.v1", NULL);
+}
+
+bool ArSdlMetalDisplayLink_SetEnabled(SDL_Window *window, bool enabled) {
+  const MetalDisplayLinkAPI *api = MetalDisplayLink(window);
+  return api && api->set_enabled(window, enabled);
+}
+
+bool ArSdlMetalDisplayLink_Ready(SDL_Window *window) {
+  const MetalDisplayLinkAPI *api = MetalDisplayLink(window);
+  return api && api->ready(window);
+}
+
 /* A small C bridge to public Cocoa/QuartzCore methods. Hermetic game builds
  * have C headers and libSystem, but do not require an Objective-C compiler or
  * the AppKit SDK. SDL has already loaded Cocoa and its Objective-C runtime.
@@ -68,5 +89,14 @@ unsigned ArSdlMetalDrawable_Configure(SDL_Window *window, unsigned count) {
   (void)window;
   (void)count;
   return 0;
+}
+bool ArSdlMetalDisplayLink_SetEnabled(SDL_Window *window, bool enabled) {
+  (void)window;
+  (void)enabled;
+  return false;
+}
+bool ArSdlMetalDisplayLink_Ready(SDL_Window *window) {
+  (void)window;
+  return false;
 }
 #endif

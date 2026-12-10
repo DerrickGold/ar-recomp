@@ -750,6 +750,7 @@ static const char *const kRefreshModeLabels[] = {
   "Unlimited",
 };
 static const char *const kPerformanceOverlayLabels[] = {"Off", "Summary", "Detailed"};
+static const char *const kGpuFramesInFlightLabels[] = {"Auto", "1", "2", "3"};
 
 /* Also the settings.ini values: keep these spellings. */
 static const char *const kGpuBackendLabels[kGpuBackend_Count] = {
@@ -1210,6 +1211,11 @@ void Settings_SetGpuBackendActive(int backend) {
 }
 
 int Settings_GpuBackendActive(void) { return s_gpu_backend_active; }
+
+static bool GpuFramesInFlightAvailable(void) {
+  return Settings_GpuBackendActive() != kGpuBackend_Automatic;
+}
+
 static bool ActionEffectRendererAvailable(void) {
   return Present_EffectRendererSupported();
 }
@@ -1567,6 +1573,15 @@ const SettingDesc g_setting_descs[] = {
     kSettingType_Int, kApply_Callback, kSettingCat_Display,
     &g_settings.frame_limit_fps, 60, 20, 480, 5, false, NULL, 0,
     FrameLimitActive, NULL, NULL, NULL, .modern_env = true },
+  { "gpu_frames_in_flight", "AR_GPU_FRAMES_IN_FLIGHT", "GPU frames in flight",
+    "Limit the frames queued for GPU presentation. Fewer can reduce input lag. "
+    "More can improve throughput. Auto uses one with VSync and two otherwise.",
+    kSettingType_Enum, kApply_Callback, kSettingCat_Display,
+    &g_settings.gpu_frames_in_flight, kGpuFramesInFlightAuto,
+    kGpuFramesInFlightAuto, kGpuFramesInFlightMax, 1, false,
+    kGpuFramesInFlightLabels, kGpuFramesInFlightMax + 1,
+    GpuFramesInFlightAvailable, NULL, NULL, NULL, .modern_env = true,
+    .hide_when_unavailable = true },
   /* SDL's Direct3D 12 backend makes every upload buffer a committed resource;
    * its Vulkan backend sub-allocates them. A Windows Town 3D slowdown report
    * (2026-09-16) pointed at that path, so players can pick the API that suits

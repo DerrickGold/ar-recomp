@@ -135,7 +135,9 @@ bool HostDisplayPacing_RecordVsyncPresent(
   return true;
 }
 
-uint32_t HostDisplayPacing_AllowedFramesInFlight(RefreshMode refresh_mode) {
+uint32_t HostDisplayPacing_AllowedFramesInFlight(RefreshMode refresh_mode, int requested) {
+  if (requested > kGpuFramesInFlightAuto && requested <= kGpuFramesInFlightMax)
+    return (uint32_t)requested;
   switch (refresh_mode) {
     case kRefreshMode_Uncapped:
     case kRefreshMode_Limit:

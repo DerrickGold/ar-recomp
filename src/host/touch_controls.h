@@ -25,6 +25,10 @@ void TouchControls_Shutdown(void);
 bool TouchControls_HandleEvent(const SDL_Event *event);
 /* Identify button events from the on-screen gamepad. */
 bool TouchControls_IsButtonEvent(const SDL_Event *event);
+/* The originating finger-event timestamp, when available for a virtual edge. */
+Uint64 TouchControls_ButtonSourceTime(const SDL_Event *event);
+/* Changes when the touch controls enqueue a batch of virtual-pad edges. */
+unsigned TouchControls_ButtonGeneration(void);
 /* Reserved Menu button events bypass device gating and binding capture. */
 bool TouchControls_IsMenuEvent(const SDL_Event *event);
 

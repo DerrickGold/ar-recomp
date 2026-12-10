@@ -247,10 +247,13 @@ endif()
 # ── Bundled SDL SDKs ──────────────────────────────────────────────────────
 include(${CMAKE_CURRENT_SOURCE_DIR}/sdl-resolve.cmake)
 
-if(SNESBUILD_GOOS STREQUAL "darwin")
-    if(NOT CMAKE_HOST_SYSTEM_NAME STREQUAL "Darwin")
-        message(FATAL_ERROR "macOS bundles must be packaged on a macOS host")
-    endif()
+if(SNESBUILD_GOOS STREQUAL "darwin" AND NOT CMAKE_HOST_SYSTEM_NAME STREQUAL "Darwin")
+    message(FATAL_ERROR "macOS bundles must be packaged on a macOS host")
+endif()
+if(_sdl_metal_display_link)
+    include(${CMAKE_CURRENT_SOURCE_DIR}/sdl-macos-display-link.cmake)
+    set(SNESBUILD_SDL3_BUNDLED TRUE)
+elseif(SNESBUILD_GOOS STREQUAL "darwin")
     set(_sdl_dmg ${_sdl_archive})
     file(DOWNLOAD ${_sdl_url} ${_cache_dir}/${_sdl_dmg}
         EXPECTED_HASH SHA256=${_sdl_src_sha})

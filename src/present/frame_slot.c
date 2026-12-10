@@ -117,7 +117,8 @@ void FrameSlot_Capture(FrameSlot *dst, const SimFrameData *annotated_sim) {
   SimMenu_CaptureFrame(&dst->sim_menu,
       have_ppu_view ? ppu_view.api : NULL, ppu_view.runner);
 
-  const int elapsed_ticks = CaptureElapsedTicks(snes_frame_counter);
+  dst->source_tick = snes_frame_counter;
+  const int elapsed_ticks = CaptureElapsedTicks(dst->source_tick);
   /* A capture can follow multiple catch-up ticks. Presentation interpolation
    * and camera smoothing both use this elapsed period; paused redraws use zero.
    */

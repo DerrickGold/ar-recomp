@@ -202,16 +202,109 @@ legacy files without a source interval assume NTSC timing.
 `[pipeline-cadence]` logs actual native holds and skipped ticks per completed
 present. `[pipeline-work] repre` remains a count of retained-frame draw calls.
 
-Native streamed presentation selects the newest source scheduled before its
-presentation target, with a 0.75-source-period delay (about 12.48 ms at NTSC).
-VSync uses a filtered refresh estimate from present returns; capped playback
-uses its scheduled deadline. Future packets stay queued, and waiting for a due
-packet is bounded. Game and audio clocks are unchanged. Unlimited presentation
-retains newest-completed selection; unsupported scenes and below-source caps
-keep their existing synchronous path. Interpolation retains its existing delay.
+Streamed action scenes with interpolation off use the newest completed capture
+when hardware VSync or an explicit frame limit is within 1% of the native source
+rate. This covers 59.94 and 60 Hz VSync and **Limit** at 60 fps against the
+60.0988 Hz NTSC game clock. Other paced native streams select against the
+completed VSync timeline or the software submission deadline with a
+0.75-source-period delay (about 12.48 ms at NTSC). Interpolation schedules a pair
+of captures on its own timeline. Unlimited presentation also selects the newest
+completed capture. The game and audio clocks run at the source rate.
 
-Diagnostic comparisons can set `AR_FRAME_STREAM_NATIVE_DELAY_US=0` to restore
-newest-completed selection. Positive values up to 33000 override native delay.
+`AR_FRAME_STREAM_NATIVE_DELAY_US` overrides native playout with 0–33000 µs
+for paced streams. Use `0` for newest-completed selection or `12479` to compare
+the previous NTSC delay.
 On macOS, `AR_FRAME_PRODUCER_QOS=default|initiated|interactive` compares scheduling
 classes; production defaults to interactive. Linux and Windows scheduling
 priorities are unchanged. These are diagnostic overrides, not saved settings.
+
+## Input latency
+
+Run the same 4:3 Fillmore Act 1 benchmark on macOS and Windows from a graphical
+session. Pass the desktop game executable and the US ROM used to build it.
+From the checkout on macOS, for example:
+
+```sh
+python3 tools/run_input_latency_probe.py ./build-release/ActRaiserRecomp ./ar.sfc
+```
+
+On Windows, use `py -3` and pass the path to `ActRaiserRecomp.exe`. Add
+`--case flat`, `--case diorama-sync`, `--case diorama-stream`, or
+`--case diorama-interpolation` to run a single case. The default runs all four
+in sequence. Use the same build revision, display refresh, and window scale
+when comparing results. Keep the game window visible and focused during the run.
+The probe defaults to VSync. Select `--refresh limit60`, `--refresh uncapped`, or
+`--refresh unlimited` to test those presentation modes. Add `--pacing-trace`
+to capture renderer timings and frame delivery alongside latency.
+On Windows, use `--gpu-backend direct3d12` or `--gpu-backend vulkan` to
+request a specific backend. Check the game's graphics capabilities log entry
+for the backend that actually ran.
+Set `--gpu-frames-in-flight` to `Auto`, `1`, `2`, or `3` to compare the same
+choices available under **Settings → Display → GPU frames in flight**. Auto
+uses one pending GPU present in VSync and two otherwise. Changing the setting
+in-game applies immediately and briefly drains the GPU queue.
+
+Each case uses an isolated save and sets **Enable audio** to **Off**. It boots
+to Fillmore with a short replay and returns control to live input. The probe
+then queues 120 synthetic `A`-key presses (the default `Y` attack binding) at
+varied intervals. The report shows
+p50, p95 and maximum time from SDL event to input mapping, mapping to the first
+runner tick with the new button state, and that exact tick to the first host
+present return using its captured frame. By default the run requires 100 matches in room
+`01:02` with the requested presentation path and interpolation mode. A missed
+press or a latched tick that was skipped by presentation is counted separately.
+Interpolated rows identify the source endpoint used by the renderer.
+For a buffering comparison at 60 Hz, run `--case diorama-stream` once with its
+default policy and again with `AR_FRAME_STREAM_NATIVE_DELAY_US=12479`. Use
+`--refresh limit60` in both runs to compare the software cap.
+For Uncapped at a 120 fps target, compare its default with
+`AR_FRAME_STREAM_NATIVE_DELAY_US=6000` and check frame pacing alongside latency.
+
+For a VSync comparison near 60 Hz, `AR_FRAME_VSYNC_LATE_SELECT_US=6000`
+keeps polling input until six milliseconds before the next predicted VSync,
+then selects the newest ready native action capture. This is a diagnostic
+override for comparing latency and frame pacing.
+
+On Windows, the native action stream keeps handling events while waiting for
+the oldest GPU present in VSync with the Direct3D 12 or Vulkan backend and
+GPU frames in flight set to **Auto** or **1**. Use
+`AR_GPU_PRESENT_FENCE_POLL=0` for the control run. On Linux, use
+`AR_GPU_PRESENT_FENCE_POLL=1` to test this policy explicitly.
+
+To test true nonblocking image acquisition on Linux Vulkan, build the patched
+SDL3 with `tools/build-linux-nonblocking-vulkan-sdl.sh` and use the printed
+library directory in `LD_LIBRARY_PATH`. Run the native VSync action stream
+with `AR_VULKAN_NONBLOCKING_ACQUIRE=1`, then compare with the same SDL build
+and the override set to `0`. Keep the fence-polling setting the same in both
+runs. The game log reports iterations that deferred rendering while no
+swapchain image was available.
+
+On macOS 14 or newer, the bundled Metal SDL3 build supplies a drawable through
+the display link when the native action stream runs in VSync near the source
+rate. Use `AR_METAL_DISPLAY_LINK=0` for the control run. A development build
+can use the same SDL3 by running `tools/build-macos-display-link-sdl.sh` and
+launching the game with `DYLD_LIBRARY_PATH` set to the SDK library directory
+printed by the script.
+
+Use `--hold-ms 5 --min-samples 1` to test taps shorter than a native tick.
+The latch passes digital button-down edges to the next streamed action tick
+even if the button was released in the meantime.
+Use `AR_INPUT_LATCH_SHORT_PRESSES=0` for the control run.
+Use the default 80 ms hold for comparisons of presentation latency.
+
+For real input, launch with `AR_INPUT_LATENCY_TRACE` set to an absolute CSV path
+and leave `AR_INPUT_LATENCY_PROBE_AT` unset. In a stable action room, tap the same
+button at least 100 times and quit normally to publish the CSV. Analyze each
+device separately. For example, for a controller's attack button:
+
+```sh
+python3 tools/analyze_input_latency.py input.csv --device gamepad --button Y --room 0102
+```
+
+Use `--device touch` for the on-screen controls. Touch samples start at the
+SDL finger event, so they include routing through the virtual gamepad.
+
+The trace starts at SDL's timestamp and ends when the backend returns from
+present. Measuring a physical button press through the first visible change
+also requires an external camera or sensor to capture device latency and display
+scanout.

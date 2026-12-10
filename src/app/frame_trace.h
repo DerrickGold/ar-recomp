@@ -13,6 +13,7 @@ typedef enum FrameTraceType {
   kFrameTrace_Pacing,
   kFrameTrace_Synchronous,
   kFrameTrace_GpuPrepare,
+  kFrameTrace_InputLatency,
 } FrameTraceType;
 
 typedef struct FrameStreamTraceRow {
@@ -48,10 +49,31 @@ typedef struct FrameGpuPrepareTraceRow {
   bool ok;
 } FrameGpuPrepareTraceRow;
 
+typedef enum FrameInputLatencyKind {
+  kFrameInputLatency_Keyboard,
+  kFrameInputLatency_Gamepad,
+  kFrameInputLatency_Touch,
+  kFrameInputLatency_Tick,
+  kFrameInputLatency_SynchronousPresent,
+  kFrameInputLatency_StreamPresent,
+} FrameInputLatencyKind;
+
+typedef struct FrameInputLatencyRow {
+  uint64_t time_ns, event_ns;
+  int tick;
+  unsigned inputs, changed, map_group, map_number;
+  FrameInputLatencyKind kind;
+  bool interpolation;
+} FrameInputLatencyRow;
+
 /* CSV is published to path on a clean drain. A dropped row or I/O failure
  * retains the .partial capture and reports the reason at shutdown. */
 FrameTrace *FrameTrace_Open(const char *path, FrameTraceType type);
 void FrameTrace_Record(FrameTrace *trace, const void *row, size_t size);
 void FrameTrace_CloseAll(FrameTrace *const *traces, size_t count);
+
+/* Set before tick production begins and clear after joining the producer. */
+void FrameTrace_SetInputLatency(FrameTrace *trace);
+FrameTrace *FrameTrace_InputLatency(void);
 
 #endif

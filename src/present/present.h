@@ -259,6 +259,7 @@ typedef struct FrameSlot {
    * owns its previous endpoint internally; FrameSlot always describes only
    * this immutable current capture. */
   uint64_t timestamp_ns;
+  int source_tick; /* Completed runner tick, independent of the playout clock. */
   /* R17/C3: emulated ticks between the previous capture and this one — the
    * TRUE period of the previous/current image pair, clamped to 1..8 by
    * FrameSlot_Capture, and 0 while paused (a frozen re-capture is not a pair).

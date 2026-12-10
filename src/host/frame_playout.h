@@ -80,6 +80,14 @@ static inline uint64_t HostFrameRefreshClock_TimelineTime(
   return clock.period_ns ? clock.phase_ns : now_ns;
 }
 
+/* Use the completed present as the anchor. A phase estimate can run ahead
+ * during queue recovery, so it is unsuitable for a real draw deadline. */
+static inline uint64_t HostFrameRefreshClock_DrawTime(
+    HostFrameRefreshClock clock, uint64_t lead_ns) {
+  if (!clock.completed_ns || clock.period_ns <= lead_ns) return 0;
+  return clock.completed_ns + (clock.period_ns - lead_ns);
+}
+
 /* Interpolation delay was measured across forest, cave, castle, lake and lava
  * scenes on Deck. Native selection only needs one due endpoint, so its delay
  * is shorter. Keep both policies separate from pipeline enablement. */
@@ -100,6 +108,18 @@ static inline HostFramePlayout HostFramePlayout_Create(
   const uint64_t delay_ns = (interval_ns / 1000) * delay_permille +
       (interval_ns % 1000) * delay_permille / 1000;
   return (HostFramePlayout){interval_ns, delay_ns, interpolate};
+}
+
+/* A near-1:1 output clock can use the newest ready native capture. Allow for
+ * 59.94/60 Hz outputs against the 60.0988 Hz source. Other rates use the
+ * delayed timeline to preserve the hold/drop cadence. */
+static inline HostFramePlayout HostFramePlayout_ForMatchingOutputRate(
+    HostFramePlayout policy, uint64_t output_interval_ns) {
+  if (policy.interpolate || !output_interval_ns) return policy;
+  const uint64_t difference = output_interval_ns > policy.interval_ns
+      ? output_interval_ns - policy.interval_ns : policy.interval_ns - output_interval_ns;
+  if (difference <= policy.interval_ns / 100) policy.delay_ns = 0;
+  return policy;
 }
 
 static inline uint64_t HostFramePlayout_Target(

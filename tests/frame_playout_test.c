@@ -189,6 +189,34 @@ static void TestNativeNeverWaitsForFutureCapture(void) {
   assert(!HostFramePlayout_AwaitEndpoint(p, selected, later_target, later, later));
 }
 
+static void TestMatchingOutputUsesNewestReadyCapture(void) {
+  const uint64_t period = 16639263, now = 1000000000;
+  const HostFramePlayout native = HostFramePlayout_Create(period, false, 1750);
+  const HostFramePlayout interpolated = HostFramePlayout_Create(period, true, 1750);
+  const uint64_t native_refresh[] = {16666667, 16683333}; /* 60 and 59.94 Hz */
+  for (unsigned i = 0; i < sizeof(native_refresh) / sizeof(native_refresh[0]); ++i) {
+    const HostFramePlayout latest = HostFramePlayout_ForMatchingOutputRate(native, native_refresh[i]);
+    const uint64_t target = HostFramePlayout_Target(latest, now);
+    assert(target == now);
+    assert(HostFramePlayout_AcceptsPacket(latest, now - 1000000, target));
+    assert(!HostFramePlayout_AwaitEndpoint(latest, now - period, target, now, now));
+    assert(HostFramePlayout_ForMatchingOutputRate(interpolated, native_refresh[i]).delay_ns ==
+        interpolated.delay_ns);
+  }
+  const uint64_t other_refresh[] = {0, 8333333, 11111111, 13333333, 20000000, 33333333};
+  for (unsigned i = 0; i < sizeof(other_refresh) / sizeof(other_refresh[0]); ++i)
+    assert(HostFramePlayout_ForMatchingOutputRate(native, other_refresh[i]).delay_ns == native.delay_ns);
+}
+
+static void TestLateSelectionAnchorsToCompletedRefresh(void) {
+  const HostFrameRefreshClock clock = {
+      .completed_ns = 100000000, .phase_ns = 106000000, .period_ns = 16666667,
+  };
+  assert(HostFrameRefreshClock_DrawTime(clock, 4000000) == 112666667);
+  assert(HostFrameRefreshClock_DrawTime(clock, 16666667) == 0);
+  assert(HostFrameRefreshClock_DrawTime((HostFrameRefreshClock){0}, 4000000) == 0);
+}
+
 static void TestRefreshPhase(void) {
   const uint64_t origin = 1000000000, period = 16666667;
   HostFrameRefreshClock clock = {0};
@@ -284,6 +312,8 @@ int main(void) {
   TestRefreshPhase();
   TestNativeTimeline();
   TestNativeNeverWaitsForFutureCapture();
+  TestMatchingOutputUsesNewestReadyCapture();
+  TestLateSelectionAnchorsToCompletedRefresh();
   TestCadence();
   TestPrepareAhead();
   TestEarlyDrawWaitsForItsPair();

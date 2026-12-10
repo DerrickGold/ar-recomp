@@ -1,12 +1,18 @@
 # Freeze the Linux SDKs at the packages audited together for the AppImage releases.
 # An explicit lock or version selector still permits testing other SDKs.
 set(_sdl_input_lock "${SNESBUILD_SDL_LOCKFILE}")
+set(_sdl_requested_version "${SNESBUILD_SDL3_VERSION}")
+set(_sdl_metal_display_link_version "3.4.20")
+if(NOT _sdl_input_lock AND SNESBUILD_GOOS STREQUAL "darwin" AND
+   _sdl_requested_version STREQUAL "3")
+    set(_sdl_requested_version "${_sdl_metal_display_link_version}")
+endif()
 if(NOT _sdl_input_lock AND SNESBUILD_GOOS STREQUAL "linux" AND
    SNESBUILD_SDL3_VERSION STREQUAL "3" AND SNESBUILD_SDL3_TTF_VERSION STREQUAL "3")
     set(_sdl_input_lock "${CMAKE_CURRENT_LIST_DIR}/sdl-sdk-linux-${SNESBUILD_GOARCH}.json")
 endif()
 set(_sdl_args --goos ${SNESBUILD_GOOS} --goarch ${SNESBUILD_GOARCH}
-    --sdl-version ${SNESBUILD_SDL3_VERSION} --ttf-version ${SNESBUILD_SDL3_TTF_VERSION})
+    --sdl-version ${_sdl_requested_version} --ttf-version ${SNESBUILD_SDL3_TTF_VERSION})
 if(_sdl_input_lock)
     list(APPEND _sdl_args --lock "${_sdl_input_lock}")
 endif()
@@ -24,6 +30,13 @@ set(SNESBUILD_SDL3_BUNDLED FALSE)
 # Invalidate the complete SDK whenever either resolved input changes. This
 # also drops stale headers, old libraries, and previous staging-format files.
 set(_sdl_expected "format=4\n${_sdl_lock}\n")
+set(_sdl_metal_display_link FALSE)
+if(SNESBUILD_GOOS STREQUAL "darwin" AND _sdl_version STREQUAL _sdl_metal_display_link_version)
+    set(_sdl_metal_display_link TRUE)
+    file(SHA256 "${CMAKE_CURRENT_LIST_DIR}/../../tools/patches/sdl-${_sdl_version}-metal-display-link.patch"
+        _sdl_metal_patch)
+    string(APPEND _sdl_expected "metal-display-link=${_sdl_metal_patch}\n")
+endif()
 set(_sdl_installed "")
 if(EXISTS "${_sdl_stage}/sdk.pin")
     file(READ "${_sdl_stage}/sdk.pin" _sdl_installed)

@@ -2779,6 +2779,32 @@ static void TestGpuBackendChoice(void) {
   Settings_Init();
 }
 
+static void TestGpuFramesInFlight(void) {
+  ClearSettingsEnv();
+  Settings_Init();
+  const SettingDesc *frames = Settings_Find("gpu_frames_in_flight");
+  CHECK(frames && frames->type == kSettingType_Enum && frames->apply == kApply_Callback &&
+        frames->category == kSettingCat_Display);
+  if (!frames) return;
+  CHECK(g_settings.gpu_frames_in_flight == kGpuFramesInFlightAuto);
+  CHECK(!Settings_IsMenuVisible(frames));
+  Settings_SetGpuBackendActive(kGpuBackend_Metal);
+  CHECK(Settings_IsMenuVisible(frames));
+  CHECK(Settings_SetText(frames, "3") == kSettingChange_Applied);
+  CHECK(g_settings.gpu_frames_in_flight == 3);
+  Settings_SetPersistenceEnabled(true);
+  const char *path = "actraiser-settings-gpu-frames-test.ini";
+  CHECK(Settings_Save(path));
+  CHECK(FileContains(path, "gpu_frames_in_flight = 3"));
+  CHECK(Settings_Reset(frames) == kSettingChange_Applied);
+  CHECK(g_settings.gpu_frames_in_flight == kGpuFramesInFlightAuto);
+  CHECK(Settings_Load(path));
+  CHECK(g_settings.gpu_frames_in_flight == 3);
+  remove(path);
+  Settings_SetGpuBackendActive(kGpuBackend_Automatic);
+  Settings_Init();
+}
+
 static void TestVsyncRefreshRates(void) {
   ClearSettingsEnv();
   Settings_Init();
@@ -3209,6 +3235,7 @@ int main(int argc, char **argv) {
   TestSteamDeckInputPolicy();
   TestHardwareCapabilities();
   TestGpuBackendChoice();
+  TestGpuFramesInFlight();
   TestVsyncRefreshRates();
   TestRandomizerDraftEdits();
   TestDeathHeimSettings();

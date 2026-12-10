@@ -11,6 +11,13 @@
 #include "platform/sdl/gpu_shader_blob.h"
 #include "platform/sdl/smaa_sdl.h"
 
+typedef struct ArSdlWindowImage {
+  SDL_GPUCommandBuffer *commands;
+  SDL_GPUTexture *texture;
+  Uint32 width, height;
+  uint64_t command_ns, swapchain_ns;
+} ArSdlWindowImage;
+
 typedef struct ArSdlRenderBackend {
   SDL_Renderer *renderer;
   SDL_GPUDevice *gpu_device;
@@ -33,6 +40,10 @@ typedef struct ArSdlRenderBackend {
   SDL_GPUPresentMode output_present_mode;
   uint32_t applied_frames_in_flight;
   bool frames_in_flight_applied;
+  bool poll_present_fences;
+  SDL_GPUFence *present_fences[3]; /* SDL's maximum window frames in flight */
+  unsigned next_present_fence;
+  ArSdlWindowImage pending_window_image;
   bool metal_drawable_policy, metal_drawable_warning;
   unsigned metal_drawable_override, reported_metal_drawables;
   bool reuse_texture_uploads; /* Ordered output only; staging owned by each texture. */

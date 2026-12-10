@@ -76,7 +76,7 @@ bool HostDisplayPacing_RecordVsyncPresent(
 /* Keep VSync latency to one queued frame. Software-paced and unlimited modes
  * need two so the GPU renderer can overlap submission with the preceding
  * frame instead of serializing each SDL_RenderPresent. */
-uint32_t HostDisplayPacing_AllowedFramesInFlight(RefreshMode refresh_mode);
+uint32_t HostDisplayPacing_AllowedFramesInFlight(RefreshMode refresh_mode, int requested);
 
 uint64_t HostDisplayPacing_FrameLimitIntervalNs(
     HostDisplayPacingOptions options);

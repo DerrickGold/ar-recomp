@@ -10,4 +10,9 @@
 
 unsigned ArSdlMetalDrawable_Configure(SDL_Window *window, unsigned count);
 
+/* Optional SDL Metal extension. Both calls stay on the window's owner thread.
+ * An ordinary SDL build has no extension and returns false. */
+bool ArSdlMetalDisplayLink_SetEnabled(SDL_Window *window, bool enabled);
+bool ArSdlMetalDisplayLink_Ready(SDL_Window *window);
+
 #endif

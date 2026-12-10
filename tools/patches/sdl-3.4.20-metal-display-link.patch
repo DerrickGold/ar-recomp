@@ -1,0 +1,233 @@
+--- a/src/gpu/metal/SDL_gpu_metal.m
++++ b/src/gpu/metal/SDL_gpu_metal.m
+@@ -32,6 +32,7 @@
+ 
+ #define METAL_FIRST_VERTEX_BUFFER_SLOT 14
+ #define WINDOW_PROPERTY_DATA           "SDL.internal.gpu.metal.data"
++#define WINDOW_PROPERTY_DISPLAY_LINK_API "actraiser.metal.display_link.v1"
+ #define SDL_GPU_SHADERSTAGE_COMPUTE    2
+ 
+ #define TRACK_RESOURCE(resource, type, array, count, capacity)   \
+@@ -461,6 +462,10 @@
+     CAMetalLayer *layer;
+     SDL_GPUPresentMode presentMode;
+     id<CAMetalDrawable> drawable;
++#ifdef SDL_PLATFORM_MACOS
++    void *displayLinkReceiver; // Retained SDL_ActRaiserMetalDisplayReceiver.
++    bool drawableFromDisplayLink;
++#endif
+     MetalTexture texture;
+     MetalTextureContainer textureContainer;
+     SDL_GPUFence *inFlightFences[MAX_FRAMES_IN_FLIGHT];
+@@ -3637,6 +3642,89 @@
+     return (MetalWindowData *)SDL_GetPointerProperty(properties, WINDOW_PROPERTY_DATA, NULL);
+ }
+ 
++#ifdef SDL_PLATFORM_MACOS
++API_AVAILABLE(macos(14.0))
++@interface SDL_ActRaiserMetalDisplayReceiver : NSObject<CAMetalDisplayLinkDelegate>
++@property(nonatomic, strong) CAMetalDisplayLink *link;
++@property(nonatomic, strong) id<CAMetalDrawable> drawable;
++@property(nonatomic) CFTimeInterval deadline;
++@property(nonatomic) unsigned submitted;
++@end
++
++@implementation SDL_ActRaiserMetalDisplayReceiver
++- (void)metalDisplayLink:(CAMetalDisplayLink *)link needsUpdate:(CAMetalDisplayLinkUpdate *)update
++{
++    (void)link;
++    self.drawable = update.drawable;
++    self.deadline = update.targetTimestamp;
++}
++@end
++
++static bool SDLCALL METAL_SetDisplayLinkEnabled(SDL_Window *window, bool enabled)
++{
++    if (!SDL_IsMainThread()) {
++        return false;
++    }
++    MetalWindowData *w = METAL_INTERNAL_FetchWindowData(window);
++    if (!w) {
++        return false;
++    }
++    if (@available(macOS 14.0, *)) {
++        if (w->displayLinkReceiver) {
++            if (enabled) {
++                return true;
++            }
++            SDL_ActRaiserMetalDisplayReceiver *receiver = CFBridgingRelease(w->displayLinkReceiver);
++            w->displayLinkReceiver = NULL;
++            [receiver.link invalidate];
++            receiver.link = nil;
++            receiver.drawable = nil;
++            SDL_Log("[metal-display-link] submitted=%u", receiver.submitted);
++        } else if (enabled && w->presentMode == SDL_GPU_PRESENTMODE_VSYNC) {
++            SDL_ActRaiserMetalDisplayReceiver *receiver = [SDL_ActRaiserMetalDisplayReceiver new];
++            receiver.link = [[CAMetalDisplayLink alloc] initWithMetalLayer:w->layer];
++            if (!receiver.link) {
++                return false;
++            }
++            receiver.link.delegate = receiver;
++            receiver.link.preferredFrameLatency = 1.0;
++            [receiver.link addToRunLoop:NSRunLoop.mainRunLoop forMode:NSRunLoopCommonModes];
++            w->displayLinkReceiver = (void *)CFBridgingRetain(receiver);
++        }
++    }
++    return w->displayLinkReceiver != NULL;
++}
++
++static bool SDLCALL METAL_DisplayLinkReady(SDL_Window *window)
++{
++    if (!SDL_IsMainThread()) {
++        return false;
++    }
++    MetalWindowData *w = METAL_INTERNAL_FetchWindowData(window);
++    if (!w || !w->displayLinkReceiver) {
++        return false;
++    }
++    if (@available(macOS 14.0, *)) {
++        SDL_ActRaiserMetalDisplayReceiver *receiver = (__bridge id)w->displayLinkReceiver;
++        if (!receiver.drawable) {
++            CFRunLoopRunInMode(kCFRunLoopDefaultMode, 0, true);
++        }
++        if (receiver.drawable && CACurrentMediaTime() >= receiver.deadline) {
++            receiver.drawable = nil;
++        }
++        SDL_GPUFence *fence = w->inFlightFences[w->frameCounter];
++        return receiver.drawable && (!fence || METAL_QueryFence((SDL_GPURenderer *)w->renderer, fence));
++    }
++    return false;
++}
++
++static const struct
++{
++    bool (SDLCALL *setEnabled)(SDL_Window *, bool);
++    bool (SDLCALL *ready)(SDL_Window *);
++} metalDisplayLinkAPI = { METAL_SetDisplayLinkEnabled, METAL_DisplayLinkReady };
++#endif
++
+ static bool METAL_SupportsSwapchainComposition(
+     SDL_GPURenderer *driverData,
+     SDL_Window *window,
+@@ -3763,6 +3851,9 @@
+ 
+             if (METAL_INTERNAL_CreateSwapchain(renderer, windowData, SDL_GPU_SWAPCHAINCOMPOSITION_SDR, SDL_GPU_PRESENTMODE_VSYNC)) {
+                 SDL_SetPointerProperty(SDL_GetWindowProperties(window), WINDOW_PROPERTY_DATA, windowData);
++#ifdef SDL_PLATFORM_MACOS
++                SDL_SetPointerProperty(SDL_GetWindowProperties(window), WINDOW_PROPERTY_DISPLAY_LINK_API, (void *)&metalDisplayLinkAPI);
++#endif
+ 
+                 SDL_LockMutex(renderer->windowLock);
+ 
+@@ -3811,6 +3902,10 @@
+             return;
+         }
+ 
++#ifdef SDL_PLATFORM_MACOS
++        METAL_SetDisplayLinkEnabled(window, false);
++        SDL_ClearProperty(SDL_GetWindowProperties(window), WINDOW_PROPERTY_DISPLAY_LINK_API);
++#endif
+         METAL_Wait(driverData);
+         SDL_Metal_DestroyView(windowData->view);
+         for (int i = 0; i < MAX_FRAMES_IN_FLIGHT; i += 1) {
+@@ -3906,6 +4001,11 @@
+         }
+ 
+         if (windowData->inFlightFences[windowData->frameCounter] != NULL) {
++#ifdef SDL_PLATFORM_MACOS
++            if (windowData->displayLinkReceiver) {
++                block = false;
++            }
++#endif
+             if (block) {
+                 // If we are blocking, just wait for the fence!
+                 if (!METAL_WaitForFences(
+@@ -3933,7 +4033,34 @@
+         }
+ 
+         // Get the drawable and its underlying texture
+-        windowData->drawable = [windowData->layer nextDrawable];
++#ifdef SDL_PLATFORM_MACOS
++        if (@available(macOS 14.0, *)) {
++            SDL_ActRaiserMetalDisplayReceiver *receiver = (__bridge id)windowData->displayLinkReceiver;
++            if (receiver) {
++                windowData->drawable = receiver.drawable;
++                receiver.drawable = nil;
++                if (!windowData->drawable) {
++                    return true;
++                }
++                windowData->drawableFromDisplayLink = true;
++                id<MTLTexture> drawableTexture = windowData->drawable.texture;
++                windowData->textureContainer.header.info.width = (Uint32)drawableTexture.width;
++                windowData->textureContainer.header.info.height = (Uint32)drawableTexture.height;
++                if (swapchainTextureWidth) {
++                    *swapchainTextureWidth = (Uint32)drawableTexture.width;
++                }
++                if (swapchainTextureHeight) {
++                    *swapchainTextureHeight = (Uint32)drawableTexture.height;
++                }
++            } else {
++                windowData->drawable = [windowData->layer nextDrawable];
++                windowData->drawableFromDisplayLink = false;
++            }
++        } else
++#endif
++        {
++            windowData->drawable = [windowData->layer nextDrawable];
++        }
+         windowData->texture.handle = [windowData->drawable texture];
+ 
+         // Set up presentation
+@@ -4021,6 +4148,9 @@
+             SET_STRING_ERROR_AND_RETURN("Present mode not supported", false);
+         }
+ 
++#ifdef SDL_PLATFORM_MACOS
++        METAL_SetDisplayLinkEnabled(window, false);
++#endif
+         METAL_Wait(driverData);
+ 
+         windowData->presentMode = SDL_GPU_PRESENTMODE_VSYNC;
+@@ -4088,10 +4218,28 @@
+             *fence = (SDL_GPUFence *)metalCommandBuffer->fence;
+         }
+ 
+-        // Enqueue present requests, if applicable
++        // Enqueue present requests, if applicable.
++#ifdef SDL_PLATFORM_MACOS
++        NSMutableArray<id<CAMetalDrawable>> *linkedDrawables = nil;
++#endif
+         for (Uint32 i = 0; i < metalCommandBuffer->windowDataCount; i += 1) {
+             MetalWindowData *windowData = metalCommandBuffer->windowDatas[i];
+-            [metalCommandBuffer->handle presentDrawable:windowData->drawable];
++#ifdef SDL_PLATFORM_MACOS
++            if (windowData->drawableFromDisplayLink) {
++                if (!linkedDrawables) {
++                    linkedDrawables = [NSMutableArray array];
++                }
++                [linkedDrawables addObject:windowData->drawable];
++                if (@available(macOS 14.0, *)) {
++                    SDL_ActRaiserMetalDisplayReceiver *receiver = (__bridge id)windowData->displayLinkReceiver;
++                    receiver.submitted += 1;
++                }
++                windowData->drawableFromDisplayLink = false;
++            } else
++#endif
++            {
++                [metalCommandBuffer->handle presentDrawable:windowData->drawable];
++            }
+             windowData->drawable = nil;
+ 
+             windowData->inFlightFences[windowData->frameCounter] = (SDL_GPUFence *)metalCommandBuffer->fence;
+@@ -4103,6 +4251,11 @@
+ 
+         // Submit the command buffer
+         [metalCommandBuffer->handle commit];
++#ifdef SDL_PLATFORM_MACOS
++        for (id<CAMetalDrawable> drawable in linkedDrawables) {
++            [drawable present];
++        }
++#endif
+         metalCommandBuffer->handle = nil;
+ 
+         // Mark the command buffer as submitted

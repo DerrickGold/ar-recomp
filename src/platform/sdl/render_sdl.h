@@ -37,11 +37,23 @@ void ArSdlRenderBackend_ResetTextureTransfers(const ArRenderDevice *device);
 typedef struct ArSdlPresentTrace {
   uint64_t flush_ns, acquire_ns, submit_ns;
   /* Nested breakdowns: command setup + swapchain = acquire;
-   * blit recording + queue submit/present API = submit. All are CPU scopes. */
+   * blit recording + queue submit/present API = submit. All are CPU scopes.
+   * The prototype may acquire its image before entering the present call. */
   uint64_t command_ns, swapchain_ns, blit_ns, queue_submit_ns;
 } ArSdlPresentTrace;
 void ArSdlRenderBackend_EnablePresentTrace(const ArRenderDevice *device, bool enabled);
 ArSdlPresentTrace ArSdlRenderBackend_LastPresentTrace(const ArRenderDevice *device);
+/* Diagnostic for the render owner. A busy slot can defer a draw before any
+ * further GPU work is queued. Drawable acquisition may still block. */
+void ArSdlRenderBackend_EnablePresentFencePolling(const ArRenderDevice *device, bool enabled);
+bool ArSdlRenderBackend_PresentFenceReady(const ArRenderDevice *device);
+
+/* Requires an SDL Vulkan build that supports trying image acquisition without
+ * waiting. A successful call can report that an image is still unavailable.
+ * If acquired, the image is consumed by Present or FinishUnusedWindowImage. */
+bool ArSdlRenderBackend_SupportsNonblockingAcquire(const ArRenderDevice *device);
+bool ArSdlRenderBackend_TryAcquireWindowImage(const ArRenderDevice *device, bool *ready);
+bool ArSdlRenderBackend_FinishUnusedWindowImage(const ArRenderDevice *device);
 
 /* Platform display policy expressed without exporting the native renderer to
  * host callers. `active` reports the state observed after the request. */
