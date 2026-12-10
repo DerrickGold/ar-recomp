@@ -322,3 +322,42 @@ func fileExists(path string) bool {
 	_, err := os.Stat(path)
 	return err == nil
 }
+
+func TestProveNativePhase(t *testing.T) {
+	p := &Program{}
+	p.Code[0] = loadWord(0, 0x6)
+	p.Code[1] = jumpWord(brJrqm, 1)
+	p.Code[2] = jumpWord(brCall, 0x10)
+	p.Code[3] = jumpWord(brJnova0, 5)
+	p.Code[4] = loadWord(1, 0x2)
+	p.Code[5] = loadWord(2, 0x6)
+	p.Code[6] = jumpWord(brJrqm, 6)
+	p.Code[7] = jumpWord(brJmp, 0)
+	p.Code[0x10] = aluWord(0, opNop, false, 0, 0, false, srcDr, 1, true)
+
+	phase, ok := proveNativePhase(p, analyze(p), 1, 6)
+	if !ok || len(phase.nodes) != 7 {
+		t.Fatalf("bounded wait phase with a local return: proved=%t, nodes=%d", ok, len(phase.nodes))
+	}
+	if _, ok := proveNativePhase(p, analyze(p), 1, 1); ok {
+		t.Fatal("accepted a phase ending at the wrong wait")
+	}
+	if _, summary := TranslateWithOptions(p, p.image(), TranslateOptions{NativeCommands: true}); summary.NativePhases != 0 {
+		t.Fatal("an unknown firmware revision should use the generic translation")
+	}
+
+	t.Run("possible loop", func(t *testing.T) {
+		loop := *p
+		loop.Code[3] = jumpWord(brJnova0, 3)
+		if _, ok := proveNativePhase(&loop, analyze(&loop), 1, 6); ok {
+			t.Fatal("accepted a phase with a possible cycle")
+		}
+	})
+	t.Run("return through caller stack", func(t *testing.T) {
+		escape := *p
+		escape.Code[2] = jumpWord(brJmp, 0x10)
+		if _, ok := proveNativePhase(&escape, analyze(&escape), 1, 6); ok {
+			t.Fatal("accepted a return whose destination is unknown")
+		}
+	})
+}

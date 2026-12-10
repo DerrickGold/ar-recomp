@@ -330,11 +330,22 @@ type Summary struct {
 	AluWords     int
 	FlagsSkipped int
 	ImageSHA256  string
+	NativePhases int
 }
 
 // Translate returns the C source of the program and what it found. image is
 // the file the program was decoded from, for the digest the source carries.
 func Translate(p *Program, image []byte) (string, Summary) {
+	return TranslateWithOptions(p, image, TranslateOptions{})
+}
+
+// TranslateOptions selects optional specializations of the firmware.
+type TranslateOptions struct {
+	NativeCommands bool
+}
+
+// TranslateWithOptions emits the generic translation and any proven native phases.
+func TranslateWithOptions(p *Program, image []byte, options TranslateOptions) (string, Summary) {
 	a := analyze(p)
 	for pc := range p.Code {
 		if a.reachable[pc] && doublesUntilOverflow(p, pc) {
@@ -449,6 +460,14 @@ dispatch:
 		}
 		b.WriteString("\n};\n\n")
 	}
+	var phases []nativePhase
+	if options.NativeCommands {
+		phases = nativeCommandPhases(p, a, summary.ImageSHA256)
+		for _, phase := range phases {
+			phase.emit(&b, p, a)
+		}
+		summary.NativePhases = len(phases)
+	}
 	b.WriteString("static void Run(SrUpd77c25State *s) {\n")
 	if len(a.waits) != 0 {
 		fmt.Fprintf(&b, `    /* A partial host access can leave the program at the same wait. */
@@ -457,6 +476,14 @@ dispatch:
         if (pc < %d && ((kWaitPC[pc >> 5] >> (pc & 31)) & 1u)) return;
     }
 `, CodeWords)
+	}
+	if len(phases) != 0 {
+		fmt.Fprintf(&b, "    if (!(s->sr & SR_UPD77C25_SR_RQM) && s->pc - 0x%03xu <= %du) {\n", phases[0].start, phases[len(phases)-1].start-phases[0].start)
+		b.WriteString("        switch (s->pc) {\n")
+		for _, phase := range phases {
+			fmt.Fprintf(&b, "        case 0x%03x: NativePhase%03x(s); return;\n", phase.start, phase.start)
+		}
+		b.WriteString("        }\n    }\n")
 	}
 	b.WriteString(`    RunWork(s);
 }
@@ -545,36 +572,46 @@ func emitJump(b *strings.Builder, a *analysis, w uint32, pc, next int, pending *
 		flush()
 		fmt.Fprintf(b, "    /* %03x: wait for the host */ if (sr & SR_UPD77C25_SR_RQM) { SAVE(0x%03x); return; }\n", pc, pc)
 		*pending++
-	case code == brJrqm:
-		jump("sr & SR_UPD77C25_SR_RQM")
-	case code == brJnrqm:
-		jump("!(sr & SR_UPD77C25_SR_RQM)")
-	case code == 0x0b0:
-		jump("(dp & 0x0f) == 0x00")
-	case code == 0x0b1:
-		jump("(dp & 0x0f) != 0x00")
-	case code == 0x0b2:
-		jump("(dp & 0x0f) == 0x0f")
-	case code == 0x0b3:
-		jump("(dp & 0x0f) != 0x0f")
 	case code == 0x0b4, code == 0x0b8:
 		jump("") // a serial acknowledge that is never raised
 	default:
-		if bit, set, ok := flagTest(code); ok {
-			flags := "fa"
-			if bit > flagAll {
-				flags, bit = "fb", bit>>6
-			}
-			sense := "!"
-			if set {
-				sense = ""
-			}
-			jump(fmt.Sprintf("%s(%s & 0x%02x)", sense, flags, bit))
+		if condition := jumpCondition(code); condition != "" {
+			jump(condition)
 			return
 		}
 		fmt.Fprintf(b, "    /* %03x: a jump that is never taken */\n", pc)
 		*pending++
 	}
+}
+
+// jumpCondition returns the C expression for a conditional jump.
+func jumpCondition(code uint32) string {
+	switch code {
+	case brJrqm:
+		return "sr & SR_UPD77C25_SR_RQM"
+	case brJnrqm:
+		return "!(sr & SR_UPD77C25_SR_RQM)"
+	case 0x0b0:
+		return "(dp & 0x0f) == 0x00"
+	case 0x0b1:
+		return "(dp & 0x0f) != 0x00"
+	case 0x0b2:
+		return "(dp & 0x0f) == 0x0f"
+	case 0x0b3:
+		return "(dp & 0x0f) != 0x0f"
+	}
+	if bit, set, ok := flagTest(code); ok {
+		flags := "fa"
+		if bit > flagAll {
+			flags, bit = "fb", bit>>6
+		}
+		sense := "!"
+		if set {
+			sense = ""
+		}
+		return fmt.Sprintf("%s(%s & 0x%02x)", sense, flags, bit)
+	}
+	return ""
 }
 
 var sources = [...]string{

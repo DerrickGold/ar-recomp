@@ -821,6 +821,13 @@ two ways:
   flag bytes nothing can read before they are formed again. A snapshot taken
   one way loads the other way.
 
+Pass `--native-commands` to specialize the three wait-to-wait phases of
+DSP-1 command `$04` on the validated firmware image. The translator proves all
+paths reach the expected wait with RQM set, preserve stack depth, and fit the
+transfer budget before emitting direct branches and returns. Other phases and
+firmware images use the generic translation. The generator prints the number
+of specialized phases.
+
 Either way every access to the data register runs the program to its next wait
 for the host, so the chip always answers before the CPU's next instruction.
 
