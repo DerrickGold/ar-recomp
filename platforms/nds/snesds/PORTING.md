@@ -181,6 +181,13 @@ GPU frames in the experimental build.
   runtime changes together were 9.5%. `-DARDS_SCANOUT_ITCM=1` adds the DS
   layer's per-line capture (about 0.7 KB). The linker fails when ITCM
   overflows: check the fit in `build/game/game.map`.
+- `-DARDS_VIDEO_M7_TILE0=1` enables the experimental Mode 7 tile-zero
+  backdrop. It uses the second affine background and an HBlank window to
+  show tile zero outside a non-wrapping Mode 7 map when M7SEL requests it.
+  The fill is skipped on lines where its mask overlaps the colour window
+  in a way the DS windows cannot represent. Verify the port’s Mode 7
+  scenes before enabling it.
+
 - `SNESRECOMP_FAST_BUS` defaults to 1 here (bank-zero bus entry points; see
   snesrecomp-go `docs/PROJECT_INTEGRATION.md`). A port's `core.mk` raises it to
   2 for its runtime objects and shared compact code. Note that `ARDS_CFLAGS`

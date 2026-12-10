@@ -1,3 +1,4 @@
+#include <stddef.h>
 // M4 hardware video: show the SNES PPU state with the DS main 2D engine instead of
 // rendering it in software.
 //
@@ -71,6 +72,11 @@
 #error The composite renderers use VRAM D, which stock-RAM builds give to the ARM7
 #endif
 
+// Use a second affine background and window for M7SEL tile-zero fill.
+#ifndef ARDS_VIDEO_M7_TILE0
+#define ARDS_VIDEO_M7_TILE0 0
+#endif
+
 #ifndef ARDS_VIDEO_MODE0
 #define ARDS_VIDEO_MODE0 0
 #endif
@@ -90,7 +96,12 @@ static uint16_t s_bg2_backdrop;  // bit 15 marks an active backdrop override
 static uint32_t s_fixed_add;    // 15-bit addend and CGADSUB targets in the upper half
 ArdsVideoHwStats g_ards_video_hw_stats;
 
-enum { kBgCount = 3, kLines = 192, kRasterPaletteWords = 64, kAffineWords = 4 + ARDS_VIDEO_M7_WINDOW };
+enum {
+    kBgCount = 3, kLines = 192, kRasterPaletteWords = 64,
+    kM7TrackWord = ARDS_VIDEO_M7_TILE0 ? 4 : 0,
+    kM7WindowWord = kM7TrackWord + 4,
+    kAffineWords = ARDS_VIDEO_M7_TILE0 ? 11 : 4 + ARDS_VIDEO_M7_WINDOW
+};
 static int kCropTop = 16;  // 224 -> 192: the first SNES line shown (the game's descriptor)
 #if ARDS_OBJ_TABLES > 1
 // Two-band crop: the first SNES line of each 96-line band, and whether this frame uses it
@@ -148,7 +159,9 @@ typedef struct {
 // Line tables: entry k is loaded for DS line k; one spare entry for the HBlank of line 191.
 typedef struct {
     uint32_t scroll[kLines + 1][4];  // BG0HOFS|BG0VOFS<<16 .. BG3, including split copies
-    uint32_t affine[kLines + 1][kAffineWords];  // PA|PB<<16, PC|PD<<16, X, Y (0x04000030)[, WIN0H|WIN1H<<16]
+    // BG3PA through BG3Y, plus window edges when enabled. Tile-zero fill
+    // extends this transfer from BG2PA through WINOUT.
+    uint32_t affine[kLines + 1][kAffineWords];
     uint32_t bgcnt[kLines + 1][2];   // BG0CNT|BG1CNT<<16, BG2CNT|BG3CNT<<16
     uint32_t dispcnt[kLines + 1];
     uint32_t window_dma[kLines + 1]; // window coordinates, or fixed-colour palette entries 240–241
@@ -356,6 +369,9 @@ static void ComposeBitmapLine(Ppu *ppu, int line, int row)
 // Line k differs, or may differ, from the line before: work out what it is drawn from and
 // record it, or find that it repeats after all. Kept out of ScanoutLine so that the line
 // nothing was written for, which is most of them, pays for none of this.
+#if defined(ARDS_SCANOUT_ITCM) && ARDS_SCANOUT_ITCM
+__attribute__((section(".itcm.CaptureLine"), long_call))
+#endif
 static __attribute__((noinline)) void CaptureLine(const Ppu *ppu, LineTables *t, int k)
 {
     // Capture, and still repeat if the values came out the same (HDMA rewrites).
@@ -461,10 +477,10 @@ static void ScanoutLine(const Ppu *ppu, int line)
         const int cx = Sign13(ppu->m7matrix[4]), cy = Sign13(ppu->m7matrix[5]);
         const int h = M7ClippedScroll(Sign13(ppu->m7matrix[6]) - cx);
         const int v = M7ClippedScroll(Sign13(ppu->m7matrix[7]) - cy);
-        t->affine[k][0] = (uint16_t)a | (uint32_t)(uint16_t)b << 16;
-        t->affine[k][1] = (uint16_t)c | (uint32_t)(uint16_t)d << 16;
-        t->affine[k][2] = (uint32_t)(M7Product(a, h) + M7Product(b, line) + M7Product(b, v) + cx * 256);
-        t->affine[k][3] = (uint32_t)(M7Product(c, h) + M7Product(d, line) + M7Product(d, v) + cy * 256);
+        t->affine[k][kM7TrackWord + 0] = (uint16_t)a | (uint32_t)(uint16_t)b << 16;
+        t->affine[k][kM7TrackWord + 1] = (uint16_t)c | (uint32_t)(uint16_t)d << 16;
+        t->affine[k][kM7TrackWord + 2] = (uint32_t)(M7Product(a, h) + M7Product(b, line) + M7Product(b, v) + cx * 256);
+        t->affine[k][kM7TrackWord + 3] = (uint32_t)(M7Product(c, h) + M7Product(d, line) + M7Product(d, v) + cy * 256);
     }
 }
 
@@ -494,7 +510,11 @@ static void HblankRestart(void)
     if (!t) return;
     const bool uniform = t->changes == 0;  // every line repeats line 0's registers
     HblankStart(0, t->scroll[0], 4, &REG_BG0HOFS, uniform);
+#if ARDS_VIDEO_M7_TILE0
+    if (t->use_affine) HblankStart(1, t->affine[0], kAffineWords, &REG_BG2PA, false);
+#else
     if (t->use_affine) HblankStart(1, t->affine[0], kAffineWords, &REG_BG3PA, false);
+#endif
     else if (t->use_raster_subtract)
         HblankStart(1, s_raster_pal[t == &s_tables[1]][0], kRasterPaletteWords, BG_PALETTE, uniform);
     else if (t->use_fixed_window) {
@@ -545,6 +565,9 @@ static void ConvertTile2To8(volatile uint32_t *dst, const uint16_t *vram, uint32
 
 // Convert the `count` tiles of a window whose VRAM changed (all of them if it moved).
 // bpp 2 converts to 8bpp tiles; bpp 4 to 4bpp.
+#if defined(ARDS_SCANOUT_ITCM) && ARDS_SCANOUT_ITCM
+__attribute__((section(".itcm.SyncWindow"), long_call))
+#endif
 static void SyncWindow(TileWindow *win, uint32_t base_word, int bpp, int count,
                        volatile uint32_t *ds_tiles, bool obj_layout, bool opaque_zero)
 {
@@ -625,6 +648,99 @@ static void PrepareMode7(const FrameRegs *r, bool full)
                                 BG_TILE_BASE(kTilesM7 / 16384) | BG_PRIORITY(3) |
                                 (PPU_m7largeField(r) ? 0 : BG_WRAP_ON));
 }
+
+#if ARDS_VIDEO_M7_TILE0
+enum { kFillMap = 40 * 1024, kM7Limit = 1024 * 256 };
+static bool s_fill_map_ready;
+
+// Intersect [left, right) with the screen pixels that sample this map axis.
+static bool ClipMode7Axis(int start, int step, int *left, int *right)
+{
+    if (step < 0) {
+        start = kM7Limit - 1 - start;
+        step = -step;
+    }
+    const int end = start + 255 * step;
+    if (end < 0 || start >= kM7Limit) return false;
+    if (start < 0) {
+        const int first = (step - 1 - start) / step;
+        if (first > *left) *left = first;
+    }
+    if (end >= kM7Limit) {
+        const int last = (kM7Limit - start + step - 1) / step;
+        if (last < *right) *right = last;
+    }
+    return *left < *right;
+}
+
+// The track's inside span and the existing tint can share the two rectangular
+// windows if the tint is wholly on one side of the track mask.
+static bool Mode7FillWindows(uint32_t *windows, uint32_t *masks, int left, int right)
+{
+    const uint32_t grass_bit = 1u << 2;
+    const uint16_t tint = (uint16_t)*windows;
+    if (*windows >> 16) return false;
+    if (tint) {
+        const int tint_left = tint >> 8;
+        const int tint_right = (tint & 255) ? tint & 255 : 256;
+        if (tint_left >= left && tint_right <= right)
+            *masks &= ~grass_bit;
+        else if (tint_right > left && tint_left < right)
+            return false;
+    }
+    const uint16_t inside = WindowRange((uint8_t)left, (uint8_t)(right - 1));
+    *windows = tint | (uint32_t)inside << 16;
+    *masks = (*masks & ~0xff00u) | ((0x1fu & ~grass_bit) << 8);
+    return true;
+}
+
+#if defined(ARDS_SCANOUT_ITCM) && ARDS_SCANOUT_ITCM
+__attribute__((section(".itcm.PrepareMode7Fill"), long_call, noinline))
+#endif
+static void PrepareMode7Fill(LineTables *t)
+{
+    const uint16_t grass = BG_RS_16x16 | BG_MAP_BASE(kFillMap / 2048) |
+                           BG_TILE_BASE(kTilesM7 / 16384) | BG_PRIORITY(3) | BG_WRAP_ON;
+    bool filled = false;
+
+    for (int k = 0; k < kLines; ++k) {
+        uint32_t *out = t->affine[k];
+#if !ARDS_VIDEO_M7_WINDOW
+        out[kM7WindowWord] = 0;
+#endif
+        out[9] = kLines | kLines << 16;
+        out[10] = 0x001f3f3fu;
+        const FrameRegs *r = &t->regs[t->src[k]];
+        if (!(t->dispcnt[k] & DISPLAY_BG3_ACTIVE) || PPU_mode(r) != 7) continue;
+
+        if (!PPU_m7largeField(r) || !PPU_m7charFill(r)) continue;
+        const uint32_t *track = out + kM7TrackWord;
+        const int x = (int32_t)track[2], y = (int32_t)track[3];
+        const int dx = (int16_t)track[0], dy = (int16_t)track[1];
+        if ((uint32_t)(x | y | (x + 255 * dx) | (y + 255 * dy)) < kM7Limit) continue;
+
+        int left = 0, right = 256;
+        const bool interior = ClipMode7Axis(x, dx, &left, &right) &&
+                              ClipMode7Axis(y, dy, &left, &right);
+        if (interior && !Mode7FillWindows(&out[kM7WindowWord], &out[10], left, right))
+            continue;
+        memcpy(out, track, 4 * sizeof *track);
+        t->dispcnt[k] = (t->dispcnt[k] & ~7u) | 2u | DISPLAY_BG2_ACTIVE;
+        if (interior) t->dispcnt[k] |= DISPLAY_WIN1_ON;
+        t->bgcnt[k][1] = (t->bgcnt[k][1] & ~(0xffffu | (BG_WRAP_ON << 16))) | grass;
+        filled = true;
+    }
+
+    if (filled && !s_fill_map_ready) {
+        volatile uint32_t *map = (volatile uint32_t *)((uint8_t *)BG_GFX + kFillMap);
+        for (int i = 0; i < 64; ++i) map[i] = 0;
+        s_fill_map_ready = true;
+    }
+#if ARDS_VIDEO_M7_WINDOW
+    if (filled && t->use_m7_window) s_bldcnt |= BLEND_SRC_BG2;
+#endif
+}
+#endif
 
 typedef struct {
     uint32_t map_word;
@@ -1144,6 +1260,9 @@ static void SnapObjLower(const Ppu *ppu, const FrameRegs *r, int k)
 
 // Adds to the DS OAM, from entry `out` on, one table's sprites that reach DS lines
 // [top, bottom). Returns the next free entry.
+#if defined(ARDS_SCANOUT_ITCM) && ARDS_SCANOUT_ITCM
+__attribute__((section(".itcm.EmitObj"), long_call))
+#endif
 static int EmitObj(const uint16_t *oam, const uint8_t *high, const FrameRegs *r,
                    const uint8_t quad[2], int top, int bottom, int out)
 {
@@ -2080,6 +2199,9 @@ void ArdsVideoHw_Prepare(void)
             if (bg2_priority_bands && !t->changes) t->changes = 1;
         }
     }
+#if ARDS_VIDEO_M7_TILE0
+    if (m7 && !t->changes) t->changes = 1;
+#endif
     const bool uniform = t->changes == 0;
     const int lines = uniform ? 1 : kLines;
 #if ARDS_VIDEO_MODE0
@@ -2110,7 +2232,7 @@ void ArdsVideoHw_Prepare(void)
     t->use_m7_window = m7_window != NULL;
     for (int k = 0; k < kLines; k++) {
         const FrameRegs *r = &t->regs[t->src[k]];
-        t->affine[k][4] = m7_window && (r->cgadsub & 0xc1u) == 0x01u ? r->window_h : 0;
+        t->affine[k][kM7WindowWord] = m7_window && (r->cgadsub & 0xc1u) == 0x01u ? r->window_h : 0;
     }
     if (m7_window) {
         // The fixed colour's mean level as the DS coefficient, in sixteenths towards white.
@@ -2292,6 +2414,10 @@ void ArdsVideoHw_Prepare(void)
         t->bgcnt[k][0] = cnt[0] | (uint32_t)cnt[1] << 16;
         t->bgcnt[k][1] = cnt[2] | (uint32_t)cnt[3] << 16;
     }
+#if ARDS_VIDEO_M7_TILE0
+    if (m7) PrepareMode7Fill(t);
+    else s_fill_map_ready = false;
+#endif
     t->dispcnt[kLines] = t->dispcnt[kLines - 1];
     t->window_dma[kLines] = t->window_dma[kLines - 1];
     memcpy(t->bgcnt[kLines], t->bgcnt[kLines - 1], sizeof t->bgcnt[0]);
@@ -2302,7 +2428,10 @@ void ArdsVideoHw_Prepare(void)
     // blacks the whole screen: a DS line with no layers would show the backdrop colour.
     s_forced_blank = PPU_forcedBlank(&t->regs[0]);
     s_brightness = s_forced_blank ? -16 : PPU_brightness(&t->regs[0]) * 16 / 15 - 16;
-    DC_FlushRange(t, sizeof *t);
+    // The remaining fields are read by the ARM9. HBlank DMA only sees the line tables.
+    DC_FlushRange(t, offsetof(LineTables, window_dma));
+    if (t->use_fixed_window || t->use_layer_window)
+        DC_FlushRange(t->window_dma, sizeof t->window_dma);
     for (int l = 0; l < 4; l++)
         if (s_map_bytes[l]) DC_FlushRange((uint8_t *)s_map_stage[l] + s_map_off[l], s_map_bytes[l]);
     for (int half = 0; half < ARDS_OBJ_TABLES; half++)
