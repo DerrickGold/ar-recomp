@@ -27,9 +27,7 @@ static bool s_eye_override;
 static ActRaiserDeathHeimEyesDraw s_eye_draw;
 static SrPpuObjPart s_sim_parts[4];
 static unsigned s_sim_part_count, s_sim_native_count, s_sim_clipped_count;
-static ActRaiserDisplayGeometry s_geometry;
 static ActionApronGeometry s_apron;
-const ActRaiserDisplayGeometry *const g_actraiser_display_geometry = &s_geometry;
 extern RecompReturn ActRaiser_ObjectVisibilityScanWide(CpuState *cpu);
 extern RecompReturn ActRaiser_BuildObjectSprites(CpuState *cpu);
 extern RecompReturn ActRaiser_UpdateSimCamera(CpuState *cpu);
@@ -209,6 +207,8 @@ SimEruptionFlightPlan SimEruptionScript_ResolveFlight(SimEruptionScriptFetch fet
 }
 
 static void Reset(unsigned extend) {
+  DisplayGeometry_SetHorizontal(0, 0);
+  DisplayGeometry_SetAutoVerticalBudget(0);
   s_apron = (ActionApronGeometry){0};
   s_sim_test = false;
   s_regional_art = false;
@@ -525,9 +525,12 @@ static void TestFittedCameraPreservesAuthenticActivation(void) {
    * trigger if activation follows only that displaced presentation window.
    * Exercise both edges, other actors, and the independent fidelity switch. */
   for (unsigned right = 0; right < 2; ++right)
+  for (int display_extra = 0; display_extra <= 120; display_extra += 120)
   for (unsigned wide = 0; wide < 2; ++wide) {
     Reset(64);
     g_settings.ws_margin_activation = wide;
+    g_settings.display_mode = kDisplayMode_WideFull;
+    DisplayGeometry_SetHorizontal(120, display_extra);
     g_ram[kActRaiserWram_MapGroup] = kActRaiserMapGroup_Bloodpool;
     g_ram[kActRaiserWram_CurrentMap] = 6;
     s_ppu.margin_left = s_ppu.margin_right = 120;
@@ -551,13 +554,96 @@ static void TestFittedCameraPreservesAuthenticActivation(void) {
           0x20 | kActRaiserObjectFlag_OutsideActivation);
     Scan();
     for (unsigned i = 0; i < 5; ++i) {
-      const bool active = i < 2 || (i == 2 && wide);
+      const bool active = i < 2 || (i == 2 && wide && display_extra > 0);
       assert(Read(objects[i] + kActRaiserActionObject_Flags) ==
           (0x20 | (active ? 0 : kActRaiserObjectFlag_OutsideActivation)));
     }
     /* Gameplay activation must not expand the drawing/OAM window. */
     assert(s_position_count == 1 && Read(kActRaiserOamShadow + 2) == 3);
   }
+}
+static void CheckActivationEdges(int expected_left, int expected_right) {
+  const int camera_x = 160;
+  Write(kActRaiserWram_Bg1CameraX, camera_x);
+  const int positions[] = {
+      -8 - expected_left, -9 - expected_left,
+      263 + expected_right, 264 + expected_right,
+  };
+  unsigned actors[sizeof(positions) / sizeof(positions[0])];
+  for (unsigned j = 0; j < sizeof(actors) / sizeof(actors[0]); ++j) {
+    actors[j] = Object(j, 40, 1, j + 1);
+    Write(actors[j] + kActRaiserActionObject_WorldX, camera_x + positions[j]);
+    Write(actors[j] + kActRaiserActionObject_LeftExtent, 8);
+    Write(actors[j] + kActRaiserActionObject_Flags,
+          j % 2 == 0 ? kActRaiserObjectFlag_OutsideActivation : 0);
+  }
+  Scan();
+  for (unsigned j = 0; j < sizeof(actors) / sizeof(actors[0]); ++j) {
+    const bool outside = Read(actors[j] + kActRaiserActionObject_Flags) &
+        kActRaiserObjectFlag_OutsideActivation;
+    assert(outside == (j % 2 != 0));
+  }
+  /* The wider capture can supply sprite data for an inactive object. */
+  if (s_ppu.margin_right > expected_right) {
+    bool captured = false;
+    for (unsigned j = 0; j < s_position_count; ++j)
+      captured |= s_positions[j].x == positions[3] - 8;
+    assert(captured);
+  }
+}
+
+static void TestActivationUsesDisplayedMargins(void) {
+  const int modes[] = {kAction3D_Off, kAction3D_Diorama, kAction3D_Voxel};
+  for (unsigned i = 0; i < sizeof(modes) / sizeof(modes[0]); ++i) {
+    for (int crt = 0; crt <= 1; ++crt) {
+      const int par = crt ? kPixelAspect_Crt43 : kPixelAspect_Square;
+      const int wide_extra = crt ? 43 : 72;
+      const int taller_extra = crt ? 26 : 52;
+      const int max_extra = kActRaiserWidescreenExtraMax;
+      const struct {
+        int aspect, requested_extra, expected_left, expected_right;
+        bool authentic_profile, portrait_split;
+      } cases[] = {
+        {kScreenAspect_43, 0, 0, 0},
+        {kScreenAspect_1610, taller_extra, 12, taller_extra},
+        {kScreenAspect_169, wide_extra, wide_extra, wide_extra},
+        {kScreenAspect_169, wide_extra, 0, 0, .authentic_profile = true},
+        {kScreenAspect_Auto, max_extra, wide_extra, wide_extra},
+        {kScreenAspect_Stretch, wide_extra, wide_extra, wide_extra},
+        {kScreenAspect_Stretch, max_extra, wide_extra, wide_extra, .portrait_split = true},
+      };
+      for (unsigned j = 0; j < sizeof(cases) / sizeof(cases[0]); ++j) {
+        Reset(0);
+        g_settings.extended_aspect = cases[j].aspect;
+        g_settings.display_mode = cases[j].authentic_profile ? kDisplayMode_43 : kDisplayMode_WideFull;
+        g_settings.pixel_aspect = par;
+        g_settings.diorama_mode = modes[i];
+        DisplayGeometry_SetOutputSize(3840, 1440, cases[j].portrait_split);
+        const int capture = modes[i] == kAction3D_Off ? cases[j].requested_extra : max_extra;
+        DisplayGeometry_SetHorizontal(capture, cases[j].requested_extra);
+        /* Model a room edge truncating only the left side in the 16:10 case. */
+        s_ppu.margin_left = cases[j].aspect == kScreenAspect_1610 ? 12 : capture;
+        s_ppu.margin_right = capture;
+        CheckActivationEdges(cases[j].expected_left, cases[j].expected_right);
+      }
+    }
+  }
+}
+static void TestVerticalStatueActivationException(void) {
+  Reset(64);
+  g_settings.display_mode = kDisplayMode_WideFull;
+  g_ram[kActRaiserWram_MapGroup] = kActRaiserMapGroup_Aitos;
+  g_ram[kActRaiserWram_CurrentMap] = 6;
+  const unsigned statue = Object(0, -40, 1, 1);
+  const unsigned other = Object(1, -40, 1, 2);
+  Write(statue + kActRaiserActionObject_SourceDescriptor, 0xD5B1);
+  Write(statue + kActRaiserActionObject_AnimationAddress, 0x4000);
+  Scan();
+  assert(!(Read(statue + kActRaiserActionObject_Flags) & kActRaiserObjectFlag_OutsideActivation));
+  assert(Read(other + kActRaiserActionObject_Flags) & kActRaiserObjectFlag_OutsideActivation);
+  g_settings.ws_margin_activation = false;
+  Scan();
+  assert(Read(statue + kActRaiserActionObject_Flags) & kActRaiserObjectFlag_OutsideActivation);
 }
 static void TestVerticalPartsCannotDisplaceNativeParts(void) {
   const int margin_y[] = {-40, 260};
@@ -677,8 +763,8 @@ static void CheckTownCameraY(int target, int shake, int expected) {
 static void TestPortraitTown(void) {
   Reset(64);
   g_ram[kActRaiserWram_MapGroup] = kActRaiserMapGroup_NonAction;
-  s_geometry = (ActRaiserDisplayGeometry){.widescreen_active = true,
-      .output_width = 600, .output_height = 1040, .auto_vertical_budget = 64};
+  DisplayGeometry_SetOutputSize(600, 1040, false);
+  DisplayGeometry_SetAutoVerticalBudget(64);
   g_settings.extended_aspect = kScreenAspect_Stretch;
   for (int town = kActRaiserSimulationTown_First; town <= kActRaiserSimulationTown_Last; ++town) {
     g_ram[kActRaiserWram_CurrentMap] = town;
@@ -717,7 +803,7 @@ static void TestPortraitTown(void) {
   g_settings.sim3d_mode = false;
   g_settings.extended_aspect = kScreenAspect_Auto;
   CheckTownCameraY(8, 0, 64);
-  s_geometry = (ActRaiserDisplayGeometry){0};
+  DisplayGeometry_SetAutoVerticalBudget(0);
 }
 
 static void TestClassicTownCamera(void) {
@@ -727,8 +813,7 @@ static void TestClassicTownCamera(void) {
   g_settings.extended_aspect = kScreenAspect_169;
   g_settings.ws_sim = g_settings.ws_sim_sprites = true;
   /* Action diorama can reserve 120 columns even when fewer are displayed. */
-  s_geometry = (ActRaiserDisplayGeometry){
-      .widescreen_active = true, .render_extra = 120, .display_extra = 71};
+  DisplayGeometry_SetHorizontal(120, 71);
   for (int town = kActRaiserSimulationTown_First; town <= kActRaiserSimulationTown_Last; ++town) {
     g_ram[kActRaiserWram_CurrentMap] = town;
     CheckTownCamera(8, -1, 71);
@@ -778,16 +863,16 @@ static void TestClassicTownCamera(void) {
   CheckTownCamera(8, 0, 0);
   g_settings.extended_aspect = kScreenAspect_Auto;
   g_settings.ws_sim = g_settings.ws_sim_sprites = false;
-  s_geometry.display_extra = 120;
+  DisplayGeometry_SetHorizontal(120, 120);
   CheckTownCamera(8, 0, 120);
   CheckTownCamera(504, 0, 136);
   assert(ArrowVisible(511, 120));
-  s_geometry.display_extra = 0;
+  DisplayGeometry_SetHorizontal(120, 0);
   CheckTownCamera(8, 0, 0);
-  s_geometry.display_extra = 120;
+  DisplayGeometry_SetHorizontal(120, 120);
   g_ram[kActRaiserWram_CurrentMap] = kActRaiserNonActionMap_Temple;
   CheckTownCamera(8, 0, 0);
-  s_geometry = (ActRaiserDisplayGeometry){0};
+  DisplayGeometry_SetHorizontal(0, 0);
 }
 
 static void TestCompleteBubblesAtWindowEdges(void) {
@@ -884,6 +969,8 @@ int main(int argc, char **argv) {
   TestWaveRetentionWindow();
   TestPharaohPlaceholder();
   TestFittedCameraPreservesAuthenticActivation();
+  TestActivationUsesDisplayedMargins();
+  TestVerticalStatueActivationException();
   TestReceiverOwnership();
   TestVoxelCompositionOrigin();
   TestDeathHeimProjectionUsesSharedEmission();

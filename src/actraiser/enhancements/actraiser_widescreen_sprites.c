@@ -614,12 +614,6 @@ RecompReturn ActRaiser_ObjectVisibilityScanWide(CpuState *cpu) {
   uint16 oam_offset = cpu->Y;
   uint16 terminal_status = 0;
   int oam_full = 0;
-  int live_l = 0, live_r = 0;
-  if (s_action_ppu_state_valid &&
-      ActRaiser_IsActionMapGroup(g_ram[kActRaiserWram_MapGroup])) {
-    live_l = s_action_ppu_state.margin_left;
-    live_r = s_action_ppu_state.margin_right;
-  }
   /* The apron widens the DRAW window because this predicate gates whether the
    * sprite builder is called at all -- leaving it at the display margin would
    * stop the builder from ever seeing the parts the apron exists to hold.
@@ -639,12 +633,9 @@ RecompReturn ActRaiser_ObjectVisibilityScanWide(CpuState *cpu) {
    * That -- not the 8-bit Y field -- is what actually kept sprites out of the
    * band: a wider Y would have been widening a field nothing ever wrote.
    *
-   * DRAW only. Activation keeps the authentic window: widening it changes how
-   * long objects stay alive, which is game logic rather than presentation, and
-   * is the coupling §13 item 7 records as the historical source of inert
-   * enemies. Margin-only scanlines accept committed exact positions, so the
-   * ambiguous wrapped OAM Y byte cannot alias an offscreen part into the wrong
-   * band.
+   * Generic activation uses the native 224 rows. The Aitos statue breath has
+   * a scoped exception below. Margin-only scanlines accept committed exact
+   * positions so wrapped OAM Y bytes cannot alias parts into the wrong band.
    * AR_VEXT_OBJDRAW=0 disables it independently of ws_margin_objects. */
   const int draw_t = draw_window.top, draw_b = draw_window.bottom;
   /* Extra rows share the finite OAM table. Emit native-height components
@@ -668,12 +659,29 @@ RecompReturn ActRaiser_ObjectVisibilityScanWide(CpuState *cpu) {
    * animation still owns the player. Authentic-width activation remains live,
    * and the final $97E4 tick installs $9832 before this scan runs, so margin
    * actors first advance on the same following tick that accepts input. */
-  int activation_wide = ActRaiser_ShouldUseWideActionActivation(
+  const int activation_wide = ActRaiser_ShouldUseWideActionActivation(
       activation_wide_requested, player_handler);
-  int activation_l = activation_wide ? live_l : 0;
-  int activation_r = activation_wide ? live_r : 0;
-  uint16 activation_camera_x =
-      activation_wide ? camera_x : authentic_camera_x;
+  int activation_l = 0, activation_r = 0;
+  if (activation_wide && s_action_ppu_state_valid &&
+      ActRaiser_IsActionMapGroup(g_ram[kActRaiserWram_MapGroup])) {
+    /* Diorama can capture side columns even at 4:3. Intersect the live
+     * capture with the selected display width, including Auto pillarboxing. */
+    ActRaiserAutoCanvas canvas = {.extra_columns = g_ws_display_extra};
+    if (DisplayGeometry_UsesAutoCanvas(g_settings.extended_aspect)) {
+      canvas = DisplayGeometry_ConstrainAutoCanvas(canvas,
+          g_ram[kActRaiserWram_MapGroup], g_ram[kActRaiserWram_CurrentMap],
+          s_action_ppu_state.bg_mode, false);
+      DisplayGeometry_CapActionAutoCanvas(&canvas, g_settings.pixel_aspect == kPixelAspect_Crt43);
+    } else if (g_settings.display_mode == kDisplayMode_43) {
+      canvas.extra_columns = 0;
+    }
+    activation_l = s_action_ppu_state.margin_left;
+    activation_r = s_action_ppu_state.margin_right;
+    if (activation_l > canvas.extra_columns) activation_l = canvas.extra_columns;
+    if (activation_r > canvas.extra_columns) activation_r = canvas.extra_columns;
+  }
+  const uint16 activation_camera_x =
+      activation_l || activation_r ? camera_x : authentic_camera_x;
   int activation_debug = ws_action_debug_enabled();
 
   for (;;) {
@@ -748,7 +756,7 @@ RecompReturn ActRaiser_ObjectVisibilityScanWide(CpuState *cpu) {
        * Wide activation must still contain the native gameplay window: $0400
        * also drives player death and can otherwise beat a room's door trigger.
        * Keep this union independent of drawing and vertical OAM extensions. */
-      int activation = authentic || (vertical_activation && ws_scan_axis_visible(
+      int activation = authentic || (activation_wide && vertical_activation && ws_scan_axis_visible(
           world_x, left_extent, right_extent, activation_camera_x,
           activation_l, activation_r, kActRaiserAuthenticWidth));
 
@@ -824,7 +832,7 @@ RecompReturn ActRaiser_ObjectVisibilityScanWide(CpuState *cpu) {
                     (activation_wide_requested && player_arrival_active
                          ? "arrival-gated" : "authentic"),
                 authentic, draw, activation, screen_left, screen_right,
-                live_l, live_r, handler, object_type, definition_bank,
+                activation_l, activation_r, handler, object_type, definition_bank,
                 definition_address);
       }
       cpu_write16(cpu, cpu->DB,
