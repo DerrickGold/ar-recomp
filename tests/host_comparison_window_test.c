@@ -8,7 +8,7 @@
 #include "support/test_assert.h"
 #include "app/settings.h"
 #include "host/host_video.h"
-#include "present/present_internal.h"
+#include "present/present.h"
 
 static max_align_t s_main_token, s_aux_token, s_gpu_token, s_source_token;
 static max_align_t s_commands_token, s_swapchain_token;
@@ -221,7 +221,7 @@ static void TestBlit(SDL_GPUCommandBuffer *commands, const SDL_GPUBlitInfo *blit
 #define SDL_CancelGPUCommandBuffer TestCancel
 #define SDL_SubmitGPUCommandBuffer TestSubmit
 #define SDL_BlitGPUTexture TestBlit
-#include "../src/host/host_comparison_window.c"
+#include "../src/platform/sdl/host_comparison_window_sdl.c"
 
 SDL_GPUDevice *ArSdlRenderBackend_GpuDevice(const ArRenderDevice *device) {
   assert(device == &g_render_device);

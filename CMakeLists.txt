@@ -2730,6 +2730,7 @@ if(BUILD_TESTING)
     add_executable(actraiser_present_action_effects_test
         tests/present_action_effects_test.c
         src/action/present_action_effects.c
+        src/platform/sdl/background_worker_sdl.c
         ${AR_ACTION_EFFECT_TEST_SOURCES}
         src/render/effect_batch.c
         src/render/render_output.c

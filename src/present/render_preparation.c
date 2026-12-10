@@ -2,9 +2,6 @@
 #include "app/runtime_log.h"
 
 #include <stdio.h>
-#ifdef __ANDROID__
-#include <SDL3/SDL_hints.h>
-#endif
 #include "render/crt_post.h"
 #include "render/gpu_compile_log.h"
 #include "app/session_fatal.h"
@@ -37,14 +34,6 @@ static bool ProbeBlend(ArRenderDevice *device, ArRenderTexture texture,
 }
 
 static void TickIndicator(void *context) { PreparationIndicator_Tick(context); }
-
-static void PersistAndroidPipelineCache(void) {
-#ifdef __ANDROID__
-  /* The bundled Android SDL backend snapshots its driver cache on this edge. */
-  const char *hint = "AR_ANDROID_VULKAN_PIPELINE_CACHE_FLUSH";
-  if (SDL_SetHint(hint, "1")) SDL_ResetHint(hint);
-#endif
-}
 
 /* Between preparation steps: keep the indicator moving, and close the compile
  * log's preparation bracket if a fatal error ends preparation early. */
@@ -89,7 +78,7 @@ void RenderPreparation_PrepareSelectedFeatures(ArRenderDevice *device) {
   PreparationIndicator_Begin(device, true);
   GpuCompileLog_BeginPreparation(TickIndicator, device);
   PrepareActionStage(device, interpolation);
-  PersistAndroidPipelineCache();
+  ArRenderDevice_FlushPipelineCache(device);
   GpuCompileLog_EndPreparation();
   PreparationIndicator_End(device);
 }
@@ -180,7 +169,7 @@ bool RenderPreparation_Prepare(ArRenderDevice *device, RenderFeatureMask *suppor
   /* SDL owns additional pipelines outside the game shader wrappers. Build
    * those too and wait for submitted warmup draws before ending preparation. */
   if (ok) ok = ArRenderDevice_FinishPreparation(device);
-  if (ok) PersistAndroidPipelineCache();
+  if (ok) ArRenderDevice_FlushPipelineCache(device);
   const ArRenderCapabilities *caps = ArRenderDevice_Capabilities(device);
   RuntimeLog_Printf("[graphics-prepare] features=$%x texture-limit=%dx%d "
           "depth=%d linear-models=%d radial=%d surface=%d body=%d cloud-shader=%d shadow-shader=%d "

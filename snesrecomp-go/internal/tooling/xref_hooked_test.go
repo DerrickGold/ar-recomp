@@ -220,12 +220,12 @@ func TestBuildXrefCensusCallersOnROM(t *testing.T) {
 		target uint32
 		want   []string // rows that must be present
 	}{
-		{"8519 from A052/A05E", 0x008519, []string{"01:A055 M1X0 hooked", "01:A061 M1X0 hooked"}},
-		{"B1C7 from A105", 0x01b1c7, []string{"01:A123 M0X0 hooked"}},
-		{"9314 from F621/F6FF", 0x019314, []string{"03:F661 M1X0 hooked", "03:F722 M1X0 hooked", "03:F749 M1X0 hooked"}},
-		{"AF47 from FC4C", 0x03af47, []string{"03:FC5E M0X0 hooked"}},
-		{"A0F2 all three callers", 0x01a0f2, []string{"01:91DA M1X0 hooked", "01:A1EE M1X0 hooked", "01:A1FD M1X0 hooked"}},
-		{"AFA6 only caller", 0x03afa6, []string{"03:A09D M1X0 hooked"}},
+		{"8519 from A052/A05E", 0x008519, []string{"01:A055 M1X0", "01:A061 M1X0", "01:9320 M1X0 hooked"}},
+		{"B1C7 from A105", 0x01b1c7, []string{"01:A123 M0X0"}},
+		{"9314 from F621/F6FF", 0x019314, []string{"03:F661 M1X0", "03:F722 M1X0", "03:F749 M1X0"}},
+		{"AF47 from FC4C", 0x03af47, []string{"03:FC5E M0X0"}},
+		{"A0F2 all three callers", 0x01a0f2, []string{"01:91DA M1X0", "01:A1EE M1X0", "01:A1FD M1X0"}},
+		{"AFA6 only caller", 0x03afa6, []string{"03:A09D M1X0"}},
 		{"ACD9 ordinary caller unchanged", 0x01acd9, []string{"01:816B M1X0"}},
 	}
 	for _, test := range cases {

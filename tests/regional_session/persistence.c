@@ -1,21 +1,11 @@
 /* Native/INI checkpoint rotation, interrupted writes and cold-load recovery. */
 #define _POSIX_C_SOURCE 200809L
+#include "host/atomic_replace.h"
 #include "support/regional_save_fixture.h"
 #include "regional_session_test.h"
 #include "support/test_check.h"
 
 #include <string.h>
-
-#ifdef _WIN32
-#include <direct.h>
-#define MAKE_DIR(path) _mkdir(path)
-#define REMOVE_DIR(path) _rmdir(path)
-#else
-#include <sys/stat.h>
-#include <unistd.h>
-#define MAKE_DIR(path) mkdir(path, 0700)
-#define REMOVE_DIR(path) rmdir(path)
-#endif
 
 static int s_failures;
 #define CHECK(condition) AR_TEST_CHECK(s_failures, condition)
@@ -79,14 +69,10 @@ static void CheckPayloadBoundary(void) {
 }
 
 static void CheckPersistence(SaveFileFormat format, const char *path) {
-  char companion[128], companion_tmp[132], native_tmp[128];
+  char companion[128];
   snprintf(companion, sizeof(companion), "%s.archeckpoint", path);
-  snprintf(companion_tmp, sizeof(companion_tmp), "%s.tmp", companion);
-  snprintf(native_tmp, sizeof(native_tmp), "%s.tmp", path);
   remove(path);
   remove(companion);
-  remove(companion_tmp);
-  remove(native_tmp);
   uint8_t a[kActRaiserSramSize], b[kActRaiserSramSize], c[kActRaiserSramSize];
   RegionalSessionTest_MakeImage(a, 1);
   RegionalSessionTest_MakeImage(b, 2);
@@ -105,17 +91,17 @@ static void CheckPersistence(SaveFileFormat format, const char *path) {
   CHECK(ArRegionalSession_Load(&loaded, 0, path, a, &error) == kSaveCheckpoint_Missing);
   CHECK(RegionalSessionTest_Equal(&loaded, &session));
   /* Companion failure cannot create or replace the native file. */
-  CHECK(!MAKE_DIR(companion_tmp));
+  AtomicReplace_TestBlockPath(companion);
   CHECK(!TestRegional_Save(&session, format, path, NULL, a, &error));
   FILE *probe = fopen(path, "rb");
   CHECK(!probe);
   if (probe) fclose(probe);
-  CHECK(!REMOVE_DIR(companion_tmp));
+  AtomicReplace_TestBlockPath(NULL);
   /* Crash window for the very first save: journal exists but native replace
    * failed. The exact retry is allowed without losing either payload. */
-  CHECK(!MAKE_DIR(native_tmp));
+  AtomicReplace_TestBlockPath(path);
   CHECK(!TestRegional_Save(&session, format, path, NULL, a, &error));
-  CHECK(!REMOVE_DIR(native_tmp));
+  AtomicReplace_TestBlockPath(NULL);
   CHECK(TestRegional_Save(&session, format, path, NULL, a, &error));
   CheckDisk(format, path, a);
   CHECK(ArRegionalSession_Load(&loaded, 0, path, a, &error) == kSaveCheckpoint_Ready);
@@ -127,9 +113,9 @@ static void CheckPersistence(SaveFileFormat format, const char *path) {
    * temporary path proves this path needs only an atomic companion replace. */
   CHECK(ArRegionalSession_RequestCosts(&session, session.revision, kArRegionalCostGroup_Miracles,
                                        kArRegionalSource_Japan));
-  CHECK(!MAKE_DIR(native_tmp));
+  AtomicReplace_TestBlockPath(path);
   CHECK(TestRegional_Save(&session, format, path, a, a, &error));
-  CHECK(!REMOVE_DIR(native_tmp));
+  AtomicReplace_TestBlockPath(NULL);
   CheckDisk(format, path, a);
   ArRegionalSession saved_a = session;
   CHECK(ArRegionalSession_Load(&loaded, 0, path, a, &error) == kSaveCheckpoint_Ready);
@@ -142,12 +128,12 @@ static void CheckPersistence(SaveFileFormat format, const char *path) {
                                        kArRegionalSource_US));
   ArRegionalSession saved_b = session;
   /* Failure AFTER journaling must cold-load the OLD image's metadata. */
-  CHECK(!MAKE_DIR(native_tmp));
+  AtomicReplace_TestBlockPath(path);
   CHECK(!TestRegional_Save(&session, format, path, a, b, &error));
   CheckDisk(format, path, a);
   CHECK(ArRegionalSession_Load(&loaded, 0, path, a, &error) == kSaveCheckpoint_Ready);
   CHECK(RegionalSessionTest_Equal(&loaded, &saved_a));
-  CHECK(!REMOVE_DIR(native_tmp));
+  AtomicReplace_TestBlockPath(NULL);
   CHECK(TestRegional_Save(&session, format, path, a, b, &error));
   CheckDisk(format, path, b);
   CHECK(ArRegionalSession_Load(&loaded, 0, path, b, &error) == kSaveCheckpoint_Ready);
@@ -235,16 +221,14 @@ static void CheckPersistence(SaveFileFormat format, const char *path) {
 
   remove(path);
   remove(companion);
-  remove(companion_tmp);
-  remove(native_tmp);
   /* A new campaign may replace a pre-feature save with no companion. Failed
    * replacement must keep the old image recognizably legacy, not corrupt. */
   CHECK(Save_WriteFile(format, path, a, &error));
-  CHECK(!MAKE_DIR(native_tmp));
+  AtomicReplace_TestBlockPath(path);
   CHECK(!TestRegional_Save(&session, format, path, a, b, &error));
   CheckDisk(format, path, a);
   CHECK(ArRegionalSession_Load(&loaded, 0, path, a, &error) == kSaveCheckpoint_Missing);
-  CHECK(!REMOVE_DIR(native_tmp));
+  AtomicReplace_TestBlockPath(NULL);
   CHECK(TestRegional_Save(&session, format, path, a, b, &error));
   CheckDisk(format, path, b);
   CHECK(ArRegionalSession_Load(&loaded, 0, path, b, &error) == kSaveCheckpoint_Ready);
@@ -252,8 +236,6 @@ static void CheckPersistence(SaveFileFormat format, const char *path) {
   CHECK(ArRegionalSession_Load(&loaded, 0, path, a, &error) == kSaveCheckpoint_Missing);
   remove(path);
   remove(companion);
-  remove(companion_tmp);
-  remove(native_tmp);
 }
 
 int RegionalSessionTest_RunPersistence(void) {

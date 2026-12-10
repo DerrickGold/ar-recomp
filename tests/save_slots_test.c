@@ -1,3 +1,4 @@
+#include "host/atomic_replace.h"
 #include "support/regional_save_fixture.h"
 #include "support/regional_test_values.h"
 #include "save/save_slot_manager.h"
@@ -201,14 +202,12 @@ static void Run(const char *root, SaveBackend backend) {
   assert(SaveSystem_AutoPersistIfChanged(&error));
   assert(Save_LoadFile((SaveFileFormat)destination_backend, destination, disk, &error));
   assert(ByteOrder_ReadLe16(disk + 0x1442) == 5);
-  char blocked[550];
-  snprintf(blocked, sizeof(blocked), "%s.tmp", destination);
-  assert(!MKDIR(blocked));
+  AtomicReplace_TestBlockPath(destination);
   assert(SaveEditor_ApplyConfirmedEdits(kSettingAction_SaveApplyRestart, &editor, &error) ==
          kSaveEditorAction_Failed && error.message[0]);
   assert(ByteOrder_ReadLe16(new_image + 0x1442) == 17);
   assert(SaveSystem_CopyDurableImage(disk) && ByteOrder_ReadLe16(disk + 0x1442) == 5);
-  assert(!RMDIR(blocked));
+  AtomicReplace_TestBlockPath(NULL);
   assert(SaveEditor_ApplyConfirmedEdits(kSettingAction_SaveApplyPersist, &editor, &error) ==
          kSaveEditorAction_Completed);
   assert(Save_LoadFile((SaveFileFormat)destination_backend, destination, disk, &error));
@@ -269,26 +268,26 @@ static void Run(const char *root, SaveBackend backend) {
   assert(TestRegional_Save(&restored, (SaveFileFormat)destination_backend, destination,
                                 new_image, new_image, &error) == false);
   /* A request write failure keeps A active and leaves B unchanged. */
-  snprintf(other, sizeof(other), "%s/slot-switch.arrequest.tmp", root);
-  assert(!MKDIR(other));
+  snprintf(other, sizeof(other), "%s/slot-switch.arrequest", root);
+  AtomicReplace_TestBlockPath(other);
   assert(SaveSlotManager_Inspect(&s, 1, &b));
   assert(!SaveSlots_Request(&s, 1, b.fingerprint, NULL, 0, backend, &error) && !s.pending &&
          s.active == 0);
-  assert(!RMDIR(other));
+  AtomicReplace_TestBlockPath(NULL);
   /* Malformed prepared drafts are unavailable, not fresh blank campaigns. */
   assert(SaveSlotManager_Inspect(&s, 2, &b) && b.state == kSaveSlot_Empty);
   draft.slot = 2;
   assert(ArRegionalSession_Encode(&draft, encoded, sizeof(encoded), &size));
   /* A prepared draft may reach disk before the restart request fails. It is
    * still recoverable, and a freshly reviewed fingerprint permits a retry. */
-  snprintf(other, sizeof(other), "%s/slot-switch.arrequest.tmp", root);
-  assert(!MKDIR(other));
+  snprintf(other, sizeof(other), "%s/slot-switch.arrequest", root);
+  AtomicReplace_TestBlockPath(other);
   uint64_t empty_fingerprint = b.fingerprint;
   assert(!SaveSlots_Request(&s, 2, empty_fingerprint, encoded, size, destination_backend, &error));
   assert(!s.pending && s.active == 0);
   assert(SaveSlotManager_Inspect(&s, 2, &b) && b.prepared && b.randomizer.hp_percent == 200);
   assert(b.fingerprint != empty_fingerprint);
-  assert(!RMDIR(other));
+  AtomicReplace_TestBlockPath(NULL);
   assert(!SaveSlots_Request(&s, 2, empty_fingerprint, encoded, size, destination_backend, &error));
   assert(SaveSlots_Request(&s, 2, b.fingerprint, encoded, size, destination_backend, &error));
   snprintf(other, sizeof(other), "%s/slots/03/new-game.ardraft", root);
@@ -327,13 +326,13 @@ static void ActiveEmptyFailure(const char *root, SaveBackend backend) {
   size_t size;
   assert(ArRegionalSession_Encode(&draft, bytes, sizeof(bytes), &size));
   char blocked[512], native[512], ini[512];
-  snprintf(blocked, sizeof(blocked), "%s/slot-switch.arrequest.tmp", root);
-  assert(!MKDIR(blocked));
+  snprintf(blocked, sizeof(blocked), "%s/slot-switch.arrequest", root);
+  AtomicReplace_TestBlockPath(blocked);
   SaveBackend next = backend == kSaveBackend_Ini ? kSaveBackend_NativeSrm : kSaveBackend_Ini;
   assert(!SaveSlots_Request(&slots, 0, details.fingerprint, bytes, size, next, &error));
   assert(!slots.pending && slots.records[0].backend == backend &&
          slots.records[0].prepared_backend == next);
-  assert(!RMDIR(blocked));
+  AtomicReplace_TestBlockPath(NULL);
   assert(SaveSlotManager_Inspect(&slots, 0, &details));
   assert(SaveSlots_Request(&slots, 0, details.fingerprint, bytes, size, next, &error));
   assert(SaveSlots_DestinationBackend(&slots) == next && slots.records[0].backend == backend);
@@ -422,7 +421,7 @@ static void MigrationResume(const char *root, SaveBackend backend) {
       (SaveSlotRecord){.backend = backend, .ever_saved = true, .checkpoint_required = true};
   SaveBackend next = backend == kSaveBackend_Ini ? kSaveBackend_NativeSrm : kSaveBackend_Ini;
   old.records[1] = (SaveSlotRecord){.prepared = true, .prepared_backend = next};
-  char native[512], ini[512], source[512], path[768], blocked[768];
+  char native[512], ini[512], source[512], path[768];
   assert(SaveSlots_Paths(&old, 0, native, ini, sizeof(native)));
   snprintf(source, sizeof(source), "%s", backend == kSaveBackend_Ini ? ini : native);
   uint8_t image[kActRaiserSramSize] = {0}, disk[kActRaiserSramSize];
@@ -480,13 +479,12 @@ static void MigrationResume(const char *root, SaveBackend backend) {
   assert(!MKDIR(path));
   snprintf(path, sizeof(path), "%s/slots/01/save.%s", root,
            backend == kSaveBackend_Ini ? "ini" : "srm");
-  snprintf(blocked, sizeof(blocked), "%s.tmp", path);
-  assert(!MKDIR(blocked));
+  AtomicReplace_TestBlockPath(path);
   SaveSlots slots;
   assert(!SaveSlots_Open(&slots, root, backend, &error));
   assert(Save_LoadFile((SaveFileFormat)backend, source, disk, &error) &&
          !memcmp(disk, image, sizeof(disk)));
-  assert(!RMDIR(blocked));
+  AtomicReplace_TestBlockPath(NULL);
   FILE *conflict = fopen(path, "wb");
   assert(conflict);
   fputs("foreign", conflict);
@@ -602,13 +600,13 @@ static void UpdateEmptyDraft(const char *root, SaveBackend backend) {
   size_t size;
   assert(ArRegionalSession_Encode(&draft, bytes, sizeof(bytes), &size));
   char blocked[512];
-  snprintf(blocked, sizeof(blocked), "%s/slots.armanager.tmp", root);
-  assert(!MKDIR(blocked));
+  snprintf(blocked, sizeof(blocked), "%s/slots.armanager", root);
+  AtomicReplace_TestBlockPath(blocked);
   assert(!SaveSlots_UpdateDraft(&slots, bytes, size, &error));
   assert(!slots.records[0].prepared && !slots.records[0].ever_saved);
   SaveSlotDetails details;
   assert(SaveSlotManager_Inspect(&slots, 0, &details) && details.state == kSaveSlot_Empty);
-  assert(!RMDIR(blocked));
+  AtomicReplace_TestBlockPath(NULL);
   assert(SaveSlots_UpdateDraft(&slots, bytes, size, &error));
   assert(!slots.pending && !slots.records[0].ever_saved && slots.records[0].prepared);
   assert(!SaveSlots_NeedsSetup(&slots));
@@ -619,13 +617,13 @@ static void UpdateEmptyDraft(const char *root, SaveBackend backend) {
   assert(loaded.randomizer.seed == 987);
   assert(SaveSlots_DestinationBackend(&slots) == backend);
   assert(SaveSlotManager_Inspect(&slots, 0, &details) && details.state == kSaveSlot_Empty);
-  snprintf(blocked, sizeof(blocked), "%s/slots/01/new-game.ardraft.tmp", root);
-  assert(!MKDIR(blocked));
+  snprintf(blocked, sizeof(blocked), "%s/slots/01/new-game.ardraft", root);
+  AtomicReplace_TestBlockPath(blocked);
   draft.requested.artwork.source[kArRegionalArtwork_TitleBackground] = kArRegionalSource_US;
   draft.effective = draft.requested;
   assert(ArRegionalSession_Encode(&draft, bytes, sizeof(bytes), &size));
   assert(!SaveSlots_UpdateDraft(&slots, bytes, size, &error));
-  assert(!RMDIR(blocked));
+  AtomicReplace_TestBlockPath(NULL);
   assert(SaveSlotManager_ReadDraft(&slots, 0, &loaded, &error));
   assert(loaded.requested.artwork.source[kArRegionalArtwork_TitleBackground] ==
          kArRegionalSource_Japan);

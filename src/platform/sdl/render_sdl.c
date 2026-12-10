@@ -980,6 +980,15 @@ static const char *LastError(void *context) {
 
 static bool FinishPreparation(void *context);
 
+static void FlushPipelineCache(void *context) {
+  (void)context;
+#ifdef __ANDROID__
+  /* The bundled Android backend snapshots its driver cache on this edge. */
+  const char *hint = "AR_ANDROID_VULKAN_PIPELINE_CACHE_FLUSH";
+  if (SDL_SetHint(hint, "1")) SDL_ResetHint(hint);
+#endif
+}
+
 static const ArRenderBackendOps kSdlRenderOps = {
   .struct_size = sizeof(ArRenderBackendOps),
   .create_texture = CreateTexture,
@@ -998,6 +1007,7 @@ static const ArRenderBackendOps kSdlRenderOps = {
   .present = Present,
   .last_error = LastError,
   .finish_preparation = FinishPreparation,
+  .flush_pipeline_cache = FlushPipelineCache,
   .begin_texture_uploads = BeginTextureUploads,
   .end_texture_uploads = EndTextureUploads,
   .transfer_texture_regions = TransferTextureRegions,

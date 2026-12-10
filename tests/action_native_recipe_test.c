@@ -1,6 +1,6 @@
 #include "action/action_effect_render.h"
 #include "action/action_effect_recipes.h"
-#include "support/test_assert.h"
+#include "support/action_geometry_oracle.h"
 #include <stdio.h>
 #include <string.h>
 #include <time.h>
@@ -55,11 +55,13 @@ static uint32_t HashFloat(uint32_t hash, float value) {
   memcpy(&word, &value, sizeof(word));
   return HashWord(hash, word);
 }
-static uint32_t Digest(unsigned view, bool lighting, bool particles) {
+static uint32_t DigestWithOracle(unsigned view, bool lighting, bool particles,
+    ActionGeometryOracle *oracle) {
   uint32_t hash = 2166136261u;
   for (unsigned layer = 0; layer < kActionEffectRenderLayer_Count; ++layer) {
     assert(ActionSceneDecorationRender_Build(&frame, layer, lighting, particles,
                                              Project, NULL, &view, &batch));
+    if (oracle) ActionGeometryOracle_Record(oracle, layer, &batch);
     hash = HashWord(hash, layer);
     hash = HashWord(hash, (uint32_t)batch.vertex_count);
     hash = HashWord(hash, (uint32_t)batch.index_count);
@@ -76,6 +78,10 @@ static uint32_t Digest(unsigned view, bool lighting, bool particles) {
       hash = HashWord(hash, (uint32_t)batch.indices[i]);
   }
   return hash;
+}
+
+static uint32_t Digest(unsigned view, bool lighting, bool particles) {
+  return DigestWithOracle(view, lighting, particles, NULL);
 }
 
 static void Forest(unsigned camera, unsigned ticks) {
@@ -106,9 +112,14 @@ int main(int argc,char **argv) {
   LoadDefinition(1,1);
   assert(!ActionEffectRecipes_NeedsBgMask(&recipes,1,1,0,0));
   assert(ActionEffectRecipes_NeedsBgMask(&recipes,1,1,0,1));
-  const uint32_t oracle[]={0x0c5e9a75u,0xbe3ba281u};
+  static const ActionGeometryExpectation expected_geometry[] = {
+    {0x72e97372u, 36372,
+     {20.646451748, 333.298757711, 0.715311072, 0.665564392, 0.449218885, 0.482569748}},
+    {0x72e97372u, 36372,
+     {1502.115841674, 108.311723542, 0.715311072, 0.665564392, 0.449218885, 0.482569748}},
+  };
   for (unsigned view = 0; view < 2; ++view) {
-    uint32_t hash = 2166136261u;
+    ActionGeometryOracle measured = {.topology = 2166136261u};
     for (unsigned c = 0; c < sizeof(cameras)/sizeof(cameras[0]); ++c)
       for (unsigned t = 0; t < sizeof(clocks)/sizeof(clocks[0]); ++t)
         for (unsigned gates = 1; gates < 4; ++gates) {
@@ -119,13 +130,10 @@ int main(int argc,char **argv) {
           memset(&frame,0,sizeof(frame));
           ActionEffectRecipes_Apply(&recipes,1,1,0,scene.clock,&scene,&frame);
           assert(frame.ray_field_valid&&frame.decoration_count==3);
-          const uint32_t reconstructed=Digest(view,gates&1,gates&2);
+          const uint32_t reconstructed=DigestWithOracle(view,gates&1,gates&2, &measured);
           assert(original==reconstructed);
-          hash = HashWord(hash, reconstructed);
         }
-    printf("forest pre-migration oracle view %u: %08x\n", view, hash);
-    /* These values were recorded before parameterizing the original kernel. */
-    assert(hash==oracle[view]);
+    ActionGeometryOracle_Check(&measured, &expected_geometry[view]);
   }
   /* A generic field also works outside Fillmore: there is no room-name shader
    * dispatch or hidden native source definition in this reconstruction. */

@@ -9,7 +9,7 @@
 #include "host/host_input.h"
 #include "host/host_video.h"
 #include "platform/sdl/render_sdl_interop.h"
-#include "present/present_internal.h"
+#include "present/present.h"
 #include "render/presentation_layout.h"
 
 static SDL_Window *s_window;

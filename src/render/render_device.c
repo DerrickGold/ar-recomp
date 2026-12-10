@@ -39,6 +39,11 @@ bool ArRenderDevice_FinishPreparation(ArRenderDevice *device) {
       (!device->ops->finish_preparation || device->ops->finish_preparation(device->context));
 }
 
+void ArRenderDevice_FlushPipelineCache(ArRenderDevice *device) {
+  if (ArRenderDevice_IsReady(device) && device->ops->flush_pipeline_cache)
+    device->ops->flush_pipeline_cache(device->context);
+}
+
 const ArRenderCapabilities *ArRenderDevice_Capabilities(
     const ArRenderDevice *device) {
   return ArRenderDevice_IsReady(device) ? &device->capabilities : NULL;

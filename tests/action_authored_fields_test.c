@@ -462,7 +462,16 @@ static void RootedFlowers(void) {
   ActionEffectRecipes_Apply(&recipes,1,2,0,37,&scene,&frame);
   assert(ActionSceneDecorationRender_Build(&frame,layer,false,true,Project,NULL,NULL,&b));
   assert(b.vertex_count>0&&b.vertex_count<original);
-  for(int i=0;i<b.vertex_count;++i)if(b.vertices[i].position.y==128)assert(b.vertices[i].position.x>64);
+  /* A stem may straddle the tile boundary, but its root center still needs support. */
+  unsigned root_vertices = 0;
+  float left = 0.0f;
+  for (int i = 0; i < b.vertex_count; ++i) {
+    const ArRenderPointF position = b.vertices[i].position;
+    if (position.y != 128) continue;
+    if (root_vertices++ % 2) assert((left + position.x) * 0.5f >= 64);
+    else left = position.x;
+  }
+  assert(root_vertices && root_vertices % 2 == 0);
   memset(map,0,sizeof(map));ActionEffectRecipes_Apply(&recipes,1,2,0,37,&scene,&frame);
   assert(ActionSceneDecorationRender_Build(&frame,layer,false,true,Project,NULL,NULL,&b));assert(!b.vertex_count);
 }
@@ -1780,6 +1789,10 @@ static void NativeDaylightReceivers(void) {
     if(sample.a>brightest.a){brightest=sample;point=(ArRenderPointF){x,y};}
   }
   assert(brightest.a>.001f&&brightest.r>brightest.b);
+  const ActionEffectTuning untuned = front->tuning;
+  front->tuning = (ActionEffectTuning){.active = 1, .color = 0xffffff};
+  assert(ActionForestLight_Sample(&plant_light, point.x, point.y).a == 0.0f);
+  front->tuning = untuned;
   frame.bg1_to_bg2_x=120;frame.bg1_to_bg2_y=-64;ActionForestLight_Prepare(&frame,&plant_light);
   const ArRenderColorF moved=ActionForestLight_Sample(&plant_light,point.x-60,point.y+32);
   assert(fabsf(moved.a-brightest.a)<.0001f); /* Same midpoint-ray coordinates. */
@@ -1787,7 +1800,7 @@ static void NativeDaylightReceivers(void) {
   front->tuning.light_receivers_set=1;front->tuning.light_receivers=0;
   ActionForestLight_Prepare(&frame,&plant_light);assert(!ActionForestLight_Sample(&plant_light,point.x,point.y).a);
   frame.members.count=1;
-  frame.members.records[0]=(ActionNativeMember){.kind=kActionEffect_ForestForwardLight,.id=1,
+  frame.members.records[0]=(ActionNativeMember){.kind=kActionEffect_ForestForwardLight,.index=0,
       .enabled=1,.length_scale=1,.width_scale=1,.intensity=1,.color=0xffffff,
       .light_receivers_set=1,.light_receivers=kActionReceiver_Scenery};
   ActionForestLight_Prepare(&frame,&plant_light);

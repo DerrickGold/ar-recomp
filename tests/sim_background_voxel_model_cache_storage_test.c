@@ -41,11 +41,13 @@ static void CacheFree(void *p) {
 #undef free
 
 static bool Contains(const SimBackgroundVoxelObject *object) {
-  const SimBackgroundVoxelModelCacheKey key =
-      MakeKey(object, kSimBackgroundVoxelDetail_Low, kSimBackgroundVoxelStyle_Varied);
-  const uint32_t set = HashKey(&key) & (s_set_count - 1);
+  const SimBackgroundVoxelModelKey key =
+      SimBackgroundVoxelModelKey_Make(
+          object, kSimBackgroundVoxelDetail_Low, kSimBackgroundVoxelStyle_Varied);
+  const uint32_t set = SimBackgroundVoxelModelKey_Hash(&key) & (s_set_count - 1);
   for (int i = 0; i < kSimBackgroundVoxelModelCacheWays; i++)
-    if (CacheSet(set)[i].valid && KeyEquals(&key, &CacheSet(set)[i].key)) return true;
+    if (CacheSet(set)[i].valid &&
+        SimBackgroundVoxelModelKey_Equals(&key, &CacheSet(set)[i].key)) return true;
   return false;
 }
 
@@ -61,9 +63,10 @@ static void TestRecencyAndFailures(void) {
                                              .cell_y = 7,
                                              .source_cells_w = 1,
                                              .source_cells_h = 1};
-    const SimBackgroundVoxelModelCacheKey key =
-        MakeKey(&object, kSimBackgroundVoxelDetail_Low, kSimBackgroundVoxelStyle_Varied);
-    if (!(HashKey(&key) & (s_set_count - 1))) objects[count++] = object;
+    const SimBackgroundVoxelModelKey key =
+        SimBackgroundVoxelModelKey_Make(
+            &object, kSimBackgroundVoxelDetail_Low, kSimBackgroundVoxelStyle_Varied);
+    if (!(SimBackgroundVoxelModelKey_Hash(&key) & (s_set_count - 1))) objects[count++] = object;
   }
   assert(count == kSimBackgroundVoxelModelCacheWays + 1);
   for (int wrap = 0; wrap < 2; wrap++) {

@@ -1,3 +1,4 @@
+#include "host/atomic_replace.h"
 #include "support/regional_test_values.h"
 #include "actraiser/regional/actraiser_population_conversion.h"
 #include "actraiser/actraiser_cell_map.h"
@@ -125,7 +126,7 @@ static bool Build(void *context, const char *path, const uint8_t *expected,
   if (f->calls == f->fail_at) return false;
   const bool ok = f->inner.build(f->inner.context, path, expected, image, kind, import,
                                  payload, capacity, size, error);
-  if (ok && f->calls == 2 && f->journal_fail) assert(sr_mkdir(f->journal_block) == 0);
+  if (ok && f->calls == 2 && f->journal_fail) AtomicReplace_TestBlockPath(f->journal_block);
   return ok;
 }
 static bool Validate(void *context, const void *payload, size_t size, SaveError *error) {
@@ -183,7 +184,7 @@ static void Run(SaveBackend backend, unsigned failure, unsigned source, bool pro
     assert(ArRegionalSession_SetPopulationProfile(&campaign.active, campaign.active.revision, 1));
   const ArRegionalSession previous = campaign.active;
   char journal_block[256];
-  snprintf(journal_block, sizeof(journal_block), "%s.archeckpoint.tmp", path);
+  snprintf(journal_block, sizeof(journal_block), "%s.archeckpoint", path);
   Faults faults = {.inner = ArRegionalCampaign_SaveHost(&campaign),
                    .fail_at = failure == 1   ? 1
                               : failure == 3 ? 2
@@ -241,7 +242,7 @@ static void Run(SaveBackend backend, unsigned failure, unsigned source, bool pro
   if (result != expected)
     fprintf(stderr, "conversion result %d != %d: %s\n", result, expected, error.message);
   assert(result == expected && !memcmp(&cpu, &original_cpu, sizeof(cpu)));
-  if (failure == 4) assert(REMOVE_DIR(journal_block) == 0);
+  AtomicReplace_TestBlockPath(NULL);
   if (failure >= 1) {
     assert(!memcmp(wram, before, sizeof(wram)) &&
            !memcmp(&campaign.active, &previous, sizeof(previous)));

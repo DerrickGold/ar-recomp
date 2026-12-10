@@ -1192,7 +1192,9 @@ int RoomPreview_Render(int x, int y, uint32_t frame, int extra, int vertical,
 #ifdef __EMSCRIPTEN__
     scene.depth_sink=DioramaPreview_DepthBegin();
 #else
-    scene.depth_sink=DioramaDepthGpu_Begin(DioramaPreview_Device());
+    scene.depth_sink=DioramaDepthGpu_Begin(DioramaPreview_Device(),
+        ActionVoxel_Active(scene.voxel_geometry, scene.map_group, scene.map_number) &&
+        scene.additive_plane_mask != 0);
 #endif
     if (!scene.depth_sink) return 0;
   }

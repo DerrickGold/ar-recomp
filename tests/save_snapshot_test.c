@@ -2,17 +2,11 @@
 #include "byte_order.h"
 #include "deterministic_hash.h"
 #include "snesrecomp/support/utf8_fs.h"
+#include "host/atomic_replace.h"
 #include "support/test_assert.h"
 
 #include <stdio.h>
 #include <string.h>
-#ifdef _WIN32
-#include <direct.h>
-#define REMOVE_DIR(path) _rmdir(path)
-#else
-#include <unistd.h>
-#define REMOVE_DIR(path) rmdir(path)
-#endif
 
 typedef struct Fixture {
   const SaveSnapshot *expected;
@@ -130,8 +124,8 @@ static void Transaction(SaveFileFormat format, unsigned operation, unsigned faul
                             .committed = Published};
   SaveSystem_SetStorageHooks(&hooks);
   char blocked[256];
-  snprintf(blocked, sizeof(blocked), "%s%s.tmp", path, fault == 1 ? ".archeckpoint" : "");
-  if (fault == 1 || fault == 2) assert(sr_mkdir(blocked) == 0);
+  snprintf(blocked, sizeof(blocked), "%s%s", path, fault == 1 ? ".archeckpoint" : "");
+  if (fault == 1 || fault == 2) AtomicReplace_TestBlockPath(blocked);
   bool result = false;
   if (operation == kEditor) {
     SaveEditRequest edits;
@@ -171,7 +165,7 @@ static void Transaction(SaveFileFormat format, unsigned operation, unsigned faul
             format, operation, fault, error.message);
   assert(result == success);
   assert(fixture.published == (unsigned)success && fixture.notified == (unsigned)success);
-  if (fault == 1 || fault == 2) assert(REMOVE_DIR(blocked) == 0);
+  AtomicReplace_TestBlockPath(NULL);
   /* Discard every in-memory retry/pending state, exactly as a cold process would. */
   memset(live, 0xcc, sizeof(live));
   assert(SaveSystem_Attach(live, sizeof(live), (SaveBackend)format, path, path, &error));
@@ -185,10 +179,9 @@ static void Transaction(SaveFileFormat format, unsigned operation, unsigned faul
 
 static void LegacyAndFirstSave(SaveFileFormat format) {
   const char *path = format == kSaveFileFormat_Ini ? "snapshot-legacy.ini" : "snapshot-legacy.srm";
-  char journal[256], name_path[256], blocked[256];
+  char journal[256], name_path[256];
   snprintf(journal, sizeof(journal), "%s.archeckpoint", path);
   snprintf(name_path, sizeof(name_path), "%s.arname", path);
-  snprintf(blocked, sizeof(blocked), "%s.tmp", path);
   Remove(path);
   SaveSnapshot before = Snapshot("ELISE", "Élise", 10);
   SaveSnapshot next = Snapshot("RENEE", "Renée", 20), actual;
@@ -214,12 +207,12 @@ static void LegacyAndFirstSave(SaveFileFormat format) {
   assert(Save_WriteCompanionFile(name_path, name, sizeof(name), &error));
   assert(SaveCheckpoint_ReadSnapshot(path, before.image, &actual, &error));
   AssertSnapshot(&actual, &before);
-  assert(sr_mkdir(blocked) == 0);
+  AtomicReplace_TestBlockPath(path);
   assert(!SaveCheckpoint_CommitSnapshot(format, path, before.image, &next,
                                         ValidateRecord, NULL, &error));
   assert(SaveCheckpoint_ReadSnapshot(path, before.image, &actual, &error));
   AssertSnapshot(&actual, &before); /* Old name survives interruption during migration. */
-  assert(REMOVE_DIR(blocked) == 0);
+  AtomicReplace_TestBlockPath(NULL);
   assert(SaveCheckpoint_CommitSnapshot(format, path, before.image, &next,
                                        ValidateRecord, NULL, &error));
   assert(SaveCheckpoint_ReadSnapshot(path, next.image, &actual, &error));
@@ -230,9 +223,9 @@ static void LegacyAndFirstSave(SaveFileFormat format) {
 
   /* An interrupted very first save may be retried only with the same complete
    * snapshot, including the name. A mismatched retry preserves its journal. */
-  assert(sr_mkdir(blocked) == 0);
+  AtomicReplace_TestBlockPath(path);
   assert(!SaveCheckpoint_CommitSnapshot(format, path, NULL, &next, ValidateRecord, NULL, &error));
-  assert(REMOVE_DIR(blocked) == 0);
+  AtomicReplace_TestBlockPath(NULL);
   actual = next;
   snprintf(actual.name, sizeof(actual.name), "Wrong");
   assert(!SaveCheckpoint_CommitSnapshot(format, path, NULL, &actual, ValidateRecord, NULL, &error));

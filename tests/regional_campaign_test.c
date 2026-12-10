@@ -1,3 +1,4 @@
+#include "host/atomic_replace.h"
 #include "support/regional_save_fixture.h"
 #include "support/regional_test_values.h"
 #include "regional/session/regional_campaign.h"
@@ -107,13 +108,11 @@ static void Run(SaveBackend backend) {
   CHECK(campaign.active.requested.timers.source[0] == kArRegionalSource_US);
   CHECK(Save_LoadFile(format, path, disk, &error));
   CHECK(!memcmp(disk, durable, sizeof(disk)));
-  char blocked[256];
-  snprintf(blocked, sizeof(blocked), "%s.tmp", path);
-  CHECK(MAKE_DIR(blocked) == 0);
+  AtomicReplace_TestBlockPath(path);
   CHECK(!SaveSystem_AutoPersistIfChanged(&error));
   CHECK(campaign.pending_valid);
   CHECK(ArRegionalSession_Load(&loaded, 0, path, durable, &error) == kSaveCheckpoint_Missing);
-  CHECK(REMOVE_DIR(blocked) == 0);
+  AtomicReplace_TestBlockPath(NULL);
   CHECK(SaveSystem_AutoPersistIfChanged(&error));
   CHECK(!campaign.pending_valid);
   CHECK(ArRegionalSession_Load(&loaded, 0, path, image, &error) == kSaveCheckpoint_Ready);
@@ -195,11 +194,11 @@ static void Acknowledge(SaveFileFormat format) {
   CHECK(ArRegionalSession_Load(&loaded, 0, path, image, &error) == kSaveCheckpoint_Missing);
   /* A failed metadata replacement is neither consent persisted nor permission
    * to continue. It never rewrites the native save, and retry can succeed. */
-  CHECK(MAKE_DIR("regional-adoption-test.srm.archeckpoint.tmp") == 0);
+  AtomicReplace_TestBlockPath("regional-adoption-test.srm.archeckpoint");
   CHECK(!ArRegionalCampaign_AcknowledgeLairHistory(&campaign, format, path, image, stocks, &error));
   CHECK(!campaign.active_valid);
   CHECK(ArRegionalSession_Load(&loaded, 0, path, image, &error) == kSaveCheckpoint_Missing);
-  CHECK(REMOVE_DIR("regional-adoption-test.srm.archeckpoint.tmp") == 0);
+  AtomicReplace_TestBlockPath(NULL);
   CHECK(ArRegionalCampaign_AcknowledgeLairHistory(&campaign, format, path, image, stocks, &error));
   CHECK(campaign.active_valid && campaign.active.lairs.approximate_towns == 0x3f);
   CHECK(campaign.active.lairs.initialized_towns == 0x3f);
@@ -413,8 +412,7 @@ static void StorySnapshot(SaveBackend backend) {
   CHECK(SaveSystem_CommitStorySnapshot(live, &error) == kSaveStorySnapshot_NotCommitted);
   /* Fail after journal staging, before native replacement. A cold read still
    * chooses the original image. No pending snapshot or live/shadow mutation. */
-  snprintf(blocked, sizeof(blocked), "%s.tmp", path);
-  CHECK(MAKE_DIR(blocked) == 0);
+  AtomicReplace_TestBlockPath(path);
   CHECK(SaveSystem_CommitStorySnapshot(candidate, &error) == kSaveStorySnapshot_NotCommitted);
   CHECK(!memcmp(live, old, sizeof(live)) && !memcmp(&campaign, &before, sizeof(campaign)));
   CHECK(SaveSystem_CopyDurableImage(disk) && !memcmp(disk, old, sizeof(disk)));
@@ -422,15 +420,15 @@ static void StorySnapshot(SaveBackend backend) {
   ArRegionalSession loaded;
   CHECK(ArRegionalSession_Load(&loaded, 0, path, disk, &error) == kSaveCheckpoint_Ready);
   CHECK(TestRegional_EqualSession(&loaded, &campaign.active));
-  CHECK(REMOVE_DIR(blocked) == 0);
+  AtomicReplace_TestBlockPath(NULL);
   /* Name and payload preparation fail together before any native replacement. */
-  snprintf(blocked, sizeof(blocked), "%s.archeckpoint.tmp", path);
-  CHECK(MAKE_DIR(blocked) == 0);
+  snprintf(blocked, sizeof(blocked), "%s.archeckpoint", path);
+  AtomicReplace_TestBlockPath(blocked);
   CHECK(SaveSystem_CommitStorySnapshot(candidate, &error) == kSaveStorySnapshot_NotCommitted);
   CHECK(!memcmp(live, old, sizeof(live)) && !memcmp(&campaign, &before, sizeof(campaign)));
   CHECK(SaveSystem_CopyDurableImage(disk) && !memcmp(disk, old, sizeof(disk)));
   CHECK(Save_LoadFile(format, path, disk, &error) && !memcmp(disk, old, sizeof(disk)));
-  CHECK(REMOVE_DIR(blocked) == 0);
+  AtomicReplace_TestBlockPath(NULL);
   CHECK(SaveSystem_CommitStorySnapshot(candidate, &error) == kSaveStorySnapshot_Committed);
   CHECK(!memcmp(live, candidate, sizeof(live)));
   CHECK(ArRegionalSession_Load(&loaded, 0, path, live, &error) == kSaveCheckpoint_Ready);
@@ -513,11 +511,9 @@ static void CampaignArchive(SaveBackend backend) {
   CHECK(
       ArRegionalCampaign_NewGame(&campaign, &eu, &error)); /* Export is the durable JP campaign. */
   CHECK(SaveSystem_ExportCampaign(archive, &error));
-  char blocked[256];
-  snprintf(blocked, sizeof(blocked), "%s.tmp", archive);
-  CHECK(MAKE_DIR(blocked) == 0);
+  AtomicReplace_TestBlockPath(archive);
   CHECK(!SaveSystem_ExportCampaign(archive, &error));
-  CHECK(REMOVE_DIR(blocked) == 0); /* Prior archive survives. */
+  AtomicReplace_TestBlockPath(NULL); /* Prior archive survives. */
   CHECK(SaveSystem_SetCommitHost(NULL));
   CHECK(!SaveSystem_ExportCampaign(bad, &error));
   CHECK(!sr_path_exists(bad));
@@ -588,21 +584,21 @@ static void CampaignArchive(SaveBackend backend) {
           !strcmp(name, "エリーゼ"));
     if (fault) bytes[offset] ^= 0x40;
   }
-  snprintf(blocked, sizeof(blocked), "%s.tmp", path);
-  CHECK(MAKE_DIR(blocked) == 0);
+  AtomicReplace_TestBlockPath(path);
   CHECK(!SaveSystem_Import(archive, false, &error));
-  CHECK(REMOVE_DIR(blocked) == 0);
+  AtomicReplace_TestBlockPath(NULL);
   CHECK(Save_LoadFile((SaveFileFormat)backend, path, disk, &error) &&
         !memcmp(disk, saved, sizeof(disk)));
   CHECK(ArRegionalSession_Load(&loaded, 2, path, disk, &error) == kSaveCheckpoint_Ready &&
         TestRegional_EqualSession(&loaded, &previous));
   /* Import cannot succeed until its name and feature payload are journaled. */
-  snprintf(blocked, sizeof(blocked), "%s.archeckpoint.tmp", path);
-  CHECK(MAKE_DIR(blocked) == 0);
+  char blocked[256];
+  snprintf(blocked, sizeof(blocked), "%s.archeckpoint", path);
+  AtomicReplace_TestBlockPath(blocked);
   CHECK(!SaveSystem_Import(archive, false, &error));
   CHECK(Save_LoadFile((SaveFileFormat)backend, path, disk, &error));
   CHECK(!memcmp(disk, saved, sizeof(disk)));
-  CHECK(REMOVE_DIR(blocked) == 0);
+  AtomicReplace_TestBlockPath(NULL);
   CHECK(SaveSystem_Import(archive, false, &error));
   CHECK(SaveSystem_LoadActive(&error));
   CHECK(SaveSystem_CopyLocalizedPlayerName("ELISE", name, sizeof(name)) && !strcmp(name, "Élise"));
@@ -704,10 +700,10 @@ static void SettingsOnly(SaveFileFormat format) {
   after = live;
   CHECK(ArRegionalSession_RequestTerrain(&after, after.revision, kArRegionalSource_Japan));
   char blocked[256];
-  snprintf(blocked, sizeof(blocked), "%s.archeckpoint.tmp", path);
-  CHECK(MAKE_DIR(blocked) == 0);
+  snprintf(blocked, sizeof(blocked), "%s.archeckpoint", path);
+  AtomicReplace_TestBlockPath(blocked);
   CHECK(!ArRegionalCampaign_SaveSettings(&live, &after, format, path, image, &error));
-  CHECK(REMOVE_DIR(blocked) == 0);
+  AtomicReplace_TestBlockPath(NULL);
   CHECK(ArRegionalSession_Load(&loaded, 2, path, image, &error) == kSaveCheckpoint_Ready &&
         TestRegional_EqualSession(&live, &loaded));
   disk[100] = 1;

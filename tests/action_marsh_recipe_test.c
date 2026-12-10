@@ -1,7 +1,7 @@
 #include "action/action_effect_render.h"
 #include "action/action_effect_projection.h"
 #include "diorama/diorama.h"
-#include "support/test_assert.h"
+#include "support/action_geometry_oracle.h"
 #include "action/action_effect_recipes.h"
 #include <stdio.h>
 #include <string.h>
@@ -30,6 +30,7 @@ static void LegacyOracle(void){
  .render_layer=kActionEffectRenderLayer_Bg2Plane,.projection_plane=kActionEffectProjectionPlane_Bg2,
  .geometry={.kind=kActionEffectGeometry_Rect,.data.rect={-384,-48,384,194}}};
  unsigned long vertices=0,indices=0;
+ ActionGeometryOracle measured = {.topology = 2166136261u};
  for(unsigned round=0;round<3;++round){clock_t start=clock();
  for(unsigned i=0;i<240;++i){
   const unsigned mode=i%3;const int camera=(i%12)*64;
@@ -48,15 +49,19 @@ static void LegacyOracle(void){
   frame.decorations[4].phase_ticks=i*197;
   for(unsigned layer=0;layer<kActionEffectRenderLayer_Count;++layer){if(layer==kActionEffectRenderLayer_Bg2Plane)continue;
    assert(ActionSceneDecorationRender_Build(&frame,layer,true,true,ActionEffectProjection_ProjectPoint,ActionEffectProjection_ClipBounds,&c,&batch));
-   vertices+=batch.vertex_count;indices+=batch.index_count;Word(batch.vertex_count);Word(batch.index_count);
-   for(int v=0;v<batch.vertex_count;++v){const ArRenderVertex2D *a=&batch.vertices[v];Float(a->position.x);Float(a->position.y);Float(a->color.r);Float(a->color.g);Float(a->color.b);Float(a->color.a);}
-   for(int n=0;n<batch.index_count;++n)Word(batch.indices[n]);
+   vertices += batch.vertex_count;
+   indices += batch.index_count;
+   ActionGeometryOracle_Record(&measured, layer, &batch);
   }
  }
  printf("%.6f ms/frame\n",(double)(clock()-start)*1000/CLOCKS_PER_SEC/240);
  }
- printf("%08x %lu %lu\n",hash,vertices,indices);
- assert((hash==0x004603afu||hash==0x9dbb3787u)&&vertices==828519&&indices==3063978);
+ const ActionGeometryExpectation expected = {
+   .topology = 0x2790bc8bu, .vertices = 828519,
+   .mean = {507.953258303, 403.255983746, 0.754074041, 0.466000544, 0.561257574, 0.078763205},
+ };
+ ActionGeometryOracle_Check(&measured, &expected);
+ assert(vertices == 828519 && indices == 3063978);
 }
 
 static ActionEffectRecipes table,previous;

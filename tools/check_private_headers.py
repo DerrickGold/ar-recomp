@@ -27,7 +27,15 @@ RULES = {
         'src/action/action_voxel.c', 'src/action/action_voxel_build.c',
         # Focused compositor oracles construct minimal immutable geometry;
         # neither exposes internal helpers to production callers.
-        'tests/diorama_compositor_test.c', 'tests/diorama_voxel_subscreen_gpu_test.c'],
+        'tests/diorama_compositor_test.c', 'tests/diorama_voxel_subscreen_gpu_test.c',
+        'tests/diorama_frame_generation_test.c', 'tests/actraiser_action_bg_test.c',
+        'tests/action_editor_objects_test.c', 'tests/action_editor_room_test.c',
+        'tests/action_voxel_mountain_cloud_test.c', 'tests/action_voxel_split_test.c',
+        'tests/action_voxel_bamboo_backing.inc', 'tests/action_voxel_forest_join.inc',
+        'tests/action_voxel_jungle_backing.inc', 'tests/action_voxel_jungle_course.inc',
+        'tests/action_voxel_regional_spikes.inc',
+        'tests/action_voxel_root_backing.inc', 'tests/action_voxel_snow_floor.inc',
+        'tests/action_voxel_snow_slopes.inc', 'tests/action_voxel_snow_trunk.inc'],
     'actraiser/actraiser_ar2_master_internal.h': [
         'src/actraiser/actraiser_ar2_master.c',
         'src/actraiser/actraiser_ar2_master_presentation.c'],
@@ -85,7 +93,7 @@ RULES = {
         'tests/sim3d_depth_pass_gpu_test.c', 'tests/diorama_frame_generation_test.c',
         'tools/sim_voxel_model_sheet.c', 'tools/benchmark_model_projection.c',
         'tools/church_preview.c',
-        'tools/action_editor/replay_compositor.c'],
+        'tools/action_editor/replay_compositor.c', 'tests/diorama_depth_sink_gpu_test.c'],
     'regional/session/regional_session_internal.h': [
         'src/regional/session/*', 'tests/regional_characterization_test.c'],
 }

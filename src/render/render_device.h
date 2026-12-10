@@ -63,6 +63,7 @@ typedef struct ArRenderBackendOps {
   /* Ordered owner-thread transfer of compatible native 32-bit textures. */
   bool (*transfer_texture_regions)(void *context, const ArRenderTextureRegionCopy *copies,
       unsigned copy_count, const ArRenderTextureRegionUpload *uploads, unsigned upload_count);
+  void (*flush_pipeline_cache)(void *context);
 } ArRenderBackendOps;
 
 typedef struct ArRenderDevice {
@@ -186,6 +187,8 @@ bool ArRenderDevice_Present(ArRenderDevice *device);
 /* May wait for the GPU. Call only during boot/device-reset preparation, never
  * per frame. Backends with synchronous preparation can omit the operation. */
 bool ArRenderDevice_FinishPreparation(ArRenderDevice *device);
+/* Persist warmed pipelines when the backend maintains a driver cache. */
+void ArRenderDevice_FlushPipelineCache(ArRenderDevice *device);
 const char *ArRenderDevice_LastError(const ArRenderDevice *device);
 
 #endif /* AR_RENDER_DEVICE_H */

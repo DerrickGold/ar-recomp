@@ -94,6 +94,7 @@ add_library(actraiser_save_test_support STATIC
     src/save/save_system.c src/save/save_paths.c
     src/save/save_checkpoint.c src/save/save_name.c
     src/host/atomic_replace.c)
+target_compile_definitions(actraiser_save_test_support PUBLIC AR_ATOMIC_REPLACE_TEST_FAULTS)
 target_include_directories(actraiser_save_test_support PUBLIC
     ${CMAKE_SOURCE_DIR}/src)
 

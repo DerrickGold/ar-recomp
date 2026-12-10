@@ -4,6 +4,7 @@
 #include "dev/host_dev_tools.h"
 #include "app/run_dir.h"
 #include "platform/sdl/dev_tools_readback_sdl.h"
+#include "platform/sdl/render_sdl_interop.h"
 #include "snesrecomp/support/utf8_fs.h"
 #include "actraiser2/ar2_content.h"
 #include "actraiser2/ar2_presentation.h"
@@ -18,7 +19,6 @@
 #include "host/host_display.h"
 #include "host/host_input.h"
 #include "host/host_video.h"
-#include "platform/sdl/render_sdl_interop.h"
 #include "render/presentation_layout.h"
 #include "present/render_preparation.h"
 #include "settings_overlay/settings_overlay.h"
@@ -177,10 +177,7 @@ static ArImportedGameView CaptureView(void) {
 }
 
 static void CaptureFrame(const char *path) {
-  if (!path) return;
-  SDL_Surface *surface = SDL_RenderReadPixels(ArSdlRenderBackend_Renderer(&g_render_device), NULL);
-  if (surface) SDL_SaveBMP(surface, path);
-  SDL_DestroySurface(surface);
+  ArSdlDevTools_SaveOutputBmp(&g_render_device, path);
 }
 
 void ImportedWorldTravel_RequestSnapshot(void) {

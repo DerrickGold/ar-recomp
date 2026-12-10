@@ -47,4 +47,9 @@ bool AtomicReplace_WriteBytes(const char *path, const void *data, size_t size, b
 /* Test whether two existing paths resolve to the same filesystem object. */
 bool AtomicReplace_SameFile(const char *a, const char *b);
 
+#ifdef AR_ATOMIC_REPLACE_TEST_FAULTS
+/* Fail staging for this destination until cleared with NULL. The caller owns the path. */
+void AtomicReplace_TestBlockPath(const char *path);
+#endif
+
 #endif /* AR_ATOMIC_REPLACE_H */

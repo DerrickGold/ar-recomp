@@ -32,3 +32,12 @@ bool ArSdlDevTools_CaptureRgb24(
   };
   return true;
 }
+
+void ArSdlDevTools_SaveOutputBmp(ArRenderDevice *device, const char *path) {
+  if (!path) return;
+  SDL_Renderer *renderer = ArSdlRenderBackend_Renderer(device);
+  if (!renderer) return;
+  SDL_Surface *surface = SDL_RenderReadPixels(renderer, NULL);
+  if (surface) SDL_SaveBMP(surface, path);
+  SDL_DestroySurface(surface);
+}

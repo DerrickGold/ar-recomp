@@ -1,7 +1,7 @@
 #include "action/action_effect_render.h"
 #include "action/action_effect_recipes.h"
 #include "action/action_environment_exposure.h"
-#include "support/test_assert.h"
+#include "support/action_geometry_oracle.h"
 #include <stdio.h>
 #include <string.h>
 #include <time.h>
@@ -35,11 +35,13 @@ static uint32_t HashFloat(uint32_t hash, float value) {
   memcpy(&word, &value, sizeof(word));
   return HashWord(hash, word);
 }
-static uint32_t Digest(unsigned view, bool lighting, bool particles) {
+static uint32_t DigestWithOracle(unsigned view, bool lighting, bool particles,
+    ActionGeometryOracle *oracle) {
   uint32_t hash = 2166136261u;
   for (unsigned layer = 0; layer < kActionEffectRenderLayer_Count; ++layer) {
     assert(ActionSceneDecorationRender_Build(&frame, layer, lighting, particles,
                                              Project, NULL, &view, &batch));
+    if (oracle) ActionGeometryOracle_Record(oracle, layer, &batch);
     hash = HashWord(hash, layer);
     hash = HashWord(hash, (uint32_t)batch.vertex_count);
     hash = HashWord(hash, (uint32_t)batch.index_count);
@@ -56,6 +58,10 @@ static uint32_t Digest(unsigned view, bool lighting, bool particles) {
       hash = HashWord(hash, (uint32_t)batch.indices[i]);
   }
   return hash;
+}
+
+static uint32_t Digest(unsigned view, bool lighting, bool particles) {
+  return DigestWithOracle(view, lighting, particles, NULL);
 }
 
 static void Atmosphere(unsigned room,unsigned x,unsigned y,unsigned ticks) {
@@ -121,9 +127,14 @@ int main(void) {
 
  const unsigned cameras[][2]={{0,0},{96,200},{300,320},{650,620},{950,170},{1450,880},{500,1450}};
  const unsigned ticks[]={0,37,54,72,255,511,1023,65535};
- const uint32_t oracle[]={0x161e87d6u,0x628197c5u};
+ static const ActionGeometryExpectation expected[] = {
+   {0x17282515u, 78056,
+    {86.546501462, 205.593722261, 0.512477566, 0.467629830, 0.401475047, 0.470741605}},
+   {0x17282515u, 78056,
+    {712.784401754, 519.636411720, 0.512477566, 0.467629830, 0.401475047, 0.470741605}},
+ };
  for(unsigned view=0;view<2;++view) {
-   uint32_t hash=2166136261u;
+   ActionGeometryOracle measured = {.topology = 2166136261u};
    for(unsigned room=2;room<=4;++room) {
     Load(room,1,room);
     assert(ActionEffectRecipes_NeedsBgMask(&recipes,1,room,0,0)==(room<4));
@@ -135,11 +146,11 @@ int main(void) {
      ActionEnvironmentScene scene=Scene(room,1,room,cameras[c][0],cameras[c][1],ticks[t]);
      memset(&frame,0,sizeof(frame));ActionEffectRecipes_Apply(&recipes,1,room,0,scene.clock,&scene,&frame);
      assert(frame.atmosphere_field_valid);
-     const uint32_t reconstructed=Digest(view,g&1,g&2);assert(original==reconstructed);
-     hash=HashWord(hash,reconstructed);
+     const uint32_t reconstructed=DigestWithOracle(view,g&1,g&2, &measured);
+     assert(original==reconstructed);
     }
    }
-   printf("atmosphere pre-migration oracle view %u: %08x\n",view,hash);assert(hash==oracle[view]);
+   ActionGeometryOracle_Check(&measured, &expected[view]);
  }
  /* Export/reload into another room: no room-number visual dispatch. */
  for(unsigned preset=2;preset<=4;++preset) {

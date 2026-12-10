@@ -12,7 +12,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-#include <SDL3/SDL.h>
+#include "host/background_worker.h"
 
 #include "action/action_effect_projection.h"
 #include "action/action_effect_render.h"
@@ -904,13 +904,10 @@ typedef struct ActionSourceRecipe {
 } ActionSourceRecipe;
 
 typedef struct ActionSourceWorker {
-  SDL_Thread *thread;
-  SDL_Mutex *lock;
-  SDL_Semaphore *work;
+  HostBackgroundWorker *platform;
   bool stop, busy, ready;
   unsigned group, room;
   unsigned queued, built, accepted;
-  uint64_t work_ns;
   const FrameSlot *queued_slot;
   FrameSlot input;
   ActionSourceRecipe recipes[kActionSourcePacketSlots], job[kActionSourcePacketSlots];
@@ -954,35 +951,31 @@ static ActionEffectProjectionContext StagedSourceProjection(
   return context;
 }
 
-static int PrepareSourceWorker(void *context) {
+static bool PrepareSourceWorker(HostBackgroundWorker *platform, void *context) {
   ActionSourceWorker *worker = context;
-  for (;;) {
-    SDL_WaitSemaphore(worker->work);
-    SDL_LockMutex(worker->lock);
-    const bool stop = worker->stop;
-    SDL_UnlockMutex(worker->lock);
-    if (stop) return 0;
-    const uint64_t start = SDL_GetTicksNS();
-    unsigned built = 0;
-    for (unsigned i = 0; i < kActionSourcePacketSlots; ++i) {
-      const ActionSourceRecipe recipe = worker->job[i];
-      ActionSourcePacketCache *cache = &worker->packets[i];
-      cache->valid = false;
-      const unsigned pass = i % kActionSourceCompositePacketSlots;
-      if (!recipe.requested || SourceNeedsView(&worker->input, pass, recipe)) continue;
-      const ActionEffectProjectionContext projection = StagedSourceProjection(
-          &worker->input, i / kActionSourceCompositePacketSlots, recipe);
-      BuildSourcePacket(cache, &worker->input, &projection, pass, recipe.lighting,
-          recipe.particles, &worker->workspace, &worker->scratch);
-      if (!cache->failed) ++built;
-    }
-    SDL_LockMutex(worker->lock);
-    worker->work_ns += SDL_GetTicksNS() - start;
-    worker->built += built;
-    worker->busy = false;
-    worker->ready = true;
-    SDL_UnlockMutex(worker->lock);
+  HostBackgroundWorker_Lock(platform);
+  const bool stop = worker->stop;
+  HostBackgroundWorker_Unlock(platform);
+  if (stop) return false;
+  unsigned built = 0;
+  for (unsigned i = 0; i < kActionSourcePacketSlots; ++i) {
+    const ActionSourceRecipe recipe = worker->job[i];
+    ActionSourcePacketCache *cache = &worker->packets[i];
+    cache->valid = false;
+    const unsigned pass = i % kActionSourceCompositePacketSlots;
+    if (!recipe.requested || SourceNeedsView(&worker->input, pass, recipe)) continue;
+    const ActionEffectProjectionContext projection = StagedSourceProjection(
+        &worker->input, i / kActionSourceCompositePacketSlots, recipe);
+    BuildSourcePacket(cache, &worker->input, &projection, pass, recipe.lighting,
+        recipe.particles, &worker->workspace, &worker->scratch);
+    if (!cache->failed) ++built;
   }
+  HostBackgroundWorker_Lock(platform);
+  worker->built += built;
+  worker->busy = false;
+  worker->ready = true;
+  HostBackgroundWorker_Unlock(platform);
+  return true;
 }
 
 void PresentActionEffects_StartSourceWorker(void) {
@@ -991,15 +984,10 @@ void PresentActionEffects_StartSourceWorker(void) {
   if (enabled && strcmp(enabled, "1")) return;
   ActionSourceWorker *worker = calloc(1, sizeof(*worker));
   if (!worker) return;
-  worker->lock = SDL_CreateMutex();
-  worker->work = SDL_CreateSemaphore(0);
-  if (worker->lock && worker->work)
-    worker->thread = SDL_CreateThread(PrepareSourceWorker, "action-source", worker);
-  if (worker->thread) {
+  worker->platform = HostBackgroundWorker_Start("action-source", PrepareSourceWorker, worker);
+  if (worker->platform) {
     s_source_worker = worker;
   } else {
-    SDL_DestroySemaphore(worker->work);
-    SDL_DestroyMutex(worker->lock);
     free(worker);
   }
 }
@@ -1007,19 +995,17 @@ void PresentActionEffects_StartSourceWorker(void) {
 void PresentActionEffects_StopSourceWorker(void) {
   ActionSourceWorker *worker = s_source_worker;
   if (!worker) return;
-  SDL_LockMutex(worker->lock);
+  HostBackgroundWorker_Lock(worker->platform);
   worker->stop = true;
-  SDL_UnlockMutex(worker->lock);
-  SDL_SignalSemaphore(worker->work);
-  SDL_WaitThread(worker->thread, NULL);
+  HostBackgroundWorker_Unlock(worker->platform);
+  HostBackgroundWorker_Wake(worker->platform);
+  const uint64_t work_ns = HostBackgroundWorker_Join(worker->platform);
   RuntimeLog_Printf("[effect-worker] queued=%u built=%u accepted=%u work-ms=%.3f\n",
-      worker->queued, worker->built, worker->accepted, worker->work_ns / 1e6);
+      worker->queued, worker->built, worker->accepted, work_ns / 1e6);
   for (unsigned i = 0; i < kActionSourcePacketSlots; ++i) {
     free(worker->packets[i].primitives);
     free(worker->packets[i].lights);
   }
-  SDL_DestroySemaphore(worker->work);
-  SDL_DestroyMutex(worker->lock);
   free(worker);
   s_source_worker = NULL;
 }
@@ -1029,7 +1015,7 @@ void PresentActionEffects_QueueSourcePreparation(const FrameSlot *slot) {
   /* A single Voxel job never increases the frame queue depth or blocks the
    * frame producer. Ordinary Diorama and flat captures use the inline path. */
   if (!worker || !slot->diorama_voxel_mode || !slot->diorama_active ||
-      !SDL_TryLockMutex(worker->lock)) return;
+      !HostBackgroundWorker_TryLock(worker->platform)) return;
   bool queued = false;
   if (!worker->busy && !worker->ready && worker->group == slot->diorama_map_group &&
       worker->room == slot->diorama_map_number) {
@@ -1042,8 +1028,8 @@ void PresentActionEffects_QueueSourcePreparation(const FrameSlot *slot) {
       ++worker->queued;
     }
   }
-  SDL_UnlockMutex(worker->lock);
-  if (queued) SDL_SignalSemaphore(worker->work);
+  HostBackgroundWorker_Unlock(worker->platform);
+  if (queued) HostBackgroundWorker_Wake(worker->platform);
 }
 
 /* Light jobs must refer to the retained capture once the worker reuses its own copy. */
@@ -1065,7 +1051,8 @@ static void AdoptPreparedPackets(const FrameSlot *owned, const FrameSlot *retain
   ActionSourceWorker *worker = s_source_worker;
   /* A late job is optional. The caller still builds any missing packets
    * inline, and later draws can rebuild if the live projection differs. */
-  if (!worker || !retained->diorama_voxel_mode || !SDL_TryLockMutex(worker->lock)) return;
+  if (!worker || !retained->diorama_voxel_mode ||
+      !HostBackgroundWorker_TryLock(worker->platform)) return;
   worker->group = retained->diorama_map_group;
   worker->room = retained->diorama_map_number;
   for (unsigned i = 0; i < kActionSourcePacketSlots; ++i) worker->recipes[i] = SourceRecipe(&s_source_packets[i]);
@@ -1096,7 +1083,7 @@ static void AdoptPreparedPackets(const FrameSlot *owned, const FrameSlot *retain
       }
     }
   }
-  SDL_UnlockMutex(worker->lock);
+  HostBackgroundWorker_Unlock(worker->platform);
 }
 
 void PresentActionEffects_PrepareSourcePackets(const FrameSlot *slot, const FrameSlot *owned) {

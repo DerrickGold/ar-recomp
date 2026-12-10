@@ -466,4 +466,9 @@ ArRenderRectI PresentFrame(const FrameSlot *slot, float alpha,
  * contents the driver discarded. See the comment on the definition. */
 void PresentRendererResources_Reset(void);
 
+/* Draw the authentic comparison and native help into the caller's current
+ * output target. The caller owns its clear, frame and letterboxing. */
+bool PresentAuthenticComparisonImage(const FrameSlot *slot,
+                                     ArRenderRectI viewport);
+
 #endif

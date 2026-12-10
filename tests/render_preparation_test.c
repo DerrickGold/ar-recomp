@@ -86,6 +86,8 @@ void GpuCompileLog_BeginPreparation(GpuCompileLogObserver observer, void *contex
 }
 bool SessionFatal_Requested(void) { return fatal; }
 bool ArRenderDevice_IsReady(const ArRenderDevice *device) { return device != NULL; }
+void ArRenderDevice_FlushPipelineCache(ArRenderDevice *device) { (void)device; }
+
 bool ArRenderDevice_FinishPreparation(ArRenderDevice *device) {
   assert(device && creates == destroys);
   ++finishes;

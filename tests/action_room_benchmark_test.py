@@ -126,7 +126,11 @@ class RoomBenchmarkTest(unittest.TestCase):
                 output = Path(directory)
                 with self.assertRaises(exception):
                     benchmark.run_process([sys.executable, '-c', code], dict(os.environ), output, timeout)
-                self.assertTrue((output / 'run.log').read_text().strip())
+                log = output / 'run.log'
+                self.assertTrue(log.is_file())
+                # A timed-out child may be killed before it is scheduled to print.
+                if exception is RuntimeError:
+                    self.assertIn('expected failure', log.read_text())
                 self.assertIsInstance(json.loads((output / 'telemetry.json').read_text()), list)
 
 

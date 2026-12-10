@@ -1,6 +1,6 @@
 #include "action/action_effect_render.h"
 #include "action/action_effect_recipes.h"
-#include "support/test_assert.h"
+#include "support/action_geometry_oracle.h"
 #include <stdio.h>
 #include <string.h>
 #include <time.h>
@@ -34,11 +34,13 @@ static uint32_t HashFloat(uint32_t hash, float value) {
   memcpy(&word, &value, sizeof(word));
   return HashWord(hash, word);
 }
-static uint32_t Digest(unsigned view, bool lighting, bool particles) {
+static uint32_t DigestWithOracle(unsigned view, bool lighting, bool particles,
+    ActionGeometryOracle *oracle) {
   uint32_t hash = 2166136261u;
   for (unsigned layer = 0; layer < kActionEffectRenderLayer_Count; ++layer) {
     assert(ActionSceneDecorationRender_Build(&frame, layer, lighting, particles,
                                              Project, NULL, &view, &batch));
+    if (oracle) ActionGeometryOracle_Record(oracle, layer, &batch);
     hash = HashWord(hash, layer);
     hash = HashWord(hash, (uint32_t)batch.vertex_count);
     hash = HashWord(hash, (uint32_t)batch.index_count);
@@ -55,6 +57,10 @@ static uint32_t Digest(unsigned view, bool lighting, bool particles) {
       hash = HashWord(hash, (uint32_t)batch.indices[i]);
   }
   return hash;
+}
+
+static uint32_t Digest(unsigned view, bool lighting, bool particles) {
+  return DigestWithOracle(view, lighting, particles, NULL);
 }
 
 static void Water(unsigned x,unsigned y,unsigned ticks) {
@@ -101,7 +107,6 @@ static void LoadDefinition(unsigned group,unsigned room) {
 int main(int argc,char **argv) {
  const unsigned cameras[][2]={{0,0},{96,200},{300,320},{650,620},{950,170},{1450,880}};
  const unsigned ticks[]={0,37,54,72,255,511,1023,65535};
- const uint32_t oracle[]={0xce3cba6cu,0xbeaec2bbu};
  LoadDefinition(1,2);
  assert(ActionEffectRecipes_NeedsBgMask(&recipes,1,2,0,0));
  assert(ActionEffectRecipes_NeedsBgMask(&recipes,1,2,0,1));
@@ -109,8 +114,14 @@ int main(int argc,char **argv) {
  assert(!ActionEffectRecipes_NeedsBgMask(&recipes,1,2,0,0));
  assert(!ActionEffectRecipes_NeedsBgMask(&recipes,1,2,0,1));
  LoadDefinition(1,2);
+ static const ActionGeometryExpectation expected[] = {
+   {0x2cf2a45du, 51672,
+    {-0.647900191, 321.791200828, 0.418464510, 0.657720079, 0.847628729, 0.237349878}},
+   {0x2cf2a45du, 51672,
+    {488.485537614, 327.033922472, 0.418464510, 0.657720079, 0.847628729, 0.237349878}},
+ };
  for(unsigned view=0;view<2;++view) {
-   uint32_t hash=2166136261u;
+   ActionGeometryOracle measured = {.topology = 2166136261u};
    for(unsigned c=0;c<6;++c)for(unsigned t=0;t<8;++t)for(unsigned g=1;g<4;++g) {
      Water(cameras[c][0],cameras[c][1],ticks[t]);
      const uint32_t original=Digest(view,g&1,g&2);
@@ -118,10 +129,10 @@ int main(int argc,char **argv) {
      memset(&frame,0,sizeof(frame));
      ActionEffectRecipes_Apply(&recipes,1,2,0,scene.clock,&scene,&frame);
      assert(frame.water_field_valid&&frame.decoration_count==4);
-     const uint32_t reconstructed=Digest(view,g&1,g&2);assert(original==reconstructed);
-     hash=HashWord(hash,reconstructed);
+     const uint32_t reconstructed=DigestWithOracle(view,g&1,g&2, &measured);
+     assert(original==reconstructed);
    }
-   printf("water pre-migration oracle view %u: %08x\n",view,hash);assert(hash==oracle[view]);
+   ActionGeometryOracle_Check(&measured, &expected[view]);
  }
  LoadDefinition(5,1);ActionEnvironmentScene scene=Scene(5,1,300,320,37);
  memset(&frame,0,sizeof(frame));ActionEffectRecipes_Apply(&recipes,5,1,0,37,&scene,&frame);

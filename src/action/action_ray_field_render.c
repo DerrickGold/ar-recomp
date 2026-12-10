@@ -140,7 +140,10 @@ ArRenderColorF ActionForestLight_Sample(const ActionForestLightState *state,floa
   const ActionEffectLocalRect *rect=&e->geometry.data.rect;
   if(x-e->world_x<rect->x0||x-e->world_x>rect->x1||local_y<rect->y0||local_y>rect->y1)
     return (ArRenderColorF){0};
-  const float gain=e->tuning.intensity*(e->tuning.illumination_set?e->tuning.illumination:2);
+  const float intensity = e->tuning.active ? e->tuning.intensity : 1.0f;
+  const float illumination = e->tuning.illumination_set ? e->tuning.illumination : 2.0f;
+  const float gain = intensity * illumination;
+  const uint32_t tint = e->tuning.active ? e->tuning.color : 0xffffff;
   ArRenderColorF out={0};
   for(unsigned i=0;i<state->field->ray_count;++i) {
     const ForestRayState *ray=&state->rays[i];
@@ -149,7 +152,7 @@ ArRenderColorF ActionForestLight_Sample(const ActionForestLightState *state,floa
     if(local_y<profile->rows[0]||local_y>profile->rows[kForestRayRows-1])continue;
     const float amount=ForestRayAmount(state->field,ray,x,y)*
         ForestSoftRamp((local_y-profile->front_start)/profile->front_range)*profile->front.a*gain;
-    const uint32_t color=ray->member?ray->member->color:e->tuning.color;
+    const uint32_t color = ray->member ? ray->member->color : tint;
     const float r=profile->front.r*((color>>16)&255)/255.f,
                 g=profile->front.g*((color>>8)&255)/255.f,b=profile->front.b*(color&255)/255.f;
     out.r+=r*amount;out.g+=g*amount;out.b+=b*amount;

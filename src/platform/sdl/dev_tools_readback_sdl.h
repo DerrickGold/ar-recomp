@@ -9,4 +9,7 @@
 bool ArSdlDevTools_CaptureRgb24(void *device_context,
                                 DevToolsRgb24Capture *capture);
 
+/* Save the current output for a developer capture. */
+void ArSdlDevTools_SaveOutputBmp(ArRenderDevice *device, const char *path);
+
 #endif /* AR_DEV_TOOLS_READBACK_SDL_H */

@@ -20,10 +20,24 @@ bool AtomicReplaceFile(const char *temporary, const char *path) {
   return sr_replace_file(temporary, path) != 0;
 }
 
+#ifdef AR_ATOMIC_REPLACE_TEST_FAULTS
+static const char *s_blocked_path;
+
+void AtomicReplace_TestBlockPath(const char *path) {
+  s_blocked_path = path;
+}
+#endif
+
 FILE *AtomicReplace_OpenTemporary(const char *path, const char *suffix,
     char **temporary) {
   static atomic_ulong sequence;
   *temporary = NULL;
+#ifdef AR_ATOMIC_REPLACE_TEST_FAULTS
+  if (s_blocked_path && strcmp(path, s_blocked_path) == 0) {
+    errno = EACCES;
+    return NULL;
+  }
+#endif
   const size_t path_length = strlen(path), suffix_length = strlen(suffix);
   if (suffix_length > SIZE_MAX - 48 || path_length > SIZE_MAX - 48 - suffix_length) {
     errno = ENAMETOOLONG;
