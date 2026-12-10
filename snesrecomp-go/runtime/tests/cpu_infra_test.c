@@ -240,6 +240,22 @@ int cpu_dispatch_has_entry(CpuState *cpu, uint32 pc) {
     (void)cpu; (void)pc;
     return 0;
 }
+static SrNativeContinuationLeaf test_indirect_leaf;
+
+SrNativeContinuationLeaf sr_lookup_indirect_dispatch(CpuState *cpu, uint32 pc) {
+    (void)cpu; (void)pc;
+    return test_indirect_leaf;
+}
+
+void cpu_trace_trapped_dispatch(CpuState *cpu, uint32 pc, uint32 source) {
+    (void)cpu; (void)pc; (void)source;
+}
+
+RecompReturn sr_unresolved_indirect_jump(CpuState *cpu, uint32 pc) {
+    (void)cpu; (void)pc;
+    return RECOMP_RETURN_NORMAL;
+}
+
 void cpu_trace_resolved_dispatch(CpuState *cpu, uint32 pc, uint32 source) {
     (void)cpu; (void)pc; (void)source;
 }
@@ -2875,7 +2891,49 @@ static void test_watchdog_budget(void) {
 }
 #endif
 
+static RecompReturn indirect_test_leaf(CpuState *cpu) {
+    (void)cpu;
+    return RECOMP_RETURN_NORMAL;
+}
+
+static void test_resolved_indirect_transfer(void) {
+    const uint32 target = 0x818100, site = 0x008120;
+    CpuState cpu = {0};
+    WatchdogFrameStart();
+    cpu.S = 0x01f0;
+    test_indirect_leaf = indirect_test_leaf;
+    for (int change = 0; change < 3; ++change) {
+        cpu.x_flag = 0;
+        g_sr_runner_event_mask = 0;
+        RecompStackPush("indirect");
+        check(sr_indirect_tail_transfer(&cpu, cpu.S, target, site) ==
+              RECOMP_RETURN_TAILCALL && g_tailcall_pc24 == target &&
+              g_tailcall_src24 == site && cpu.PB == 0x81 && g_recomp_stack_top == 0,
+              "indirect jump hands off the target and retires its activation");
+        if (change == 1) cpu.x_flag = 1;
+        if (change == 2) g_sr_runner_event_mask = SR_EVENT_MASK_DYNAMIC_DISPATCH;
+#if SNESRECOMP_SEMANTIC_DISPATCH_TRACE
+        const bool reused = false;
+#else
+        const bool reused = change == 0;
+#endif
+        check(sr_take_dispatch_leaf(&cpu, target) == (reused ? indirect_test_leaf : NULL),
+              "registry leaf is reused only while target widths and observation agree");
+        check(sr_take_dispatch_leaf(&cpu, target) == NULL &&
+              cpu_take_tailcall_return_context(NULL, NULL),
+              "registry selection is one shot and independent of ownership");
+    }
+    g_sr_runner_event_mask = 0;
+    test_indirect_leaf = NULL;
+    RecompStackPush("missing indirect");
+    check(sr_indirect_tail_transfer(&cpu, cpu.S, target, site) ==
+          RECOMP_RETURN_NORMAL && g_recomp_stack_top == 0 &&
+          !cpu_take_tailcall_return_context(NULL, NULL),
+          "missing indirect jump retires the activation without queuing a transfer");
+}
+
 int main(void) {
+    test_resolved_indirect_transfer();
     test_reset_tail();
     test_owned_ancestor_unwind();
     test_return_word_relocation();

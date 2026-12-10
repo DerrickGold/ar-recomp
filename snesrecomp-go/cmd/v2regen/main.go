@@ -825,6 +825,7 @@ func regenerate(args []string) error {
 	funcsOut := flags.String("funcs-out", "", "optional generated funcs.h path; omit to keep regen output-only")
 	provenAnalysis := flags.Bool("experimental-proven-analysis", false, "apply closed static dispatch facts and exact continuation regions in memory, retaining live direct-call M/X (requires an isolated --out-dir)")
 	compactCode := flags.Bool("compact-code", false, "opt in to size-oriented native code generation")
+	nativeHotPaths := flags.Bool("experimental-native-hotpaths", false, "specialize native compact blocks and outline indirect tail transfers")
 	outlineTailTransfers := flags.Bool("outline-tail-transfers", false, "share generated paired-tail transfers (requires --compact-code)")
 	rdnmiReadSites := flags.Bool("rdnmi-read-sites", false, "supply guest PCs for fixed RDNMI reads")
 	shipHooks := flags.Bool("ship-hooks", false, "strip optional RTS dispatch diagnostics (requires --compact-code)")
@@ -958,6 +959,7 @@ func regenerate(args []string) error {
 		ExperimentalExactDirectCallMX: *exactDirectCallMX,
 		CompactCode:                   *compactCode,
 		OutlineTailTransfers:          *outlineTailTransfers,
+		ExperimentalNativeHotPaths:    *nativeHotPaths,
 		RdnmiReadSites:                *rdnmiReadSites,
 		ShipHooks:                     *shipHooks,
 		ShareReturnBlocks:             *shareReturnBlocks,

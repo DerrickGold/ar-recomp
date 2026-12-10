@@ -51,7 +51,8 @@ static SrNativeContinuationLeaf dispatch_selected_leaf;
 static uint32 dispatch_selected_pc;
 /* This unit tests actual registry dispatch against a configured selector port.
  * cpu_infra_test separately proves the real transient context lifecycle. */
-SrNativeContinuationLeaf sr_take_native_continuation_leaf(uint32 pc24) {
+SrNativeContinuationLeaf sr_take_dispatch_leaf(CpuState *cpu, uint32 pc24) {
+    (void)cpu;
     const SrNativeContinuationLeaf leaf = pc24 == dispatch_selected_pc ?
         dispatch_selected_leaf : NULL;
     dispatch_selected_leaf = NULL;

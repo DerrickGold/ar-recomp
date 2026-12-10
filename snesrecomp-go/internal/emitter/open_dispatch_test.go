@@ -30,5 +30,13 @@ func TestOpenJumpUsesActualTargetAndLocalFastPath(t *testing.T) {
 		if opcode == 0x6c && !strings.Contains(source, "cpu_read16_bank_wrap(cpu, 0x00,") {
 			t.Fatal("absolute-indirect pointer must be read from bank zero")
 		}
+		ctx.OutlineTailTransfers = true
+		ctx.NativeHotPaths = true
+		outlined := strings.Join(emitIndirectDispatch(ctx, i, nil), "\n")
+		if !strings.Contains(outlined, "sr_indirect_tail_transfer(") ||
+			strings.Contains(outlined, "cpu_dispatch_has_entry(") ||
+			ctx.TailTransferSites != 2 {
+			t.Fatalf("nonlocal indirect jump did not use the shared transfer:\n%s", outlined)
+		}
 	}
 }

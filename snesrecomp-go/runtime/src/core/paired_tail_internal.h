@@ -17,7 +17,7 @@ typedef struct SrTailcallEntryContext {
     bool transport_applied;
     /* Complete the physical leaf before any caller/driver adoption. */
     bool physical_footer;
-    /* Borrowed first-body override, never selected from live M/X. */
+    /* First-body override. Registry results also carry the M/X used to select them. */
     uint32 native_leaf_pc;
     SrNativeContinuationLeaf native_leaf;
 } SrTailcallEntryContext;
@@ -51,6 +51,8 @@ void sr_apply_native_continuation_transport(CpuState *cpu);
  * first target clears the selector and retains ordinary registry lookup. */
 void sr_set_native_continuation_leaf(uint32 pc24, SrNativeContinuationLeaf leaf);
 SrNativeContinuationLeaf sr_take_native_continuation_leaf(uint32 pc24);
+SrNativeContinuationLeaf sr_take_dispatch_leaf(CpuState *cpu, uint32 pc24);
+SrNativeContinuationLeaf sr_lookup_indirect_dispatch(CpuState *cpu, uint32 pc24);
 uint64 sr_tailcall_context_token(void);
 void sr_discard_tailcall_context(uint64 token);
 /* Dispatch one body, propagating its outward transfer before a prepared
@@ -104,6 +106,14 @@ static inline void sr_tail_apply_transport(CpuState *cpu) {
         cpu->host_return_valid = g_tailcall_context.live_hrv;
         g_tailcall_context.transport_applied = true;
     }
+}
+
+/* A native override is keyed only by its address. A resolved registry body
+ * is valid for that address and those live widths, and can be discarded. */
+enum { kResolvedLeafKey = 1u << 26 };
+static inline uint32 sr_resolved_leaf_key(const CpuState *cpu, uint32 pc24) {
+    return (pc24 & 0xffffffu) | kResolvedLeafKey |
+           ((uint32)(cpu->m_flag & 1u) << 24) | ((uint32)(cpu->x_flag & 1u) << 25);
 }
 
 /* sr_take_native_continuation_leaf */

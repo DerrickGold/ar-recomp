@@ -22,6 +22,7 @@ type Context struct {
 	CurrentExitM          *uint8
 	CurrentExitX          *uint8
 	Compact               *CompactCatalog
+	NativeHotPaths        bool
 	OutlineTailTransfers  bool
 	TailTransferSites     int
 	ShareResolvedDispatch bool
@@ -174,17 +175,7 @@ func EmitOperation(context *Context, operation ir.Op) ([]string, error) {
 			return []string{fmt.Sprintf("uint16 %s = (uint16)%s;", valueName(op.Out), regName(op.Reg))}, nil
 		}
 	case ir.WriteReg:
-		source := valueName(op.Src)
-		switch op.Reg {
-		case ir.A:
-			return []string{fmt.Sprintf("cpu_write_a_m(cpu, (uint16)(%s));", source)}, nil
-		case ir.X:
-			return []string{fmt.Sprintf("cpu_write_x_x(cpu, (uint16)(%s));", source)}, nil
-		case ir.Y:
-			return []string{fmt.Sprintf("cpu_write_y_x(cpu, (uint16)(%s));", source)}, nil
-		default:
-			return []string{fmt.Sprintf("%s = %s;", regName(op.Reg), source)}, nil
-		}
+		return emitRegisterWrite(op.Reg, op.Width, valueName(op.Src)), nil
 	case ir.ConstI:
 		return []string{fmt.Sprintf("%s %s = 0x%x;", ctype(op.Width), valueName(op.Out), op.Value)}, nil
 	case ir.ReadParameter:
@@ -193,6 +184,8 @@ func EmitOperation(context *Context, operation ir.Op) ([]string, error) {
 		return context.outlineDecimal(op, emitALU(op)), nil
 	case ir.Shift:
 		return emitShift(op), nil
+	case ir.ShiftRun:
+		return emitShiftRun(op), nil
 	case ir.IncReg:
 		return emitIncReg(op), nil
 	case ir.IncMem:
@@ -356,28 +349,88 @@ func emitALU(op ir.Alu) []string {
 	}
 }
 
+func emitRegisterWrite(reg ir.Reg, width int, source string) []string {
+	switch reg {
+	case ir.A:
+		switch width {
+		case 1:
+			return []string{fmt.Sprintf("sr_write_a8_proven(cpu, (uint8)(%s));", source)}
+		case 2:
+			return []string{fmt.Sprintf("cpu_write_a16(cpu, (uint16)(%s));", source)}
+		}
+		return []string{fmt.Sprintf("cpu_write_a_m(cpu, (uint16)(%s));", source)}
+	case ir.X:
+		switch width {
+		case 1:
+			return []string{fmt.Sprintf("cpu_write_x8(cpu, (uint8)(%s));", source)}
+		case 2:
+			return []string{fmt.Sprintf("cpu_write_x16(cpu, (uint16)(%s));", source)}
+		}
+		return []string{fmt.Sprintf("cpu_write_x_x(cpu, (uint16)(%s));", source)}
+	case ir.Y:
+		switch width {
+		case 1:
+			return []string{fmt.Sprintf("cpu_write_y8(cpu, (uint8)(%s));", source)}
+		case 2:
+			return []string{fmt.Sprintf("cpu_write_y16(cpu, (uint16)(%s));", source)}
+		}
+		return []string{fmt.Sprintf("cpu_write_y_x(cpu, (uint16)(%s));", source)}
+	default:
+		return []string{fmt.Sprintf("%s = %s;", regName(reg), source)}
+	}
+}
+
 func emitShift(op ir.Shift) []string {
-	source, output, typ := masked(valueName(op.Src), op.Width), valueName(op.Out), ctype(op.Width)
+	return emitShiftValue(op.Kind, op.Width, valueName(op.Src), valueName(op.Out))
+}
+
+func emitShiftValue(kind ir.ShiftKind, width int, input, output string) []string {
+	source, typ := masked(input, width), ctype(width)
 	var expression, carry string
-	switch op.Kind {
+	switch kind {
 	case ir.ASL:
-		expression, carry = source+" << 1", setCarryFromBit(source, signBit(op.Width))
+		expression, carry = source+" << 1", setCarryFromBit(source, signBit(width))
 	case ir.LSR:
 		expression, carry = source+" >> 1", setCarryFromBit(source, "1")
 	case ir.ROL:
-		expression, carry = fmt.Sprintf("(%s << 1) | cpu->_flag_C", source), setCarryFromBit(source, signBit(op.Width))
+		expression, carry = fmt.Sprintf("(%s << 1) | cpu->_flag_C", source), setCarryFromBit(source, signBit(width))
 	case ir.ROR:
-		expression, carry = fmt.Sprintf("(%s >> 1) | ((uint%d)cpu->_flag_C << %d)", source, op.Width*8, op.Width*8-1), setCarryFromBit(source, "1")
+		expression, carry = fmt.Sprintf("(%s >> 1) | ((uint%d)cpu->_flag_C << %d)", source, width*8, width*8-1), setCarryFromBit(source, "1")
 	}
 	lines := []string{fmt.Sprintf("%s %s = (%s)(%s);", typ, output, typ, expression), carry}
-	return append(lines, setNZNoP(output, op.Width)...)
+	return append(lines, setNZNoP(output, width)...)
+}
+
+func emitShiftRun(op ir.ShiftRun) []string {
+	previous := "_shift_prev"
+	operator := "<<"
+	if op.Kind == ir.LSR {
+		operator = ">>"
+	}
+	count := op.Count - 1
+	typ := ctype(op.Width)
+	lines := []string{fmt.Sprintf("%s %s = (%s)((%s)cpu->A %s %d);", typ, previous, typ, typ, operator, count)}
+	if op.Width == 2 && op.WriteWidth != 2 {
+		// In a narrow write the high byte is unchanged between guest shifts.
+		// LSR shifts its low bit into the low byte on every iteration.
+		low := fmt.Sprintf("(uint8)((uint8)cpu->A %s %d)", operator, count)
+		if op.Kind == ir.LSR {
+			fill := uint8(0xff << (8 - count))
+			low += fmt.Sprintf(" | ((cpu->A & 0x0100u) ? 0x%02xu : 0u)", fill)
+		}
+		override := fmt.Sprintf("%s = (uint16)((cpu->A & 0xff00u) | %s);", previous, low)
+		if op.WriteWidth == 1 {
+			lines = append(lines, override)
+		} else {
+			lines = append(lines, "if (cpu->m_flag) { "+override+" }")
+		}
+	}
+	lines = append(lines, emitShiftValue(op.Kind, op.Width, previous, "_shift_value")...)
+	return append(lines, emitRegisterWrite(ir.A, op.WriteWidth, "_shift_value")...)
 }
 
 func emitIncReg(op ir.IncReg) []string {
-	field, delta := regName(op.Reg), "-1"
-	if op.Delta == 1 {
-		delta = "1"
-	}
+	field, delta := regName(op.Reg), fmt.Sprint(op.Delta)
 	if op.Reg == ir.A || op.Reg == ir.X || op.Reg == ir.Y {
 		flag := "cpu->m_flag"
 		lowWrite := fmt.Sprintf("%s = %s;", field, preserveHigh(field, "_lo8"))

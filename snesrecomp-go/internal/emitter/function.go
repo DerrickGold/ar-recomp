@@ -346,11 +346,17 @@ func EmitFunction(image rom.Image, bank byte, start uint16, entryM, entryX uint8
 	}
 	lowered := make(map[decoder.DecodeKey][]instructionIR, len(order))
 	shuttles := make(map[decoder.DecodeKey]*returnWordShuttle)
+	compact := options.Codegen != nil && options.Codegen.Compact != nil
 	for _, key := range order {
 		if shuttle := findReturnWordShuttle(controlFlow.Blocks[key], options); shuttle != nil {
 			shuttles[key] = shuttle
 		}
+		compactBlock := compact && shuttles[key] == nil
+		// Packed records have their own shared dispatch cost and cache profile.
+		// Keep their operation streams stable when optimizing native blocks.
+		specialize := compactBlock && options.Codegen.NativeHotPaths && !options.Codegen.Compact.PackBlock(key.PC)
 		var widths blockCallWidths
+		var compactState ir.CompactState
 		for _, instruction := range controlFlow.Blocks[key].Instructions {
 			ops := lowering.Lower(instruction.Instruction, valueFactory)
 			if options.DirectWRAM {
@@ -359,13 +365,16 @@ func EmitFunction(image rom.Image, bank byte, start uint16, entryM, entryX uint8
 			if options.RdnmiReadSites {
 				ir.AnnotateRdnmiReads(ops, instruction.Instruction.Address)
 			}
+			if specialize {
+				compactState.Specialize(ops)
+			}
 			if options.PruneProvenCallMX {
 				widths.markCalls(ops)
 				widths.step(ops)
 			}
 			lowered[key] = append(lowered[key], instructionIR{instruction, ops})
 		}
-		if options.Codegen != nil && options.Codegen.Compact != nil && shuttles[key] == nil {
+		if compactBlock {
 			ops := make([][]ir.Op, 0, len(lowered[key]))
 			for _, instruction := range lowered[key] {
 				ops = append(ops, instruction.ops)
@@ -381,6 +390,7 @@ func EmitFunction(image rom.Image, bank byte, start uint16, entryM, entryX uint8
 	if context == nil {
 		context = codegen.NewContext()
 	}
+
 	context.ROMMapper = image.Mapper()
 	context.CurrentName = name
 	context.StripEntryNames = options.StripEntryNames
@@ -439,6 +449,13 @@ func EmitFunction(image rom.Image, bank byte, start uint16, entryM, entryX uint8
 			instruction := pair.decoded.Instruction
 			context.CurrentSite = instruction.Address & 0xffffff
 			if context.Compact != nil && wordShuttle == nil {
+				if !pack && context.NativeHotPaths {
+					if call, count := compactRegisterRun(context, instructions[instructionIndex:]); count > 0 {
+						lines = append(lines, call)
+						instructionIndex += count - 1
+						continue
+					}
+				}
 				if macro, count := compactMacro(context, instructions[instructionIndex:]); count > 0 {
 					lines = append(lines, macro)
 					instructionIndex += count - 1
@@ -931,12 +948,7 @@ func emitRuntimeIndirectJumpWithLocals(context *codegen.Context, instruction *cp
 		// Keep a loud target if that lowering contract changes.
 		lines = append(lines, "  uint32 _trap_target = 0x00ffffffu;")
 	}
-	lines = append(lines,
-		"  if (_hrv && cpu_accept_indirect_return(cpu, _entry_s, _trap_target)) {",
-		fmt.Sprintf("    cpu_trace_resolved_dispatch(cpu, _trap_target, 0x%06xu);", site),
-		"    RecompStackPop(); return RECOMP_RETURN_NORMAL; /* resume this call, not a second activation */",
-		"  }",
-	)
+	var localEdges []string
 	// Open inventories provide fast local edges, not a closed selector domain.
 	// Match the actual full target and live widths; odd indices, null words,
 	// changed pointers and targets beyond the recovered prefix fall through to
@@ -953,12 +965,23 @@ func emitRuntimeIndirectJumpWithLocals(context *codegen.Context, instruction *cp
 				if _, found := local[key]; !found {
 					continue
 				}
-				lines = append(lines, fmt.Sprintf("  if (_trap_target == 0x%06xu && cpu->m_flag == %du && cpu->x_flag == %du) {", target, m, x))
-				lines = append(lines, resolvedDispatchTrace("    ", instruction, target)...)
-				lines = append(lines, "    goto "+label(key)+"; /* open dispatch: exact local fast path */", "  }")
+				localEdges = append(localEdges, fmt.Sprintf("  if (_trap_target == 0x%06xu && cpu->m_flag == %du && cpu->x_flag == %du) {", target, m, x))
+				localEdges = append(localEdges, resolvedDispatchTrace("    ", instruction, target)...)
+				localEdges = append(localEdges, "    goto "+label(key)+"; /* open dispatch: exact local fast path */", "  }")
 			}
 		}
 	}
+	if context.NativeHotPaths && context.OutlineTailTransfers && len(localEdges) == 0 {
+		context.TailTransferSites++
+		return append(lines, fmt.Sprintf("  { return sr_indirect_tail_transfer(cpu, (uint32)_entry_s | ((uint32)_hrv << 16), _trap_target, 0x%06xu); }", site), "}")
+	}
+	lines = append(lines,
+		"  if (_hrv && cpu_accept_indirect_return(cpu, _entry_s, _trap_target)) {",
+		fmt.Sprintf("    cpu_trace_resolved_dispatch(cpu, _trap_target, 0x%06xu);", site),
+		"    RecompStackPop(); return RECOMP_RETURN_NORMAL; /* resume this call, not a second activation */",
+		"  }",
+	)
+	lines = append(lines, localEdges...)
 	return append(lines,
 		"  if (cpu_dispatch_has_entry(cpu, _trap_target)) {",
 		"#if SNESRECOMP_SEMANTIC_DISPATCH_TRACE",

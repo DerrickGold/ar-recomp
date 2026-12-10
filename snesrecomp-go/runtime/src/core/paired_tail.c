@@ -1,6 +1,8 @@
 #include "snesrecomp/game/cpu.h"
 #include "snesrecomp/game/generated_support.h"
+#include "snesrecomp/game/trace.h"
 #include "paired_tail_internal.h"
+#include "runner_internal.h"
 #include <stddef.h>
 
 struct PairedTailDriver {
@@ -18,6 +20,9 @@ static RecompReturn dispatch_paired_tail(CpuState *cpu, uint32 pc24,
     uint64 hle_request_serial);
 static RecompReturn paired_tail_plain(CpuState *cpu, uint32 pc24,
     uint16 entry_stack, uint8 hrv, uint32 source_pc24);
+static RecompReturn paired_tail_resolved(CpuState *cpu, uint32 pc24,
+    uint16 entry_stack, uint8 hrv, uint32 source_pc24,
+    uint32 leaf_key, SrNativeContinuationLeaf leaf);
 
 /* Physical completion is a one-body boundary, even for inherited HRV0. Keep
  * the real C caller/scopes alive until the selected leaf's RTS/RTL decides all
@@ -89,26 +94,62 @@ static void ptail_count_stats(uint32 source, uint32 target) {
     }
 }
 #endif
-NOINLINE RecompReturn sr_tail_transfer(CpuState *cpu, uint32 entry, uint32 target, uint32 source_pc24) {
+static inline RecompReturn tail_transfer(CpuState *cpu, uint32 entry, uint32 target,
+                                        uint32 source_pc24, SrNativeContinuationLeaf leaf) {
     const uint16 entry_stack = (uint16)entry;
     const uint8 hrv = (uint8)(entry >> 16);
     SR_CALL_STAT(hrv ? SR_STAT_TAIL_OWNED : SR_STAT_TAIL_UNOWNED);
+    if (target & 0x1000000u)
+        target = ((uint32)cpu->PB << 16) | (uint16)target;
+    const uint32 leaf_key = leaf != NULL ? sr_resolved_leaf_key(cpu, target) : 0;
     if (!hrv) {
         cpu->host_return_valid = hrv;
         sr_tail_inherit_return_context(entry_stack, hrv);
-        if (target & 0x1000000u)
-            target = ((uint32)cpu->PB << 16) | (uint16)target;
+        if (leaf != NULL) {
+            g_tailcall_context.native_leaf_pc = leaf_key;
+            g_tailcall_context.native_leaf = leaf;
+        }
         sr_tail_request(target, entry_stack, source_pc24);
         RecompStackPop();
         return RECOMP_RETURN_TAILCALL;
     }
     RecompStackPop();
-    if (target & 0x1000000u)
-        target = ((uint32)cpu->PB << 16) | (uint16)target;
 #ifdef SNESRECOMP_PTAIL_STATS
     ptail_count_stats(source_pc24, target);
 #endif
+    if (leaf != NULL)
+        return paired_tail_resolved(cpu, target, entry_stack, hrv, source_pc24,
+                                    leaf_key, leaf);
     return paired_tail_plain(cpu, target, entry_stack, hrv, source_pc24);
+}
+
+NOINLINE RecompReturn sr_tail_transfer(CpuState *cpu, uint32 entry, uint32 target, uint32 source_pc24) {
+    return tail_transfer(cpu, entry, target, source_pc24, NULL);
+}
+
+RecompReturn sr_indirect_tail_transfer(CpuState *cpu, uint32 entry,
+                                      uint32 target, uint32 source_pc24) {
+    if ((uint8)(entry >> 16) && cpu_accept_indirect_return(cpu, (uint16)entry, target)) {
+        cpu_trace_resolved_dispatch(cpu, target, source_pc24);
+        RecompStackPop();
+        return RECOMP_RETURN_NORMAL;
+    }
+
+    const SrNativeContinuationLeaf leaf = sr_lookup_indirect_dispatch(cpu, target);
+    if (leaf == NULL) {
+        cpu_trace_trapped_dispatch(cpu, target, source_pc24);
+        RecompStackPop();
+        return cpu_trace_unresolved_indirect_jump(cpu, source_pc24);
+    }
+#if SNESRECOMP_SEMANTIC_DISPATCH_TRACE
+    cpu_trace_resolved_dispatch(cpu, target, source_pc24);
+#endif
+    cpu->PB = (uint8)(target >> 16);
+#if !SNESRECOMP_SEMANTIC_DISPATCH_TRACE
+    if (!sr_runner_event_enabled(SR_EVENT_MASK_DYNAMIC_DISPATCH))
+        return tail_transfer(cpu, entry, target, source_pc24, leaf);
+#endif
+    return sr_tail_transfer(cpu, entry, target, source_pc24);
 }
 
 RecompReturn cpu_dispatch_paired_tail_from(CpuState *cpu, uint32 pc24,
@@ -144,7 +185,7 @@ RecompReturn cpu_dispatch_native_continuation_leaf_from(CpuState *cpu, uint32 pc
     const uint8 live_pb = cpu->PB;
     if (inherited_hrv)
         return dispatch_paired_tail(cpu, pc24, entry_stack, inherited_hrv,
-                                    source_pc24, true, live_hrv, live_pb, pc24, leaf, 0);
+                                    source_pc24, true, live_hrv, live_pb, pc24 & 0xffffffu, leaf, 0);
     sr_inherit_native_continuation_context(entry_stack, inherited_hrv, live_hrv, live_pb);
     sr_set_native_continuation_leaf(pc24, leaf);
     const uint64 token = sr_tailcall_context_token();
@@ -206,7 +247,10 @@ PAIRED_TAIL_INLINE RecompReturn paired_tail_body(CpuState *cpu, uint32 pc24,
         sr_inherit_native_continuation_context(entry_stack, hrv, live_hrv, live_pb);
     else
         sr_tail_inherit_return_context(entry_stack, hrv);
-    if (native_leaf != NULL) sr_set_native_continuation_leaf(native_leaf_pc, native_leaf);
+    if (native_leaf != NULL && g_tailcall_context_valid) {
+        g_tailcall_context.native_leaf_pc = native_leaf_pc;
+        g_tailcall_context.native_leaf = native_leaf;
+    }
     const uint64 token = sr_tail_context_token();
     if (owner != NULL && owner->cpu == cpu && owner->entry_stack == entry_stack &&
         (adopted || owner->activation_depth == g_recomp_stack_top)) {
@@ -249,4 +293,15 @@ static RecompReturn dispatch_paired_tail(CpuState *cpu, uint32 pc24,
 static NOINLINE RecompReturn paired_tail_plain(CpuState *cpu, uint32 pc24,
         uint16 entry_stack, uint8 hrv, uint32 source_pc24) {
     return paired_tail_body(cpu, pc24, entry_stack, hrv, source_pc24, false, hrv, 0, 0, NULL, 0);
+}
+
+
+/* Like the plain transfer, a resolved indirect jump only carries ownership.
+ * Compile it separately from native/HLE continuations so it needn't set up
+ * live transport or a physical completion context. */
+static NOINLINE RecompReturn paired_tail_resolved(CpuState *cpu, uint32 pc24,
+        uint16 entry_stack, uint8 hrv, uint32 source_pc24,
+        uint32 leaf_key, SrNativeContinuationLeaf leaf) {
+    return paired_tail_body(cpu, pc24, entry_stack, hrv, source_pc24,
+                            false, hrv, 0, leaf_key, leaf, 0);
 }

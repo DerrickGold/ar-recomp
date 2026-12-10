@@ -851,6 +851,18 @@ SrNativeContinuationLeaf sr_take_native_continuation_leaf(uint32 pc24) {
     return sr_tail_take_leaf(pc24);
 }
 
+SrNativeContinuationLeaf sr_take_dispatch_leaf(CpuState *cpu, uint32 pc24) {
+    if (!g_tailcall_context_valid || g_tailcall_context.native_leaf == NULL) return NULL;
+    const uint32 key = g_tailcall_context.native_leaf_pc;
+    if (!(key & kResolvedLeafKey)) return sr_tail_take_leaf(pc24);
+    const SrNativeContinuationLeaf leaf = g_tailcall_context.native_leaf;
+    g_tailcall_context.native_leaf = NULL;
+    g_tailcall_context.native_leaf_pc = 0;
+    /* A newly installed observer still needs ordinary dispatch attribution. */
+    return key == sr_resolved_leaf_key(cpu, pc24) &&
+           !sr_runner_event_enabled(SR_EVENT_MASK_DYNAMIC_DISPATCH) ? leaf : NULL;
+}
+
 uint64 sr_tailcall_context_token(void) {
     return sr_tail_context_token();
 }

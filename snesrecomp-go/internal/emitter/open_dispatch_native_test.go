@@ -32,6 +32,8 @@ func TestOpenJumpNativeTargetAndContinuation(t *testing.T) {
 	// nevertheless reads the valid overlapping word $8382; X=4 reads $8400.
 	copy(image[0x9000:], []byte{0x82, 0x82, 0x83, 0, 0, 0x84, 0, 0})
 	ctx := codegen.NewContext()
+	ctx.OutlineTailTransfers = true
+	ctx.NativeHotPaths = true
 	roots := []struct {
 		name string
 		pc   uint32

@@ -84,7 +84,7 @@ func BindTemplate(ops []Op) (Template, bool) {
 			}
 			op.Seg = segment
 			operation = op
-		case ReadReg, WriteReg, SetFlag, SetNZ, Shift, IncReg, Alu, Transfer, Nop:
+		case ReadReg, WriteReg, SetFlag, SetNZ, Shift, ShiftRun, IncReg, Alu, Transfer, Nop:
 		default:
 			return Template{}, false
 		}

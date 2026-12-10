@@ -74,6 +74,8 @@ type ReadReg struct {
 type WriteReg struct {
 	Reg Reg
 	Src Value
+	// Width is 0 for live M/X, 1 for an 8-bit write, or 2 for a full write.
+	Width int `json:",omitempty"`
 }
 type ConstI struct {
 	Value uint32

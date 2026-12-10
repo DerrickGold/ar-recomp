@@ -295,6 +295,15 @@ static inline uint16 cpu_read_a_m(const CpuState *cpu) {
 static inline void cpu_write_a8(CpuState *cpu, uint8 value) {
     cpu->A = (uint16)((cpu->A & 0xff00u) | value);
 }
+// A proven narrow write changes only the low byte. Keep non-little-endian
+// hosts on the portable mask-and-merge operation.
+static inline void sr_write_a8_proven(CpuState *cpu, uint8 value) {
+#if defined(__BYTE_ORDER__) && __BYTE_ORDER__ == __ORDER_LITTLE_ENDIAN__
+    ((unsigned char *)&cpu->A)[0] = value;
+#else
+    cpu_write_a8(cpu, value);
+#endif
+}
 static inline void cpu_write_a16(CpuState *cpu, uint16 value) { cpu->A = value; }
 static inline void cpu_write_a_m(CpuState *cpu, uint16 value) {
     if (cpu->m_flag) cpu_write_a8(cpu, (uint8)value);
@@ -403,21 +412,24 @@ static inline uint8 sr_bus_read8(CpuState *cpu, uint8 bank, uint16 address) {
     return (cpu_read8)(cpu, bank, address);
 }
 
-static inline uint16 sr_bus_read16(CpuState *cpu, uint8 bank, uint16 address) {
 #if SNESRECOMP_FAST_BUS > 1
+uint16 sr_bus_read16_fallback(CpuState *cpu, uint8 bank, uint16 address);
+/* Keep the low-WRAM load at the use site even under -Os. Other regions
+ * share one fallback rather than growing each generated operation. */
+#if defined(__GNUC__) || defined(__clang__)
+__attribute__((always_inline))
+#endif
+static inline uint16 sr_bus_read16(CpuState *cpu, uint8 bank, uint16 address) {
     if (address < 0x1fffu && !(bank & 0x40u))
         return (uint16)(cpu->ram[address] | (cpu->ram[address + 1u] << 8));
-#ifdef SNESRECOMP_FAST_BUS_HIROM_SIZE
-    if (address >= 0x8000u && address != 0xffffu && (uint8)(bank - 0x7eu) > 1u) {
-        const uint8 *at = g_rom + ((((uint32)(bank & 0x3fu) << 16) | address) &
-                                   (SNESRECOMP_FAST_BUS_HIROM_SIZE - 1u));
-        return (uint16)(at[0] | (at[1] << 8));
-    }
-#endif
-#endif
+    return sr_bus_read16_fallback(cpu, bank, address);
+}
+#else
+static inline uint16 sr_bus_read16(CpuState *cpu, uint8 bank, uint16 address) {
     if (__builtin_constant_p(bank) && bank == 0u) return sr_bus0_read16(cpu, address);
     return (cpu_read16)(cpu, bank, address);
 }
+#endif
 
 static inline void sr_bus_write8(CpuState *cpu, uint8 bank, uint16 address, uint8 value) {
 #if SNESRECOMP_FAST_BUS > 1 && SNESRECOMP_COMPACT_SHIPPING
@@ -648,6 +660,10 @@ RecompReturn cpu_dispatch_pc_from(CpuState *cpu, uint32 pc24,
 /* Outlined generated tail: low 16 entry bits carry S and bits 16-23
  * carry inherited host-return validity. Target bit 24 selects the live PB. */
 RecompReturn sr_tail_transfer(CpuState *cpu, uint32 entry, uint32 target, uint32 source_pc24);
+/* A runtime indirect jump with no local fast path. Retires the activation,
+ * including on a missing body or an exact return to the active caller. */
+RecompReturn sr_indirect_tail_transfer(CpuState *cpu, uint32 entry,
+                                      uint32 target, uint32 source_pc24);
 RecompReturn cpu_dispatch_paired_tail_from(CpuState *cpu, uint32 pc24,
         uint16 entry_stack, uint8 hrv, uint32 source_pc24);
 /** Queue a branch-only HLE continuation from inside its generated wrapper.

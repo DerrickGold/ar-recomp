@@ -45,6 +45,7 @@ type Options struct {
 	// dispatch facts. False retains live-M/X direct-call selection.
 	ExperimentalExactDirectCallMX bool
 	OutlineTailTransfers          bool
+	ExperimentalNativeHotPaths    bool
 	RdnmiReadSites                bool
 	ShipHooks                     bool
 	CompactCode                   bool
@@ -139,6 +140,7 @@ type repository struct {
 	sharedContinuationCalls     int
 	exactDirectCallMX           bool
 	outlineTailTransfers        bool
+	nativeHotPaths              bool
 	rdnmiReadSites              bool
 	shipHooks                   bool
 	compactShipping             bool
@@ -208,6 +210,9 @@ func Run(options Options) (Report, error) {
 	}
 	if options.ShareIRRoutines && !options.CompactCode {
 		return Report{}, fmt.Errorf("--share-ir-routines requires --compact-code")
+	}
+	if options.ExperimentalNativeHotPaths && !options.CompactCode {
+		return Report{}, fmt.Errorf("--experimental-native-hotpaths requires --compact-code")
 	}
 	if options.OutlineTailTransfers && !options.CompactCode {
 		return Report{}, fmt.Errorf("--outline-tail-transfers requires --compact-code")
@@ -293,6 +298,7 @@ func Run(options Options) (Report, error) {
 	repo.shareResolvedDispatch = options.ShareResolvedDispatch
 	repo.compactShipping = options.compactShipping
 	repo.outlineTailTransfers = options.OutlineTailTransfers
+	repo.nativeHotPaths = options.ExperimentalNativeHotPaths
 	repo.rdnmiReadSites = options.RdnmiReadSites
 	repo.shipHooks = options.ShipHooks
 	if options.CompactCode {
@@ -1451,6 +1457,7 @@ func (repo *repository) functionOptions(bank *bankState, entry config.Entry) emi
 	context.ProvenEquivalent = repo.provenEquivalent
 	context.Compact = repo.compactCatalog
 	context.OutlineTailTransfers = repo.outlineTailTransfers
+	context.NativeHotPaths = repo.nativeHotPaths
 	context.ShareResolvedDispatch = repo.shareResolvedDispatch
 	context.ExactDirectCallMX = repo.exactDirectCallMX
 	excludes := make([][2]uint16, 0, len(bank.Config.ExcludeRanges))

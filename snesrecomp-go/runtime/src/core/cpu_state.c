@@ -11,6 +11,9 @@
 #include "runner_state_internal.h"
 #include "../snes/snes.h"
 #include "../snes/cart.h"
+#if defined(SNESRECOMP_FAST_BUS_HIROM_SIZE)
+#include "../snes/dsp1.h"
+#endif
 #include "../snes/cart_map_internal.h"
 
 #include <stdio.h>
@@ -83,6 +86,18 @@ static int chip_window(uint8 bank, uint16 address) {
     return address >= 0x6000u && address < 0x8000u && g_snes != NULL &&
            g_snes->cart != NULL && cart_chip_window(g_snes->cart, bank, address);
 }
+
+#if defined(SNESRECOMP_FAST_BUS_HIROM_SIZE)
+/* Two bytes in the same chip address subrange share one cart decode. The
+ * chip still observes both byte transfers in order. */
+static inline Cart *chip_word(uint8 bank, uint16 address) {
+    if (address < 0x6000u || address >= 0x7fffu || (address & 0xfffu) == 0xfffu)
+        return NULL;
+    if (!chip_window(bank, address)) return NULL;
+    Cart *const cart = g_snes->cart;
+    return cart->dsp1 ? cart : NULL;
+}
+#endif
 
 /* Above $8000, outside the two WRAM banks, both mapped boards hold ROM and nothing
  * else: registers, save RAM and a coprocessor's ports all sit below. Returns the ROM
@@ -162,12 +177,32 @@ uint16 cpu_read16(CpuState *cpu, uint8 bank, uint16 address) {
         if (rom >= 0 && ((uint32)rom & 0xffffu) != 0xffffu)
             return (uint16)rom_byte_at((uint32)rom) | ((uint16)rom_byte_at((uint32)rom + 1u) << 8);
     }
+#if defined(SNESRECOMP_FAST_BUS_HIROM_SIZE)
+    Cart *const chip = chip_word(bank, address);
+    if (chip != NULL) {
+        const bool status = (address & 0x1000u) != 0u;
+        const uint8 low = chip->dsp1_ops->read(chip->dsp1, status);
+        const uint8 high = chip->dsp1_ops->read(chip->dsp1, status);
+        return (uint16)low | ((uint16)high << 8);
+    }
+#endif
     return (uint16)cpu_read8(cpu, bank, address) |
            ((uint16)cpu_read8(cpu, (uint8)(bank + (address == 0xffffu)),
                               (uint16)(address + 1u)) << 8);
 }
 
 #if SNESRECOMP_FAST_BUS
+uint16 sr_bus_read16_fallback(CpuState *cpu, uint8 bank, uint16 address) {
+#ifdef SNESRECOMP_FAST_BUS_HIROM_SIZE
+    if (address >= 0x8000u && address != 0xffffu && (uint8)(bank - 0x7eu) > 1u) {
+        const uint8 *at = g_rom + ((((uint32)(bank & 0x3fu) << 16) | address) &
+                                   (SNESRECOMP_FAST_BUS_HIROM_SIZE - 1u));
+        return (uint16)(at[0] | (at[1] << 8));
+    }
+#endif
+    return cpu_read16(cpu, bank, address);
+}
+
 /* Bank zero: low RAM first, then whatever else the address is. */
 uint8 sr_bus0_read8(CpuState *cpu, uint16 address) {
     if (address < 0x2000u) return cpu->ram[address];
@@ -281,6 +316,15 @@ void cpu_write16(CpuState *cpu, uint8 bank, uint16 address, uint16 value) {
         WriteRegWord(address, value);
         return;
     }
+#if defined(SNESRECOMP_FAST_BUS_HIROM_SIZE)
+    Cart *const chip = chip_word(bank, address);
+    if (chip != NULL) {
+        const bool status = (address & 0x1000u) != 0u;
+        chip->dsp1_ops->write(chip->dsp1, status, (uint8)value);
+        chip->dsp1_ops->write(chip->dsp1, status, (uint8)(value >> 8));
+        return;
+    }
+#endif
     cpu_write8(cpu, bank, address, (uint8)value);
     cpu_write8(cpu, (uint8)(bank + (address == 0xffffu)),
                (uint16)(address + 1u), (uint8)(value >> 8));
@@ -602,7 +646,7 @@ RecompReturn sr_dispatch_once_from(CpuState *cpu, uint32 pc24,
     int mirrored;
     pc24 &= 0xffffffu;
     source_pc24 &= 0xffffffu;
-    function = sr_take_native_continuation_leaf(pc24);
+    function = sr_take_dispatch_leaf(cpu, pc24);
     SR_CALL_STAT(function != NULL ? SR_STAT_DISPATCH_LEAF : SR_STAT_DISPATCH_ONCE);
     mirrored = 0;
     if (function == NULL) function = dispatch_lookup_mirrored(cpu, pc24, &mirrored);
@@ -719,6 +763,11 @@ RecompReturn cpu_dispatch_pc_from(CpuState *cpu, uint32 pc24,
 RecompReturn cpu_dispatch_pc(CpuState *cpu, uint32 pc24,
                              uint16 miss_restore_stack) {
     return cpu_dispatch_pc_from(cpu, pc24, miss_restore_stack, 0xffffffu);
+}
+
+SrNativeContinuationLeaf sr_lookup_indirect_dispatch(CpuState *cpu, uint32 pc24) {
+    int mirrored;
+    return dispatch_lookup_mirrored(cpu, pc24 & 0xffffffu, &mirrored);
 }
 
 int cpu_dispatch_has_entry(CpuState *cpu, uint32 pc24) {
