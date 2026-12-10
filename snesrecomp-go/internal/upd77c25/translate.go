@@ -104,10 +104,11 @@ const (
 	formJump = 2
 	formLoad = 3
 
-	brJmp   = 0x100
-	brCall  = 0x140
-	brJnrqm = 0x0bc
-	brJrqm  = 0x0be
+	brJmp    = 0x100
+	brCall   = 0x140
+	brJnrqm  = 0x0bc
+	brJrqm   = 0x0be
+	brJnova0 = 0x090
 
 	opNop  = 0x0
 	opOr   = 0x1
@@ -335,6 +336,11 @@ type Summary struct {
 // the file the program was decoded from, for the digest the source carries.
 func Translate(p *Program, image []byte) (string, Summary) {
 	a := analyze(p)
+	for pc := range p.Code {
+		if a.reachable[pc] && doublesUntilOverflow(p, pc) {
+			a.leader[(pc+2)&pcMask] = true
+		}
+	}
 	digest := sha256.Sum256(image)
 	summary := Summary{Waits: len(a.waits), ImageSHA256: hex.EncodeToString(digest[:])}
 	var b strings.Builder
@@ -364,7 +370,7 @@ func Translate(p *Program, image []byte) (string, Summary) {
 #define PUSH(address) do { s->stack[sp & 3] = (address); sp = (uint8_t)((sp + 1) & 3); } while (0)
 #define POP() (sp = (uint8_t)((sp - 1) & 3), (uint16_t)(s->stack[sp] & 0x7ff))
 
-static void Run(SrUpd77c25State *s) {
+static void RunWork(SrUpd77c25State *s) {
     uint32_t product = s->product;
     uint16_t pc = s->pc, rp = s->rp, k = s->k, l = s->l, a = s->acc_a, b = s->acc_b;
     uint16_t tr = s->tr, trb = s->trb, sr = s->sr, dr = s->dr;
@@ -401,6 +407,9 @@ dispatch:
 			flush()
 			fmt.Fprintf(&b, "L%03x:\n", pc)
 		}
+		if doublesUntilOverflow(p, pc) {
+			emitNormalize(&b, (pc+2)&pcMask)
+		}
 		switch form(w) {
 		case formJump:
 			emitJump(&b, a, w, pc, next, &pending, flush)
@@ -425,13 +434,71 @@ dispatch:
 		}
 	}
 	flush()
-	b.WriteString(`}
+	b.WriteString("}\n\n")
+	if len(a.waits) != 0 {
+		var mask [CodeWords / 32]uint32
+		for _, pc := range a.waits {
+			mask[pc/32] |= 1 << (pc % 32)
+		}
+		fmt.Fprintf(&b, "static const uint32_t kWaitPC[%d] = {", len(mask))
+		for i, bits := range mask {
+			if i%8 == 0 {
+				b.WriteString("\n   ")
+			}
+			fmt.Fprintf(&b, " 0x%08x,", bits)
+		}
+		b.WriteString("\n};\n\n")
+	}
+	b.WriteString("static void Run(SrUpd77c25State *s) {\n")
+	if len(a.waits) != 0 {
+		fmt.Fprintf(&b, `    /* A partial host access can leave the program at the same wait. */
+    if (s->sr & SR_UPD77C25_SR_RQM) {
+        const unsigned pc = s->pc;
+        if (pc < %d && ((kWaitPC[pc >> 5] >> (pc & 31)) & 1u)) return;
+    }
+`, CodeWords)
+	}
+	b.WriteString(`    RunWork(s);
+}
 
 const SrDsp1Program g_sr_dsp1_program = {
     sizeof(SrDsp1Program), Run,
 `)
 	fmt.Fprintf(&b, "    \"%s\",\n};\n", summary.ImageSHA256)
 	return b.String(), summary
+}
+
+// doublesUntilOverflow recognizes ADD A,A with A also moved to L and
+// a low-nibble DP increment, followed by a branch back on no overflow.
+func doublesUntilOverflow(p *Program, pc int) bool {
+	w := p.Code[pc]
+	if form(w) != 0 || operand(w) != 1 || aluOp(w) != opAdd || accB(w) ||
+		source(w) != 1 || dest(w) != 0xd || dpl(w) != 1 || dph(w) != 0 || rpDec(w) {
+		return false
+	}
+	jump := p.Code[(pc+1)&pcMask]
+	return form(jump) == formJump && branch(jump) == brJnova0 && target(jump) == pc
+}
+
+func emitNormalize(b *strings.Builder, next int) {
+	fmt.Fprintf(b, `#if defined(__GNUC__) || defined(__clang__)
+    /* Nonzero A reaches signed overflow after 1 to 16 doublings. */
+    if (a != 0) {
+        const uint32_t magnitude = (a & 0x8000u) ? (a ^ 0xffffu) : a;
+        const unsigned steps = (unsigned)__builtin_clz((magnitude << 1) | 1u) - 15u;
+        /* There are steps - 1 taken back edges before the overflow. */
+        if (budget >= steps) {
+            l = (uint16_t)((uint32_t)a << (steps - 1u));
+            a = sr_upd77c25_add(l, l, 0u, &fa);
+            product = sr_upd77c25_product(k, l);
+            dp = (uint8_t)((dp & 0xf0u) | ((dp + steps) & 15u));
+            budget -= steps - 1u;
+            cycles += 2u * steps;
+            goto L%03x;
+        }
+    }
+#endif
+`, next)
 }
 
 // fallsThrough reports whether the word at pc can go on to the next word.

@@ -91,20 +91,23 @@ static inline uint8_t sr_upd77c25_arithmetic_flags(uint8_t before, uint16_t resu
 static inline uint16_t sr_upd77c25_add(uint16_t lhs, uint16_t rhs, unsigned carry_in,
                                        uint8_t *flags) {
     const unsigned sum = (unsigned)lhs + (unsigned)rhs + carry_in;
-    const int signed_sum = (int)(int16_t)lhs + (int)(int16_t)rhs + (int)carry_in;
-    *flags = sr_upd77c25_arithmetic_flags(*flags, (uint16_t)sum, sum > 0xffffu,
-                                          signed_sum > 0x7fff || signed_sum < -0x8000);
-    return (uint16_t)sum;
+    const uint16_t result = (uint16_t)sum;
+    // The chip supplies a single carry bit. Equal operand signs can overflow
+    // only when the wrapped result's sign differs from the operands' sign.
+    const unsigned overflow = (~(lhs ^ rhs) & (lhs ^ result) & 0x8000u) != 0;
+    *flags = sr_upd77c25_arithmetic_flags(*flags, result, sum > 0xffffu, overflow);
+    return result;
 }
 
 static inline uint16_t sr_upd77c25_subtract(uint16_t lhs, uint16_t rhs, unsigned borrow_in,
                                             uint8_t *flags) {
     const int difference = (int)lhs - (int)rhs - (int)borrow_in;
-    const int signed_difference = (int)(int16_t)lhs - (int)(int16_t)rhs - (int)borrow_in;
-    *flags = sr_upd77c25_arithmetic_flags(*flags, (uint16_t)difference, difference < 0,
-                                          signed_difference > 0x7fff ||
-                                              signed_difference < -0x8000);
-    return (uint16_t)difference;
+    const uint16_t result = (uint16_t)difference;
+    // A subtraction with a one-bit borrow can overflow only when the
+    // operands' signs differ and the wrapped result's sign changes.
+    const unsigned overflow = ((lhs ^ rhs) & (lhs ^ result) & 0x8000u) != 0;
+    *flags = sr_upd77c25_arithmetic_flags(*flags, result, difference < 0, overflow);
+    return result;
 }
 
 static inline uint32_t sr_upd77c25_product(uint16_t k, uint16_t l) {

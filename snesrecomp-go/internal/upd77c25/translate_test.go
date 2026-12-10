@@ -87,6 +87,20 @@ func randomProgram(seed int64) *Program {
 	return p
 }
 
+// normalizeProgram uses the same two-word loop across successive inputs.
+func normalizeProgram() *Program {
+	p := &Program{}
+	p.Code[0] = loadWord(0xa55a, 0xa) // K
+	p.Code[1] = loadWord(0x008d, 0x4) // DP, with a nonzero high nibble
+	p.Code[2] = loadWord(0, 0x6)      // DR, asking the host
+	p.Code[3] = jumpWord(brJrqm, 3)
+	p.Code[4] = aluWord(0, opNop, false, 0, 0, false, srcDr, 0x1, false)
+	p.Code[5] = aluWord(1, opAdd, false, 1, 0, false, 1, 0xd, false)
+	p.Code[6] = jumpWord(brJnova0, 5)
+	p.Code[7] = jumpWord(brJmp, 3)
+	return p
+}
+
 func (p *Program) image() []byte {
 	image := make([]byte, 0, ImageBytes)
 	for _, w := range p.Code {
@@ -163,7 +177,7 @@ func TestTranslationMatchesInterpreter(t *testing.T) {
 	if err != nil {
 		t.Skip("native conformance needs CMake")
 	}
-	const programs = 6
+	const programs = 7
 	dir := t.TempDir()
 	runtimeRoot, err := filepath.Abs("../../runtime")
 	if err != nil {
@@ -174,13 +188,22 @@ func TestTranslationMatchesInterpreter(t *testing.T) {
 #include <stdint.h>
 #include "snes/dsp1.h"
 #include "snesrecomp/dsp1_program.h"
+#include "snesrecomp/game/cpu.h"
+const DispatchEntry g_dispatch_table[] = {{0}};
+const unsigned g_dispatch_table_count = 0;
 void RtlApuLock(void) {}
 void RtlApuUnlock(void) {}
 `)
 	skipped := 0
 	for n := 0; n < programs; n++ {
 		p := randomProgram(int64(100 + n))
+		if n == programs-1 {
+			p = normalizeProgram()
+		}
 		source, summary := Translate(p, p.image())
+		if n == programs-1 && !strings.Contains(source, "__builtin_clz") {
+			t.Fatal("normalization fixture did not emit the folded loop")
+		}
 		skipped += summary.FlagsSkipped
 		name := fmt.Sprintf("program_%d", n)
 		file := name + ".c"
@@ -217,6 +240,22 @@ int main(void) {
     for (unsigned n = 0; n < %d; ++n) {
         Dsp1 *dsp = dsp1_create_translated(programs[n], images[n], %d, SR_DSP1_FIRMWARE_LITTLE_ENDIAN);
         if (!dsp) { fprintf(stderr, "program %%u was refused\n", n); return 1; }
+        if (n == %d - 1) {
+            /* Each overflow toggles OV1. The second pass tests the other incoming
+               value of the flag for each nonzero 16-bit input. */
+            for (unsigned pass = 0; pass < 2; ++pass)
+                for (unsigned input = 1; input <= UINT16_MAX; ++input) {
+                    dsp1_write(dsp, 0, (uint8_t)input);
+                    dsp1_write(dsp, 0, (uint8_t)(input >> 8));
+                    if (dsp1_diverged(dsp) || dsp1_stalled(dsp)) {
+                        fprintf(stderr, "normalization diverged for %%04X\n", input);
+                        return 1;
+                    }
+                }
+            total += dsp1_checked_accesses(dsp);
+            dsp1_free(dsp);
+            continue;
+        }
         for (unsigned i = 0; i < 400000; ++i) {
             const uint32_t r = next();
             if ((r & 0xff) < 150) dsp1_write(dsp, 0, (uint8_t)(r >> 8));
@@ -233,7 +272,7 @@ int main(void) {
     printf("%%llu accesses: the translation and the interpreter agree\n", total);
     return 0;
 }
-`, programs, ImageBytes)
+`, programs, ImageBytes, programs)
 	files := map[string]string{
 		"fixture.c": fixture.String(),
 		"CMakeLists.txt": `cmake_minimum_required(VERSION 3.20)

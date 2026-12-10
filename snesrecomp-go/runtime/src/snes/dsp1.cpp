@@ -15,6 +15,22 @@ extern "C" {
 
 #include "snaggletooth/upd77c25/upd77c25.h"
 #include "snesrecomp/dsp1_program.h"
+#if defined(SNESRECOMP_DSP1_DIRECT_PROJECTION)
+extern "C" {
+#define _Noreturn __attribute__((noreturn))
+#include "snesrecomp/game/cpu.h"
+#undef _Noreturn
+#include "snesrecomp/runner.h"
+extern SrEventMask g_sr_runner_event_mask;
+#include "cart.h"
+#include "snes.h"
+extern Snes* g_snes;
+extern uint32_t g_sr_dsp1_projection_stats[5];
+Dsp1* sr_dsp1_project06_begin(CpuState*, uint8_t);
+void sr_dsp1_project06_submit(Dsp1*, uint16_t, uint16_t, uint16_t);
+uint16_t sr_dsp1_project06_read(CpuState*, uint8_t, uint16_t, unsigned);
+}
+#endif
 
 namespace {
 
@@ -154,10 +170,28 @@ struct Dsp1 {
   SrUpd77c25State state{};  // the translated program's
   std::uint64_t checked = 0;
   bool diverged = false;
+#if defined(SNESRECOMP_DSP1_DIRECT_PROJECTION)
+  bool project_firmware = false;
+  bool project_active = false;
 
-  ~Dsp1() { delete interpreter; }
+#endif
+  ~Dsp1() {
+#if defined(SNESRECOMP_DSP1_DIRECT_PROJECTION)
+    if (interpreter && project_firmware) {
+      std::fprintf(stderr, "Direct DSP-1 $06: %u submitted, %u result bytes, %u status bytes, "
+                           "%u input guard misses, %u read checks\n",
+                   g_sr_dsp1_projection_stats[0], g_sr_dsp1_projection_stats[1],
+                   g_sr_dsp1_projection_stats[2], g_sr_dsp1_projection_stats[3],
+                   g_sr_dsp1_projection_stats[4]);
+    }
+#endif
+    delete interpreter;
+  }
 
   void resetNative() {
+#if defined(SNESRECOMP_DSP1_DIRECT_PROJECTION)
+    project_active = false;
+#endif
     state.pc = 0;
     state.flag_a = 0;
     state.flag_b = 0;
@@ -244,6 +278,10 @@ Dsp1* dsp1_create_translated(const SrDsp1Program* program, const uint8_t* check_
                   : new (std::nothrow) Dsp1;
   if (dsp == nullptr) return nullptr;
   dsp->native = program;
+#if defined(SNESRECOMP_DSP1_DIRECT_PROJECTION)
+  dsp->project_firmware = program->image_sha256 &&
+      std::strcmp(program->image_sha256, "91e87d11e1c30d172556bed2211cce2efa94ba595f58c5d264809ef4d363a97b") == 0;
+#endif
   dsp->powerOnNative();
   if (dsp->interpreter != nullptr) dsp->check("power-on");
   return dsp;
@@ -283,6 +321,9 @@ uint8_t dsp1_read(Dsp1* dsp, bool status) {
 
 void dsp1_write(Dsp1* dsp, bool status, uint8_t value) {
   if (dsp == nullptr || status) return;
+#if defined(SNESRECOMP_DSP1_DIRECT_PROJECTION)
+  dsp->project_active = false;
+#endif
   if (dsp->native != nullptr) {
     sr_upd77c25_host_write(&dsp->state, value);
     dsp->native->run(&dsp->state);
@@ -316,6 +357,10 @@ void dsp1_saveload(Dsp1* dsp, SaveLoadInfo* info) {
   saveload_u8(info, &state.sp);
   saveload_u8(info, &state.flagA);
   saveload_u8(info, &state.flagB);
+#if defined(SNESRECOMP_DSP1_DIRECT_PROJECTION)
+  // Keep protocol ownership local to an uninterrupted projection.
+  dsp->project_active = false;
+#endif
   // A save leaves the state as it was; a load has just filled it in.
   if (dsp->interpreter != nullptr) dsp->interpreter->chip.restore(state);
   if (dsp->native != nullptr) {
@@ -370,3 +415,139 @@ bool cart_attach_dsp1_program(Cart *cart, const struct SrDsp1Program *program,
 }
 
 }  // extern "C"
+
+#if defined(SNESRECOMP_DSP1_DIRECT_PROJECTION)
+// Direct projection protocol for the verified DSP-1 firmware.
+static Dsp1* projectDevice(uint8_t bank, uint16_t address) {
+  Cart* cart = g_snes ? g_snes->cart : nullptr;
+  return cart && cart_chip_window(cart, bank, address) ? cart->dsp1 : nullptr;
+}
+
+static void projectOracleWrite(Dsp1* dsp, uint8_t value) {
+  dsp->interpreter->chip.hostWrite(value);
+  dsp->interpreter->runToWait();
+}
+
+static uint8_t projectOracleRead(Dsp1* dsp, bool status) {
+  const uint8_t result = dsp->interpreter->chip.hostRead(status);
+  if (!status) dsp->interpreter->runToWait();
+  return result;
+}
+
+extern "C" {
+
+uint32_t g_sr_dsp1_projection_stats[5];  // submitted, result reads (bytes), status bytes, guard misses, result checks
+
+Dsp1* sr_dsp1_project06_begin(CpuState* cpu, uint8_t command) {
+  // At the four input sites the only intervening accesses are direct-page
+  // WRAM. Verify the CPU ranges as well as the cart route and firmware wait.
+  Dsp1* dsp = projectDevice(cpu->DB, 0x6000);
+  if (command == 6 && cpu->D == 0 && cpu->X < 0x1f00 && dsp && dsp->project_firmware &&
+      !dsp->state.stalled && dsp->state.pc == 4 && dsp->state.sr == 0x8400u &&
+      dsp->state.dr == 0x0080 && dsp->state.acc_b == 0x00c0 &&
+      !(g_sr_runner_event_mask & (SR_EVENT_MASK_MEMORY_WRITE | SR_EVENT_MASK_EXECUTION_BLOCK | SR_EVENT_MASK_REGISTER_ACCESS))) {
+    return dsp;
+  }
+  ++g_sr_dsp1_projection_stats[3];
+  return nullptr;
+}
+
+void sr_dsp1_project06_submit(Dsp1* dsp, uint16_t x, uint16_t y, uint16_t z) {
+  // Firmware $004 through the waits at $3A4, $3A8 and $3AC. Only the third
+  // word initiates the projection. Preserve the state after all seven bytes.
+  SrUpd77c25State& s = dsp->state;
+  s.acc_a = 0;
+  s.acc_b = 0;
+  s.flag_a = SR_UPD77C25_FLAG_Z;
+  s.flag_b = SR_UPD77C25_FLAG_Z;
+  s.dp = 0x9c;
+  s.ram[0xbc] = x;
+  s.ram[0x3c] = x & 0x8000u ? 0xffffu : 0;
+  s.ram[0xac] = y;
+  s.ram[0x2c] = y & 0x8000u ? 0xffffu : 0;
+  s.k = y;
+  s.l = 1;
+  s.product = sr_upd77c25_product(y, 1);
+  s.dr = z;
+  s.sr = 0;
+  s.pc = 0x3ac;
+  s.cycles += 22u;
+  dsp->native->run(&s);
+  dsp->project_active = s.pc == 0x414 && !s.stalled;
+  ++g_sr_dsp1_projection_stats[0];
+  if (dsp->interpreter) {
+    projectOracleWrite(dsp, 6);
+    const uint16_t words[] = {x, y, z};
+    for (uint16_t word : words) {
+      projectOracleWrite(dsp, static_cast<uint8_t>(word));
+      projectOracleWrite(dsp, static_cast<uint8_t>(word >> 8));
+    }
+    dsp->check("native projection input");
+  }
+}
+
+uint16_t sr_dsp1_project06_read(CpuState* cpu, uint8_t bank, uint16_t address, unsigned width) {
+  Dsp1* dsp = projectDevice(bank, address);
+  if (!dsp || !dsp->project_active || dsp->state.stalled ||
+      (g_sr_runner_event_mask & SR_EVENT_MASK_REGISTER_ACCESS) ||
+      !(dsp->state.sr & SR_UPD77C25_SR_RQM) ||
+      (dsp->state.pc != 0x414 && dsp->state.pc != 0x416 && dsp->state.pc != 0)) {
+    return width == 1 ? cpu_read8(cpu, bank, address) : cpu_read16(cpu, bank, address);
+  }
+  SrUpd77c25State& s = dsp->state;
+  const bool status = address == 0x7000;
+  if (!status && width == 2 && (s.sr & SR_UPD77C25_SR_DRS))
+    return cpu_read16(cpu, bank, address);
+
+  uint16_t result;
+  if (status) {
+    result = static_cast<uint8_t>(s.sr >> 8);
+    if (width == 2) result |= result << 8;
+    g_sr_dsp1_projection_stats[2] += width;
+  } else {
+    if (width == 1 && !(s.sr & SR_UPD77C25_SR_DRS)) {
+      result = static_cast<uint8_t>(s.dr);
+      s.sr |= SR_UPD77C25_SR_DRS;
+    } else {
+      result = width == 1 ? static_cast<uint8_t>(s.dr >> 8) : s.dr;
+      s.sr &= ~SR_UPD77C25_SR_DRS;
+      if (s.pc == 0x414) {
+        // $414-$415 latch the second result and decrement DP's low nibble.
+        s.dr = s.ram[s.dp];
+        s.dp = (s.dp & 0xf0u) | ((s.dp - 1u) & 15u);
+        s.pc = 0x416;
+        s.cycles += 2;
+      } else if (s.pc == 0x416) {
+        // $416-$418 latch the last result and park on the command epilogue.
+        s.dr = s.ram[s.dp];
+        s.pc = 0;
+        s.cycles += 3;
+      } else {
+        // $000-$003 restore the command byte port and its ready response.
+        s.sr = 0x8400;
+        s.dr = 0x0080;
+        s.acc_b = 0x00c0;
+        s.pc = 4;
+        s.cycles += 4;
+        dsp->project_active = false;
+      }
+    }
+    g_sr_dsp1_projection_stats[1] += width;
+  }
+
+  if (dsp->interpreter) {
+    uint16_t expected = projectOracleRead(dsp, status);
+    if (width == 2) expected |= static_cast<uint16_t>(projectOracleRead(dsp, status)) << 8;
+    if (expected != result) {
+      std::fprintf(stderr, "DSP-1: projection response mismatch at %04X (%04X vs %04X)\n",
+                   address, result, expected);
+      dsp->diverged = true;
+    }
+    if (!status) dsp->check("native projection result");
+    ++g_sr_dsp1_projection_stats[4];
+  }
+  return result;
+}
+
+}  // extern "C"
+#endif
