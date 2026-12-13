@@ -34,6 +34,9 @@ class LocalReleaseGateTest(unittest.TestCase):
         with tempfile.TemporaryDirectory(prefix="actraiser-release-gate-") as directory:
             root = Path(directory)
             shutil.copyfile(ROOT / "Makefile", root / "Makefile")
+            (root / "snesrecomp-go/runtime").mkdir(parents=True)
+            (root / "snesrecomp-go/go.mod").touch()
+            (root / "snesrecomp-go/runtime/runner.cmake").touch()
             # Preserve release/check-release recipes and their dependency graph.
             # Stub the already-covered Debug/quality work and external programs.
             (root / "harness.mk").write_text(
@@ -59,6 +62,14 @@ class LocalReleaseGateTest(unittest.TestCase):
             events = ([json.loads(line) for line in events_path.read_text().splitlines()]
                       if events_path.exists() else [])
             return result, events
+
+    def test_missing_recompiler_explains_how_to_initialize_it(self):
+        with tempfile.TemporaryDirectory() as directory:
+            result = subprocess.run(
+                ["make", "-f", str(ROOT / "Makefile"), "check-recompiler"],
+                cwd=directory, text=True, capture_output=True, timeout=10)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("git submodule update --init --recursive", result.stderr)
 
     def test_plain_releases_do_not_run_quality_or_tests(self):
         result, events = self.run_release(fail="check")

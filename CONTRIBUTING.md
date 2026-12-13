@@ -4,7 +4,35 @@ The same ownership and quality expectations apply to the game, Builder,
 Workshop, debug utilities, benchmarks, and build scripts. Start with the
 [repository layout](README.md#layout-and-testing), the
 [Builder entry points](installer/README.md), or the
-[recompiler and runtime](snesrecomp-go/README.md) for the area you are changing.
+[recompiler and runtime](https://github.com/DerrickGold/snesrecomp-go#readme) for the area you are changing.
+
+## Recompiler and runner
+
+The `snesrecomp-go/` Git submodule pins the recompiler, driver and runtime
+used by desktop, Android, packaging and the experimental Nintendo DS port.
+Use `git clone --recurse-submodules` for a fresh checkout. After pulling or
+switching branches, run these commands from the project root.
+
+```sh
+git submodule update --init --recursive
+git submodule status -- snesrecomp-go
+```
+
+Develop shared toolchain changes in the standalone repository. To update
+ActRaiserRecomp, choose a tested commit available on that repository's
+public remote. Set `COMMIT` to its full hash in your shell, then review the change.
+
+```sh
+git -C snesrecomp-go fetch origin
+git -C snesrecomp-go switch --detach "$COMMIT"
+git add snesrecomp-go
+git diff --cached --submodule=log -- snesrecomp-go
+```
+
+Run `make check` and regenerate the game before testing a generator change.
+`make dev` reuses existing banks. To refresh them explicitly, run
+`go -C snesrecomp-go run ./cmd/snesbuild regen --root .. --rom ar.sfc --allow-stubs`
+with your local USA ROM. Commit the pin with any required game integration changes.
 
 ## Documentation ownership
 

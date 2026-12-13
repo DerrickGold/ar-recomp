@@ -143,6 +143,16 @@ GO_MODULES := snesrecomp-go installer installer/desktop-shell
 check: check-quality check-c check-go check-shaders
 	@echo "make check: every check that ran passed (any SKIPPED check is named above)"
 
+# The release workers also use source snapshots without Git metadata.
+.PHONY: check-recompiler
+check-recompiler:
+	@test -f snesrecomp-go/go.mod && test -f snesrecomp-go/runtime/runner.cmake || { \
+	  echo "Missing snesrecomp-go. Run git submodule update --init --recursive" >&2; \
+	  exit 1; \
+	}
+
+dev android android-builder check-cross check-go check-go-vet: | check-recompiler
+
 # Keep the two full CTest runs sequential, even when packaging with make -j.
 # All checked release destinations share this prerequisite once per invocation.
 check-release: check

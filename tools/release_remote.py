@@ -32,8 +32,24 @@ LOCAL_ONLY_TARGETS = ("android-arm64",)
 def source_files(root):
     listing = subprocess.check_output(
         ["git", "ls-files", "-z", "--cached", "--others", "--exclude-standard"], cwd=root)
+    names = {os.fsdecode(p) for p in listing.split(b"\0") if p}
+    # The parent index lists a single gitlink. Workers receive regular files
+    # and have no Git metadata or credentials to fetch the toolchain.
+    module = "snesrecomp-go"
+    if module in names:
+        directory = root / module
+        if directory.is_symlink() or not (directory / ".git").exists():
+            raise ValueError("Missing snesrecomp-go. Run git submodule update --init --recursive")
+        pin = subprocess.check_output(["git", "rev-parse", ":" + module], cwd=root)
+        head = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=directory)
+        if head != pin:
+            raise ValueError("Wrong snesrecomp-go revision. Run git submodule update --init --recursive")
+        tracked = subprocess.check_output(["git", "ls-files", "-z", "--cached"], cwd=directory)
+        names.remove(module)
+        names.update(f"{module}/{os.fsdecode(p)}" for p in tracked.split(b"\0") if p)
+
     files = []
-    for name in sorted(set(os.fsdecode(p) for p in listing.split(b"\0") if p)):
+    for name in sorted(names):
         path = root / name
         if path.is_symlink():
             raise ValueError(f"Source symlinks are not supported: {name}")

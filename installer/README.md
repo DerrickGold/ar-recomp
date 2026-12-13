@@ -21,6 +21,7 @@ For changes to the desktop UI, Big Screen, or first-run chooser, use the
 Build and test both modules independently from the repository root:
 
 ```sh
+git submodule update --init --recursive
 go -C installer test ./...
 go -C snesrecomp-go test ./...
 mkdir -p installer/build snesrecomp-go/build

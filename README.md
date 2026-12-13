@@ -557,7 +557,17 @@ and the development libraries for SDL3 3.4+ and SDL3_ttf 3.2+. On macOS you
 can use the Xcode Command Line Tools. On Windows, use a native compiler and
 a shell with Make.
 
-From the repository root:
+Clone the repository with its pinned [snesrecomp-go](https://github.com/DerrickGold/snesrecomp-go)
+toolchain. Git checks out the recompiler and portable runner together.
+
+```sh
+git clone --recurse-submodules https://github.com/DerrickGold/ar-recomp.git
+cd ar-recomp
+```
+
+For an existing checkout, run `git submodule update --init --recursive`
+from the repository root after pulling. GitHub's source ZIP omits the
+submodule files.
 
 ```sh
 make dev ROM=/absolute/path/to/your-usa-rom.sfc
@@ -580,8 +590,9 @@ aliases. See [remote builds](docs/desktop-packaging.md#packaging-across-build-ho
 The recompiler translates the USA ROM's 65816 machine code into C on your
 machine. That code lives in `src/gen/` and stays out of the repository.
 `src/` contains the runtime and game enhancements. `installer/` contains the
-Builder, Workshop, and packaging. `snesrecomp-go/` contains the shared recompiler
-and build tools. `snesbuild.ini` lists the runtime sources for local and
+Builder, Workshop, and packaging. The `snesrecomp-go/` submodule supplies
+the shared recompiler, build tools and portable runner. See
+[updating the pin](CONTRIBUTING.md#recompiler-and-runner) for the workflow. `snesbuild.ini` lists the runtime sources for local and
 packaged builds.
 
 | Preset | When to use it |
@@ -645,7 +656,7 @@ the desktop release targets. See the [NDS build and replay guide](platforms/nds/
   [action editor](tools/action_editor/README.md), and [language packs](docs/language-packs.md).
 - **Find a reference:** [Documentation index](docs/README.md),
   [ActRaiser 1 research](docs/actraiser-1/README.md),
-  [Builder development](installer/README.md), and [recompiler development](snesrecomp-go/README.md).
+  [Builder development](installer/README.md), and [recompiler development](https://github.com/DerrickGold/snesrecomp-go#readme).
 
 ## License
 
@@ -656,12 +667,12 @@ the license defines the boundary.
 
 The Go implementation, tooling, tests, documentation, and project-authored
 portable C runner under `snesrecomp-go/` use a separate
-[MIT license](snesrecomp-go/LICENSE). Its slot-accurate S-DSP contains
+[MIT license](https://github.com/DerrickGold/snesrecomp-go/blob/main/LICENSE). Its slot-accurate S-DSP contains
 adaptations from the MIT-licensed Snaggletooth project. The exact scope,
 historical lineage, and retained third-party notices are documented in
-[`snesrecomp-go/LICENSE_SCOPE.md`](snesrecomp-go/LICENSE_SCOPE.md),
-[`snesrecomp-go/ATTRIBUTION.md`](snesrecomp-go/ATTRIBUTION.md), and
-[`snesrecomp-go/THIRD_PARTY_NOTICES.md`](snesrecomp-go/THIRD_PARTY_NOTICES.md).
+[`snesrecomp-go/LICENSE_SCOPE.md`](https://github.com/DerrickGold/snesrecomp-go/blob/main/LICENSE_SCOPE.md),
+[`snesrecomp-go/ATTRIBUTION.md`](https://github.com/DerrickGold/snesrecomp-go/blob/main/ATTRIBUTION.md), and
+[`snesrecomp-go/THIRD_PARTY_NOTICES.md`](https://github.com/DerrickGold/snesrecomp-go/blob/main/THIRD_PARTY_NOTICES.md).
 ActRaiser Builder resources and game-distribution dependencies are documented
 separately in
 [`installer/THIRD_PARTY_NOTICES.md`](installer/THIRD_PARTY_NOTICES.md).

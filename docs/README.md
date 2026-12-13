@@ -38,8 +38,8 @@ when inspecting game data. References describe the USA release unless another
 release is explicitly named; uncertain entries retain their evidence limits.
 
 For other game ports and native extensions, see the
-[recompiler guide](https://github.com/DerrickGold/ar-recomp/tree/main/snesrecomp-go)
-and [runner SDK](../snesrecomp-go/runtime/docs/README.md).
+[recompiler guide](https://github.com/DerrickGold/snesrecomp-go#readme)
+and [runner SDK](https://github.com/DerrickGold/snesrecomp-go/blob/main/runtime/docs/README.md).
 
 ## Documentation placement
 

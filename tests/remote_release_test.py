@@ -176,6 +176,42 @@ class RemoteReleaseTest(unittest.TestCase):
                 archive.add(self.root / name, arcname=name)
         return snapshot
 
+    def test_toolchain_snapshot_follows_the_gitlink(self):
+        origin = self.root.parent / "toolchain"
+        tool = self.root / "snesrecomp-go"
+
+        def git(directory, *args):
+            subprocess.run(["git", "-c", "user.name=Release fixture", "-c",
+                            "user.email=release@example.invalid", *args],
+                           cwd=directory, check=True, capture_output=True)
+
+        git(self.root, "init", "-q", str(origin))
+        (origin / "go.mod").write_text("module example.invalid/toolchain")
+        (origin / "runtime").mkdir()
+        (origin / "runtime/runner.cmake").write_text("# pinned runtime")
+        (origin / ".gitignore").write_text("build/\n*.sfc\n")
+        git(origin, "add", ".")
+        git(origin, "commit", "-qm", "toolchain")
+        git(self.root, "-c", "protocol.file.allow=always", "submodule", "add",
+            str(origin), tool.name)
+        (tool / "build").mkdir()
+        (tool / "build/snesbuild").write_text("local binary")
+        (tool / "private.sfc").write_text("ignored image")
+        (tool / "scratch.txt").write_text("untracked")
+        with tarfile.open(self.source_archive()) as snapshot:
+            selected = {n for n in snapshot.getnames() if n.startswith(tool.name + "/")}
+            self.assertEqual(selected, {"snesrecomp-go/.gitignore", "snesrecomp-go/go.mod",
+                                        "snesrecomp-go/runtime/runner.cmake"})
+            self.assertEqual(snapshot.extractfile("snesrecomp-go/runtime/runner.cmake").read(),
+                             b"# pinned runtime")
+
+        git(tool, "commit", "--allow-empty", "-qm", "other revision")
+        with self.assertRaisesRegex(ValueError, "git submodule update"):
+            release_remote.source_files(self.root)
+        git(self.root, "submodule", "deinit", "-f", "--", tool.name)
+        with self.assertRaisesRegex(ValueError, "git submodule update"):
+            release_remote.source_files(self.root)
+
     def test_dirty_source_transfer_artifacts_and_reusable_caches(self):
         result = self.run_release()
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)

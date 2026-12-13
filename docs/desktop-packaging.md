@@ -501,6 +501,12 @@ SSH connection and transport failures are reported separately.
 The command sends the current working tree, including tracked edits and
 non-ignored new files. Deleted files, `.git`, ignored ROMs, local settings,
 build output, and internal archives are omitted. No commit or push is needed.
+For `snesrecomp-go/`, the coordinator checks the submodule revision against
+the staged pin and includes the working copies of its tracked files. Untracked
+toolchain files stay local. Run `git submodule update --init --recursive`
+before packaging if the checkout is missing or behind the pin. Workers
+receive the sources directly and need no separate clone.
+
 One source snapshot is uploaded once per active host. A worker session stays
 open to build and return each newly assigned target, reusing that source copy
 and the host's caches. The local Git version, or explicit `RELEASE_VERSION`, is

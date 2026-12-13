@@ -1,6 +1,13 @@
 cmake_minimum_required(VERSION 3.16)
 project(ActRaiserRecomp LANGUAGES C CXX)
 
+set(SNESRECOMP_GO_ROOT "${CMAKE_SOURCE_DIR}/snesrecomp-go")
+if(NOT EXISTS "${SNESRECOMP_GO_ROOT}/runtime/runner.cmake")
+    message(FATAL_ERROR
+        "Missing snesrecomp-go. From the repository root run "
+        "git submodule update --init --recursive")
+endif()
+
 # A bare configure (no preset, no -DCMAKE_BUILD_TYPE) would otherwise build
 # with NO optimization and no -g. Default to the optimized play config; the
 # CMakePresets.json presets and any explicit -D still override this.
@@ -73,8 +80,7 @@ else()
     set(AR_SIM3D_TERRAIN_ELEVATION_VALUE 0)
 endif()
 
-set(SNESRECOMP_GO_ROOT ${CMAKE_SOURCE_DIR}/snesrecomp-go)
-include(${SNESRECOMP_GO_ROOT}/runtime/runner.cmake)
+include("${SNESRECOMP_GO_ROOT}/runtime/runner.cmake")
 message(STATUS "snesrecomp runner: independent portable runtime")
 add_library(snesrecomp_sdk_headers INTERFACE)
 target_include_directories(snesrecomp_sdk_headers INTERFACE
