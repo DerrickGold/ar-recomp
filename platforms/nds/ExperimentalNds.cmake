@@ -4,7 +4,8 @@ set(AR_NDS_ROM "${CMAKE_CURRENT_SOURCE_DIR}/ar.sfc" CACHE FILEPATH
 set(AR_NDS_SNESDS_ROOT "" CACHE PATH "Override the pinned snesrecomp-nds submodule")
 set(AR_NDS_JOBS 8 CACHE STRING "Parallel workers for the NDS build")
 option(AR_NDS_REPLAY_CHECKPOINTS "Include instrumentation for interpreter replays" OFF)
-option(AR_NDS_FAT_SAVES "Enable experimental flashcart SRAM persistence" OFF)
+option(AR_NDS_ADAPTIVE_VIEWPORT "Fit the action and town viewport to the DS screen" ON)
+option(AR_NDS_FAT_SAVES "Enable flashcart SRAM persistence" ON)
 
 option(AR_NDS_EMBED_ROM "Bundle the input ROM in NitroFS for local testing" OFF)
 
@@ -18,8 +19,11 @@ endif()
 if(AR_NDS_REPLAY_CHECKPOINTS)
     list(APPEND nds_options --checkpoints)
 endif()
-if(AR_NDS_FAT_SAVES)
-    list(APPEND nds_options --fat-saves)
+if(NOT AR_NDS_ADAPTIVE_VIEWPORT)
+    list(APPEND nds_options --fixed-viewport)
+endif()
+if(NOT AR_NDS_FAT_SAVES)
+    list(APPEND nds_options --no-fat-saves)
 endif()
 
 add_custom_target(nds-stock-us

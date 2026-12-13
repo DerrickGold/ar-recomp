@@ -22,6 +22,11 @@ SLOT_COUNT = 6
 CODE_ORIGIN = 0x023B8000
 
 
+def is_us_rom(path):
+    return (path.is_file() and path.stat().st_size == 0x100000 and
+            hashlib.sha256(path.read_bytes()).hexdigest() == US_ROM_SHA256)
+
+
 def find_snesds(explicit_path):
     package = (explicit_path or PLATFORM / "snesds").resolve()
     if not (ROOT / "snesrecomp-go/cmd/v2regen").is_dir():
@@ -80,20 +85,28 @@ def build(args, work, snesds, log):
         (work / name).symlink_to(source, target_is_directory=True)
     env = dict(os.environ, GOWORK="off", SNESDS_ROOT="snesds", SNESDS_RUNTIME="runtime",
                SNESDS_ROM_PAGING="1", SNESDS_ROM_SHADOW="0",
-               SNESDS_STOCK_RAM="1", SNESDS_NO_ITCM="1")
+               SNESDS_STOCK_RAM="1")
     shell_env = run("sh", "-ec", ". snesds/tools/env.sh; env -0", capture_stdout=True)
     env = dict(row.decode().split("=", 1) for row in shell_env.split(b"\0") if row)
+    env["SNESDS_RUNTIME_DEFS"] += " -DSNESRECOMP_BLOCK_TRACE_MODE=SNESRECOMP_BLOCK_TRACE_LATEST"
     checkpoint_flags = " -DSNESDS_REPLAY_CHECKPOINT=1" if args.checkpoints else ""
+    trace_flags = " -DSNESDS_HW_TRACE=1" if args.hardware_trace else ""
     port_flags = " -DARDS_FAT_SAVES=1" if args.fat_saves else ""
+    scanout_flags = "" if env.get("SNESDS_NO_ITCM") else " -DSNESDS_SCANOUT_ITCM=1"
+    if args.fixed_viewport:
+        port_flags += " -DARDS_FIXED_VIEWPORT=1"
     env.update(
         SNESDS_PORT_DIR="port",
         SNESDS_PORT_INC="-Iport -Isrc -Igen -Ithird_party/stb",
         SNESDS_PORT_DEFS="-DAR_STOCK_US=1" + port_flags,
         SNESDS_CORE_LIB="build/resident/libarcore.a",
+        SNESDS_ITCM_LIST="snesds/itcm_runtime.txt,snesds/itcm_compact.txt",
         SNESDS_BANNER_TITLE="ActRaiser DS;Experimental stock US port",
         SNESDS_CFLAGS=("-DSNESDS_STOCK_NATIVE_CODE_CACHE=1 "
-                       f"-DSNESDS_STOCK_NATIVE_CODE_SLOTS={SLOT_COUNT}"
-                       + checkpoint_flags),
+                       f"-DSNESDS_STOCK_NATIVE_CODE_SLOTS={SLOT_COUNT} "
+                       "-DSNESDS_MODE7_RASTER_COPIES=4"
+                       + checkpoint_flags + scanout_flags + trace_flags),
+        SNESDS_ARM7_CFLAGS=env.get("SNESDS_ARM7_CFLAGS", "") + " -DSNESDS_DSP_VOLUME_Q8=384",
         SNESDS_LDFLAGS=f"-Wl,@page-imports.rsp -Wl,--defsym=g_snesds_code_slots={CODE_ORIGIN:#x}",
     )
 
@@ -150,6 +163,11 @@ def build(args, work, snesds, log):
     env["SNESDS_CODE_PAGES_DIR"] = str(work / "code-images")
     run("sh", "snesds/tools/make_nds.sh", args.rom if args.embed_rom else "",
         diagnostics=("build/game/ndstool.log",))
+    if args.hardware_trace:
+        symbols = run("arm-none-eabi-nm", "-S", "build/game/game.elf", capture_stdout=True).decode()
+        (work / "trace-symbols.txt").write_text("".join(
+            line + "\n" for line in symbols.splitlines()
+            if "g_snesds_trace_" in line or line.endswith(" g_snesds_debug")))
     run(env["SNESDS_TOOL"], "check-separation", "snesds", "build/game/snesds",
         "build/game/port:build/resident", "build/resident/runtime", "[Aa]ct[Rr]aiser")
 
@@ -161,14 +179,16 @@ def main():
     parser.add_argument("--snesds", type=Path, default=os.environ.get("SNESDS_ROOT"))
     parser.add_argument("--jobs", type=int, default=8)
     parser.add_argument("--embed-rom", action="store_true", help="bundle the ROM for local fixtures")
+    parser.add_argument("--hardware-trace", action="store_true", help="record hardware timing and export it to DLDI")
     parser.add_argument("--checkpoints", action="store_true", help="enable interpreter replay checkpoints")
-    parser.add_argument("--fat-saves", action="store_true", help="enable optional DLDI SRAM persistence")
+    parser.add_argument("--fixed-viewport", action="store_true", help="use the original centered crop")
+    parser.add_argument("--fat-saves", action=argparse.BooleanOptionalAction, default=True,
+                        help="persist SRAM over DLDI (enabled by default)")
     args = parser.parse_args()
     args.rom = args.rom.resolve()
     if not args.rom.is_file() or args.jobs < 1:
         parser.error("provide an existing stock US ROM and a positive job count")
-    if (args.rom.stat().st_size != 0x100000 or
-            hashlib.sha256(args.rom.read_bytes()).hexdigest() != US_ROM_SHA256):
+    if not is_us_rom(args.rom):
         parser.error("the NDS target requires the headerless retail US ROM identified in README.md")
     try:
         snesds = find_snesds(args.snesds)
@@ -177,7 +197,7 @@ def main():
     args.output.mkdir(parents=True, exist_ok=True)
     args.output = args.output.resolve()
     log_path = args.output / "build.log"
-    cartridge = args.output / "ActRaiserDS.nds"
+    cartridge = args.output / ("ActRaiserDS-HardwareTrace.nds" if args.hardware_trace else "ActRaiserDS.nds")
     with tempfile.TemporaryDirectory(prefix="nds-", dir=args.output) as temp:
         work = Path(temp)
         temporary_log = work / "build.log"
@@ -185,6 +205,8 @@ def main():
             with temporary_log.open("wb") as log:
                 build(args, work, snesds, log)
             (work / "build/game/snesds.nds").replace(cartridge)
+            if args.hardware_trace:
+                (work / "trace-symbols.txt").replace(args.output / "trace-symbols.txt")
             if args.checkpoints:
                 # Keep the ELF and NitroFS files for the replay runner. The packager
                 # already put the page images into build/game/nitrofs/pages.bin.

@@ -3,10 +3,7 @@
 // test hooks that replay desktop input recordings and warp to a level.
 #include <nds.h>
 #if ARDS_FAT_SAVES
-#include <errno.h>
-#include <fat.h>
-#include <sys/stat.h>
-void ActRaiserDs_BindFatSave(void);
+#include "fat_save.h"
 #endif
 #include <stdio.h>
 #include <stdlib.h>
@@ -15,6 +12,9 @@ void ActRaiserDs_BindFatSave(void);
 #include "actraiser/actraiser_rtl.h"
 #include "actraiser/regional/actraiser_regional_runtime.h"
 #include "actraiser_game.h"
+#if !ARDS_FIXED_VIEWPORT
+#include "action/action_camera_bounds.h"
+#endif
 #include "constants.h"
 #include "host/host_ppu_output.h"
 #include "save/save_system.h"
@@ -73,16 +73,11 @@ static bool CampaignIdentity(void *unused, uint8_t id[16])
 // save), then the regional campaign (SaveSlotHost_InitializeRegionalCampaign; slot 0, no
 // save slots).
 #if ARDS_FAT_SAVES
+// Replacing .nds with .srm or .ini preserves the launch path length.
+_Static_assert(kSnesDsLaunchPathCapacity <= kHostPathCapacity,
+               "save paths must fit every supported cartridge path");
 static bool s_battery_save;
-
-static bool MountBatterySave(void)
-{
-    static const char directory[] = "fat:/actraiser";
-    if (!fatInit(2, false)) return false;
-    if (mkdir(directory, 0777) == 0) return true;
-    struct stat info;
-    return errno == EEXIST && stat(directory, &info) == 0 && S_ISDIR(info.st_mode);
-}
+static const char *s_launch_path;
 #endif
 
 static bool Boot(void)
@@ -99,10 +94,11 @@ static bool Boot(void)
     const char *ini_path = packed_save ? "nitro:/save.ini" : "sd:/actraiser/save.ini";
     bool load_save = packed_save != NULL;
 #if ARDS_FAT_SAVES
-    s_battery_save = !packed_save && MountBatterySave();
+    char fat_native[kHostPathCapacity], fat_ini[kHostPathCapacity];
+    s_battery_save = !packed_save && ActRaiserDs_MountFatSave(s_launch_path, fat_native, fat_ini);
     if (s_battery_save) {
-        native_path = "fat:/actraiser/save.srm";
-        ini_path = "fat:/actraiser/save.ini";
+        native_path = fat_native;
+        ini_path = fat_ini;
         load_save = true;
     }
 #endif
@@ -174,6 +170,89 @@ static void FrameEnd(void)
     ActRaiser_SpcUploaderCompleteTick();
 }
 
+enum { kDefaultCropTop = 16 };
+#if !ARDS_FIXED_VIEWPORT
+enum { kDsViewportHeight = 192, kHudTop = 8, kFixedHudTop = 4, kFixedHudRows = 24 };
+static bool s_town_view;
+static int s_hud_sprite_top;
+
+static bool IsHudSprite(uint16_t position, uint16_t attributes)
+{
+    const unsigned x = position & 255u, y = position >> 8;
+    const bool left = x == kActRaiserSimulationHourglassLeftX;
+    if ((!left && x != kActRaiserSimulationHourglassRightX) ||
+        (y != kActRaiserHudObjUpperY && y != kActRaiserHudObjLowerY))
+        return false;
+    const unsigned attr = attributes >> 8;
+    const unsigned tile = (attributes & 255u) -
+        (y == kActRaiserHudObjLowerY ? kActRaiserSimulationHourglassLowerTileOffset : 0u);
+    if (attr == (left ? kActRaiserSimulationHourglassLeftAttr : kActRaiserSimulationHourglassRightAttr))
+        return tile >= kActRaiserMagicHudFirstTile &&
+               tile < kActRaiserSimulationHourglassFirstUpperTile + kActRaiserSimulationHourglassFrameCount;
+    // The palace's selected magic uses its own palette and may be one 16px object.
+    return attr == (left ? kActRaiserSkyPalaceMagicLeftAttr : kActRaiserSkyPalaceMagicRightAttr);
+}
+
+static int SpriteCrop(uint16_t position, uint16_t attributes)
+{
+    if (IsHudSprite(position, attributes)) return s_hud_sprite_top;
+    // The town's fixed menu icons use name table 1, palettes 4–7 and OBJ priority 3.
+    // The world sprites and the HUD hourglass have separate attributes.
+    if (s_town_view && ((attributes >> 8) & 0x39u) == 0x39u)
+        return kDefaultCropTop;
+    return -1;
+}
+
+static SnesDsViewport Viewport(void)
+{
+    const uint8_t group = g_ram[kActRaiserWram_MapGroup];
+    const uint8_t map = g_ram[kActRaiserWram_CurrentMap];
+    const bool town = ActRaiser_IsSimulationTown(group, map);
+    const bool fixed_scene = group == kActRaiserMapGroup_NonAction &&
+        (map == kActRaiserNonActionMap_SkyPalace || map == kActRaiserNonActionMap_Temple);
+    s_town_view = town;
+    s_hud_sprite_top = fixed_scene ? kFixedHudTop : kHudTop;
+    if (fixed_scene) {
+        return (SnesDsViewport){
+            .world_top = kDefaultCropTop,
+            .bg3_top = kDefaultCropTop,
+            // A 12-pixel drop clears the top edge of the heading box.
+            .bg3_hud_rows = kFixedHudRows,
+            .bg3_hud_top = kFixedHudTop,
+        };
+    }
+    // The native map picker stays in the town's top-down view. Keep the town
+    // crop and HUD anchors in force as its cursor takes over the native camera.
+    if (!town && !ActRaiser_IsActionMap(group, map))
+        return (SnesDsViewport){.world_top = kDefaultCropTop, .bg3_top = kDefaultCropTop};
+
+    const uint16_t world_height = town ? kActRaiserTownCameraMaximumY + kActRaiserActionCameraViewportHeight
+        : ActRaiser_ReadWram16(kActRaiserWram_Bg1Height);
+    ActionCameraAxisBounds native, fitted;
+    unsigned crop_top = kDefaultCropTop;
+    if (ActionCameraAxisBounds_Resolve(world_height, kActRaiserActionCameraViewportHeight,
+                                       0, 0, &native) && native.maximum &&
+        ActionCameraAxisBounds_Resolve(world_height, kDsViewportHeight + 1, 0, 0, &fitted)) {
+        // Map the native camera's travel onto the shorter viewport's travel.
+        // The extra rows are exposed as the camera approaches each world edge.
+        const uint16_t origin = ActionCameraAxisBounds_Clamp(
+            &native, (int16_t)ActRaiser_ReadWram16(kActRaiserWram_Bg1CameraY));
+        const unsigned extra_travel = fitted.maximum - native.maximum;
+        crop_top = ((unsigned)origin * extra_travel + native.maximum / 2u) / native.maximum;
+    }
+    // Action BG3 is the HUD. Towns share BG3 between their HUD and dialogue;
+    // keep the dialogue at its established position below the HUD strip.
+    return (SnesDsViewport){
+        .world_top = (uint8_t)crop_top,
+        .bg3_top = town ? kDefaultCropTop : kHudTop,
+        .bg3_hud_rows = (town ? kActRaiserSimulationHudHeight : kActRaiserActionHudHeight) - kHudTop,
+        .bg3_hud_top = kHudTop,
+        .bg2_fixed = town,
+    };
+}
+
+#endif
+
 static const SnesDsGame kGame = {
     .title = "ActRaiser DS",
     .external_rom = "fat:/actraiser.sfc",
@@ -181,10 +260,24 @@ static const SnesDsGame kGame = {
     .module = &kActRaiserGameModule,
     .boot = Boot,
     .sw_frame = ActRaiser_DsSoftwareFrame,
-    .crop_top = 16,
+    .crop_top = kDefaultCropTop,
+#if !ARDS_FIXED_VIEWPORT
+    .viewport = Viewport,
+    .sprite_crop = SpriteCrop,
+#endif
     .spc_port_write = ActRaiser_DsSpcPortWrite,
     .pad = Pad,
     .frame_end = FrameEnd,
 };
 
-int main(void) { return SnesDs_Run(&kGame); }
+int main(int argc, char **argv)
+{
+    static char launch_path[kSnesDsLaunchPathCapacity];
+    SnesDsGame game = kGame;
+    if (argc > 0 && SnesDs_ResolveLaunchPath(argv[0], launch_path, sizeof(launch_path)))
+        game.launch_path = launch_path;
+#if ARDS_FAT_SAVES
+    s_launch_path = game.launch_path;
+#endif
+    return SnesDs_Run(&game);
+}

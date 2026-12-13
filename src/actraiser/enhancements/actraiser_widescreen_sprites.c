@@ -1723,6 +1723,11 @@ RecompReturn ActRaiser_SimProjectileVisible(CpuState *cpu) {
 }
 
 static RecompReturn ws_sim_build_sprites(CpuState *cpu, int alternate_attr) {
+#if AR_STOCK_US
+  const bool capture = false;
+#else
+  const bool capture = true;
+#endif
   SrPpuObjPositionUpdate
       position_updates[SR_PPU_OBJ_POSITION_UPDATE_MAX];
   uint32_t position_update_count = 0;
@@ -1736,7 +1741,7 @@ static RecompReturn ws_sim_build_sprites(CpuState *cpu, int alternate_attr) {
   int margin_top = 0, margin_bottom = 0;
   int extended_left = 0, extended_right = 0;
   int extended_top = 0, extended_bottom = 0;
-  if (world_record) {
+  if (capture && world_record) {
     ActRaiserSimSpriteRangePolicy policy = ws_sim_range_policy();
     ws_sim_margins_for_range(policy.real_oam_horizontal, policy.real_oam_vertical,
                              &margin_left, &margin_right, &margin_top, &margin_bottom);
@@ -1759,13 +1764,13 @@ static RecompReturn ws_sim_build_sprites(CpuState *cpu, int alternate_attr) {
    * bounds or discard art still visible after its 3D lift. Retain its whole
    * composition in the host channel; the projected viewport clips the final
    * billboard. Real OAM continues through the authentic window below. */
-  const bool structure_overlay = world_record &&
+  const bool structure_overlay = capture && world_record &&
       (Sim3D_ClassifyObject(kSimRecordTier_World,
           cpu_read16(cpu, cpu->DB, (uint16)(record + kSimRecord_Type)),
           cpu_read16(cpu, cpu->DB, (uint16)(record + kSimRecord_State)) & 0x7FFF,
           record, part).traits & kSimObjectTrait_StructureOverlay);
   const uint16 oam_before = ws_dp16(cpu, 0x98);
-  bool began_build = SimRenderMetadata_BeginRecord(
+  bool began_build = capture && SimRenderMetadata_BeginRecord(
       record, world_record != 0, alternate_attr != 0, part,
       cpu_read16(cpu, cpu->DB, (uint16)(record + kSimRecord_WorldX)),
       cpu_read16(cpu, cpu->DB, (uint16)(record + kSimRecord_WorldY)),
@@ -1786,20 +1791,22 @@ static RecompReturn ws_sim_build_sprites(CpuState *cpu, int alternate_attr) {
             NULL, 0u) == SR_RESULT_OK) {
       ActRaiser_MarkExactPositionOwner(kActRaiserExactPositionOwner_Sim);
     }
-  } else if (!s_sim_ppu_state_valid) {
+  } else if (capture && !s_sim_ppu_state_valid) {
     s_sim_ppu_state_valid = ws_query_ppu_state(&s_sim_ppu_state);
   }
+  const bool exact_positions = capture && s_sim_ppu_state_valid;
   /* Outside the native band the packed Y byte wraps. Only admit those
    * parts when the exact signed OBJ coordinates can accompany them. */
-  if (!s_sim_ppu_state_valid) margin_top = margin_bottom = 0;
-  ws_sim_catalog_record(
-      cpu, record, world_record, part, oam_before,
-      s_sim_ppu_state_valid ? &s_sim_ppu_state : NULL);
-  SimRenderMetadata_RecordWord06(cpu_read16(
-      cpu, cpu->DB, (uint16)(record + kSimRecord_ActorFlags)));
+  if (!exact_positions) margin_top = margin_bottom = 0;
+  if (capture) {
+    ws_sim_catalog_record(cpu, record, world_record, part, oam_before,
+                          exact_positions ? &s_sim_ppu_state : NULL);
+    SimRenderMetadata_RecordWord06(cpu_read16(
+        cpu, cpu->DB, (uint16)(record + kSimRecord_ActorFlags)));
+  }
   /* An eruption record. Gates two things below: the script walk, and the
    * vertical sprite window. */
-  const bool eruption_record = world_record &&
+  const bool eruption_record = capture && world_record &&
       cpu_read16(cpu, cpu->DB, (uint16)(record + kSimRecord_Type)) == 0x0E01;
 
   /* Resolve the flight an eruption fireball is on, straight out of the script
@@ -1822,7 +1829,7 @@ static RecompReturn ws_sim_build_sprites(CpuState *cpu, int alternate_attr) {
   }
   /* The biased origin the window predicate below is about to be applied to,
    * handed over rather than re-derived: see SimRenderMetadata_RecordAnchor. */
-  SimRenderMetadata_RecordAnchor((int16_t)base_x, (int16_t)base_y);
+  if (capture) SimRenderMetadata_RecordAnchor((int16_t)base_x, (int16_t)base_y);
   uint16 count = cpu_read8(cpu, cpu->DB, part);
   part = (uint16)(part + 1);
   ws_dp16w(cpu, 0x0E, count);
@@ -1869,8 +1876,8 @@ static RecompReturn ws_sim_build_sprites(CpuState *cpu, int alternate_attr) {
             ? (uint16)((raw_attr & 0xF1FF) | 0x0600 | ws_dp16(cpu, 0x8F))
             : (uint16)(raw_attr | ws_dp16(cpu, 0x8F));
         cpu_write16(cpu, cpu->DB, (uint16)(0x0382 + oam), attr);
-        SimRenderMetadata_RecordPart(oam, attr);
-        if (s_sim_ppu_state_valid) {
+        if (capture) SimRenderMetadata_RecordPart(oam, attr);
+        if (exact_positions) {
           SrPpuObjPart resolved = {
             .x = (int16_t)((int)(int16_t)x_biased - 0x10),
             .y = (int16_t)((int)(int16_t)y_biased - 0x11),
@@ -1891,7 +1898,7 @@ static RecompReturn ws_sim_build_sprites(CpuState *cpu, int alternate_attr) {
         }
         final_a = attr;
 
-        if (world_record && !authentic_x && ws_sim_sprite_debug_enabled()) {
+        if (capture && world_record && !authentic_x && ws_sim_sprite_debug_enabled()) {
           int sx = screen_x & 0x01FF;
           if (sx >= kActRaiserAuthenticWidth + margin_right)
             sx -= kActRaiserTownWorldWidth;
@@ -1921,7 +1928,7 @@ static RecompReturn ws_sim_build_sprites(CpuState *cpu, int alternate_attr) {
         /* The ROM has already touched x/high bits at this point, then parks
          * the unallocated low-table slot without advancing either cursor. */
         cpu_write16(cpu, cpu->DB, (uint16)(0x0380 + oam), 0xE000);
-        if (world_record && s_sim_ppu_state_valid &&
+        if (world_record && exact_positions &&
             (structure_overlay || eruption_record ||
              ws_biased_in_window(y_biased, extended_top, extended_bottom,
                                  kSimOamBiasedHeight))) {
@@ -1939,13 +1946,13 @@ static RecompReturn ws_sim_build_sprites(CpuState *cpu, int alternate_attr) {
                 cpu_read8(cpu, cpu->DB, part) & 0x01),
           };
           SimRenderMetadata_RecordSyntheticPart(oam, &synthetic);
-        } else {
+        } else if (capture) {
           SimRenderMetadata_RecordClippedPart(kSimClip_Vertical);
         }
       }
     } else {
       cpu_write16(cpu, cpu->DB, (uint16)(0x0380 + oam), 0xE000);
-      if (world_record && s_sim_ppu_state_valid &&
+      if (world_record && exact_positions &&
           (structure_overlay ||
            ws_biased_in_window(x_biased, extended_left, extended_right,
                                kSimOamBiasedWidth))) {
@@ -1969,7 +1976,7 @@ static RecompReturn ws_sim_build_sprites(CpuState *cpu, int alternate_attr) {
         } else {
           SimRenderMetadata_RecordClippedPart(kSimClip_Vertical);
         }
-      } else {
+      } else if (capture) {
         SimRenderMetadata_RecordClippedPart(kSimClip_Horizontal);
       }
     }
@@ -2002,10 +2009,12 @@ static RecompReturn ws_sim_build_sprites(CpuState *cpu, int alternate_attr) {
    * is exactly what the projected view needs. The HORIZONTAL window is a real
    * question about the widescreen margin and is left alone. */
 
-  SimRenderMetadata_EndRecord(oam);
-  ActRaiserSpriteOwnership_RecordSim(record, cpu_read16(cpu, cpu->DB,
-      record + kSimRecord_Type), oam_before, oam);
-  if (s_sim_ppu_state_valid && position_update_count != 0u) {
+  if (capture) {
+    SimRenderMetadata_EndRecord(oam);
+    ActRaiserSpriteOwnership_RecordSim(record, cpu_read16(cpu, cpu->DB,
+        record + kSimRecord_Type), oam_before, oam);
+  }
+  if (exact_positions && position_update_count != 0u) {
     (void)ws_update_obj_metadata(
         &s_sim_ppu_state, 0u, position_updates, position_update_count);
   }

@@ -863,12 +863,15 @@ static void ActRaiser_BrkHook(CpuState *cpu) {
   }
 }
 
-/* Return the most recent recompiled block PC. The always-on ring is also used
- * by crash diagnostics; consulting it here lets a user-facing sound toggle
- * distinguish the dialogue composer's COP #$07 from unrelated uses of id 07. */
+/* Action-load pacing and COP routing need the latest guest block regardless
+ * of how much history the build retains for diagnostics. */
 uint32 ActRaiser_LastBlockPc(void) {
+#if !SNESRECOMP_TRACE && SNESRECOMP_BLOCK_TRACE_MODE == SNESRECOMP_BLOCK_TRACE_LATEST
+  return g_sr_current_guest_block;
+#else
   uint32 pc = 0;
   return sr_block_history(&pc, 1) == 1 ? pc : 0;
+#endif
 }
 
 enum {
