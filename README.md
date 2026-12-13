@@ -557,8 +557,9 @@ and the development libraries for SDL3 3.4+ and SDL3_ttf 3.2+. On macOS you
 can use the Xcode Command Line Tools. On Windows, use a native compiler and
 a shell with Make.
 
-Clone the repository with its pinned [snesrecomp-go](https://github.com/DerrickGold/snesrecomp-go)
-toolchain. Git checks out the recompiler and portable runner together.
+Clone the repository with both pinned submodules. [snesrecomp-go](https://github.com/DerrickGold/snesrecomp-go)
+supplies the recompiler and portable runner. The experimental DS target also
+uses [snesrecomp-nds](https://github.com/DerrickGold/snesrecomp-nds).
 
 ```sh
 git clone --recurse-submodules https://github.com/DerrickGold/ar-recomp.git
@@ -644,8 +645,8 @@ chooses its own ROM and generated-code residency.
 
 Configure `AR_BUILD_EXPERIMENTAL_NDS=ON` and build `nds-stock-us` to produce
 a 4 MiB stock US cartridge that loads the input ROM from DLDI storage.
-It uses the shared snesds platform and sits outside
-the desktop release targets. See the [NDS build and replay guide](platforms/nds/README.md).
+The DS platform is pinned at `platforms/nds/snesds/`. This target stays outside
+the desktop releases. See the [NDS build and replay guide](platforms/nds/README.md).
 
 ## Documentation
 
@@ -673,6 +674,8 @@ historical lineage, and retained third-party notices are documented in
 [`snesrecomp-go/LICENSE_SCOPE.md`](https://github.com/DerrickGold/snesrecomp-go/blob/main/LICENSE_SCOPE.md),
 [`snesrecomp-go/ATTRIBUTION.md`](https://github.com/DerrickGold/snesrecomp-go/blob/main/ATTRIBUTION.md), and
 [`snesrecomp-go/THIRD_PARTY_NOTICES.md`](https://github.com/DerrickGold/snesrecomp-go/blob/main/THIRD_PARTY_NOTICES.md).
+The DS platform has its own [MIT license](https://github.com/DerrickGold/snesrecomp-nds/blob/main/LICENSE)
+and [third-party notices](https://github.com/DerrickGold/snesrecomp-nds/blob/main/THIRD_PARTY_NOTICES.md).
 ActRaiser Builder resources and game-distribution dependencies are documented
 separately in
 [`installer/THIRD_PARTY_NOTICES.md`](installer/THIRD_PARTY_NOTICES.md).

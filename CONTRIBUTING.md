@@ -10,15 +10,22 @@ Workshop, debug utilities, benchmarks, and build scripts. Start with the
 
 The `snesrecomp-go/` Git submodule pins the recompiler, driver and runtime
 used by desktop, Android, packaging and the experimental Nintendo DS port.
+The DS port also pins [snesrecomp-nds](https://github.com/DerrickGold/snesrecomp-nds)
+at `platforms/nds/snesds/`. Keep game-specific changes in `platforms/nds/actraiser/`.
 Use `git clone --recurse-submodules` for a fresh checkout. After pulling or
 switching branches, run these commands from the project root.
 
 ```sh
 git submodule update --init --recursive
-git submodule status -- snesrecomp-go
+git submodule status -- snesrecomp-go platforms/nds/snesds
 ```
 
-Develop shared toolchain changes in the standalone repository. To update
+To update the DS platform, check out a published commit in
+`platforms/nds/snesds/`, [build the stock target](platforms/nds/README.md#build),
+then stage the pin with `git add platforms/nds/snesds`. Review it with
+`git diff --cached --submodule=log -- platforms/nds/snesds`.
+
+Develop recompiler changes in the standalone snesrecomp-go repository. To update
 ActRaiserRecomp, choose a tested commit available on that repository's
 public remote. Set `COMMIT` to its full hash in your shell, then review the change.
 

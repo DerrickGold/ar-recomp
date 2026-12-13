@@ -10,7 +10,7 @@
 // Ports 1-3 otherwise read 0 (the scene code waits for port 3 = 0). Uploads are already
 // HLE'd by the runtime (common_rtl.c upload_spc_image), which leaves the ports at 0.
 // The game's descriptor hands this to snes-ds (snesds.h, spc_port_write); the ARM7 still
-// plays the real driver. Build with ARDS_CFLAGS=-DARDS_SPC_HLE=0 to run the SPC700 on the
+// plays the real driver. Build with SNESDS_CFLAGS=-DSNESDS_SPC_HLE=0 to run the SPC700 on the
 // ARM9 instead.
 #include <stdbool.h>
 #include <stdint.h>

@@ -8,7 +8,7 @@
 #include "host/host_ppu_output.h"
 #include "snesrecomp/game_runtime.h"
 
-#include "video.h"  // ARDS_VIDEO_SW
+#include "video.h"  // SNESDS_VIDEO_SW
 
 // The desktop defines these in host_display.c, which the DS doesn't build.
 int g_snes_width = 256, g_snes_height = 224;
@@ -26,7 +26,7 @@ void HostPpuOutput_Rebind(void)
         return;
     SrGenerationSnapshot generation = {.struct_size = sizeof(generation)};
     if (api->query_generations(runner, &generation) != SR_RESULT_OK) return;
-#if ARDS_VIDEO_SW
+#if SNESDS_VIDEO_SW
     // Only the software path draws: the hardware build binds no main output, so the
     // PPU never touches g_pixels (a 4-byte placeholder there, see stubs.c).
     const SrPpuOutputBindingRequest main_output = {

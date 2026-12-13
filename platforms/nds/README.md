@@ -7,9 +7,11 @@ outside the desktop release and packaging jobs.
 ## Build
 
 Install the BlocksDS toolchain through Wonderful. Use the headerless retail US
-dump identified in the root README, along with Go, CMake, Make, and Python 3.
+dump identified in the root README, along with Go 1.27.4 or newer, CMake, Make,
+and Python 3. Run these commands from the ActRaiserRecomp root.
 
 ```sh
+git submodule update --init --recursive
 cmake -S . -B build-nds -DAR_BUILD_EXPERIMENTAL_NDS=ON -DAR_NDS_ROM="$PWD/ar.sfc"
 cmake --build build-nds --target nds-stock-us
 ```
@@ -29,12 +31,20 @@ DLDI-enabled flashcart's SD card, or in the emulator's DLDI SD folder.
 Set `-DAR_NDS_EMBED_ROM=ON` for a local test cartridge that bundles
 `nitro:/rom.sfc`. The loader checks for this fixture before opening DLDI.
 
-The build uses the shared [snesds package](snesds/) included at
-`platforms/nds/snesds`. A checkout of ActRaiserRecomp includes both shared
-packages needed by the port. Set `AR_NDS_SNESDS_ROOT` or `SNESDS_ROOT` to
-use another copy of snesds that includes `tools/code_pages.py`.
-The build uses ActRaiserRecomp's nested `snesrecomp-go` for generation and its
-runtime. Enable `AR_NDS_FAT_SAVES` to try native SRAM persistence with DLDI
+The build uses two [pinned submodules](../../CONTRIBUTING.md#recompiler-and-runner).
+`snesrecomp-go/` provides the generator and portable runtime.
+[snesrecomp-nds](https://github.com/DerrickGold/snesrecomp-nds) lives at
+`platforms/nds/snesds/` and supplies the DS platform. The Python build driver
+compiles its [Go CLI](https://github.com/DerrickGold/snesrecomp-nds/blob/main/TOOLS.md)
+once per build for overlay preparation, linking, packaging and separation checks.
+
+For local platform development, set `-DAR_NDS_SNESDS_ROOT=/path/to/snesrecomp-nds`
+at configure time or set `SNESDS_ROOT` in the build environment. Leave both
+unset to use the pin. If Git reports a nonempty directory on the first
+update, inspect it for local work and move any leftover files from the old
+bundled copy to a safe location before retrying.
+
+Enable `AR_NDS_FAT_SAVES` to try native SRAM persistence with DLDI
 on a flashcart or emulator that supports it.
 
 ## Package layout
@@ -44,14 +54,14 @@ on a flashcart or emulator that supports it.
   SRAM persistence.
 - `stock/pages.json` groups cold ActRaiser functions for the stock cache.
 - `snesds/runtime-sources.txt` selects the portable runtime translation units
-  shared by both DS ports. `../../cmake/StockUsCoreSources.txt` selects the
+  used by the DS port. `../../cmake/StockUsCoreSources.txt` selects the
   reusable game core.
 - `snesds/` supplies video, audio, ROM paging, overlay loading, the page
   linker, and cartridge packaging. Other games can point `SNESDS_ROOT`
   at this directory.
 
 Other ports can use `actraiser/game.c` and `build.py` as worked examples of the
-descriptor and build. The [shared porting checklist](snesds/PORTING.md) covers
+descriptor and build. The [shared porting checklist](https://github.com/DerrickGold/snesrecomp-nds/blob/main/PORTING.md) covers
 new game bring-up and retail-memory validation.
 
 ## Interpreter validation

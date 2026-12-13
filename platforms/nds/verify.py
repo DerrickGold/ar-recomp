@@ -54,10 +54,10 @@ def verify(args, name, symbols, arm9, arm7, rom_files):
         subprocess.run([args.melonds, cart, "--ram", "0", "--no-jit",
                         "--headless", "--frames", str(frame * 3 + 2000),
                         "--checkpoint", "--audio-stats", *storage_args,
-                        "--expect", f"{symbols['g_ards_debug'] + 4:#x}={frame}",
+                        "--expect", f"{symbols['g_snesds_debug'] + 4:#x}={frame}",
                         "--dump", f"{symbols['g_ram']:#x}:131072:wram.bin",
-                        "--dump", f"{symbols['g_ards_code_cache']:#x}:36:cache.bin",
-                        "--dump", f"{symbols['g_ards_apu7_stalls']:#x}:4:stalls.bin",
+                        "--dump", f"{symbols['g_snesds_code_cache']:#x}:36:cache.bin",
+                        "--dump", f"{symbols['g_snesds_apu7_stalls']:#x}:4:stalls.bin",
                         "--shot", "full.png"], cwd=output, check=True,
                        stdout=stdout, stderr=subprocess.STDOUT, timeout=300)
     if "main RAM 4 MB (mask 003FFFFF), JIT off" not in log.read_text():

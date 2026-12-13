@@ -46,7 +46,7 @@
 // The software path (video.c) needs the full apron-wide surface. The hardware path
 // draws no pixels and binds no main output, so a placeholder keeps the symbols the
 // (inactive) Sim3D, diorama and developer diagnostics reference: 1.7 MB saved.
-#if ARDS_VIDEO_SW
+#if SNESDS_VIDEO_SW
 uint8_t g_pixels[kHostFrameSurfaceBytes];
 #else
 uint8_t g_pixels[4];
@@ -84,10 +84,10 @@ uint64_t NativeAudioTrace_OnCpuRequest(NativeAudioRequestKind kind, uint8_t id, 
                                        const char *caller, uint32_t site, uint32_t game_frame,
                                        uint16_t cpu_x, uint16_t cpu_y)
 {
-    // Test builds (-DARDS_APU_TRACE) record the game's sound requests: kind 0x30 | 1 for a COP
+    // Test builds (-DSNESDS_APU_TRACE) record the game's sound requests: kind 0x30 | 1 for a COP
     // event (port 2), 0x30 for a BRK effect (port 3), | 2 when it was suppressed.
-    extern void ArdsApuTrace(unsigned kind, unsigned value);
-    ArdsApuTrace(0x30u | (kind == kNativeAudioRequest_Event ? 1u : 0u) | (emitted ? 0u : 2u), id);
+    extern void SnesDs_ApuTrace(unsigned kind, unsigned value);
+    SnesDs_ApuTrace(0x30u | (kind == kNativeAudioRequest_Event ? 1u : 0u) | (emitted ? 0u : 2u), id);
     (void)caller; (void)site; (void)game_frame; (void)cpu_x; (void)cpu_y; return 0;
 }
 

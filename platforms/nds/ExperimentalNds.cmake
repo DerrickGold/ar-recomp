@@ -1,7 +1,7 @@
 find_package(Python3 REQUIRED COMPONENTS Interpreter)
 set(AR_NDS_ROM "${CMAKE_CURRENT_SOURCE_DIR}/ar.sfc" CACHE FILEPATH
     "Local retail US ROM for the experimental NDS target")
-set(AR_NDS_SNESDS_ROOT "" CACHE PATH "Override the shared snesds package")
+set(AR_NDS_SNESDS_ROOT "" CACHE PATH "Override the pinned snesrecomp-nds submodule")
 set(AR_NDS_JOBS 8 CACHE STRING "Parallel workers for the NDS build")
 option(AR_NDS_REPLAY_CHECKPOINTS "Include instrumentation for interpreter replays" OFF)
 option(AR_NDS_FAT_SAVES "Enable experimental flashcart SRAM persistence" OFF)

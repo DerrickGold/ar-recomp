@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build the experimental ActRaiser stock US cartridge with shared snesds."""
+"""Build the experimental ActRaiser stock US cartridge with snesrecomp-nds."""
 import argparse
 from concurrent.futures import ThreadPoolExecutor
 import hashlib
@@ -23,10 +23,15 @@ CODE_ORIGIN = 0x023B8000
 
 
 def find_snesds(explicit_path):
-    package = explicit_path or PLATFORM / "snesds"
-    if (package / "tools" / "code_pages.py").is_file():
-        return package.resolve()
-    raise ValueError("set --snesds or SNESDS_ROOT to the shared snesds package with tools/code_pages.py")
+    package = (explicit_path or PLATFORM / "snesds").resolve()
+    if not (ROOT / "snesrecomp-go/cmd/v2regen").is_dir():
+        raise ValueError("missing snesrecomp-go. Run git submodule update --init --recursive")
+    if not all((package / path).is_file() for path in (
+            "go.mod", "cmd/snesds/main.go", "include/snesds_shared.h", "tools/env.sh")):
+        if explicit_path:
+            raise ValueError(f"{package} is not a compatible snesrecomp-nds checkout")
+        raise ValueError("missing snesrecomp-nds. Run git submodule update --init --recursive")
+    return package
 
 
 def build(args, work, snesds, log):
@@ -73,40 +78,43 @@ def build(args, work, snesds, log):
         "port": PLATFORM / "actraiser",
     }.items():
         (work / name).symlink_to(source, target_is_directory=True)
-    env = dict(os.environ, SNESDS_ROOT="snesds", SNESDS_RUNTIME="runtime",
-               ARDS_ROM_PAGING="1", ARDS_ROM_SHADOW="0", ARDS_STOCK_US="1",
-               ARDS_STOCK_RAM="1", ARDS_NO_ITCM="1")
+    env = dict(os.environ, GOWORK="off", SNESDS_ROOT="snesds", SNESDS_RUNTIME="runtime",
+               SNESDS_ROM_PAGING="1", SNESDS_ROM_SHADOW="0",
+               SNESDS_STOCK_RAM="1", SNESDS_NO_ITCM="1")
     shell_env = run("sh", "-ec", ". snesds/tools/env.sh; env -0", capture_stdout=True)
     env = dict(row.decode().split("=", 1) for row in shell_env.split(b"\0") if row)
-    checkpoint_flags = " -DARDS_REPLAY_CHECKPOINT=1" if args.checkpoints else ""
-    fat_flags = " -DARDS_FAT_SAVES=1" if args.fat_saves else ""
+    checkpoint_flags = " -DSNESDS_REPLAY_CHECKPOINT=1" if args.checkpoints else ""
+    port_flags = " -DARDS_FAT_SAVES=1" if args.fat_saves else ""
     env.update(
         SNESDS_PORT_DIR="port",
         SNESDS_PORT_INC="-Iport -Isrc -Igen -Ithird_party/stb",
-        SNESDS_PORT_DEFS="-DAR_STOCK_US=1",
+        SNESDS_PORT_DEFS="-DAR_STOCK_US=1" + port_flags,
         SNESDS_CORE_LIB="build/resident/libarcore.a",
         SNESDS_BANNER_TITLE="ActRaiser DS;Experimental stock US port",
-        ARDS_CFLAGS=(f"-DARDS_STOCK_NATIVE_CODE_CACHE=1 "
-                     f"-DARDS_STOCK_NATIVE_CODE_SLOTS={SLOT_COUNT}"
-                     + checkpoint_flags + fat_flags),
-        ARDS_LDFLAGS=f"-Wl,@page-imports.rsp -Wl,--defsym=g_ards_code_slots={CODE_ORIGIN:#x}",
+        SNESDS_CFLAGS=("-DSNESDS_STOCK_NATIVE_CODE_CACHE=1 "
+                       f"-DSNESDS_STOCK_NATIVE_CODE_SLOTS={SLOT_COUNT}"
+                       + checkpoint_flags),
+        SNESDS_LDFLAGS=f"-Wl,@page-imports.rsp -Wl,--defsym=g_snesds_code_slots={CODE_ORIGIN:#x}",
     )
 
-    step("Generating compact SNES banks")
+    step("Building the pinned Go tools")
+    env["SNESDS_TOOL"] = str(work / "nds-tool")
+    run("go", "build", "-o", env["SNESDS_TOOL"], "./cmd/snesds", cwd=snesds)
     run("go", "build", "-o", work / "v2regen", "./cmd/v2regen", cwd=ROOT / "snesrecomp-go")
+    step("Generating compact SNES banks")
     run("./v2regen", "regen", "--rom", args.rom, "--cfg-dir", "recomp",
         "--out-dir", "full", "--funcs-out", "full/funcs.h",
         "--compact-code", "--rdnmi-read-sites", "--allow-stubs", "--jobs", str(args.jobs))
     step("Partitioning native code overlays")
     shutil.copytree(work / "full", work / "gen")
-    page_tool = "snesds/tools/code_pages.py"
-    run("python3", page_tool, "split", "--full", "full", "--resident", "full",
+    page_tool = [env["SNESDS_TOOL"], "code-pages"]
+    run(*page_tool, "split", "--full", "full", "--resident", "full",
         "--output", "gen", "--partition", PLATFORM / "stock/pages.json", "--manifest", "pages.json")
 
     runtime = (snesds / "runtime-sources.txt").read_text().splitlines()
     game = (ROOT / "cmake/StockUsCoreSources.txt").read_text().splitlines()
     generated = [str(path.relative_to(work)) for path in sorted((work / "gen").glob("*.c"))
-                 if not path.name.startswith("ards_code_page_")]
+                 if not path.name.startswith("snesds_code_page_")]
     (work / "sources.txt").write_text("\n".join(
         [f"runtime/{path}" for path in runtime] + game + generated) + "\n")
     pages = json.loads((work / "pages.json").read_text())
@@ -116,14 +124,14 @@ def build(args, work, snesds, log):
     run(*make, "OUT=build/cold", *objects)
     symbols = run("arm-none-eabi-nm", "-u", *objects, capture_stdout=True).decode()
     imports = {name for name in re.findall(r"^\s+U (\w+)$", symbols, re.M)
-               if not name.startswith("ArdsCodeBody_")}
+               if not name.startswith("SnesDs_CodeBody_")}
     (work / "page-imports.rsp").write_text("".join(
         f"--undefined={name}\n" for name in sorted(imports)))
     run(*make, f"OPT=-Os -flto={args.jobs}", "build/resident/libarcore.a")
     run("sh", "snesds/tools/build_arm9.sh", diagnostics=("build/game/link.log",))
 
     step(f"Linking {len(pages)} code overlays for {SLOT_COUNT} cache slots")
-    link = ["python3", page_tool, "link", "--manifest", "pages.json",
+    link = [*page_tool, "link", "--manifest", "pages.json",
             "--objects", "build/cold/gen", "--resident-elf", "build/game/game.elf",
             "--output", "code-images", "--capacity", str(SLOT_BYTES),
             "--discard-intermediates"]
@@ -139,10 +147,10 @@ def build(args, work, snesds, log):
     step("Building the ARM7 audio program")
     run("sh", "snesds/tools/build_arm7.sh")
     step("Packaging and checking the cartridge")
-    env["ARDS_CODE_PAGES_DIR"] = str(work / "code-images")
+    env["SNESDS_CODE_PAGES_DIR"] = str(work / "code-images")
     run("sh", "snesds/tools/make_nds.sh", args.rom if args.embed_rom else "",
         diagnostics=("build/game/ndstool.log",))
-    run("python3", "snesds/tools/check_separation.py", "snesds", "build/game/snesds",
+    run(env["SNESDS_TOOL"], "check-separation", "snesds", "build/game/snesds",
         "build/game/port:build/resident", "build/resident/runtime", "[Aa]ct[Rr]aiser")
 
 
@@ -176,7 +184,7 @@ def main():
         try:
             with temporary_log.open("wb") as log:
                 build(args, work, snesds, log)
-            (work / "build/game/ards.nds").replace(cartridge)
+            (work / "build/game/snesds.nds").replace(cartridge)
             if args.checkpoints:
                 # Keep the ELF and NitroFS files for the replay runner. The packager
                 # already put the page images into build/game/nitrofs/pages.bin.

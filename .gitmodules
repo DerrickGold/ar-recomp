@@ -1,3 +1,6 @@
 [submodule "snesrecomp-go"]
 	path = snesrecomp-go
 	url = https://github.com/DerrickGold/snesrecomp-go.git
+[submodule "snesrecomp-nds"]
+	path = platforms/nds/snesds
+	url = https://github.com/DerrickGold/snesrecomp-nds.git
