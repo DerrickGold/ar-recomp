@@ -62,7 +62,7 @@ for timer/contact addresses, tested scope and integration boundaries.
 | `$02:A70D/$A72D/$A748/$A751/$A7E9` | `Title_RegionalModeChoices` | Checksum-preserving native prefixes | Original checksum defines Continue eligibility. European access opens Action without writing ACT; late Start-prompt activation and valid-save cycling share native composition/selection. |
 | `$02:AAF9/$AB00→AB03` | `GameOver_RegionalDestination` | Mapped | US/Japan retain native retry. |
 | `$02:AC51` | `Nmi_ReadHeldButtons` | Verified | Per-frame NMI input read: `$00A0 = $4218 & $F4` (A/X/L/R held byte, masked by the input-enable byte `$F4`). `$AC4E` is an earlier branch, not this load's instruction boundary. |
-| `$01:9293/$01:92AA/$02:87F3/$02:9AC4/$02:BEBF/$03:B013/$03:E535` | `WaitForVblank_SpinSites` | Verified | The complete census of RDNMI (`$4210`) busy-spin yield points beyond `$8418`/`$A85E`; now reproduced by `snesbuild poll-census --registers 4210` from rooted decoded code (including long `AF`-form reads) and mirrored in the runtime's spin whitelist. |
+| `$01:9293/$01:92AA/$02:87F3/$02:9AC4/$02:BEBF/$03:B013/$03:E535` | `WaitForVblank_SpinSites` | Verified | The complete census of RDNMI (`$4210`) busy-spin yield points beyond `$8418`/`$A85E`; now reproduced by `go -C snesrecomp-go run ./cmd/snesbuild poll-census --root .. --rom ar.sfc --registers 4210` from rooted decoded code (including long `AF`-form reads) and mirrored in the runtime's spin whitelist. |
 | `$01:93CB` | `Nmi_AckReenableBracket` | Verified | Single `LDA $004210` ack plus `$4200=#$A1` re-enable bracket; legitimately called twice per frame by sim effect paths, so it is **not** a vblank spin. |
 
 ### Action objects, sprites, and HUD
@@ -198,8 +198,13 @@ calls a yield helper, which captures a continuation into an object field and
 returns to the object loop. Every `JSR <helper>` return site is therefore a
 dispatch entry the recompiler must register — this family caused the
 action-freeze, bridge, and Death Heim bug classes.
-`snesbuild rts-webs --yield-helpers --bank 00` derives the helper list from the
-ROM by shape; run it after any bank00.cfg handler work.
+After changing handlers in `bank00.cfg`, derive the helper list from the
+ROM by running the pinned tool from the project root.
+
+```sh
+go -C snesrecomp-go run ./cmd/snesbuild rts-webs \
+  --root .. --rom ar.sfc --yield-helpers --bank 00
+```
 
 | Address | Candidate symbol | Status | Contract / observation |
 |---|---|---|---|

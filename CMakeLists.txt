@@ -2441,8 +2441,16 @@ if(BUILD_TESTING)
     )
     add_test(NAME actraiser_action_bg COMMAND actraiser_action_bg_test)
     set(ACTRAISER_TEST_ROM "${PROJECT_SOURCE_DIR}/ar.sfc" CACHE FILEPATH
-        "Local US ActRaiser ROM for the Voxel cache regressions")
+        "Local US ActRaiser ROM for integration tests")
     if(EXISTS "${ACTRAISER_TEST_ROM}")
+        if(ACTRAISER_GO_EXECUTABLE)
+            add_test(NAME actraiser_xref_callers
+                COMMAND ${Python3_EXECUTABLE} "${CMAKE_SOURCE_DIR}/tests/xref_callers_test.py"
+                    --rom "${ACTRAISER_TEST_ROM}" --go "${ACTRAISER_GO_EXECUTABLE}")
+            set_tests_properties(actraiser_xref_callers PROPERTIES
+                ENVIRONMENT "GOCACHE=${CMAKE_BINARY_DIR}/go-cache"
+                TIMEOUT 120)
+        endif()
         add_test(NAME actraiser_voxel_room_worker
             COMMAND actraiser_action_bg_test "${ACTRAISER_TEST_ROM}" --room-worker)
         add_test(NAME actraiser_voxel_animation_cache

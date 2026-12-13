@@ -6,6 +6,17 @@ optimized suite. `make release-checked` runs that gate before packaging;
 The full C/Python suite is available through CTest in a testing build.
 No GitHub CI is required.
 
+## Testing a recompiler update
+
+Run `git submodule update --init --recursive` after pulling the project.
+`make check-go` runs the pinned toolchain's Go tests, including the
+synthetic ROM fixtures. For an [update to the pin](../CONTRIBUTING.md#recompiler-and-runner),
+run `python3 tests/xref_callers_test.py --rom ar.sfc` from the project
+root to check calls and register widths against the USA ROM. CTest
+registers `actraiser_xref_callers` when it finds Go and the local ROM at
+configure time. Set `-DACTRAISER_TEST_ROM=/path/to/your-usa-rom.sfc` to
+use a different location.
+
 ## Finding and running a test
 
 Most tests use the production module's name followed by `_test.c`. Start with the

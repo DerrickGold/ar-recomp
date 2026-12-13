@@ -42,11 +42,17 @@ build/actraiser-builder localization-extract --rom ar.sfc \
 Use a fresh output path. Inspect `catalog.messages`,
 `catalog.menu_source_catalog.segments`, and
 `consumer_census.fixed_composer_sources`. Do not decode the whole menu bank as
-dialogue: it interleaves code, pointers, icon IDs and text. For disassembly,
-`v2regen disasm 01:8290 --rom ar.sfc --metadata '' --mx 1,0 --count 55`
-shows the Lightning handler. Linear disassembly does not restore widths after
-arbitrary `PLP`/calls or distinguish data automatically; restart at a proven
-entry with its actual M/X widths.
+dialogue. It interleaves code, pointers, icon IDs and text. To inspect the
+Lightning handler, run the pinned disassembler from the repository root.
+
+```sh
+go -C snesrecomp-go run ./cmd/snesbuild disasm 01:8290 \
+  --root .. --rom ar.sfc --metadata '' --mx 1,0 --count 55
+```
+
+Linear disassembly cannot reliably distinguish code from data or recover
+register widths after arbitrary `PLP` instructions or calls. Restart at a
+proven entry with its actual M/X widths.
 
 ## Entry, selection and dispatch
 

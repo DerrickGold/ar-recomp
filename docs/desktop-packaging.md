@@ -370,8 +370,11 @@ Tools, Go 1.27.4 or newer, and the packaging prerequisites:
 brew install go cmake pkgconf xz zstd squashfs glib shared-mime-info sevenzip
 ```
 
-Run `make release` from the repository root to build the configured platform
-downloads without a VM. The default matrix publishes portable ZIPs for macOS
+From the repository root, run `git submodule update --init --recursive`
+to load the pinned recompiler and runtime. Then run `make release` to build
+the configured platform downloads without a VM.
+
+The default matrix publishes portable ZIPs for macOS
 and Windows, an AppImage plus a browser Builder archive for each Linux
 architecture, and the signed Android Builder APK. The full matrix also needs
 the Android SDK/NDK, JDK, and release signing key described below. For one

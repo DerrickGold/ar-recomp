@@ -12,7 +12,11 @@ not share it.
 
 ## What you need
 
-- A source checkout on **macOS or Linux**, and your **US ROM**.
+- A Git checkout on **macOS or Linux**. Before building either APK from
+  source, run `git submodule update --init --recursive` at the repository
+  root to load the pinned recompiler and runtime.
+- Your **US ROM** for `make android`. You can build the Android Builder
+  without a ROM.
 - **Go 1.27.4** or newer, **GNU Make** and **CMake** (Ninja is used when
   installed). The build fetches its own pinned Zig compiler.
 - **JDK 17**, and the **Android SDK** with these packages: `platform-tools`,

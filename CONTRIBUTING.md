@@ -20,6 +20,18 @@ git submodule update --init --recursive
 git submodule status -- snesrecomp-go platforms/nds/snesds
 ```
 
+A leading space in the status output means the checkout matches the pin.
+A `-` means the submodule still needs initialization. A `+` means the
+checked-out commit differs from the pin in the Git index. Local builds can
+succeed with a different revision, so check the status when comparing builds.
+
+**Upgrading from the bundled toolchain.** If the first update reports that
+`snesrecomp-go/` or `platforms/nds/snesds/` is not empty, inspect it for old build
+outputs and local work. If it contains no `.git` file or directory, move the
+leftover folder outside the checkout for safekeeping and rerun the commands
+above. Keep any local changes until you have compared them with the pinned
+sources.
+
 To update the DS platform, check out a published commit in
 `platforms/nds/snesds/`, [build the stock target](platforms/nds/README.md#build),
 then stage the pin with `git add platforms/nds/snesds`. Review it with
@@ -30,14 +42,21 @@ ActRaiserRecomp, choose a tested commit available on that repository's
 public remote. Set `COMMIT` to its full hash in your shell, then review the change.
 
 ```sh
-git -C snesrecomp-go fetch origin
-git -C snesrecomp-go switch --detach "$COMMIT"
-git add snesrecomp-go
+git -C snesrecomp-go fetch origin &&
+git -C snesrecomp-go switch --detach "$COMMIT" &&
+python3 tests/xref_callers_test.py --rom ar.sfc &&
+git add snesrecomp-go &&
 git diff --cached --submodule=log -- snesrecomp-go
 ```
 
+The caller check runs the candidate's `snesbuild xref` against your USA ROM
+and the project's bank configs. It checks call sites, register widths and
+calls inside hooked routines. Pass your ROM path to `--rom` if it lives
+elsewhere. CTest also runs `actraiser_xref_callers` when Go and
+`ACTRAISER_TEST_ROM` are available at configure time.
+
 Run `make check` and regenerate the game before testing a generator change.
-`make dev` reuses existing banks. To refresh them explicitly, run
+`make dev` and `make android` reuse existing banks. To refresh them explicitly, run
 `go -C snesrecomp-go run ./cmd/snesbuild regen --root .. --rom ar.sfc --allow-stubs`
 with your local USA ROM. Commit the pin with any required game integration changes.
 

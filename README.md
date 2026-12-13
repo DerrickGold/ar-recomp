@@ -566,9 +566,12 @@ git clone --recurse-submodules https://github.com/DerrickGold/ar-recomp.git
 cd ar-recomp
 ```
 
-For an existing checkout, run `git submodule update --init --recursive`
-from the repository root after pulling. GitHub's source ZIP omits the
-submodule files.
+After a plain clone, a pull, or a branch switch, run
+`git submodule update --init --recursive` from the repository root.
+This checks out the exact revisions the project expects.
+GitHub's source ZIP omits the submodule files. If an older checkout
+has files left in `snesrecomp-go/` or `platforms/nds/snesds/`, see the
+[upgrade instructions](CONTRIBUTING.md#recompiler-and-runner).
 
 ```sh
 make dev ROM=/absolute/path/to/your-usa-rom.sfc
@@ -578,7 +581,9 @@ make dev ROM=/absolute/path/to/your-usa-rom.sfc
 `make dev` generates the game code if needed, builds the optimized
 `play` preset, and creates `config.ini` if it doesn't exist. You can omit
 `ROM=…` if your ROM is named `ar.sfc` at the repository root. To rebuild
-after editing C or C++, run `cmake --build --preset play`.
+after editing C or C++, run `cmake --build --preset play`. If a toolchain
+update changes code generation, [regenerate the existing banks](CONTRIBUTING.md#recompiler-and-runner)
+before rebuilding.
 
 See [Android preview builds](docs/android.md) for the debug APK and
 [desktop packaging](docs/desktop-packaging.md) to package a game or Builder.

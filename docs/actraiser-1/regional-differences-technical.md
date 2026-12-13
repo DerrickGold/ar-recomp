@@ -23,15 +23,17 @@ Unless a section explicitly names Europe, its comparison remains US/JP.
 
 ## Reproducing code inspections
 
-The generic disassembler is part of **snesrecomp-go**, not a game-specific
-decoder. For example, with the project's locally built executable:
+Run the pinned **snesrecomp-go** disassembler from the project root with
+the US and Japanese ROMs in that directory.
 
 ```sh
-build/snesbuild disasm -rom ar.sfc -metadata '' -mx 0,0 -raw -count 75 03:C07E
-build/snesbuild disasm -rom ar-jp.sfc -metadata '' -mx 0,0 -raw -count 75 03:BD27
+go -C snesrecomp-go run ./cmd/snesbuild disasm 03:C07E \
+  --root .. --rom ar.sfc --metadata '' --mx 0,0 --raw --count 75
+go -C snesrecomp-go run ./cmd/snesbuild disasm 03:BD27 \
+  --root .. --rom ar-jp.sfc --metadata '' --mx 0,0 --raw --count 75
 ```
 
-`-format json` supplies machine-readable instructions. Use explicit entry M/X
+`--format json` supplies machine-readable instructions. Use explicit entry M/X
 widths and bounded, identified routines. Linear disassembly does not recover
 caller flags through arbitrary calls/PLP, follow all branches, or distinguish
 interleaved data from code. Do not attach US generated metadata to JP code.
