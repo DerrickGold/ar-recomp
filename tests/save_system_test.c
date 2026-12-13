@@ -673,6 +673,22 @@ static void TestNativeWriteBoundary(SaveBackend backend) {
   RemoveSave(ini);
 }
 
+static void TestRuntimePathCapacity(void) {
+  uint8_t live[kActRaiserSramSize];
+  MakeFixture(live);
+  SaveError error = {{0}};
+  char path[kHostPathCapacity + 1];
+  memset(path, 'x', sizeof(path));
+  path[kHostPathCapacity - 1] = 0;
+  CHECK(SaveSystem_Attach(live, sizeof(live), kSaveBackend_NativeSrm, path, path, &error));
+
+  // Neither path may be silently truncated into another save's name.
+  path[kHostPathCapacity - 1] = 'x';
+  path[kHostPathCapacity] = 0;
+  CHECK(!SaveSystem_Attach(live, sizeof(live), kSaveBackend_NativeSrm, path, "ok.ini", &error));
+  CHECK(!SaveSystem_Attach(live, sizeof(live), kSaveBackend_NativeSrm, "ok.srm", path, &error));
+}
+
 static void TestRecoveryWithoutFeatureHost(void) {
   const char *path = "actraiser-recovery-test.srm";
   const char *directory = "actraiser-recovery-test-copy";
@@ -693,9 +709,9 @@ static void TestRecoveryWithoutFeatureHost(void) {
   CHECK(SaveSystem_WriteActive(&error));
   CHECK(!SaveSystem_CreateRecoveryCopy(NULL, &error));
   CHECK(!SaveSystem_CreateRecoveryCopy("", &error));
-  char long_path[600];
+  char long_path[kHostPathCapacity + 1];
   memset(long_path, 'x', sizeof(long_path));
-  long_path[599] = 0;
+  long_path[sizeof(long_path) - 1] = 0;
   CHECK(!SaveSystem_CreateRecoveryCopy(long_path, &error));
   CHECK(SaveSystem_CreateRecoveryCopy(directory, &error));
   CHECK(Save_LoadFile(kSaveFileFormat_NativeSrm, copy, disk, &error));
@@ -727,6 +743,7 @@ int main(void) {
   TestLocalizedNameExtension(kSaveBackend_Ini);
   TestEditedNameExtension(kSaveBackend_NativeSrm);
   TestEditedNameExtension(kSaveBackend_Ini);
+  TestRuntimePathCapacity();
   TestRecoveryWithoutFeatureHost();
   if (s_failures) {
     fprintf(stderr, "save system tests: %d failure(s)\n", s_failures);

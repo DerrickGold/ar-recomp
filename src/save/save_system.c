@@ -50,7 +50,7 @@ enum {
   kSaveScores = 0x1464,
   kSaveProfessionalMode = 0x1ff0,
 
-  kSaveRuntimePathBytes = 512,
+  kSaveRuntimePathBytes = kHostPathCapacity,
   kSaveIniLineBytes = 1024,
   kSaveIniRawChunkBytes = 64,
   kSaveIniRawChunkHexCharacters = kSaveIniRawChunkBytes * 2,
