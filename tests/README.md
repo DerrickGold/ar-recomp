@@ -17,6 +17,10 @@ registers `actraiser_xref_callers` when it finds Go and the local ROM at
 configure time. Set `-DACTRAISER_TEST_ROM=/path/to/your-usa-rom.sfc` to
 use a different location.
 
+On Unix, `actraiser_nds_replay` checks the DS replay runner arguments and
+ROM placement with synthetic files. See the [DS replay guide](../platforms/nds/README.md#interpreter-validation)
+for the full 4 MiB comparison with local game assets.
+
 ## Finding and running a test
 
 Most tests use the production module's name followed by `_test.c`. Start with the

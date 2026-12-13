@@ -7,6 +7,9 @@ import shutil
 from pathlib import Path
 import struct
 import subprocess
+from tempfile import TemporaryDirectory
+
+from build import is_us_rom
 
 CASES = {
     "action-2000": ("action", 2000),
@@ -22,47 +25,73 @@ CASES = {
 }
 
 
-def verify(args, name, symbols, arm9, arm7, rom_files):
+def run_checkpoint(args, name, symbols, arm9, arm7, rom_files, output, work):
     route, frame = CASES[name]
-    output = args.output / name
-    output.mkdir()
-    nitro = output / "nitrofs"
+    nitro = work / "nitrofs"
     nitro.mkdir()
     for file in rom_files.iterdir():
-        if args.external_rom and file.name == "rom.sfc":
-            continue
-        (nitro / file.name).symlink_to(file)
+        if file.name not in ("rom.sfc", "save.srm", "replay.rec", "checkpoint.bin"):
+            (nitro / file.name).symlink_to(file)
     storage_args = []
     if args.external_rom:
-        sd = output / "sd"
+        # Only runners with SD import support can exercise the actual DLDI path.
+        sd = work / "sd"
         sd.mkdir()
         shutil.copyfile(args.external_rom, sd / "actraiser.sfc")
         storage_args = ["--sd-folder", sd]
+    else:
+        (nitro / "rom.sfc").symlink_to(args.fixture_rom or rom_files / "rom.sfc")
     fixture = args.fixtures / route
     for file in ("save.srm", "replay.rec"):
         source = fixture / file
         if source.is_file():
             (nitro / file).symlink_to(source)
-    if route != "menu-end" and not (nitro / "replay.rec").exists():
-        raise ValueError(f"{route}: replay.rec is missing")
+    # The DS platform stops the guest at this frame. The runner only needs to
+    # advance enough DS frames, then check the guest counter and dump memory.
     (nitro / "checkpoint.bin").write_bytes(struct.pack("<I", frame))
-    cart = output / "replay.nds"
+    cart = work / "replay.nds"
     subprocess.run([args.ndstool, "-c", cart, "-9", arm9, "-7", arm7, "-d", nitro],
                    check=True, stdout=subprocess.DEVNULL)
     log = output / "run.log"
+    debug = symbols["g_snesds_debug"]
+    checks = ["--expect", f"{debug:#x}=0xa4da0001",
+              "--expect", f"{debug + 4:#x}={frame}",
+              "--expect", f"{debug + 16:#x}=0"]
+    if "g_snesds_vblank_overruns" in symbols:
+        checks.extend(["--expect", f"{symbols['g_snesds_vblank_overruns']:#x}=0"])
+    # Long routes can exceed five minutes at real time. Keep the fixed
+    # emulated frame budget and give the host one minute of startup margin.
+    ds_frames = frame * 3 + 2000
     with log.open("w") as stdout:
-        subprocess.run([args.melonds, cart, "--ram", "0", "--no-jit",
-                        "--headless", "--frames", str(frame * 3 + 2000),
-                        "--checkpoint", "--audio-stats", *storage_args,
-                        "--expect", f"{symbols['g_snesds_debug'] + 4:#x}={frame}",
-                        "--dump", f"{symbols['g_ram']:#x}:131072:wram.bin",
-                        "--dump", f"{symbols['g_snesds_code_cache']:#x}:36:cache.bin",
-                        "--dump", f"{symbols['g_snesds_apu7_stalls']:#x}:4:stalls.bin",
-                        "--shot", "full.png"], cwd=output, check=True,
-                       stdout=stdout, stderr=subprocess.STDOUT, timeout=300)
-    if "main RAM 4 MB (mask 003FFFFF), JIT off" not in log.read_text():
+        result = subprocess.run(
+            [args.melonds, cart, "--ram", "0", "--no-jit",
+             "--headless", "--frames", str(ds_frames), *storage_args, *checks,
+             "--dump", f"{symbols['g_ram']:#x}:131072:wram.bin",
+             "--dump", f"{symbols['g_snesds_code_cache']:#x}:36:cache.bin",
+             "--dump", f"{symbols['g_snesds_apu7_stalls']:#x}:4:stalls.bin",
+             "--shot", "full.png"], cwd=output,
+            stdout=stdout, stderr=subprocess.STDOUT, timeout=max(300, ds_frames / 60 + 60))
+    report = log.read_text(errors="replace")
+    if result.returncode:
+        if args.external_rom and "unknown option --sd-folder" in report:
+            raise RuntimeError("This runner cannot import a DLDI card. For a NitroFS replay, "
+                               "use --fixture-rom instead of --external-rom.")
+        raise RuntimeError(f"{name}: melonDS failed (exit {result.returncode}), see {log}")
+    if "main RAM 4 MB (mask 003FFFFF), JIT off" not in report:
         raise RuntimeError(f"{name}: interpreter 4 MiB mode was not confirmed in {log}")
-    baseline = args.baselines / name
+
+
+def verify(args, name, symbols, arm9, arm7, rom_files):
+    output = args.output / name
+    output.mkdir()
+    # Never leave a ROM-bearing test cartridge or SD copy in the results.
+    with TemporaryDirectory(dir=output) as scratch:
+        run_checkpoint(args, name, symbols, arm9, arm7, rom_files, output, Path(scratch))
+    return compare_checkpoint(name, output, args.baselines / name)
+
+
+def compare_checkpoint(name, output, baseline):
+    frame = CASES[name][1]
     if (output / "wram.bin").read_bytes() != (baseline / "wram.bin").read_bytes():
         raise RuntimeError(f"{name}: WRAM differs")
     subprocess.run(["magick", output / "full.png", "-crop", "256x192+0+0",
@@ -85,8 +114,10 @@ def main():
     parser.add_argument("--fixtures", required=True, type=Path, help="local saves and recordings by route")
     parser.add_argument("--baselines", required=True, type=Path, help="reference wram.bin and top.png by checkpoint")
     parser.add_argument("--output", required=True, type=Path, help="new directory for replay results")
-    parser.add_argument("--external-rom", type=Path, help="retail US ROM for the runner's DLDI SD folder")
-    parser.add_argument("--melonds", required=True, type=Path, help="checkpoint-capable melonDS runner")
+    rom = parser.add_mutually_exclusive_group()
+    rom.add_argument("--fixture-rom", type=Path, help="put a retail US ROM in each temporary replay cartridge")
+    rom.add_argument("--external-rom", type=Path, help="test DLDI with a runner supporting --sd-folder")
+    parser.add_argument("--melonds", required=True, type=Path, help="headless melonDS runner with --expect and --dump")
     wonderful = Path(os.environ.get("WONDERFUL_TOOLCHAIN", "/opt/wonderful"))
     blocks = Path(os.environ.get("BLOCKSDS", wonderful / "thirdparty/blocksds/core"))
     parser.add_argument("--ndstool", type=Path, default=blocks / "tools/ndstool/ndstool")
@@ -104,10 +135,24 @@ def main():
         parser.error("jobs must be positive")
     if args.external_rom:
         args.external_rom = args.external_rom.resolve()
-        if not args.external_rom.is_file():
-            parser.error("--external-rom must name the local retail US ROM")
-    elif not (work / "game/nitrofs/rom.sfc").is_file():
-        parser.error("pass --external-rom for this ROM-free build")
+    if args.fixture_rom:
+        args.fixture_rom = args.fixture_rom.resolve()
+    source = args.external_rom or args.fixture_rom or work / "game/nitrofs/rom.sfc"
+    if not source.is_file() and not (args.external_rom or args.fixture_rom):
+        parser.error("pass --fixture-rom for a temporary NitroFS replay or --external-rom for DLDI")
+    if not is_us_rom(source):
+        parser.error("the replay requires the headerless retail US ROM identified in README.md")
+    cases = list(dict.fromkeys(args.cases or CASES))
+    for name in cases:
+        route, _ = CASES[name]
+        if route != "menu-end" and not (args.fixtures / route / "replay.rec").is_file():
+            parser.error(f"{route}: replay.rec is missing from {args.fixtures / route}")
+        for file in ("wram.bin", "top.png"):
+            reference = args.baselines / name / file
+            if not reference.is_file():
+                parser.error(f"missing reference file {reference}")
+    if args.output.exists():
+        parser.error("--output must name a new directory")
     args.output.mkdir(parents=True)
     raw_symbols = subprocess.check_output([args.nm, arm9], text=True)
     symbols = {}
@@ -116,13 +161,18 @@ def main():
         if len(fields) == 3:
             address, _, name = fields
             symbols[name] = int(address, 16)
-    cases = args.cases or CASES
+    print("Testing DLDI" if args.external_rom else "Testing temporary NitroFS cartridges", flush=True)
     with ThreadPoolExecutor(max_workers=args.jobs) as pool:
         tasks = [pool.submit(verify, args, name, symbols, arm9, arm7, work / "game/nitrofs")
                  for name in cases]
         print("replay\tframe\tresult\tpage_loads", flush=True)
-        for task in tasks:
-            print(task.result(), flush=True)
+        try:
+            for task in tasks:
+                print(task.result(), flush=True)
+        except (OSError, ValueError, RuntimeError, subprocess.SubprocessError) as error:
+            for task in tasks:
+                task.cancel()
+            parser.exit(1, f"Replay failed. {error}\n")
 
 
 if __name__ == "__main__":

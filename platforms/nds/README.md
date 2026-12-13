@@ -97,26 +97,43 @@ new game bring-up and retail-memory validation.
 
 ## Interpreter validation
 
-Configure with `-DAR_NDS_REPLAY_CHECKPOINTS=ON` to retain the replay assets and
-enable exact checkpoint stops. Run the replay matrix with a checkpoint-capable
-melonDS runner and ImageMagick.
+Use [the patched melonDS headless runner](https://github.com/DerrickGold/snesrecomp-nds/tree/main/patches/melonDS)
+and ImageMagick. Keep the instrumented build in a separate directory so
+the usual `build-nds` cartridge retains its normal settings.
 
 ```sh
+cmake -S . -B build-nds-replay -DAR_BUILD_EXPERIMENTAL_NDS=ON \
+  -DAR_NDS_REPLAY_CHECKPOINTS=ON -DAR_NDS_ROM="$PWD/ar.sfc"
+cmake --build build-nds-replay --target nds-stock-us
 python3 platforms/nds/verify.py \
-  --build build-nds/nds --melonds /path/to/melonds-runner \
+  --build build-nds-replay/nds --melonds /path/to/melonds-stock \
+  --fixture-rom "$PWD/ar.sfc" \
   --fixtures /path/to/recordings --baselines /path/to/reference \
-  --output build-nds/interpreter-replays
+  --output build-nds-replay/results
 ```
 
-Fixtures are directories named for the route, with `replay.rec` and an
-optional `save.srm`. The two action checkpoints share the `action` fixture.
-The `menu-end` checkpoint is a passive boot and needs no recording.
-The reference directory stores `wram.bin` and `top.png` per checkpoint.
-For the default ROM-free cartridge, pass `--external-rom /path/to/actraiser.sfc`
-and use a runner with `--sd-folder` support. For an embedded-ROM build the
-checker uses its NitroFS fixture. The checker fixes the emulator to 4 MiB
-and interpreter mode, requires an exact frame, compares WRAM and top-screen
-pixels, and reports page-load counts.
+Use a new output directory for each run. To check a single route, add
+`--case action`. Each recording directory contains `replay.rec` and optionally
+`save.srm`. The two action checkpoints share `recordings/action/`. The
+`menu-end` checkpoint is a passive boot and needs no recording. Each
+reference directory contains the corresponding `wram.bin` and `top.png`,
+for example `reference/action-2000/`. Match the reference viewport settings.
+
+- `--fixture-rom` supplies the local US ROM to temporary NitroFS replay
+  cartridges. The checker removes these after each run and leaves the
+  build output unchanged. For a build made with `AR_NDS_EMBED_ROM=ON`,
+  omit the flag to use its existing ROM.
+- `--external-rom` exercises DLDI instead. It puts `actraiser.sfc` on a
+  temporary SD card and excludes it from NitroFS, even for an embedded
+  build. This requires a runner with `--sd-folder` import support. The
+  shared runner's `--sd-output` starts from an empty card and cannot import
+  a ROM. The checker never substitutes a NitroFS run for a DLDI test.
+
+The DS runtime reads `checkpoint.bin` and stops guest execution at the
+requested frame. The checker verifies the boot marker, frame and exit
+status with `--expect` in 4 MiB interpreter mode. It compares WRAM and
+top-screen pixels, reports overlay loads, and checks for unavailable
+slots, cache errors, SPC stalls and recorded VBlank overruns.
 
 ## Hardware timing trace
 

@@ -622,6 +622,9 @@ if(BUILD_TESTING)
     endif()
     if(Python3_Interpreter_FOUND)
         if(UNIX)
+            add_test(NAME actraiser_nds_replay
+                COMMAND ${Python3_EXECUTABLE} -B
+                    ${CMAKE_SOURCE_DIR}/tests/nds_replay_test.py)
             add_test(NAME actraiser_local_release_gate
                 COMMAND ${Python3_EXECUTABLE}
                     ${CMAKE_SOURCE_DIR}/tests/local_release_gate_test.py)
