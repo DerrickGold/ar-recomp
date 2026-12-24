@@ -23,7 +23,10 @@ typedef struct ArGpuDioramaDepthAlpha {
   unsigned width, height, capacity;
 } ArGpuDioramaDepthAlpha;
 
-#define BLOBS(n) (GpuShaderBlobs){k##n##MSL,k##n##MSLSize,k##n##SPV,k##n##SPVSize,k##n##DXIL,k##n##DXILSize}
+#define BLOBS(n)                                                                                   \
+  (GpuShaderBlobs) {                                                                               \
+    k##n##MSL, k##n##MSLSize, k##n##SPV, k##n##SPVSize, k##n##DXIL, k##n##DXILSize                 \
+  }
 
 void ArGpuDioramaDepthAlpha_Destroy(ArGpuDioramaDepthPass *p) {
   ArGpuDioramaDepthAlpha *a=p?p->alpha:NULL;
@@ -31,7 +34,8 @@ void ArGpuDioramaDepthAlpha_Destroy(ArGpuDioramaDepthPass *p) {
   if(a->opaque_order)SDL_ReleaseGPUTexture(p->device,a->opaque_order);
   if(a->vertices)SDL_ReleaseGPUBuffer(p->device,a->vertices);
   if(a->upload)SDL_ReleaseGPUTransferBuffer(p->device,a->upload);
-  free(a);p->alpha=NULL;
+  free(a);
+  p->alpha = NULL;
 }
 
 void ArGpuDioramaDepthAlpha_ReleasePipelines(ArGpuDioramaDepthResources *r) {
@@ -78,8 +82,10 @@ static SDL_GPUGraphicsPipeline *Pipeline(ArGpuDioramaDepthResources *r,
 
 bool ArGpuDioramaDepthAlpha_PreparePipelines(ArGpuDioramaDepthResources *r) {
   if (r->hybrid_ready) return true;
-  const SDL_GPUTextureUsageFlags usage=SDL_GPU_TEXTUREUSAGE_COLOR_TARGET|SDL_GPU_TEXTUREUSAGE_SAMPLER;
-  bool supports_order=SDL_GPUTextureSupportsFormat(r->device,SDL_GPU_TEXTUREFORMAT_R32_FLOAT,SDL_GPU_TEXTURETYPE_2D,usage);
+  const SDL_GPUTextureUsageFlags usage =
+      SDL_GPU_TEXTUREUSAGE_COLOR_TARGET | SDL_GPU_TEXTUREUSAGE_SAMPLER;
+  bool supports_order = SDL_GPUTextureSupportsFormat(r->device, SDL_GPU_TEXTUREFORMAT_R32_FLOAT,
+                                                     SDL_GPU_TEXTURETYPE_2D, usage);
 #ifdef AR_DIORAMA_ALPHA_TEST_FORCE_RGBA32
   /* Defined only by the independent GPU parity test translation unit. */
   supports_order=false;
@@ -88,11 +94,16 @@ bool ArGpuDioramaDepthAlpha_PreparePipelines(ArGpuDioramaDepthResources *r) {
   const GpuShaderBlobs vertex=BLOBS(DioramaAlphaVert);
   const GpuShaderBlobs fragment[]={BLOBS(DioramaAlphaFrag),BLOBS(SceneryAlphaFrag),
       BLOBS(ActorAlphaFrag),BLOBS(SceneryBankAlphaFrag)};
-  SDL_GPUShader *vs=GpuShaderBlob_Create(r->device,&vertex,"action fractional world",SDL_GPU_SHADERSTAGE_VERTEX,0,0);
+  SDL_GPUShader *vs = GpuShaderBlob_Create(r->device, &vertex, "action fractional world",
+                                           SDL_GPU_SHADERSTAGE_VERTEX, 0, 0);
   bool ok=vs!=NULL;
   for(unsigned m=0;ok&&m<kGpuDioramaMaterialCount;++m) {
-    SDL_GPUShader *fs=GpuShaderBlob_CreateFragment(r->device,&fragment[m],"action fractional material",
-        m==2||m==kGpuDioramaBankMaterial?6:m==1?4:3,m?2:1);
+    SDL_GPUShader *fs =
+        GpuShaderBlob_CreateFragment(r->device, &fragment[m], "action fractional material",
+                                     m == 2 || m == kGpuDioramaBankMaterial ? 6
+                                     : m == 1                               ? 4
+                                                                            : 3,
+                                     m ? 2 : 1);
     ok=fs!=NULL;
     for(unsigned k=0;ok&&k<(m==kGpuDioramaBankMaterial?2u:kAlphaPipelineCount);++k) {
       r->alpha_pipelines[m][k]=Pipeline(r,vs,fs,k);
@@ -124,14 +135,17 @@ static bool PrepareAlpha(ArGpuDioramaDepthPass *p,unsigned width,unsigned height
     if(!order)return false;
     if(a->opaque_order)SDL_ReleaseGPUTexture(p->device,a->opaque_order);
     a->opaque_order=order;
-    a->width=width;a->height=height;
+    a->width = width;
+    a->height = height;
   }
   if(indices>a->capacity) {
     unsigned capacity=256;
     while(capacity<indices)capacity*=2;
     if(capacity>kDioramaDepthHybridMaximumIndices)capacity=kDioramaDepthHybridMaximumIndices;
-    const SDL_GPUBufferCreateInfo buffer={.usage=SDL_GPU_BUFFERUSAGE_VERTEX,.size=capacity*sizeof(AlphaVertex)};
-    const SDL_GPUTransferBufferCreateInfo transfer={.usage=SDL_GPU_TRANSFERBUFFERUSAGE_UPLOAD,.size=buffer.size};
+    const SDL_GPUBufferCreateInfo buffer = {.usage = SDL_GPU_BUFFERUSAGE_VERTEX,
+                                            .size = capacity * sizeof(AlphaVertex)};
+    const SDL_GPUTransferBufferCreateInfo transfer = {.usage = SDL_GPU_TRANSFERBUFFERUSAGE_UPLOAD,
+                                                      .size = buffer.size};
     SDL_GPUBuffer *v=SDL_CreateGPUBuffer(p->device,&buffer);
     SDL_GPUTransferBuffer *t=SDL_CreateGPUTransferBuffer(p->device,&transfer);
     if(!v||!t) {
@@ -141,7 +155,9 @@ static bool PrepareAlpha(ArGpuDioramaDepthPass *p,unsigned width,unsigned height
     }
     if(a->vertices)SDL_ReleaseGPUBuffer(p->device,a->vertices);
     if(a->upload)SDL_ReleaseGPUTransferBuffer(p->device,a->upload);
-    a->vertices=v;a->upload=t;a->capacity=capacity;
+    a->vertices = v;
+    a->upload = t;
+    a->capacity = capacity;
   }
   return true;
 }
@@ -154,7 +170,9 @@ bool ArGpuDioramaDepthPass_PrepareHybrid(ArGpuDioramaDepthPass *p,unsigned width
 
 static bool Finite(const void *data,size_t size) {
   for(size_t i=0;i<size;i+=sizeof(float)) {
-    float f;memcpy(&f,(const char *)data+i,sizeof(f));if(!isfinite(f))return false;
+    float f;
+    memcpy(&f, (const char *)data + i, sizeof(f));
+    if (!isfinite(f)) return false;
   }
   return true;
 }
@@ -184,42 +202,54 @@ static HybridBand ResolveBand(const DioramaDepthDraw *draws,unsigned first,unsig
   return band;
 }
 
-static bool Validate(ArGpuDioramaDepthPass *p,SDL_GPUTexture *target,unsigned width,unsigned height,
-    const DioramaDepthDraw *draws,SDL_GPUTexture *const *sources,const ArGpuDioramaDepthMaterial *materials,
-    unsigned count,unsigned *nv,unsigned *ni) {
+static bool Validate(ArGpuDioramaDepthPass *p, SDL_GPUTexture *target, unsigned width,
+                     unsigned height, const DioramaDepthDraw *draws, SDL_GPUTexture *const *sources,
+                     const ArGpuDioramaDepthMaterial *materials, unsigned count, unsigned *nv,
+                     unsigned *ni) {
   *nv=*ni=0;
   if(!p||!p->device||!target||target==p->depth||!width||!height||width>16384||height>16384||
       count>kDioramaDepthHybridMaximumDraws||(count&&(!draws||!sources)))return false;
   for(unsigned i=0;i<count;++i) {
     const DioramaDepthDraw *d=&draws[i];
-    if(!d->vertices||!d->indices||!d->vertex_count||!d->index_count||d->index_count%3||
-        d->vertex_count>kDioramaDepthMaximumVertices||d->index_count>kDioramaDepthMaximumIndices||
-        d->vertex_count>kDioramaDepthHybridMaximumVertices-*nv||
-        d->index_count>kDioramaDepthHybridMaximumIndices-*ni||
-        (unsigned)d->depth_mode>=kDioramaDepth_Count||
-        (d->blend!=kArRenderBlendMode_Opaque&&d->blend!=kArRenderBlendMode_Alpha&&d->blend!=kArRenderBlendMode_Add)||
-        (d->depth_mode==kDioramaDepth_Write&&d->blend==kArRenderBlendMode_Add)||
-        (d->textured&&!sources[i])||sources[i]==target||(sources[i]&&sources[i]==p->depth)||
-        (d->clip_enabled&&(d->clip.x<0||d->clip.y<0||d->clip.w<=0||d->clip.h<=0||
-          (int64_t)d->clip.x+d->clip.w>width||(int64_t)d->clip.y+d->clip.h>height)))return false;
+    if (!d->vertices || !d->indices || !d->vertex_count || !d->index_count || d->index_count % 3 ||
+        d->vertex_count > kDioramaDepthMaximumVertices ||
+        d->index_count > kDioramaDepthMaximumIndices ||
+        d->vertex_count > kDioramaDepthHybridMaximumVertices - *nv ||
+        d->index_count > kDioramaDepthHybridMaximumIndices - *ni ||
+        (unsigned)d->depth_mode >= kDioramaDepth_Count ||
+        (d->blend != kArRenderBlendMode_Opaque && d->blend != kArRenderBlendMode_Alpha &&
+         d->blend != kArRenderBlendMode_Add) ||
+        (d->depth_mode == kDioramaDepth_Write && d->blend == kArRenderBlendMode_Add) ||
+        (d->textured && !sources[i]) || sources[i] == target ||
+        (sources[i] && sources[i] == p->depth) ||
+        (d->clip_enabled &&
+         (d->clip.x < 0 || d->clip.y < 0 || d->clip.w <= 0 || d->clip.h <= 0 ||
+          (int64_t)d->clip.x + d->clip.w > width || (int64_t)d->clip.y + d->clip.h > height)))
+      return false;
     const bool material=materials&&materials[i].scenery;
     if(material) {
       const ArGpuDioramaDepthMaterial *m=&materials[i];
-      if(!d->textured||m->scenery->mode>2||(!m->actor&&ArRenderTexture_IsValid(m->scenery->attributes))||
-          (!m->actor&&m->scenery->mode==2&&(m->scenery->priority.width<=0||m->scenery->priority.height<=0))||
-          m->illumination==target||m->attributes==target||m->enemy_illumination==target||
-          (m->illumination&&m->illumination==p->depth)||(m->attributes&&m->attributes==p->depth)||
-          (m->enemy_illumination&&m->enemy_illumination==p->depth))return false;
+      if (!d->textured || m->scenery->mode > 2 ||
+          (!m->actor && ArRenderTexture_IsValid(m->scenery->attributes)) ||
+          (!m->actor && m->scenery->mode == 2 &&
+           (m->scenery->priority.width <= 0 || m->scenery->priority.height <= 0)) ||
+          m->illumination == target || m->attributes == target || m->enemy_illumination == target ||
+          (m->illumination && m->illumination == p->depth) ||
+          (m->attributes && m->attributes == p->depth) ||
+          (m->enemy_illumination && m->enemy_illumination == p->depth))
+        return false;
       if ((m->additional[0] || m->additional[1]) &&
           (!m->additional[0] || !m->additional[1] || m->actor || !d->nearest ||
            d->depth_mode!=kDioramaDepth_Write || DioramaHeat_Active(&m->scenery->heat) ||
            m->scenery->heat_owned.mode>0 || m->additional[0]==target || m->additional[1]==target ||
            m->additional[0]==p->depth || m->additional[1]==p->depth))return false;
       if(m->actor) {
-        DioramaActorUniforms u;DioramaActorUniforms_Init(&u,m->scenery,width,height);
+        DioramaActorUniforms u;
+        DioramaActorUniforms_Init(&u, m->scenery, width, height);
         if(!Finite(&u,sizeof(u)))return false;
       } else {
-        DioramaSceneryUniforms u;DioramaSceneryUniforms_Init(&u,m->scenery,width,height);
+        DioramaSceneryUniforms u;
+        DioramaSceneryUniforms_Init(&u, m->scenery, width, height);
         if(m->attributes||m->enemy_illumination||!Finite(&u,sizeof(u)))return false;
       }
     } else if(materials&&(materials[i].illumination||materials[i].attributes||
@@ -235,9 +265,10 @@ static bool Validate(ArGpuDioramaDepthPass *p,SDL_GPUTexture *target,unsigned wi
   return true;
 }
 
-static void DrawRange(ArGpuDioramaDepthPass *p,SDL_GPUCommandBuffer *cmd,SDL_GPURenderPass *pass,
-    const DioramaDepthDraw *draws,SDL_GPUTexture *const *sources,const ArGpuDioramaDepthMaterial *materials,
-    unsigned offset,unsigned first,unsigned last,unsigned mode) {
+static void DrawRange(ArGpuDioramaDepthPass *p, SDL_GPUCommandBuffer *cmd, SDL_GPURenderPass *pass,
+                      const DioramaDepthDraw *draws, SDL_GPUTexture *const *sources,
+                      const ArGpuDioramaDepthMaterial *materials, unsigned offset, unsigned first,
+                      unsigned last, unsigned mode) {
   ArGpuDioramaDepthAlpha *a=p->alpha;
   const SDL_GPUBufferBinding vertices={.buffer=a->vertices};
   SDL_BindGPUVertexBuffers(pass,0,&vertices,1);
@@ -264,31 +295,47 @@ static void DrawRange(ArGpuDioramaDepthPass *p,SDL_GPUCommandBuffer *cmd,SDL_GPU
       SDL_BindGPUGraphicsPipeline(pass,selected);
       bound_pipeline=selected;
     }
-    SDL_GPUTextureSamplerBinding samples[6]={{d->textured?sources[i]:p->resources->white,d->nearest?p->resources->nearest_sampler:p->resources->sampler}};
+    SDL_GPUTextureSamplerBinding samples[6] = {
+        {d->textured ? sources[i] : p->resources->white,
+         d->nearest ? p->resources->nearest_sampler : p->resources->sampler}};
     const unsigned n=material==2?4:material!=0?2:1;
     if(material==2) {
-      DioramaActorUniforms u;DioramaActorUniforms_Init(&u,materials[i].scenery,a->width,a->height);
+      DioramaActorUniforms u;
+      DioramaActorUniforms_Init(&u, materials[i].scenery, a->width, a->height);
       if(pipeline_changed || memcmp(&u,&bound_actor,sizeof(u))) {
         SDL_PushGPUFragmentUniformData(cmd,0,&u,sizeof(u));
         bound_actor=u;
       }
-      samples[1]=(SDL_GPUTextureSamplerBinding){materials[i].attributes?materials[i].attributes:p->resources->neutral_attributes,p->resources->sampler};
-      samples[2]=(SDL_GPUTextureSamplerBinding){materials[i].illumination?materials[i].illumination:p->resources->black,p->resources->sampler};
-      samples[3]=(SDL_GPUTextureSamplerBinding){materials[i].enemy_illumination?materials[i].enemy_illumination:p->resources->black,p->resources->sampler};
+      samples[1] = (SDL_GPUTextureSamplerBinding){
+          materials[i].attributes ? materials[i].attributes : p->resources->neutral_attributes,
+          p->resources->sampler};
+      samples[2] = (SDL_GPUTextureSamplerBinding){
+          materials[i].illumination ? materials[i].illumination : p->resources->black,
+          p->resources->sampler};
+      samples[3] = (SDL_GPUTextureSamplerBinding){
+          materials[i].enemy_illumination ? materials[i].enemy_illumination : p->resources->black,
+          p->resources->sampler};
     } else if(material!=0) {
-      DioramaSceneryUniforms u;DioramaSceneryUniforms_Init(&u,materials[i].scenery,a->width,a->height);
+      DioramaSceneryUniforms u;
+      DioramaSceneryUniforms_Init(&u, materials[i].scenery, a->width, a->height);
       if(pipeline_changed || memcmp(&u,&bound_scenery,sizeof(u))) {
         SDL_PushGPUFragmentUniformData(cmd,0,&u,sizeof(u));
         bound_scenery=u;
       }
-      samples[1]=(SDL_GPUTextureSamplerBinding){materials[i].illumination?materials[i].illumination:p->resources->black,p->resources->sampler};
+      samples[1] = (SDL_GPUTextureSamplerBinding){
+          materials[i].illumination ? materials[i].illumination : p->resources->black,
+          p->resources->sampler};
     }
-    samples[n]=(SDL_GPUTextureSamplerBinding){mode?p->depth:p->resources->black,p->resources->nearest_sampler};
-    samples[n+1]=(SDL_GPUTextureSamplerBinding){mode?a->opaque_order:p->resources->black,p->resources->nearest_sampler};
+    samples[n] = (SDL_GPUTextureSamplerBinding){mode ? p->depth : p->resources->black,
+                                                p->resources->nearest_sampler};
+    samples[n + 1] = (SDL_GPUTextureSamplerBinding){mode ? a->opaque_order : p->resources->black,
+                                                    p->resources->nearest_sampler};
     unsigned sample_count=n+2;
     if(material==kGpuDioramaBankMaterial) {
-      samples[sample_count++]=(SDL_GPUTextureSamplerBinding){materials[i].additional[0],p->resources->nearest_sampler};
-      samples[sample_count++]=(SDL_GPUTextureSamplerBinding){materials[i].additional[1],p->resources->nearest_sampler};
+      samples[sample_count++] =
+          (SDL_GPUTextureSamplerBinding){materials[i].additional[0], p->resources->nearest_sampler};
+      samples[sample_count++] =
+          (SDL_GPUTextureSamplerBinding){materials[i].additional[1], p->resources->nearest_sampler};
     }
     bool samples_changed=pipeline_changed;
     for(unsigned j=0;!samples_changed && j<sample_count;++j)
@@ -314,15 +361,23 @@ static void DrawRange(ArGpuDioramaDepthPass *p,SDL_GPUCommandBuffer *cmd,SDL_GPU
   }
 }
 
-static bool EncodeBand(ArGpuDioramaDepthPass *p,SDL_GPUCommandBuffer *cmd,SDL_GPUTexture *target,
-    const DioramaDepthDraw *draws,SDL_GPUTexture *const *sources,const ArGpuDioramaDepthMaterial *materials,
-    unsigned offset,unsigned first,unsigned last) {
+static bool EncodeBand(ArGpuDioramaDepthPass *p, SDL_GPUCommandBuffer *cmd, SDL_GPUTexture *target,
+                       const DioramaDepthDraw *draws, SDL_GPUTexture *const *sources,
+                       const ArGpuDioramaDepthMaterial *materials, unsigned offset, unsigned first,
+                       unsigned last) {
   ArGpuDioramaDepthAlpha *a=p->alpha;
-  const SDL_GPUColorTargetInfo color={.texture=target,.load_op=SDL_GPU_LOADOP_LOAD,.store_op=SDL_GPU_STOREOP_STORE};
-  const SDL_GPUDepthStencilTargetInfo opaque={.texture=p->depth,.load_op=SDL_GPU_LOADOP_LOAD,
-    .store_op=SDL_GPU_STOREOP_STORE,.stencil_load_op=SDL_GPU_LOADOP_DONT_CARE,.stencil_store_op=SDL_GPU_STOREOP_DONT_CARE};
-  const SDL_GPUColorTargetInfo opaque_colors[]={color,
-    {.texture=a->opaque_order,.load_op=SDL_GPU_LOADOP_CLEAR,.store_op=SDL_GPU_STOREOP_STORE,.clear_color={-1,0,0,0}}};
+  const SDL_GPUColorTargetInfo color = {
+      .texture = target, .load_op = SDL_GPU_LOADOP_LOAD, .store_op = SDL_GPU_STOREOP_STORE};
+  const SDL_GPUDepthStencilTargetInfo opaque = {.texture = p->depth,
+                                                .load_op = SDL_GPU_LOADOP_LOAD,
+                                                .store_op = SDL_GPU_STOREOP_STORE,
+                                                .stencil_load_op = SDL_GPU_LOADOP_DONT_CARE,
+                                                .stencil_store_op = SDL_GPU_STOREOP_DONT_CARE};
+  const SDL_GPUColorTargetInfo opaque_colors[] = {color,
+                                                  {.texture = a->opaque_order,
+                                                   .load_op = SDL_GPU_LOADOP_CLEAR,
+                                                   .store_op = SDL_GPU_STOREOP_STORE,
+                                                   .clear_color = {-1, 0, 0, 0}}};
   SDL_GPURenderPass *pass=SDL_BeginGPURenderPass(cmd,opaque_colors,2,&opaque);
   if(!pass)return false;
   DrawRange(p,cmd,pass,draws,sources,materials,offset,first,last,0);
@@ -336,7 +391,8 @@ static bool EncodeBand(ArGpuDioramaDepthPass *p,SDL_GPUCommandBuffer *cmd,SDL_GP
   pass=SDL_BeginGPURenderPass(cmd,&color,1,NULL);
   if(!pass)return false;
   DrawRange(p,cmd,pass,draws,sources,materials,offset,fractional,last,1);
-  SDL_EndGPURenderPass(pass);return true;
+  SDL_EndGPURenderPass(pass);
+  return true;
 }
 
 /* Native draws and fully cutout world bands have no fractional resolve.
@@ -350,11 +406,15 @@ static bool EncodeIndexedBand(ArGpuDioramaDepthPass *p,SDL_GPUCommandBuffer *cmd
     while(last<end&&last-first<kDioramaDepthMaximumDraws&&
         draws[last].vertex_count<=kDioramaDepthMaximumVertices-vertices&&
         draws[last].index_count<=kDioramaDepthMaximumIndices-indices) {
-      vertices+=draws[last].vertex_count;indices+=draws[last].index_count;
+      vertices += draws[last].vertex_count;
+      indices += draws[last].index_count;
       ++last;
     }
-    if(!ArGpuDioramaDepthPass_EncodeMaterials(p,cmd,target,width,height,draws+first,sources+first,
-        materials?materials+first:NULL,last-first,SDL_GPU_LOADOP_LOAD,(ArRenderColorF){0},false))return false;
+    if (!ArGpuDioramaDepthPass_EncodeMaterials(p, cmd, target, width, height, draws + first,
+                                               sources + first,
+                                               materials ? materials + first : NULL, last - first,
+                                               SDL_GPU_LOADOP_LOAD, (ArRenderColorF){0}, false))
+      return false;
     first=last;
   }
   return true;
@@ -365,10 +425,12 @@ bool ArGpuDioramaDepthPass_EncodeHybridMaterials(ArGpuDioramaDepthPass *p,SDL_GP
     SDL_GPUTexture *const *sources,const ArGpuDioramaDepthMaterial *materials,unsigned count,
     SDL_GPULoadOp color_load,ArRenderColorF clear_color,bool clear_depth) {
   unsigned nv,ni;
-  if(!cmd||!Validate(p,target,width,height,draws,sources,materials,count,&nv,&ni)||
-      (color_load!=SDL_GPU_LOADOP_CLEAR&&color_load!=SDL_GPU_LOADOP_LOAD)||!Finite(&clear_color,sizeof(clear_color))||
-      (!clear_depth&&(!p->depth_initialized||p->width!=width||p->height!=height))||
-      !ArGpuDioramaDepthPass_Prepare(p,width,height,0,0))return false;
+  if (!cmd || !Validate(p, target, width, height, draws, sources, materials, count, &nv, &ni) ||
+      (color_load != SDL_GPU_LOADOP_CLEAR && color_load != SDL_GPU_LOADOP_LOAD) ||
+      !Finite(&clear_color, sizeof(clear_color)) ||
+      (!clear_depth && (!p->depth_initialized || p->width != width || p->height != height)) ||
+      !ArGpuDioramaDepthPass_Prepare(p, width, height, 0, 0))
+    return false;
   unsigned retained_indices=0;
   for(unsigned first=0;first<count;) {
     const HybridBand band=ResolveBand(draws,first,count);
@@ -401,8 +463,10 @@ bool ArGpuDioramaDepthPass_EncodeHybridMaterials(ArGpuDioramaDepthPass *p,SDL_GP
     SDL_GPUCopyPass *copy=SDL_BeginGPUCopyPass(cmd);
     if(!copy)return false;
     const SDL_GPUTransferBufferLocation source={.transfer_buffer=a->upload};
-    const SDL_GPUBufferRegion destination={.buffer=a->vertices,.size=retained_indices*sizeof(AlphaVertex)};
-    SDL_UploadToGPUBuffer(copy,&source,&destination,true);SDL_EndGPUCopyPass(copy);
+    const SDL_GPUBufferRegion destination = {.buffer = a->vertices,
+                                             .size = retained_indices * sizeof(AlphaVertex)};
+    SDL_UploadToGPUBuffer(copy, &source, &destination, true);
+    SDL_EndGPUCopyPass(copy);
   }
   /* Prepare/Validate above already guarantees initialized matching depth for
    * a LOAD/no-clear call. With no draws this pass would only load/store the
@@ -417,7 +481,9 @@ bool ArGpuDioramaDepthPass_EncodeHybridMaterials(ArGpuDioramaDepthPass *p,SDL_GP
       if(!EncodeBand(p,cmd,target,draws,sources,materials,world_offset,first,band.end))return false;
       world_offset+=band.indices;
     } else {
-      if(!EncodeIndexedBand(p,cmd,target,width,height,draws,sources,materials,first,band.end))return false;
+      if (!EncodeIndexedBand(p, cmd, target, width, height, draws, sources, materials, first,
+                             band.end))
+        return false;
     }
     first=band.end;
   }

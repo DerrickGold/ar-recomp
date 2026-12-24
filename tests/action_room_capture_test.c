@@ -32,7 +32,8 @@ static void RecordedCameraAtRoomEdge(EditorRoomScene *scene) {
       120,64,&view,kDioramaSky_Only,&replay));
   assert(replay.x==recorded.camera_x && replay.y==recorded.camera_y);
   assert(replay.minimum_x==recorded.camera_x && replay.maximum_y==recorded.camera_y);
-  assert(replay.travel.minimum==ordinary.travel.minimum && replay.travel.maximum==ordinary.travel.maximum);
+  assert(replay.travel.minimum == ordinary.travel.minimum &&
+         replay.travel.maximum == ordinary.travel.maximum);
   EditorRoomScene_SetNativeCapture(scene,NULL);
 }
 
@@ -96,10 +97,12 @@ bool TestRoomCapture_Render(SrSceneRenderer *renderer, const SrSceneFrame *frame
     assert(out->background_guards_ready == expected.background_guards_ready);
     for (unsigned i = 0; i < input.background_guard_count; ++i) {
       if (input.background_guards[i].pixels)
-        assert(!memcmp(guard_expected[i][0], input.background_guards[i].pixels, sizeof(guard_expected[i][0])));
+        assert(!memcmp(guard_expected[i][0], input.background_guards[i].pixels,
+                       sizeof(guard_expected[i][0])));
       const SrPpuBackgroundGuardBands *bands = input.background_guard_bands[i];
       if (bands) for (unsigned band = 0; band < 3; ++band)
-        assert(!memcmp(guard_expected[i][band + 1], bands->bands[band].pixels, sizeof(guard_expected[i][0])));
+          assert(!memcmp(guard_expected[i][band + 1], bands->bands[band].pixels,
+                         sizeof(guard_expected[i][0])));
     }
     assert(out->width == expected.width && out->height == expected.height &&
            out->pitch_pixels == expected.pitch_pixels && out->view_width == expected.view_width);
@@ -148,13 +151,19 @@ bool TestRoomCapture_Render(SrSceneRenderer *renderer, const SrSceneFrame *frame
 }
 
 static char *Read(const char *path, size_t *size) {
-  FILE *file = fopen(path, "rb"); assert(file);
+  FILE *file = fopen(path, "rb");
+  assert(file);
   assert(!fseek(file, 0, SEEK_END));
-  const long length = ftell(file); assert(length >= 0 && length < 16 * 1024 * 1024);
+  const long length = ftell(file);
+  assert(length >= 0 && length < 16 * 1024 * 1024);
   rewind(file);
-  char *data = malloc((size_t)length + 1); assert(data);
+  char *data = malloc((size_t)length + 1);
+  assert(data);
   assert(fread(data, 1, (size_t)length, file) == (size_t)length);
-  fclose(file); data[length] = 0; *size = (size_t)length; return data;
+  fclose(file);
+  data[length] = 0;
+  *size = (size_t)length;
+  return data;
 }
 
 static void FlatCapture(EditorRoomScene *scene, const ActionSceneSnapshot *assets,
@@ -166,9 +175,12 @@ static void FlatCapture(EditorRoomScene *scene, const ActionSceneSnapshot *asset
   const SrSceneSurfaces *surface = EditorRoomScene_Surfaces(scene);
   assert(surface->width == 256 + 2 * extra && surface->height == 224);
   assert(!surface->background_view && !surface->native_pages[0] && !surface->native_pages[1]);
-  assert(!EditorRoomScene_Effects(scene)->authored_count && !EditorRoomScene_Effects(scene)->effect_count);
+  assert(!EditorRoomScene_Effects(scene)->authored_count &&
+         !EditorRoomScene_Effects(scene)->effect_count);
   ActionRoomSceneFrameRequest request = assets->frame;
-  request.camera_x = camera.x; request.camera_y = camera.y; request.game_frame = clock;
+  request.camera_x = camera.x;
+  request.camera_y = camera.y;
+  request.game_frame = clock;
   ActionRoomSceneFrameState state;
   static uint32_t original[kActionRoomSceneFramePixels];
   assert(ActionRoomScene_BuildFrameState(&assets->scene, &request, &state));
@@ -178,7 +190,8 @@ static void FlatCapture(EditorRoomScene *scene, const ActionSceneSnapshot *asset
   for (unsigned bg = 0; bg < 2; ++bg)
     if ((assets->scene.bg[bg].pages_wide > 4 && state.layer_camera_x[bg] + 256 > 1024) ||
         (assets->scene.bg[bg].pages_high > 4 && state.layer_camera_y[bg] + 225 > 1024)) return;
-  assert(ActionRoomScene_RenderNativeFrame(&assets->scene, &state, original, kActionRoomSceneFramePixels));
+  assert(ActionRoomScene_RenderNativeFrame(&assets->scene, &state, original,
+                                           kActionRoomSceneFramePixels));
   /* An independent native-frame compositor verifies priority, palette and
    * color math in the original 256px area. The interposed PPU oracle above
    * also verifies every widescreen pixel against its reference rasterizer. */
@@ -214,7 +227,9 @@ static void VoxelCutoutModes(EditorRoomScene *scene) {
 static void VoxelMarshModes(EditorRoomScene *room,const ActionRoomScene *source) {
   assert(EditorRoomScene_Configure(room,""));
   const Action3DMode modes[]={kAction3D_Voxel,kAction3D_Diorama,kAction3D_Off,kAction3D_Voxel};
-  int tx=-1,ty=-1,px=0,py=0;unsigned high=0;uint32_t first=0;
+  int tx = -1, ty = -1, px = 0, py = 0;
+  unsigned high = 0;
+  uint32_t first = 0;
   for(unsigned i=0;i<4;++i) {
     EditorRoomScene_Set3DMode(room,modes[i]);
     assert(EditorRoomScene_Render(room,448,224,1200,72,32,NULL));
@@ -227,8 +242,10 @@ static void VoxelMarshModes(EditorRoomScene *room,const ActionRoomScene *source)
         for(int yy=0;yy<8 && tx<0;++yy)for(int xx=0;xx<8 && tx<0;++xx)
           if(rows[yy]&(0x80u>>xx)) {tx=x;ty=y;px=xx;py=yy;}
       }
-      assert(tx>=0);uint16_t word;
-      assert(ActionRoomScene_LookupTile(source,1,tx,ty,&word,NULL));high=!!(word&0x2000);
+      assert(tx >= 0);
+      uint16_t word;
+      assert(ActionRoomScene_LookupTile(source, 1, tx, ty, &word, NULL));
+      high = !!(word & 0x2000);
     }
     const ActionEnvironmentScene *environment=EditorRoomScene_Environment(room);
     ActionEnvironmentTileEdit edit;
@@ -246,8 +263,11 @@ static void VoxelMarshModes(EditorRoomScene *room,const ActionRoomScene *source)
 }
 static void VoxelPolicyModes(EditorRoomScene *room,unsigned group,unsigned map) {
   const bool temple=group==1 && map==3, tower=group==1 && map==4,jungle=group==5 && map<=3;
-  char text[256];snprintf(text,sizeof(text),
-      "[layers:%02x:%02x]\nbg1 = alpha:0\nbg2 = alpha:255 z:0.1 stack:0.2 copies:3\nbg2hi = alpha:255\nbackdrop = source:captured\n",group,map);
+  char text[256];
+  snprintf(text, sizeof(text),
+           "[layers:%02x:%02x]\nbg1 = alpha:0\nbg2 = alpha:255 z:0.1 stack:0.2 copies:3\nbg2hi = "
+           "alpha:255\nbackdrop = source:captured\n",
+           group, map);
   assert(EditorRoomScene_Configure(room,text));
   const Action3DMode modes[]={kAction3D_Voxel,kAction3D_Diorama,kAction3D_Off,kAction3D_Voxel};
   uint32_t first=0;
@@ -256,20 +276,30 @@ static void VoxelPolicyModes(EditorRoomScene *room,unsigned group,unsigned map) 
     assert(EditorRoomScene_Render(room,0,0,1200,72,32,NULL));
     const DioramaScene *scene=EditorRoomScene_Scene(room);
     DioramaResolvedLayer layers[kDioramaPlane_Count];
-    const int count=Diorama_ResolveSceneLayers(scene,layers);assert(count>0 && count<=kDioramaPlane_Count);
+    const int count = Diorama_ResolveSceneLayers(scene, layers);
+    assert(count > 0 && count <= kDioramaPlane_Count);
     unsigned found=0;
     for(int j=0;j<count;++j) {
       const DioramaResolvedLayer *layer=&layers[j];
-      if(layer->plane==SR_PPU_OVERLAY_BG1) { assert(layer->alpha==(modes[i]==kAction3D_Voxel?255:0));found|=1; }
-      if(temple && (layer->plane==SR_PPU_OVERLAY_BG2 || layer->plane==kDioramaPlane_Bg2Hi))
-        { assert(layer->alpha==(modes[i]==kAction3D_Voxel?0:255));found|=layer->plane==SR_PPU_OVERLAY_BG2?2:4; }
+      if (layer->plane == SR_PPU_OVERLAY_BG1) {
+        assert(layer->alpha == (modes[i] == kAction3D_Voxel ? 255 : 0));
+        found |= 1;
+      }
+      if (temple && (layer->plane == SR_PPU_OVERLAY_BG2 || layer->plane == kDioramaPlane_Bg2Hi)) {
+        assert(layer->alpha == (modes[i] == kAction3D_Voxel ? 0 : 255));
+        found |= layer->plane == SR_PPU_OVERLAY_BG2 ? 2 : 4;
+      }
       if(temple && layer->plane==kDioramaPlane_Backdrop) {
-        assert(layer->source==(modes[i]==kAction3D_Voxel?DioramaLayerOrder_ActionBgSource(1,4,2):kDioramaLayerSource_Captured));found|=8;
+        assert(layer->source == (modes[i] == kAction3D_Voxel
+                                     ? DioramaLayerOrder_ActionBgSource(1, 4, 2)
+                                     : kDioramaLayerSource_Captured));
+        found |= 8;
       }
     }
     if(jungle)for(int j=0;j<count;++j)if(layers[j].plane==SR_PPU_OVERLAY_BG2) {
       assert(layers[j].z==(modes[i]==kAction3D_Voxel?.5f:.1f));
-      assert(layers[j].stack_copies==(modes[i]==kAction3D_Voxel?1:3));found|=2;
+      assert(layers[j].stack_copies == (modes[i] == kAction3D_Voxel ? 1 : 3));
+      found |= 2;
     }
     assert(found==(temple?15:jungle?3:1));
     if(modes[i]!=kAction3D_Off) {
@@ -278,17 +308,22 @@ static void VoxelPolicyModes(EditorRoomScene *room,unsigned group,unsigned map) 
       const DioramaView view={.viewport={0,0,960,600},.visible_width=400,
         .distance_scale=1,.camera={.tilt_x=.15f,.tilt_y=-.4f}};
       for(int dynamic=0;dynamic<=1;++dynamic) {
-        DioramaView framing_view=view;framing_view.camera_framing_weight=(float)dynamic;
+        DioramaView framing_view = view;
+        framing_view.camera_framing_weight = (float)dynamic;
         DioramaCapture capture=*EditorRoomScene_Capture(room);
         ArRenderRectF biased,native,horizontal;
-        capture.framing_x=-34;capture.framing_y=-32;
-        assert(Diorama_ResolveCaptureFootprint(&capture,&framing_view,scene,kDioramaPlane_Obj2,&biased));
+        capture.framing_x = -34;
+        capture.framing_y = -32;
+        assert(Diorama_ResolveCaptureFootprint(&capture, &framing_view, scene, kDioramaPlane_Obj2,
+                                               &biased));
         capture.framing_y=0;
-        assert(Diorama_ResolveCaptureFootprint(&capture,&framing_view,scene,kDioramaPlane_Obj2,&native));
+        assert(Diorama_ResolveCaptureFootprint(&capture, &framing_view, scene, kDioramaPlane_Obj2,
+                                               &native));
         const bool neutral=tower && modes[i]==kAction3D_Voxel;
         assert((fabsf(biased.y-native.y)<.001f)==neutral);
         capture.framing_x=0;
-        assert(Diorama_ResolveCaptureFootprint(&capture,&framing_view,scene,kDioramaPlane_Obj2,&horizontal));
+        assert(Diorama_ResolveCaptureFootprint(&capture, &framing_view, scene, kDioramaPlane_Obj2,
+                                               &horizontal));
         /* Dynamic edge stops can legitimately cancel horizontal framing. */
         if(!dynamic)assert(fabsf(horizontal.x-native.x)>1);
       }
@@ -308,7 +343,8 @@ static void TrunkGuardModes(EditorRoomScene *scene) {
     if (guard) {
       assert(guard->pitch_pixels == 640 && guard->pixel_count == 640 * 128);
       assert(guard->layout.strips[0].world_y + 64 == guard->layout.primary_y);
-      assert(guard->layout.strips[1].world_y == guard->layout.primary_y + guard->layout.primary_height);
+      assert(guard->layout.strips[1].world_y ==
+             guard->layout.primary_y + guard->layout.primary_height);
       const uint64_t generation = guard->capture_generation;
       const unsigned rasters = EditorRoomScene_RasterCount(scene);
       assert(EditorRoomScene_Render(scene, x, y, 16, 120, 64, NULL));
@@ -341,9 +377,10 @@ static void VoxelTerrainSourceScroll(EditorRoomScene *scene, const char *ini) {
   assert(EditorRoomScene_CaptureVoxelTerrain(scene, region, second, native_low));
   assert(!memcmp(before, after, sizeof(before)));
 
-  assert(EditorRoomScene_Configure(scene,
-      "[layers:02:01]\n"
-      "bg1-pixels = cell:80,16 black:FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF\n"));
+  assert(EditorRoomScene_Configure(
+      scene, "[layers:02:01]\n"
+             "bg1-pixels = cell:80,16 "
+             "black:FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF\n"));
   assert(!EditorRoomScene_VoxelTerrainSource(scene, &edited));
   assert(EditorRoomScene_Render(scene, 1510, 268, 0, 120, 64, NULL));
   assert(EditorRoomScene_VoxelTerrainSource(scene, &edited));
@@ -354,28 +391,37 @@ static void VoxelTerrainSourceScroll(EditorRoomScene *scene, const char *ini) {
 
 int main(int argc, char **argv) {
   if (argc < 3) {
-    fprintf(stderr, "usage: %s diorama-layers.ini room.arscene ...\n", argv[0]); return 2;
+    fprintf(stderr, "usage: %s diorama-layers.ini room.arscene ...\n", argv[0]);
+    return 2;
   }
   size_t size;
   char *ini = Read(argv[1], &size);
-  reference = sr_scene_renderer_create(); assert(reference);
-  packet = calloc(1, sizeof(*packet)); assert(packet);
-  ActionSceneSnapshot *assets = malloc(sizeof(*assets)); assert(assets);
+  reference = sr_scene_renderer_create();
+  assert(reference);
+  packet = calloc(1, sizeof(*packet));
+  assert(packet);
+  ActionSceneSnapshot *assets = malloc(sizeof(*assets));
+  assert(assets);
   for (int room = 2; room < argc; ++room) {
     current_room = argv[room];
     char *data = Read(current_room, &size);
-    assert(ActionSceneSnapshot_Decode((const uint8_t *)data, size, assets)); free(data);
-    EditorRoomScene *scene = EditorRoomScene_Create(assets); assert(scene);
-    const unsigned first_full = full_add_frames, first_owned = owned_frames, first_fallback = fallback_frames, first_frame=frames;
+    assert(ActionSceneSnapshot_Decode((const uint8_t *)data, size, assets));
+    free(data);
+    EditorRoomScene *scene = EditorRoomScene_Create(assets);
+    assert(scene);
+    const unsigned first_full = full_add_frames, first_owned = owned_frames,
+                   first_fallback = fallback_frames, first_frame = frames;
     if (getenv("AR_EDITOR_VOXEL_GUARD_ONLY")) {
       EditorVoxelGuardFixtures(scene, assets, ini);
-      if (assets->scene.group == 6 && (assets->scene.map == 6 || assets->scene.map == 7)) TrunkGuardModes(scene);
+      if (assets->scene.group == 6 && (assets->scene.map == 6 || assets->scene.map == 7))
+        TrunkGuardModes(scene);
       EditorRoomScene_Destroy(scene);
       continue;
     }
     for (current_config = 0; current_config < 2; ++current_config) {
       assert(EditorRoomScene_Configure(scene, current_config ? ini : ""));
-      const int width = (int)EditorRoomScene_Width(scene), height = (int)EditorRoomScene_Height(scene);
+      const int width = (int)EditorRoomScene_Width(scene),
+                height = (int)EditorRoomScene_Height(scene);
       /* Subtile phases, native/extended captures, both axes, edges and a wide
        * projected footprint including the BG aprons. Frame clocks also move
        * HDMA bands, animated tile pages and palettes. */
@@ -387,7 +433,8 @@ int main(int argc, char **argv) {
         const DioramaView view = {.distance_scale=1, .camera_framing_weight=1,
           .visible_width=256+2*v[3], .viewport={0,0,v[5],600}};
         EditorRoomCamera camera;
-        assert(EditorRoomScene_ResolveCamera(scene,v[0],v[1],v[2],v[3],v[4],&view,kDioramaSky_Only,&camera));
+        assert(EditorRoomScene_ResolveCamera(scene, v[0], v[1], v[2], v[3], v[4], &view,
+                                             kDioramaSky_Only, &camera));
         assert(EditorRoomScene_Render(scene,camera.x,camera.y,v[2],v[3],v[4],&camera));
         const uint32_t projected = EditorRoomScene_Hash(scene);
         FlatCapture(scene, assets, v[0], v[1], v[2], v[3]);
@@ -411,14 +458,20 @@ int main(int argc, char **argv) {
       VoxelPolicyModes(scene,4,assets->scene.map);
     if(assets->scene.group==5 && assets->scene.map>=1 && assets->scene.map<=3)
       VoxelPolicyModes(scene,5,assets->scene.map);
-    if(assets->scene.group==6 && (assets->scene.map==6 || assets->scene.map==7)) TrunkGuardModes(scene);
-    printf("%02x:%02x profile=%u captures=%u full-add=%u owned=%u fallback=%u\n", assets->scene.group,
-        assets->scene.map, assets->terrain_profile, frames-first_frame, full_add_frames-first_full,
-        owned_frames-first_owned, fallback_frames-first_fallback); fflush(stdout);
+    if (assets->scene.group == 6 && (assets->scene.map == 6 || assets->scene.map == 7))
+      TrunkGuardModes(scene);
+    printf("%02x:%02x profile=%u captures=%u full-add=%u owned=%u fallback=%u\n",
+           assets->scene.group, assets->scene.map, assets->terrain_profile, frames - first_frame,
+           full_add_frames - first_full, owned_frames - first_owned,
+           fallback_frames - first_fallback);
+    fflush(stdout);
     EditorRoomScene_Destroy(scene);
   }
   printf("PASS rooms=%d captures=%u scanouts=%u full-add=%u rows=%u owned=%u fallback=%u\n",
       argc-2, frames, frames*5, full_add_frames, full_add_rows, owned_frames, fallback_frames);
-  sr_scene_renderer_destroy(reference); free(packet); free(assets); free(ini);
+  sr_scene_renderer_destroy(reference);
+  free(packet);
+  free(assets);
+  free(ini);
   return 0;
 }

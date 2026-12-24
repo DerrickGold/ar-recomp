@@ -13,7 +13,9 @@ static bool JungleWaterWords(const ActionRoomScene *s,const DioramaRoomOverride 
   const DioramaTileStamp *stamp=layer?DioramaLayerOrder_StampAt(layer,x,y):NULL;
   if(stamp) {
     if(stamp->blank || stamp->bands!=0x55)return false;
-    memcpy(words,stamp->words,sizeof(stamp->words));*id=stamp->metatile;return true;
+    memcpy(words, stamp->words, sizeof(stamp->words));
+    *id = stamp->metatile;
+    return true;
   }
   for(unsigned q=0;q<4;++q)
     if(!ActionRoomScene_LookupTile(s,2,x*2+(q&1),y*2+(q>>1),&words[q],id))return false;
@@ -41,7 +43,8 @@ static bool JungleWaterMainSurface(const ActionRoomScene *s,const uint16_t words
     UINT64_C(0xf36d12a3ff6eb5c6),
     UINT64_C(0xfade4c91d2456075),
   };
-  CastleMaterial material; Material(s,1,words,0,&material);
+  CastleMaterial material;
+  Material(s, 1, words, 0, &material);
   const uint64_t key=MaterialKey(&material,0);
   for (unsigned i=0;i<sizeof(keys)/sizeof(*keys);++i) if (keys[i]==key) return true;
   return false;
@@ -55,18 +58,25 @@ static uint16_t JungleWaterMainColor(const ActionRoomScene *s,
   const unsigned width=ActionRoomScene_TileWidth(s,2), height=ActionRoomScene_TileHeight(s,2);
   bool checked[256]={false}; uint16_t colors[256]={0},checked_words[256][4];
   for (unsigned y=0;y<height;y+=2) for (unsigned x=0;x<width;x+=2) {
-    uint16_t words[4]; uint8_t id;
-    if (!JungleWaterWords(s,terrain,x/2,y/2,words,&id)) continue;
-    if (!checked[id] || memcmp(words,checked_words[id],sizeof(words))) {
-      checked[id]=true;colors[id]=0;memcpy(checked_words[id],words,sizeof(words));
-      bool valid=true;
-      CastleMaterial material; Material(s,1,words,0,&material);
-      if (MaterialKey(&material,0)!=UINT64_C(0x0646168c3c1771e5)) continue;
-      /* The fingerprint includes palette2, low priority and all256 index9
-       * pixels. Reject a remapped donor inside an animated character window. */
-      for (unsigned q=0;q<4;++q) valid &= SurfaceStaticWord(s,words[q]);
-      if (valid) colors[id]=(uint16_t)(0x8000 | palette[((words[0]>>10)&7)*16+material.pixels[0][0]]);
-    }
+      uint16_t words[4];
+      uint8_t id;
+      if (!JungleWaterWords(s, terrain, x / 2, y / 2, words, &id)) continue;
+      if (!checked[id] || memcmp(words, checked_words[id], sizeof(words))) {
+        checked[id] = true;
+        colors[id] = 0;
+        memcpy(checked_words[id], words, sizeof(words));
+        bool valid = true;
+        CastleMaterial material;
+        Material(s, 1, words, 0, &material);
+        if (MaterialKey(&material, 0) != UINT64_C(0x0646168c3c1771e5)) continue;
+        /* The fingerprint includes palette2, low priority and all256 index9
+         * pixels. Reject a remapped donor inside an animated character window. */
+        for (unsigned q = 0; q < 4; ++q)
+          valid &= SurfaceStaticWord(s, words[q]);
+        if (valid)
+          colors[id] =
+              (uint16_t)(0x8000 | palette[((words[0] >> 10) & 7) * 16 + material.pixels[0][0]]);
+      }
     if (!colors[id]) continue;
     const DioramaPixelEdit *edit=terrain?DioramaLayerOrder_PixelEditAt(terrain,1,x/2,y/2,id):NULL;
     bool intact=true;
@@ -98,7 +108,8 @@ static uint16_t JungleWaterSubColor(const ActionRoomScene *s,
   /* Explicit world-cell stamps precede the native repeated-page lookup. */
   const int mx=stamps && DioramaLayerOrder_StampAt(stamps,cx,cy)
       ? cx : ((cx%columns)+columns)%columns;
-  uint16_t words[4]; uint8_t id;
+  uint16_t words[4];
+  uint8_t id;
   if (!JungleWaterWords(s,terrain,mx,cy,words,&id) ||
       !JungleWaterMainSurface(s,words)) return 0;
   const DioramaPixelEdit *main_edit=terrain?DioramaLayerOrder_PixelEditAt(terrain,1,mx,cy,id):NULL;

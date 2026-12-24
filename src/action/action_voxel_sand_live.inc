@@ -5,7 +5,8 @@ static unsigned SurfaceSandLiveTop(VoxelSurfaceBuild *b,const VoxelEdge *top) {
   if(!b->native_surfaces || b->geometry->profile!=kActionVoxelProfile_KassandoraDesert ||
       top->side || top->far_rank!=2 || top->length<=0 || top->length>8 ||
       !top->soft_surface || top->top_sample_size)return false;
-  CastleMaterial owner;const DioramaPixelEdit *edit;
+  CastleMaterial owner;
+  const DioramaPixelEdit *edit;
   const int cx=(int)floorf(top->x/16.f)*16,cy=(int)floorf(top->y/16.f)*16;
   if(!SurfaceMaterial(b,cx,cy,&owner,&edit) ||
       owner.native_surface_family!=kVoxelNativeSurfaceDesertSandLive ||
@@ -29,9 +30,11 @@ static unsigned SurfaceSandLiveTop(VoxelSurfaceBuild *b,const VoxelEdge *top) {
        * fail-closed policy. Native material/priority/alpha ends the real band. */
       if((material.cutouts[py]&bit) ||
           (edit && ((edit->black[py]|edit->transparent[py])&bit)))return 0;
-      if(material.kind[q]!=kVoxelSolid || ((word^reference)&0x3c00) || !ink ||
-          (material.rear_rows[py]&bit) ||
-          ((material.rear_colors[q]|material.face_colors[q]|material.gate_colors[q])&(1u<<ink)))break;
+      if (material.kind[q] != kVoxelSolid || ((word ^ reference) & 0x3c00) || !ink ||
+          (material.rear_rows[py] & bit) ||
+          ((material.rear_colors[q] | material.face_colors[q] | material.gate_colors[q]) &
+           (1u << ink)))
+        break;
       ++column_extent;
     }
     if(!column_extent || (along && column_extent!=extent))return 0;
@@ -51,15 +54,23 @@ static bool SurfaceSandLiveEdge(VoxelSurfaceBuild *b,VoxelEdge *edge) {
           top->near_rank!=edge->near_rank || top->far_rank!=edge->far_rank ||
           top->high_priority!=edge->high_priority || top->colliding!=edge->colliding ||
           top->rear_mounted!=edge->rear_mounted || top->soft_surface!=edge->soft_surface)continue;
-      anchor=*top;anchor.x=edge->x;anchor.length=1;found=true;break;
+      anchor = *top;
+      anchor.x = edge->x;
+      anchor.length = 1;
+      found = true;
+      break;
     }
     if(!found)return false;
   }
   const unsigned extent=SurfaceSandLiveTop(b,&anchor);
   if(!extent)return false;
   edge->surface_texture=kVoxelSurfaceTextureLiveInward;
-  edge->top_sample_x=anchor.x;edge->top_sample_y=anchor.y;edge->top_sample_size=(unsigned char)extent;
-  edge->top_owned_art=0;edge->surface_derived=true;
-  edge->surface_top_material=!!edge->side;edge->contour_skin=0;
+  edge->top_sample_x = anchor.x;
+  edge->top_sample_y = anchor.y;
+  edge->top_sample_size = (unsigned char)extent;
+  edge->top_owned_art = 0;
+  edge->surface_derived = true;
+  edge->surface_top_material = !!edge->side;
+  edge->contour_skin = 0;
   return true;
 }

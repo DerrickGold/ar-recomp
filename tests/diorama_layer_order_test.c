@@ -1765,7 +1765,8 @@ static void TestTransparentPixelMasks(void) {
   CHECK(DioramaLayerOrder_PixelEditAt(&resolved, 0, 1023, 2, 0x23)->black[0] == 0x2000);
   CHECK(!DioramaLayerOrder_PixelEditAt(&resolved, 0, 1023, 2, -1));
   const DioramaPixelLayerOverride saved = room.pixel_layers[0];
-  snprintf(line, sizeof(line), "bg1-pixels = cell:0,0 black:8000%s transparent:8000%s", zero + 4, zero + 4);
+  snprintf(line, sizeof(line), "bg1-pixels = cell:0,0 black:8000%s transparent:8000%s", zero + 4,
+           zero + 4);
   CHECK(!DioramaLayerOrder_ParseLine(&room, line, &error));
   CHECK(!DioramaLayerOrder_ParseLine(&room, "bg1-pixels = cell:0,0 transparent:ZZZZ", &error));
   CHECK(!memcmp(&saved, &room.pixel_layers[0], sizeof(saved)));
@@ -1983,13 +1984,19 @@ static void TestCyclicPageExtendedRows(void) {
     {.x = 19, .y = 16, .blank = true}, {.x = -1, .y = 16},
   };
   DioramaStampLayerOverride layer = {.cells = cells, .count = 5};
-  CHECK(DioramaLayerOrder_ExtendedRowStampAt(&layer, 3, 0, 16, 16, kActionBgEdge_Repeat) == &cells[0]);
+  CHECK(DioramaLayerOrder_ExtendedRowStampAt(&layer, 3, 0, 16, 16, kActionBgEdge_Repeat) ==
+        &cells[0]);
   CHECK(!DioramaLayerOrder_ExtendedRowStampAt(&layer, 19, 0, 16, 16, kActionBgEdge_Repeat));
-  CHECK(DioramaLayerOrder_ExtendedRowStampAt(&layer, 35, -1, 16, 16, kActionBgEdge_Repeat) == &cells[1]);
-  CHECK(DioramaLayerOrder_ExtendedRowStampAt(&layer, 35, 16, 16, 16, kActionBgEdge_Repeat) == &cells[2]);
-  CHECK(DioramaLayerOrder_ExtendedRowStampAt(&layer, -13, 16, 16, 16, kActionBgEdge_Repeat) == &cells[2]);
-  CHECK(DioramaLayerOrder_ExtendedRowStampAt(&layer, 19, 16, 16, 16, kActionBgEdge_Repeat) == &cells[3]);
-  CHECK(DioramaLayerOrder_ExtendedRowStampAt(&layer, -1, 16, 16, 16, kActionBgEdge_Repeat) == &cells[4]);
+  CHECK(DioramaLayerOrder_ExtendedRowStampAt(&layer, 35, -1, 16, 16, kActionBgEdge_Repeat) ==
+        &cells[1]);
+  CHECK(DioramaLayerOrder_ExtendedRowStampAt(&layer, 35, 16, 16, 16, kActionBgEdge_Repeat) ==
+        &cells[2]);
+  CHECK(DioramaLayerOrder_ExtendedRowStampAt(&layer, -13, 16, 16, 16, kActionBgEdge_Repeat) ==
+        &cells[2]);
+  CHECK(DioramaLayerOrder_ExtendedRowStampAt(&layer, 19, 16, 16, 16, kActionBgEdge_Repeat) ==
+        &cells[3]);
+  CHECK(DioramaLayerOrder_ExtendedRowStampAt(&layer, -1, 16, 16, 16, kActionBgEdge_Repeat) ==
+        &cells[4]);
   CHECK(!DioramaLayerOrder_ExtendedRowStampAt(&layer, 35, 16, 0, 0, kActionBgEdge_Repeat));
   CHECK(!DioramaLayerOrder_ExtendedRowStampAt(&layer, 35, 32, 16, 16, kActionBgEdge_Repeat));
   CHECK(!DioramaLayerOrder_ExtendedRowStampAt(&layer, 36, 16, 16, 16, kActionBgEdge_Repeat));
@@ -2091,29 +2098,41 @@ static void TestSceneryGrade(void) {
   CHECK(!memcmp(&before,&room.scenery_grade,sizeof(before)));
   CHECK(!DioramaLayerOrder_ParseLine(&room,
       "scenery-grade:jp = strength:1 saturation:1 shadows:ffffff highlights:ffffff",NULL));
-  char text[512];CHECK(DioramaLayerOrder_FormatRoom(&room,text,sizeof(text))<sizeof(text));
+  char text[512];
+  CHECK(DioramaLayerOrder_FormatRoom(&room, text, sizeof(text)) < sizeof(text));
   DioramaRoomOverride copy={.used=true,.map_group=5,.map_number=1};
   for(char *line=strtok(text,"\n");line;line=strtok(NULL,"\n"))
     if(*line!='[')CHECK(DioramaLayerOrder_ParseLine(&copy,line,NULL));
-  CHECK(copy.scenery_grade.shadows==before.shadows && copy.scenery_grade.highlights==before.highlights);
+  CHECK(copy.scenery_grade.shadows == before.shadows &&
+        copy.scenery_grade.highlights == before.highlights);
   CHECK(fabsf(copy.scenery_grade.strength-before.strength)<.0001f);
   CHECK(copy.scenery_grade.saturation==before.saturation);
   CHECK(DioramaLayerOrder_RoomIsActive(&copy));
-  DioramaLayerOrder_ClearRoom(&room);DioramaLayerOrder_ClearRoom(&copy);
+  DioramaLayerOrder_ClearRoom(&room);
+  DioramaLayerOrder_ClearRoom(&copy);
 }
 
 static void TestNativeBloom(void) {
   DioramaRoomOverride room={.used=true,.map_group=7,.map_number=8};
-  const char *line="native-bloom = strength:0.8 radius:7 threshold:0.28 saturation:1.18 contrast:1.08 light:1.1 receivers:6";
+  const char *line = "native-bloom = strength:0.8 radius:7 threshold:0.28 saturation:1.18 "
+                     "contrast:1.08 light:1.1 receivers:6";
   CHECK(DioramaLayerOrder_ParseLine(&room,line,NULL));
   CHECK(room.native_bloom.set && room.native_bloom.receivers==6);
   CHECK(room.native_bloom.dust==DioramaNativeBloom_Default().dust);
-  const char *clouds="native-bloom = strength:0.8 radius:7 threshold:0.28 saturation:1.18 contrast:1.08 light:1.1 receivers:6 dust:0.45 dust-scale:1.7 dust-speed:3 dust-blue:123456 dust-rose:abcdef";
+  const char *clouds =
+      "native-bloom = strength:0.8 radius:7 threshold:0.28 saturation:1.18 contrast:1.08 light:1.1 "
+      "receivers:6 dust:0.45 dust-scale:1.7 dust-speed:3 dust-blue:123456 dust-rose:abcdef";
   CHECK(DioramaLayerOrder_ParseLine(&room,clouds,NULL));
   const DioramaNativeBloom before=room.native_bloom;
-  CHECK(!DioramaLayerOrder_ParseLine(&room,"native-bloom = strength:nan radius:7 threshold:0.28 saturation:1.18 contrast:1.08 light:1.1 receivers:6",NULL));
+  CHECK(!DioramaLayerOrder_ParseLine(&room,
+                                     "native-bloom = strength:nan radius:7 threshold:0.28 "
+                                     "saturation:1.18 contrast:1.08 light:1.1 receivers:6",
+                                     NULL));
   CHECK(!memcmp(&room.native_bloom,&before,sizeof(before)));
-  CHECK(!DioramaLayerOrder_ParseLine(&room,"native-bloom = strength:1 radius:7 threshold:0.28 saturation:1 contrast:1 light:1 receivers:7",NULL));
+  CHECK(!DioramaLayerOrder_ParseLine(&room,
+                                     "native-bloom = strength:1 radius:7 threshold:0.28 "
+                                     "saturation:1 contrast:1 light:1 receivers:7",
+                                     NULL));
   const char *invalid[]={"dust:2 dust-scale:1 dust-speed:1 dust-blue:123456 dust-rose:abcdef",
     "dust:.3 dust-scale:.4 dust-speed:1 dust-blue:123456 dust-rose:abcdef",
     "dust:.3 dust-scale:1 dust-speed:1.5 dust-blue:123456 dust-rose:abcdef",
@@ -2121,18 +2140,21 @@ static void TestNativeBloom(void) {
     "dust:.3 dust-scale:1 dust-speed:1 dust-blue:invalid dust-rose:abcdef",
     "dust:.3 dust-scale:1 dust-speed:1 dust-blue:123456 dust-rose:abcdef junk"};
   for(unsigned i=0;i<sizeof(invalid)/sizeof(*invalid);++i) {
-    char bad[512];snprintf(bad,sizeof(bad),"%s %s",line,invalid[i]);
+    char bad[512];
+    snprintf(bad, sizeof(bad), "%s %s", line, invalid[i]);
     CHECK(!DioramaLayerOrder_ParseLine(&room,bad,NULL));
     CHECK(!memcmp(&room.native_bloom,&before,sizeof(before)));
   }
-  char text[512];CHECK(DioramaLayerOrder_FormatRoom(&room,text,sizeof(text))<sizeof(text));
+  char text[512];
+  CHECK(DioramaLayerOrder_FormatRoom(&room, text, sizeof(text)) < sizeof(text));
   DioramaRoomOverride copy={.used=true,.map_group=7,.map_number=8};
   for(char *p=strtok(text,"\n");p;p=strtok(NULL,"\n"))
     if(*p!='[')CHECK(DioramaLayerOrder_ParseLine(&copy,p,NULL));
   CHECK(copy.native_bloom.set && copy.native_bloom.receivers==6 && copy.native_bloom.radius==7);
   CHECK(fabsf(copy.native_bloom.strength-before.strength)<.0001f);
   CHECK(copy.native_bloom.dust==before.dust && copy.native_bloom.dust_scale==before.dust_scale);
-  CHECK(copy.native_bloom.dust_speed==3 && copy.native_bloom.dust_blue==0x123456 && copy.native_bloom.dust_rose==0xabcdef);
+  CHECK(copy.native_bloom.dust_speed == 3 && copy.native_bloom.dust_blue == 0x123456 &&
+        copy.native_bloom.dust_rose == 0xabcdef);
   CHECK(DioramaLayerOrder_RoomIsActive(&copy));
 }
 
@@ -2141,8 +2163,10 @@ static void TestTrunkSettings(void) {
   const char *line="trunk = enabled:1 depth:0.38 recess:0.24 wrap:1 gust:0.6 frost:0.4 bark:0";
   CHECK(DioramaLayerOrder_ParseLine(&room,line,NULL));
   CHECK(room.trunk.set&&room.trunk.enabled&&room.trunk.gust==.6f);
-  char text[512];CHECK(DioramaLayerOrder_FormatRoom(&room,text,sizeof(text))<sizeof(text));
-  const char *record=strstr(text,"trunk = ");CHECK(record!=NULL);
+  char text[512];
+  CHECK(DioramaLayerOrder_FormatRoom(&room, text, sizeof(text)) < sizeof(text));
+  const char *record = strstr(text, "trunk = ");
+  CHECK(record != NULL);
   DioramaRoomOverride copy={.used=true,.map_group=6,.map_number=6};
   CHECK(record&&DioramaLayerOrder_ParseLine(&copy,record,NULL));
   CHECK(!memcmp(&room.trunk,&copy.trunk,sizeof(room.trunk)));
@@ -2156,7 +2180,8 @@ static void TestTrunkSettings(void) {
     CHECK(!DioramaLayerOrder_ParseLine(&copy,invalid[i],NULL));
     CHECK(!memcmp(&room.trunk,&copy.trunk,sizeof(room.trunk)));
   }
-  copy.map_number=5;CHECK(!DioramaLayerOrder_ParseLine(&copy,line,NULL));
+  copy.map_number = 5;
+  CHECK(!DioramaLayerOrder_ParseLine(&copy, line, NULL));
   CHECK(!DioramaTrunk_Resolve(6,5,&copy).enabled);
   CHECK(DioramaTrunk_Resolve(6,7,NULL).enabled);
   for(int mode=kAction3D_Off;mode<kAction3D_Count;++mode){
@@ -2174,9 +2199,11 @@ static void TestTrunkSettings(void) {
 static void TestVoxelAuthoringCodec(void) {
   DioramaRoomOverride room = {.used=true, .map_group=2, .map_number=1};
   const char *error = NULL;
-  CHECK(DioramaLayerOrder_ParseLine(&room,
+  CHECK(DioramaLayerOrder_ParseLine(
+      &room,
       "voxel-cell:all = cell:-1,511 front:-0.4 back:0.8 width:24 offset:-4 backing:fill "
-      "back-art:1,8410,8411,C412,C413,8,0,8 top-art:0,0010,0011,0012,0013,0,0,16 side-art:auto", &error));
+      "back-art:1,8410,8411,C412,C413,8,0,8 top-art:0,0010,0011,0012,0013,0,0,16 side-art:auto",
+      &error));
   CHECK(error == NULL && room.voxel.cell_count == 1);
   CHECK(room.voxel.cells[0].fields == 255 && room.voxel.cells[0].terrain_mask == 7);
   CHECK(room.voxel.cells[0].backing_art.words[3] == 0xC413 && !room.voxel.cells[0].side_art.set);
@@ -2250,19 +2277,23 @@ static void TestVoxelAuthoringCodec(void) {
   CHECK(DioramaLayerOrder_ParseLine(&copy,
       "bg2-stamp = cell:1,2 metatile:03 words:0010,0011,0012,0013 bands:1,1,1,1", NULL));
   CHECK(DioramaLayerOrder_VoxelGeometryInputsEqual(&room, &copy, false));
-  CHECK(DioramaLayerOrder_VoxelGeometryKey(&room, false) == DioramaLayerOrder_VoxelGeometryKey(&copy, false));
+  CHECK(DioramaLayerOrder_VoxelGeometryKey(&room, false) ==
+        DioramaLayerOrder_VoxelGeometryKey(&copy, false));
   CHECK(!DioramaLayerOrder_VoxelGeometryInputsEqual(&room, &copy, true));
-  CHECK(DioramaLayerOrder_VoxelGeometryKey(&room, true) != DioramaLayerOrder_VoxelGeometryKey(&copy, true));
+  CHECK(DioramaLayerOrder_VoxelGeometryKey(&room, true) !=
+        DioramaLayerOrder_VoxelGeometryKey(&copy, true));
 
   CHECK(DioramaLayerOrder_ParseLine(&room, "bg1-pixels = cell:1,2 transparent:"
       "8000000000000000000000000000000000000000000000000000000000000000", NULL));
   CHECK(DioramaLayerOrder_ParseLine(&copy, "bg1-pixels = cell:1,2 transparent:"
       "8000000000000000000000000000000000000000000000000000000000000000", NULL));
   CHECK(DioramaLayerOrder_VoxelGeometryInputsEqual(&room, &copy, false));
-  CHECK(DioramaLayerOrder_VoxelGeometryKey(&room, false) == DioramaLayerOrder_VoxelGeometryKey(&copy, false));
+  CHECK(DioramaLayerOrder_VoxelGeometryKey(&room, false) ==
+        DioramaLayerOrder_VoxelGeometryKey(&copy, false));
   copy.pixel_layers[0].edits[0].transparent[0] ^= 1;
   CHECK(!DioramaLayerOrder_VoxelGeometryInputsEqual(&room, &copy, false));
-  CHECK(DioramaLayerOrder_VoxelGeometryKey(&room, false) != DioramaLayerOrder_VoxelGeometryKey(&copy, false));
+  CHECK(DioramaLayerOrder_VoxelGeometryKey(&room, false) !=
+        DioramaLayerOrder_VoxelGeometryKey(&copy, false));
   copy.pixel_layers[0].edits[0].transparent[0] ^= 1;
 
   CHECK(DioramaLayerOrder_ParseLine(&room,
@@ -2270,7 +2301,8 @@ static void TestVoxelAuthoringCodec(void) {
   CHECK(DioramaLayerOrder_ParseLine(&copy,
       "bg1-map = bounds:-1,0,4,6", NULL));
   CHECK(!DioramaLayerOrder_VoxelGeometryInputsEqual(&room, &copy, false));
-  CHECK(DioramaLayerOrder_VoxelGeometryKey(&room, false) != DioramaLayerOrder_VoxelGeometryKey(&copy, false));
+  CHECK(DioramaLayerOrder_VoxelGeometryKey(&room, false) !=
+        DioramaLayerOrder_VoxelGeometryKey(&copy, false));
   DioramaLayerOrder_ClearRoom(&copy);
   DioramaLayerOrder_ClearRoom(&room);
 }
@@ -2280,16 +2312,20 @@ static void TestVoxelAuthoringRegionsAndLimits(void) {
   CHECK(DioramaLayerOrder_ParseLine(&room, "voxel-cell:all = cell:1,2 front:.1 width:24", NULL));
   CHECK(DioramaLayerOrder_ParseLine(&room, "voxel-cell:jp = cell:1,2 auto:1", NULL));
   CHECK(DioramaLayerOrder_ParseLine(&room, "voxel-object:all = source:1234 mode:extruded", NULL));
-  CHECK(DioramaLayerOrder_ParseLine(&room, "voxel-object:all = source:1234 parent:2345 mode:flat", NULL));
+  CHECK(DioramaLayerOrder_ParseLine(&room, "voxel-object:all = source:1234 parent:2345 mode:flat",
+                                    NULL));
   CHECK(DioramaLayerOrder_ParseLine(&room, "voxel-object:jp = source:1234 mode:auto", NULL));
   CHECK(DioramaLayerOrder_ForTerrain(&room, 0, &resolved));
   CHECK(resolved.voxel.cell_count == 1 && resolved.voxel.cells[0].fields == 5);
-  CHECK(DioramaVoxelEdits_Object(&resolved.voxel, 0x1234, 0x2345, 0)->mode == kDioramaVoxelObject_Flat);
-  CHECK(DioramaVoxelEdits_Object(&resolved.voxel, 0x1234, 0, 0)->mode == kDioramaVoxelObject_Extruded);
+  CHECK(DioramaVoxelEdits_Object(&resolved.voxel, 0x1234, 0x2345, 0)->mode ==
+        kDioramaVoxelObject_Flat);
+  CHECK(DioramaVoxelEdits_Object(&resolved.voxel, 0x1234, 0, 0)->mode ==
+        kDioramaVoxelObject_Extruded);
   CHECK(DioramaLayerOrder_ForTerrain(&room, 1, &resolved));
   CHECK(resolved.voxel.cell_count == 1 && !resolved.voxel.cells[0].fields);
   CHECK(resolved.voxel.object_count == 2);
-  CHECK(DioramaVoxelEdits_Object(&resolved.voxel, 0x1234, 0x2345, 0)->mode == kDioramaVoxelObject_Auto);
+  CHECK(DioramaVoxelEdits_Object(&resolved.voxel, 0x1234, 0x2345, 0)->mode ==
+        kDioramaVoxelObject_Auto);
   CHECK(!DioramaVoxelEdits_Object(&resolved.voxel, 0, 0, 0));
   CHECK(!DioramaVoxelEdits_Cell(&resolved.voxel, 9, 9));
   CHECK(DioramaLayerOrder_ForTerrain(&room, 2, &resolved));
@@ -2304,7 +2340,8 @@ static void TestVoxelAuthoringRegionsAndLimits(void) {
   }
   CHECK(!DioramaLayerOrder_ParseLine(&room, "voxel-cell = cell:256,0 width:12", NULL));
   CHECK(DioramaLayerOrder_ParseLine(&room, "voxel-cell = cell:0,0 width:8", NULL));
-  CHECK(room.voxel.cell_count == kDioramaVoxelCellMax && DioramaVoxelEdits_Cell(&room.voxel, 0, 0)->width == 8);
+  CHECK(room.voxel.cell_count == kDioramaVoxelCellMax &&
+        DioramaVoxelEdits_Cell(&room.voxel, 0, 0)->width == 8);
   for (unsigned i = 1; i <= kDioramaVoxelObjectMax; ++i) {
     snprintf(line, sizeof(line), "voxel-object = source:%04X mode:flat", i);
     CHECK(DioramaLayerOrder_ParseLine(&room, line, NULL));
@@ -2329,7 +2366,8 @@ static void TestVoxelCompactRegionsAndShapes(void) {
   const DioramaVoxelCell *c = &room.voxel.cells[0];
   CHECK(room.voxel.cell_count == 1 && c->fields == 65535);
   CHECK(c->w == 32 && c->h == 24 && c->shape_y == -64 && c->shape_h == 384);
-  CHECK(c->faces == (kDioramaVoxelFaceMask_Front | kDioramaVoxelFaceMask_Top | kDioramaVoxelFaceMask_Left));
+  CHECK(c->faces ==
+        (kDioramaVoxelFaceMask_Front | kDioramaVoxelFaceMask_Top | kDioramaVoxelFaceMask_Left));
   CHECK(DioramaVoxelEdits_Cell(&room.voxel, 23, 19) == c);
   CHECK(!DioramaVoxelEdits_Cell(&room.voxel, 24, 19));
   CHECK(!DioramaVoxelEdits_Cell(&room.voxel, -9, -4));
@@ -2402,7 +2440,8 @@ static void TestVoxelCompactRegionsAndShapes(void) {
   CHECK(resolved.voxel.cell_count == 3 && !DioramaVoxelEdits_Cell(&resolved.voxel, -7, -3)->fields);
   CHECK(DioramaVoxelEdits_Cell(&resolved.voxel, -8, -3)->width == 8);
   CHECK(DioramaLayerOrder_ForTerrain(&room, 0, &resolved));
-  CHECK(resolved.voxel.cell_count == 2 && DioramaVoxelEdits_Cell(&resolved.voxel, -7, -3)->width == 8);
+  CHECK(resolved.voxel.cell_count == 2 &&
+        DioramaVoxelEdits_Cell(&resolved.voxel, -7, -3)->width == 8);
   CHECK(DioramaLayerOrder_ParseLine(&room,
       "voxel-cell:all = cell:-8,-4 size:32,24 shape:taper shape-span:-64,384 front-end:.6", NULL));
   CHECK(room.voxel.cell_count == 3);
@@ -2410,14 +2449,16 @@ static void TestVoxelCompactRegionsAndShapes(void) {
   CHECK(DioramaLayerOrder_ForTerrain(&room, 1, &resolved));
   CHECK(DioramaVoxelEdits_Cell(&resolved.voxel, -7, -3)->shape == kDioramaVoxelShape_Taper);
   DioramaLayerOrder_ClearRoom(&room);
-  CHECK(DioramaLayerOrder_ParseLine(&room, "voxel-cell = cell:-512,-512 size:1024,1024 auto:1", NULL));
+  CHECK(DioramaLayerOrder_ParseLine(&room, "voxel-cell = cell:-512,-512 size:1024,1024 auto:1",
+                                    NULL));
   CHECK(DioramaVoxelEdits_Cell(&room.voxel, 511, 511) && room.voxel.cell_count == 1);
   DioramaLayerOrder_ClearRoom(&room);
   CHECK(DioramaLayerOrder_ParseLine(&room, "voxel-cell = cell:1,2 faces:none shape:box", NULL));
   CHECK(!room.voxel.cells[0].faces && !room.voxel.cells[0].shape);
   copy.voxel = room.voxel;
   copy.voxel.cells[0].w = copy.voxel.cells[0].h = 0;
-  CHECK(DioramaLayerOrder_VoxelGeometryKey(&copy, false) == DioramaLayerOrder_VoxelGeometryKey(&room, false));
+  CHECK(DioramaLayerOrder_VoxelGeometryKey(&copy, false) ==
+        DioramaLayerOrder_VoxelGeometryKey(&room, false));
   CHECK(DioramaLayerOrder_VoxelGeometryInputsEqual(&room, &copy, false));
   DioramaLayerOrder_ClearRoom(&room);
   DioramaLayerOrder_ClearRoom(&copy);
@@ -2459,15 +2500,27 @@ static void TestVoxelAnchoredBendCodec(void) {
     CHECK(!memcmp(&room.voxel,&copy.voxel,sizeof(room.voxel)));
   }
   const uint64_t hash=DioramaLayerOrder_VoxelGeometryKey(&room, false);
-#define CHECK_BEND_HASH(field,value) do { copy.voxel=room.voxel; \
-    copy.voxel.cells[0].bend.field=value;CHECK(DioramaLayerOrder_VoxelGeometryKey(&copy, false)!=hash); } while(0)
-  CHECK_BEND_HASH(axis,kDioramaVoxelBend_Y);CHECK_BEND_HASH(anchor,31);CHECK_BEND_HASH(tip,95);
-  CHECK_BEND_HASH(dx,23);CHECK_BEND_HASH(dy,-11);CHECK_BEND_HASH(dz,-.2f);
+#define CHECK_BEND_HASH(field, value)                                                              \
+  do {                                                                                             \
+    copy.voxel = room.voxel;                                                                       \
+    copy.voxel.cells[0].bend.field = value;                                                        \
+    CHECK(DioramaLayerOrder_VoxelGeometryKey(&copy, false) != hash);                               \
+  } while (0)
+  CHECK_BEND_HASH(axis, kDioramaVoxelBend_Y);
+  CHECK_BEND_HASH(anchor, 31);
+  CHECK_BEND_HASH(tip, 95);
+  CHECK_BEND_HASH(dx, 23);
+  CHECK_BEND_HASH(dy, -11);
+  CHECK_BEND_HASH(dz, -.2f);
 #undef CHECK_BEND_HASH
-  copy.voxel=room.voxel;copy.voxel.cells[0].fields=0;
+  copy.voxel = room.voxel;
+  copy.voxel.cells[0].fields = 0;
   const uint64_t inactive=DioramaLayerOrder_VoxelGeometryKey(&copy, false);
-  copy.voxel.cells[0].bend.dx=200;CHECK(DioramaLayerOrder_VoxelGeometryKey(&copy, false)==inactive);
-  DioramaLayerOrder_ClearRoom(&room);DioramaLayerOrder_ClearRoom(&copy);DioramaLayerOrder_ClearRoom(&regional);
+  copy.voxel.cells[0].bend.dx = 200;
+  CHECK(DioramaLayerOrder_VoxelGeometryKey(&copy, false) == inactive);
+  DioramaLayerOrder_ClearRoom(&room);
+  DioramaLayerOrder_ClearRoom(&copy);
+  DioramaLayerOrder_ClearRoom(&regional);
 }
 
 static void TestVoxelGroupTransformCodec(void) {
@@ -2480,14 +2533,20 @@ static void TestVoxelGroupTransformCodec(void) {
   CHECK(DioramaLayerOrder_ParseLine(&room,
       "voxel-cell:jp = cell:3,3 front-art:0,0001,0002,0003,0004,4,4,8 "
       "bend:y,48,80,0,8,.1 transform:64,64,.15,24,-12,-.3,.5,2,1.5",NULL));
-  char text[2048];CHECK(DioramaLayerOrder_FormatRoom(&room,text,sizeof(text))<sizeof(text));
+  char text[2048];
+  CHECK(DioramaLayerOrder_FormatRoom(&room, text, sizeof(text)) < sizeof(text));
   char *line=strtok(text,"\n");
-  while(line){if(line[0]!='[')CHECK(DioramaLayerOrder_ParseLine(&copy,line,NULL));line=strtok(NULL,"\n");}
+  while (line) {
+    if (line[0] != '[') CHECK(DioramaLayerOrder_ParseLine(&copy, line, NULL));
+    line = strtok(NULL, "\n");
+  }
   CHECK(!memcmp(&room.voxel,&copy.voxel,sizeof(room.voxel)));
   CHECK(DioramaLayerOrder_ForTerrain(&room,0,&regional));
-  CHECK(regional.voxel.cell_count==1 && DioramaVoxelEdits_Cell(&regional.voxel,3,3)->transform.px==64);
+  CHECK(regional.voxel.cell_count == 1 &&
+        DioramaVoxelEdits_Cell(&regional.voxel, 3, 3)->transform.px == 64);
   CHECK(DioramaLayerOrder_ForTerrain(&room,1,&regional));
-  CHECK(regional.voxel.cell_count==2 && DioramaVoxelEdits_Cell(&regional.voxel,3,3)->front_art.words[0]==1);
+  CHECK(regional.voxel.cell_count == 2 &&
+        DioramaVoxelEdits_Cell(&regional.voxel, 3, 3)->front_art.words[0] == 1);
   CHECK(DioramaVoxelEdits_Cell(&regional.voxel,3,3)->transform.py==64);
   const char *invalid[]={
     "transform:0,0,0,0,0,0,1,1", "transform:0,0,0,0,0,0,1,1,1,1",
@@ -2507,15 +2566,27 @@ static void TestVoxelGroupTransformCodec(void) {
     CHECK(!memcmp(&room.voxel,&copy.voxel,sizeof(room.voxel)));
   }
   const uint64_t hash=DioramaLayerOrder_VoxelGeometryKey(&room, false);
-#define CHECK_TRANSFORM_HASH(field,value) do { copy.voxel=room.voxel; \
-    copy.voxel.cells[0].transform.field=value;CHECK(DioramaLayerOrder_VoxelGeometryKey(&copy, false)!=hash); } while(0)
-  CHECK_TRANSFORM_HASH(px,63);CHECK_TRANSFORM_HASH(py,63);CHECK_TRANSFORM_HASH(pz,.1f);
-  CHECK_TRANSFORM_HASH(dx,23);CHECK_TRANSFORM_HASH(dy,-11);CHECK_TRANSFORM_HASH(dz,-.2f);
-  CHECK_TRANSFORM_HASH(sx,1);CHECK_TRANSFORM_HASH(sy,1);CHECK_TRANSFORM_HASH(sz,1);
+#define CHECK_TRANSFORM_HASH(field, value)                                                         \
+  do {                                                                                             \
+    copy.voxel = room.voxel;                                                                       \
+    copy.voxel.cells[0].transform.field = value;                                                   \
+    CHECK(DioramaLayerOrder_VoxelGeometryKey(&copy, false) != hash);                               \
+  } while (0)
+  CHECK_TRANSFORM_HASH(px, 63);
+  CHECK_TRANSFORM_HASH(py, 63);
+  CHECK_TRANSFORM_HASH(pz, .1f);
+  CHECK_TRANSFORM_HASH(dx, 23);
+  CHECK_TRANSFORM_HASH(dy, -11);
+  CHECK_TRANSFORM_HASH(dz, -.2f);
+  CHECK_TRANSFORM_HASH(sx, 1);
+  CHECK_TRANSFORM_HASH(sy, 1);
+  CHECK_TRANSFORM_HASH(sz, 1);
 #undef CHECK_TRANSFORM_HASH
-  copy.voxel=room.voxel;copy.voxel.cells[0].fields=0;
+  copy.voxel = room.voxel;
+  copy.voxel.cells[0].fields = 0;
   const uint64_t inactive=DioramaLayerOrder_VoxelGeometryKey(&copy, false);
-  copy.voxel.cells[0].transform.dx=200;CHECK(DioramaLayerOrder_VoxelGeometryKey(&copy, false)==inactive);
+  copy.voxel.cells[0].transform.dx = 200;
+  CHECK(DioramaLayerOrder_VoxelGeometryKey(&copy, false) == inactive);
   CHECK(DioramaLayerOrder_ParseLine(&room,"voxel-cell:jp = cell:3,3 auto:1",NULL));
   CHECK(DioramaLayerOrder_ForTerrain(&room,1,&regional));
   CHECK(!DioramaVoxelEdits_Cell(&regional.voxel,3,3)->fields);
@@ -2526,7 +2597,9 @@ static void TestVoxelGroupTransformCodec(void) {
       "voxel-cell:all = cell:2,3 size:4,2 transform:64,64,.15,0,0,0,1,1,1",NULL));
   CHECK(DioramaLayerOrder_ForTerrain(&room,1,&regional));
   CHECK(DioramaVoxelEdits_Cell(&regional.voxel,3,3)->fields==kDioramaVoxelCell_Transform);
-  DioramaLayerOrder_ClearRoom(&room);DioramaLayerOrder_ClearRoom(&copy);DioramaLayerOrder_ClearRoom(&regional);
+  DioramaLayerOrder_ClearRoom(&room);
+  DioramaLayerOrder_ClearRoom(&copy);
+  DioramaLayerOrder_ClearRoom(&regional);
 }
 
 int main(void) {

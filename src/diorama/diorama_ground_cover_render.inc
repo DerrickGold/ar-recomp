@@ -40,26 +40,37 @@ static ActionGroundCoverLightSample s_ground_cover_light_work[kGroundCoverMaximu
 static uint16_t s_ground_cover_light_indices[kGroundCoverMaximumLights];
 static DioramaGroundCoverVertex s_ground_cover_cap[kGroundCoverCapVertices];
 static ArRenderVertex2D s_ground_cover_vertices[kGroundCoverMaximumFaces*3];
-static float s_ground_cover_depths[kGroundCoverMaximumFaces*3],s_ground_cover_clip_w[kGroundCoverMaximumFaces*3];
+static float s_ground_cover_depths[kGroundCoverMaximumFaces * 3],
+    s_ground_cover_clip_w[kGroundCoverMaximumFaces * 3];
 static int32_t s_ground_cover_indices[kGroundCoverMaximumFaces*3];
 
 static bool GroundCoverPrepare(const DioramaScene *scene,DioramaProjection *projection) {
-  s_ground_cover.frame=NULL;s_ground_cover.active_count=0;
+  s_ground_cover.frame = NULL;
+  s_ground_cover.active_count = 0;
   s_ground_cover.options=scene->render;
   s_ground_cover.face_count=s_ground_cover.light_count=0;
-  if(projection)memset(projection->voxel_ground_cover_claims,0,sizeof(projection->voxel_ground_cover_claims));
+  if (projection)
+    memset(projection->voxel_ground_cover_claims, 0, sizeof(projection->voxel_ground_cover_claims));
   /* Dense cover is authored scenery. Disabling flakes/loose grains must not
    * restore the old flat top or remove this receiving-surface layer. */
-  if(!scene->environment_effects||
-      (!HollowPlaySpace(scene)&&!ActionVoxel_Active(scene->voxel_geometry,scene->map_group,scene->map_number)))return true;
+  if (!scene->environment_effects ||
+      (!HollowPlaySpace(scene) &&
+       !ActionVoxel_Active(scene->voxel_geometry, scene->map_group, scene->map_number)))
+    return true;
   const ActionSceneEffectFrame *frame=scene->environment_effects;
-  if(frame->authored_count>kActionAuthoredMaxInstances||frame->actor_count>kActionEffectActorMax)return false;
-  s_ground_cover.frame=frame;s_ground_cover.lighting=scene->environment_lighting;
+  if (frame->authored_count > kActionAuthoredMaxInstances ||
+      frame->actor_count > kActionEffectActorMax)
+    return false;
+  s_ground_cover.frame = frame;
+  s_ground_cover.lighting = scene->environment_lighting;
   s_ground_cover.light=scene->ground_cover_light;
   s_ground_cover.fade=fmaxf(0,fminf(1,1-scene->native_bloom_dimming));
   memset(s_ground_cover.bank_caps,0,sizeof(s_ground_cover.bank_caps));
   memset(s_ground_cover.bank_triangles,0,sizeof(s_ground_cover.bank_triangles));
-  if(!++s_ground_cover.epoch){memset(s_ground_cover_light_hash,0,sizeof(s_ground_cover_light_hash));++s_ground_cover.epoch;}
+  if (!++s_ground_cover.epoch) {
+    memset(s_ground_cover_light_hash, 0, sizeof(s_ground_cover_light_hash));
+    ++s_ground_cover.epoch;
+  }
   for(unsigned i=0;i<frame->authored_count;++i) {
     if(!ActionGroundCover_Prepare(&frame->authored[i],&s_ground_cover.banks[i]))continue;
     s_ground_cover.active[s_ground_cover.active_count++]=(unsigned char)i;
@@ -69,17 +80,22 @@ static bool GroundCoverPrepare(const DioramaScene *scene,DioramaProjection *proj
       DioramaGroundCoverObservation observation={.bank=i,.event=kDioramaGroundCoverBegin,
           .claim=kActionGroundCoverClaimedEmpty,.point_count=bank->point_count,.complete=true};
       for(unsigned j=0;j<bank->point_count;++j) {
-        observation.path_xy[j*2]=bank->points[j].x;observation.path_xy[j*2+1]=bank->points[j].y;
+        observation.path_xy[j * 2] = bank->points[j].x;
+        observation.path_xy[j * 2 + 1] = bank->points[j].y;
       }
-      scene->render->voxel_observe_ground_cover(scene->render->voxel_observer_userdata,&observation);
+      scene->render->voxel_observe_ground_cover(scene->render->voxel_observer_userdata,
+                                                &observation);
     }
   }
   return true;
 }
 static void GroundCoverObserveEnd(const DioramaScene *scene,bool success) {
-  if(!scene||!scene->render||scene->render!=s_ground_cover.options||!scene->render->voxel_observe_ground_cover)return;
+  if (!scene || !scene->render || scene->render != s_ground_cover.options ||
+      !scene->render->voxel_observe_ground_cover)
+    return;
   for(unsigned i=0;i<s_ground_cover.active_count;++i) {
-    const unsigned bank=s_ground_cover.active[i];unsigned lights=0;
+    const unsigned bank = s_ground_cover.active[i];
+    unsigned lights = 0;
     for(unsigned j=0;j<s_ground_cover.light_count;++j)lights+=s_ground_cover_lights[j].bank==bank;
     const DioramaGroundCoverObservation observation={.bank=bank,.event=kDioramaGroundCoverEnd,
         .claim=ActionGroundCover_ResolveClaim(true,true,success,s_ground_cover.bank_caps[bank]),
@@ -105,14 +121,18 @@ static bool GroundCoverLightIndex(unsigned bank,const DioramaGroundCoverVertex *
       *slot=(GroundCoverLightSlot){s_ground_cover.epoch,*index};return true;
     }
     GroundCoverLight *light=&s_ground_cover_lights[slot->index];
-    if(light->bank==bank&&!memcmp(&light->source,&source,sizeof(source))){*index=slot->index;return true;}
+    if (light->bank == bank && !memcmp(&light->source, &source, sizeof(source))) {
+      *index = slot->index;
+      return true;
+    }
     at=(at+1)%kGroundCoverLightHashSize;
   }
   return false;
 }
 static bool GroundCoverShadeBatch(void) {
   for(unsigned active=0;active<s_ground_cover.active_count;++active) {
-    const unsigned bank=s_ground_cover.active[active];unsigned count=0;
+    const unsigned bank = s_ground_cover.active[active];
+    unsigned count = 0;
     for(unsigned i=0;i<s_ground_cover.light_count;++i) {
       const GroundCoverLight *light=&s_ground_cover_lights[i];
       if(light->ready||light->bank!=bank)continue;
@@ -124,7 +144,9 @@ static bool GroundCoverShadeBatch(void) {
         s_ground_cover_light_work,count))return false;
     for(unsigned i=0;i<count;++i) {
       GroundCoverLight *light=&s_ground_cover_lights[s_ground_cover_light_indices[i]];
-      light->body=s_ground_cover_light_work[i].body;light->crest=s_ground_cover_light_work[i].crest;light->ready=true;
+      light->body = s_ground_cover_light_work[i].body;
+      light->crest = s_ground_cover_light_work[i].crest;
+      light->ready = true;
     }
   }
   for(unsigned i=0;i<s_ground_cover.face_count;++i)for(unsigned j=0;j<3;++j) {
@@ -160,16 +182,19 @@ static bool GroundCoverGather(const DioramaCapture *capture,const DioramaViewGeo
     const DioramaLayerDraw *layer,DioramaGroundCoverOwner owner,
     const DioramaGroundCoverCap *cap,bool dedicated,unsigned *first,unsigned *added) {
   *first=s_ground_cover.face_count;*added=0;
-  if(!s_ground_cover.active_count||g->options->voxel_inspection==kDioramaVoxelInspect_Backing)return true;
+  if (!s_ground_cover.active_count || g->options->voxel_inspection == kDioramaVoxelInspect_Backing)
+    return true;
   for(unsigned active=0;active<s_ground_cover.active_count;++active) {
-    const unsigned bank=s_ground_cover.active[active];const ActionGroundCoverBank *b=&s_ground_cover.banks[bank];
+    const unsigned bank = s_ground_cover.active[active];
+    const ActionGroundCoverBank *b = &s_ground_cover.banks[bank];
     if(fmaxf(cap->from.x,cap->to.x)<b->points[0].x||
         fminf(cap->from.x,cap->to.x)>b->points[b->point_count-1].x)continue;
     const DioramaGroundCoverAssociation *association;
     if(!DioramaGroundCover_Associate(&s_ground_cover_associations,owner,b,cap->from,cap->to,
         ACTION_GROUND_COVER_MAX_CONTACT_TOLERANCE,cap->receiver,&association))return false;
     if(!association->count)continue;
-    unsigned count;ActionGroundCoverPressure pressure;
+    unsigned count;
+    ActionGroundCoverPressure pressure;
     if(!DioramaGroundCover_PrepareCapPressure(b,s_ground_cover.frame,cap,&pressure))return false;
     if(!DioramaGroundCover_BuildCap(association,b,&pressure,cap,
         s_ground_cover_cap,kGroundCoverCapVertices,&count))return false;
@@ -178,23 +203,41 @@ static bool GroundCoverGather(const DioramaCapture *capture,const DioramaViewGeo
     if(count&&g->options->voxel_observe_ground_cover) {
       /* Union native-X coverage rather than reporting the cap bounding box:
        * an authored cutout can remove a whole middle strip. */
-      ActionGroundCoverInterval ranges[64];unsigned nr=0;bool complete=true;
+      ActionGroundCoverInterval ranges[64];
+      unsigned nr = 0;
+      bool complete = true;
       for(unsigned i=0;i<count;i+=3) {
-        float lo=fminf(s_ground_cover_cap[i].native_x,fminf(s_ground_cover_cap[i+1].native_x,s_ground_cover_cap[i+2].native_x));
-        float hi=fmaxf(s_ground_cover_cap[i].native_x,fmaxf(s_ground_cover_cap[i+1].native_x,s_ground_cover_cap[i+2].native_x));
+        float lo = fminf(s_ground_cover_cap[i].native_x, fminf(s_ground_cover_cap[i + 1].native_x,
+                                                               s_ground_cover_cap[i + 2].native_x));
+        float hi = fmaxf(s_ground_cover_cap[i].native_x, fmaxf(s_ground_cover_cap[i + 1].native_x,
+                                                               s_ground_cover_cap[i + 2].native_x));
         if(hi-lo<.000001f)continue;
-        unsigned at=0;while(at<nr&&ranges[at].t1<lo-.00001f)++at;
-        unsigned end=at;while(end<nr&&ranges[end].t0<=hi+.00001f){lo=fminf(lo,ranges[end].t0);hi=fmaxf(hi,ranges[end].t1);++end;}
+        unsigned at = 0;
+        while (at < nr && ranges[at].t1 < lo - .00001f)
+          ++at;
+        unsigned end = at;
+        while (end < nr && ranges[end].t0 <= hi + .00001f) {
+          lo = fminf(lo, ranges[end].t0);
+          hi = fmaxf(hi, ranges[end].t1);
+          ++end;
+        }
         if(at==end&&nr==64){complete=false;break;}
         memmove(ranges+at+1,ranges+end,(nr-end)*sizeof(*ranges));
-        nr=nr-(end-at)+1;ranges[at]=(ActionGroundCoverInterval){lo,hi};
+        nr = nr - (end - at) + 1;
+        ranges[at] = (ActionGroundCoverInterval){lo, hi};
       }
       for(unsigned i=0;i<nr;++i) {
-        const float a=(ranges[i].t0-cap->from.x)/(cap->to.x-cap->from.x),z=(ranges[i].t1-cap->from.x)/(cap->to.x-cap->from.x);
-        const DioramaGroundCoverObservation observation={.bank=bank,.event=kDioramaGroundCoverSupport,
-            .claim=kActionGroundCoverClaimedGeometry,.support_xy={ranges[i].t0,cap->from.y+(cap->to.y-cap->from.y)*a,
-                ranges[i].t1,cap->from.y+(cap->to.y-cap->from.y)*z},.plane=layer->description->plane,
-            .dedicated=dedicated,.complete=complete};
+        const float a = (ranges[i].t0 - cap->from.x) / (cap->to.x - cap->from.x),
+                    z = (ranges[i].t1 - cap->from.x) / (cap->to.x - cap->from.x);
+        const DioramaGroundCoverObservation observation = {
+            .bank = bank,
+            .event = kDioramaGroundCoverSupport,
+            .claim = kActionGroundCoverClaimedGeometry,
+            .support_xy = {ranges[i].t0, cap->from.y + (cap->to.y - cap->from.y) * a, ranges[i].t1,
+                           cap->from.y + (cap->to.y - cap->from.y) * z},
+            .plane = layer->description->plane,
+            .dedicated = dedicated,
+            .complete = complete};
         g->options->voxel_observe_ground_cover(g->options->voxel_observer_userdata,&observation);
       }
     }
@@ -211,19 +254,26 @@ static bool GroundCoverGather(const DioramaCapture *capture,const DioramaViewGeo
       GroundCoverFace face={0};bool visible=true;
       for(unsigned j=0;j<3;++j) {
         const DioramaGroundCoverVertex *v=&s_ground_cover_cap[i+j];
-        if(!GroundCoverProject(capture,g,v->position,dedicated,&face.vertices[j].position,&face.depths[j],&face.clip_w[j])){visible=false;break;}
+        if (!GroundCoverProject(capture, g, v->position, dedicated, &face.vertices[j].position,
+                                &face.depths[j], &face.clip_w[j])) {
+          visible = false;
+          break;
+        }
         /* Native lip and riser overlays share vertical planes with their
          * receivers. Give the overlay a small raster depth lead. */
         if(cap->receiver && i>=first_overlay)face.depths[j]-=.00002f;
         face.distance+=face.clip_w[j]/3;
-        face.mix[j]=v->sample.crest_mix;face.alpha[j]=v->sample.alpha*layer->shade.a;
+        face.mix[j] = v->sample.crest_mix;
+        face.alpha[j] = v->sample.alpha * layer->shade.a;
       }
       if(!visible)continue;
-      const ArRenderPointF a=face.vertices[0].position,z=face.vertices[1].position,c=face.vertices[2].position;
+      const ArRenderPointF a = face.vertices[0].position, z = face.vertices[1].position,
+                           c = face.vertices[2].position;
       if((z.x-a.x)*(c.y-a.y)-(z.y-a.y)*(c.x-a.x)>=-.000001f)continue;
       if(s_ground_cover.face_count==kGroundCoverMaximumFaces)return false;
       for(unsigned j=0;j<3;++j) {
-        unsigned light;if(!GroundCoverLightIndex(bank,&s_ground_cover_cap[i+j],&light))return false;
+        unsigned light;
+        if (!GroundCoverLightIndex(bank, &s_ground_cover_cap[i + j], &light)) return false;
         face.lights[j]=(uint16_t)light;
       }
       s_ground_cover_faces[s_ground_cover.face_count++]=face;
@@ -232,10 +282,13 @@ static bool GroundCoverGather(const DioramaCapture *capture,const DioramaViewGeo
   }
   *added=s_ground_cover.face_count-*first;return true;
 }
-static void GroundCoverCopyFace(unsigned index,ArRenderVertex2D vertices[4],float depths[4],float clip_w[4]) {
+static void GroundCoverCopyFace(unsigned index, ArRenderVertex2D vertices[4], float depths[4],
+                                float clip_w[4]) {
   const GroundCoverFace *face=&s_ground_cover_faces[index];
   for(unsigned j=0;j<4;++j) {
-    const unsigned source=j<3?j:2;vertices[j]=face->vertices[source];depths[j]=face->depths[source];
+    const unsigned source = j < 3 ? j : 2;
+    vertices[j] = face->vertices[source];
+    depths[j] = face->depths[source];
     if(clip_w)clip_w[j]=face->clip_w[source];
   }
 }
@@ -246,9 +299,11 @@ static int GroundCoverFaceCompare(const void *a,const void *b) {
 }
 static bool GroundCoverSubmitDepth(ArRenderDevice *device,const DioramaViewGeometry *g,
     const DioramaLayerDraw *layer) {
-  const unsigned count=s_ground_cover.face_count;if(!count)return true;
+  const unsigned count = s_ground_cover.face_count;
+  if (!count) return true;
   if(!GroundCoverShadeBatch())return false;
-  for(unsigned i=0;i<count;++i)s_ground_cover_order[i]=(GroundCoverFaceOrder){s_ground_cover_faces[i].distance,i};
+  for (unsigned i = 0; i < count; ++i)
+    s_ground_cover_order[i] = (GroundCoverFaceOrder){s_ground_cover_faces[i].distance, i};
   qsort(s_ground_cover_order,count,sizeof(*s_ground_cover_order),GroundCoverFaceCompare);
   for(unsigned i=0;i<count;++i) {
     const GroundCoverFace *face=&s_ground_cover_faces[s_ground_cover_order[i].index];
@@ -257,7 +312,8 @@ static bool GroundCoverSubmitDepth(ArRenderDevice *device,const DioramaViewGeome
     memcpy(s_ground_cover_clip_w+i*3,face->clip_w,sizeof(face->clip_w));
     for(unsigned j=0;j<3;++j)s_ground_cover_indices[i*3+j]=(int32_t)(i*3+j);
   }
-  return RenderShadedDioramaDepthGeometryWithW(device,ArRenderTexture_Invalid(),s_ground_cover_vertices,
-      s_ground_cover_depths,s_ground_cover_clip_w,count*3,s_ground_cover_indices,count*3,
-      kArRenderBlendMode_Alpha,NULL,(ArRenderRectF){0,0,1,1},NULL,g->depth_sink,layer->description->plane,false);
+  return RenderShadedDioramaDepthGeometryWithW(
+      device, ArRenderTexture_Invalid(), s_ground_cover_vertices, s_ground_cover_depths,
+      s_ground_cover_clip_w, count * 3, s_ground_cover_indices, count * 3, kArRenderBlendMode_Alpha,
+      NULL, (ArRenderRectF){0, 0, 1, 1}, NULL, g->depth_sink, layer->description->plane, false);
 }

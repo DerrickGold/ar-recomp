@@ -16,7 +16,8 @@ static double PointCross(ArRenderPointF a,ArRenderPointF b,ArRenderPointF c) {
 unsigned EditorVoxelPick_Hull(ArRenderPointF *points,unsigned count,ArRenderPointF *out) {
   if(!count)return 0;
   if(count<3){memcpy(out,points,count*sizeof(*points));return count;}
-  qsort(points,count,sizeof(*points),PointOrder);unsigned n=0;
+  qsort(points, count, sizeof(*points), PointOrder);
+  unsigned n = 0;
   for(unsigned i=0;i<count;++i) {
     while(n>1&&PointCross(out[n-2],out[n-1],points[i])<=0)--n;
     out[n++]=points[i];

@@ -32,7 +32,8 @@ static PresentationOutcome HostBackdrop(void *userdata, ArRenderRectI viewport) 
   return kPresentationOutcome_Complete;
 }
 static bool NativeBatch(ArRenderDevice *device, bool begin) {
-  (void)device; (void)begin;
+  (void)device;
+  (void)begin;
   assert(!"snapshot must not retain native command callbacks");
   return false;
 }
@@ -67,11 +68,13 @@ int main(void) {
   assert(decoded.view.viewport.w==960 && decoded.layers[0].z==0.5f);
   // V1's thirteen planes end in the same zero-padded header when no companion
   // slots are populated; its skybox remains the last payload image.
-  Put(4,1); Checksum(size);
+  Put(4, 1);
+  Checksum(size);
   assert(DioramaSnapshot_Decode(packet,size,&decoded));
   for (unsigned i=kDioramaPlane_ObjAttributes0;i<kDioramaPlane_Count;++i)
     assert(!decoded.rgba[i]);
-  Put(4,kDioramaSnapshotVersion); Checksum(size);
+  Put(4, kDioramaSnapshotVersion);
+  Checksum(size);
   for (int i=0;i<640*352;i++) {
     const uint8_t *p=decoded.rgba[0]+i*4;
     assert(p[0]==(uint8_t)(pixels[i]>>16) && p[1]==(uint8_t)(pixels[i]>>8));
@@ -99,8 +102,10 @@ int main(void) {
   snapshot.view.camera_pan=(ArRenderPointF){-128,56};
   assert(DioramaSnapshot_Encode(&snapshot,images,packet,sizeof(packet),&size));
   assert(DioramaSnapshot_Decode(packet,size,&decoded));
-  assert(decoded.scene.scenery_grade.strength==.5f && decoded.scene.scenery_grade.saturation==1.25f);
-  assert(decoded.scene.scenery_grade.shadows==0x34675e && decoded.scene.scenery_grade.highlights==0xd9d38b);
+  assert(decoded.scene.scenery_grade.strength == .5f &&
+         decoded.scene.scenery_grade.saturation == 1.25f);
+  assert(decoded.scene.scenery_grade.shadows == 0x34675e &&
+         decoded.scene.scenery_grade.highlights == 0xd9d38b);
   assert(decoded.view.fit_free_camera);
   assert(decoded.view.camera_pan.x==-128 && decoded.view.camera_pan.y==56);
   snapshot.layers[0].source=1;

@@ -15,25 +15,30 @@ float ActionFieldMotion_GroundHeight(const ActionEffectFieldStyle *s, float x) {
   return s->points[i-1].y+t*(s->points[i].y-s->points[i-1].y);
 }
 /* One player and the strongest nearby enemy, with no renderer history. */
-ActionFieldWakes ActionFieldMotion_Gather(const ActionSceneEffectFrame *frame,const ActionEffectInstance *e,
-    const ActionEffectLocalRect *clip,bool ground) {
+ActionFieldWakes ActionFieldMotion_Gather(const ActionSceneEffectFrame *frame,
+                                          const ActionEffectInstance *e,
+                                          const ActionEffectLocalRect *clip, bool ground) {
   ActionFieldWakes out={0};
   if(!frame||e->field_style.wake<=0||frame->actor_count>kActionEffectActorMax)return out;
   const ActionEffectLocalRect *r=&e->geometry.data.rect;
   for(unsigned i=0;i<frame->actor_count;++i) {
-    const ActionEffectActor *a=&frame->actors[i];const ActionActorWake *wake=&a->wake;
+    const ActionEffectActor *a = &frame->actors[i];
+    const ActionActorWake *wake = &a->wake;
     if(!a->visible||!a->body_radius||wake->strength<=0||wake->age>=kActionActorWakeTicks)continue;
     const float x=wake->x-e->world_x,y=wake->y-e->world_y;
     if(x<clip->x0-72||x>clip->x1+72||y<clip->y0-72||y>clip->y1+72)continue;
     if(ground) {
       const ActionEffectFieldStyle *s=&e->field_style;
-      if(x<s->points[0].x||x>s->points[s->point_count-1].x||fabsf(y-ActionFieldMotion_GroundHeight(s,x))>12)continue;
+      if (x < s->points[0].x || x > s->points[s->point_count - 1].x ||
+          fabsf(y - ActionFieldMotion_GroundHeight(s, x)) > 12)
+        continue;
     } else if(x<r->x0-32||x>r->x1+32||y<r->y0||y>r->y1+32)continue;
     const float age=wake->age/(float)kActionActorWakeTicks;
     const float strength=e->field_style.wake*wake->strength*(1-age)*(1-age);
     const unsigned slot=a->player?0:1;
     if(strength>out.bodies[slot].strength)
-      out.bodies[slot]=(ActionFieldWake){x,y,wake->dx,a->body_radius+28,strength,wake->age,a->generation};
+      out.bodies[slot] = (ActionFieldWake){x,        y,         wake->dx,     a->body_radius + 28,
+                                           strength, wake->age, a->generation};
   }
   return out;
 }

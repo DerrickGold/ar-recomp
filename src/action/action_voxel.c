@@ -10,7 +10,8 @@ void ActionVoxel_FillRecordOwners(const DioramaVoxelEdits *edits, int x, int y,
   for(unsigned i=0;i<edits->cell_count;++i) {
     const DioramaVoxelCell *cell=&edits->cells[i];
     const int x0=cell->x>x?cell->x:x,y0=cell->y>y?cell->y:y;
-    const int right=cell->x+(int)DioramaVoxelCell_Width(cell),bottom=cell->y+(int)DioramaVoxelCell_Height(cell);
+    const int right = cell->x + (int)DioramaVoxelCell_Width(cell),
+              bottom = cell->y + (int)DioramaVoxelCell_Height(cell);
     const int x1=right<x+w?right:x+w,y1=bottom<y+h?bottom:y+h;
     for(int yy=y0;yy<y1;++yy)for(int xx=x0;xx<x1;++xx)owners[(size_t)(yy-y)*w+xx-x]=i+1;
   }
@@ -107,7 +108,8 @@ static const VoxelProfilePolicy kVoxelProfilePolicies[] = {
   [kActionVoxelProfile_NorthwallIce] = {false,true,kVoxelSceneryRecess_RearFace},
   [kActionVoxelProfile_DeathHeim] = {false,true,kVoxelSceneryRecess_RearFace},
 };
-_Static_assert(sizeof(kVoxelProfilePolicies)/sizeof(*kVoxelProfilePolicies)==kActionVoxelProfile_DeathHeim+1,
+_Static_assert(sizeof(kVoxelProfilePolicies) / sizeof(*kVoxelProfilePolicies) ==
+                   kActionVoxelProfile_DeathHeim + 1,
                "every voxel profile has a depth policy");
 static const VoxelProfilePolicy *ProfilePolicy(const ActionVoxelGeometry *c) {
   const unsigned profile=(unsigned)ActionVoxel_Profile(c);
@@ -307,7 +309,8 @@ const VoxelAuthoredCell *ActionVoxel_AuthoredCells(const ActionVoxelGeometry *c,
 }
 const VoxelAuthoredCell *ActionVoxel_AuthoredCellAt(const ActionVoxelGeometry *c,int x,int y) {
   if(!c || !c->authored_count || !c->authored_at)return NULL;
-  x-=c->origin_x/16;y-=c->origin_y/16;
+  x -= c->origin_x / 16;
+  y -= c->origin_y / 16;
   if(x<0 || y<0 || x>=c->width/16 || y>=c->height/16)return NULL;
   const unsigned at=c->authored_at[(size_t)y*(c->width/16)+x];
   return at && at<=c->authored_count?&c->authored[at-1]:NULL;
@@ -326,16 +329,23 @@ const uint16_t *ActionVoxel_AuthoredArt(const ActionVoxelGeometry *c,unsigned id
   return c && id<c->authored_art_count?c->authored_art[id]:NULL;
 }
 const char *ActionVoxel_BuildError(const ActionVoxelGeometry *c) {
-  return c && c->build_error==1?"Voxel edit exceeds the 32,768-cell room limit":
-      c && c->build_error==2?"Voxel edit exceeds 8,192 unique native artwork squares; reduce unique face artwork":
-      c && c->build_error==3?"Voxel geometry allocation failed":
-      c && c->build_error==4?"Voxel shape or face settings are invalid":
-      c && c->build_error==5?"Voxel edit exceeds 262,144 silhouette edges; simplify transparent face artwork":
-      c && c->build_error==9?"Native move/resize requires the complete classified object (at most 4,096 cells) with one shared transform":
-      c && c->build_error==10?"Reset backing-only overrides before moving or resizing this native structural group":
-      c && c->build_error==11?"Native gates, water, rear trim and crossed scenery do not support structural move/resize yet":"Voxel geometry could not be compiled";
+  return c && c->build_error == 1 ? "Voxel edit exceeds the 32,768-cell room limit"
+         : c && c->build_error == 2
+             ? "Voxel edit exceeds 8,192 unique native artwork squares; reduce unique face artwork"
+         : c && c->build_error == 3 ? "Voxel geometry allocation failed"
+         : c && c->build_error == 4 ? "Voxel shape or face settings are invalid"
+         : c && c->build_error == 5
+             ? "Voxel edit exceeds 262,144 silhouette edges; simplify transparent face artwork"
+         : c && c->build_error == 9 ? "Native move/resize requires the complete classified object "
+                                      "(at most 4,096 cells) with one shared transform"
+         : c && c->build_error == 10
+             ? "Reset backing-only overrides before moving or resizing this native structural group"
+         : c && c->build_error == 11 ? "Native gates, water, rear trim and crossed scenery do not "
+                                       "support structural move/resize yet"
+                                     : "Voxel geometry could not be compiled";
 }
-void ActionVoxel_AuthoredDepths(const VoxelAuthoredCell *a,unsigned q,float y,float *front,float *back) {
+void ActionVoxel_AuthoredDepths(const VoxelAuthoredCell *a, unsigned q, float y, float *front,
+                                float *back) {
   if(!a || q>=4 || !front || !back)return;
   float t=a->shape_h?fmaxf(0,fminf(1,(y-a->shape_y)/a->shape_h)):0;
   if(a->shape==kDioramaVoxelShape_Box)t=0;
@@ -388,7 +398,8 @@ bool ActionVoxel_AuthoredContourExposed(const ActionVoxelGeometry *c,const Voxel
   if(nx<0 || ny<0 || nx>=16 || ny>=16) {
     b=ActionVoxel_AuthoredCellAt(c,a->x/16+(nx<0?-1:nx>=16),a->y/16+(ny<0?-1:ny>=16));
     if(!b || !b->surface || !(b->faces&~kDioramaVoxelFaceMask_Back))return true;
-    nx=(nx+16)%16;ny=(ny+16)%16;
+    nx = (nx + 16) % 16;
+    ny = (ny + 16) % 16;
   }
   if(!(b->pixels[0][ny*16+nx]&0x8000))return true;
   const unsigned q=(y/8)*2+x/8,nq=(ny/8)*2+nx/8;
@@ -400,7 +411,9 @@ bool ActionVoxel_AuthoredContourExposed(const ActionVoxelGeometry *c,const Voxel
     ActionVoxel_AuthoredBend(b,sx,sy,&bdx,&bdy,&bdz);
     const float ax=a->x+8+a->offset_x+(sx-a->x-8)*a->width/16+adx;
     const float bx=b->x+8+b->offset_x+(sx-b->x-8)*b->width/16+bdx;
-    float af,ab,bf,bb;ActionVoxel_AuthoredDepths(a,q,sy,&af,&ab);ActionVoxel_AuthoredDepths(b,nq,sy,&bf,&bb);
+    float af, ab, bf, bb;
+    ActionVoxel_AuthoredDepths(a, q, sy, &af, &ab);
+    ActionVoxel_AuthoredDepths(b, nq, sy, &bf, &bb);
     float atx,aty,atz,btx,bty,btz,unused;
     ActionVoxel_TransformPoint(&a->transform,ax,sy+ady,af+adz,&atx,&aty,&atz);
     ActionVoxel_TransformPoint(&b->transform,bx,sy+bdy,bf+bdz,&btx,&bty,&btz);
@@ -439,7 +452,8 @@ bool ActionVoxel_CellUsesNativeTransform(const DioramaVoxelCell *cell) {
       !(fields&~(kDioramaVoxelCell_Transform|kDioramaVoxelCell_Faces));
 }
 bool ActionVoxel_CellKeepsNativeIdentity(const DioramaVoxelCell *cell) {
-  if(!ActionVoxel_CellUsesNativeTransform(cell) || !ActionVoxel_TransformValid(&cell->transform))return false;
+  if (!ActionVoxel_CellUsesNativeTransform(cell) || !ActionVoxel_TransformValid(&cell->transform))
+    return false;
   const DioramaVoxelTransform *t=&cell->transform;
   const unsigned faces=cell->fields&kDioramaVoxelCell_Faces?cell->faces:kDioramaVoxelFaceMask_All;
   /* Other visibility masks still require the native owned-face renderer. */
@@ -453,14 +467,25 @@ bool ActionVoxel_CellGeometry(const ActionVoxelGeometry *c,int x,int y,VoxelCell
   *out=(VoxelCellGeometry){.width=16,.faces=kDioramaVoxelFaceMask_All};
   const VoxelAuthoredCell *a=ActionVoxel_AuthoredCellAt(c,x,y);
   if(a) {
-    memcpy(out->front,a->front,sizeof(out->front));memcpy(out->back,a->back,sizeof(out->back));
-    out->width=a->width;out->offset_x=a->offset_x;out->authored=true;
-    out->faces=a->faces;out->shape=a->shape;out->shape_y=a->shape_y;out->shape_h=a->shape_h;
-    out->front_end=a->front_end[0];out->back_end=a->back_end[0];out->bend=a->bend;out->transform=a->transform;return true;
+    memcpy(out->front, a->front, sizeof(out->front));
+    memcpy(out->back, a->back, sizeof(out->back));
+    out->width = a->width;
+    out->offset_x = a->offset_x;
+    out->authored = true;
+    out->faces = a->faces;
+    out->shape = a->shape;
+    out->shape_y = a->shape_y;
+    out->shape_h = a->shape_h;
+    out->front_end = a->front_end[0];
+    out->back_end = a->back_end[0];
+    out->bend = a->bend;
+    out->transform = a->transform;
+    return true;
   }
   for (unsigned q=0;q<4;++q) {
     const int tx=x*2+(q&1),ty=y*2+(q>>1),mx=tx*8-c->origin_x,my=ty*8-c->origin_y;
-    unsigned kind=0;bool branch=false;
+    unsigned kind = 0;
+    bool branch = false;
     for(int yy=0;yy<8;++yy)for(int xx=0;xx<8;++xx) {
       const size_t at=(size_t)(my+yy)*c->width+mx+xx;
       const unsigned k=c->front[at]&kVoxelKindMask;
@@ -474,13 +499,15 @@ bool ActionVoxel_CellGeometry(const ActionVoxelGeometry *c,int x,int y,VoxelCell
     out->back[q]=ActionVoxel_Depth(c);
     if(kind==kVoxelForeground || kind==kVoxelThin || kind==kVoxelFoliage) {
       const bool thin=c->thin_trim_cells && c->thin_trim_cells[(size_t)(my/8)*(c->width/8)+mx/8];
-      const bool raised=c->raised_scenery_cells && c->raised_scenery_cells[(size_t)(my/8)*(c->width/8)+mx/8];
+      const bool raised = c->raised_scenery_cells &&
+                          c->raised_scenery_cells[(size_t)(my / 8) * (c->width / 8) + mx / 8];
       out->back[q]=ActionVoxel_SceneryBack(c,out->front[q],thin,raised);
     }
     if(branch)out->back[q]=ActionVoxel_BranchBackDepth(c);
     const VoxelTrunkCurve *curve=ActionVoxel_ColumnCurveForCell(c,tx,ty);
     if(curve) {
-      VoxelTrunkCurve section;ActionVoxel_ColumnSection(curve,tx*8+4,&section);
+      VoxelTrunkCurve section;
+      ActionVoxel_ColumnSection(curve, tx * 8 + 4, &section);
       out->front[q]=ActionVoxel_ColumnFrontDepth(c,&section,ty*8+4);
     }
     curve=ActionVoxel_TrunkCurveForCell(c,tx,ty);
@@ -512,14 +539,16 @@ float ActionVoxel_RearFaceDepth(const ActionVoxelGeometry *c) {
 float ActionVoxel_RearTrimRecess(const ActionVoxelGeometry *c,bool thin) {
   return ActionVoxel_Depth(c)-ActionVoxel_LocalTrimDepth(c,thin);
 }
-const VoxelTrunkCurve *ActionVoxel_TrunkCurveForCell(const ActionVoxelGeometry *c,int tile_x,int tile_y) {
+const VoxelTrunkCurve *ActionVoxel_TrunkCurveForCell(const ActionVoxelGeometry *c, int tile_x,
+                                                     int tile_y) {
   if(!c || !c->ready || !c->trunk_cells)return NULL;
   const int64_t x=(int64_t)tile_x-c->origin_x/8,y=(int64_t)tile_y-c->origin_y/8;
   if(x<0 || y<0 || x>=c->width/8 || y>=c->height/8)return NULL;
   const unsigned owner=c->trunk_cells[(size_t)y*(c->width/8)+(size_t)x];
   return owner && owner<=c->trunk_curve_count?&c->trunk_curves[owner-1]:NULL;
 }
-const VoxelTrunkCurve *ActionVoxel_TrunkCurveForEdge(const ActionVoxelGeometry *c,const VoxelEdge *edge) {
+const VoxelTrunkCurve *ActionVoxel_TrunkCurveForEdge(const ActionVoxelGeometry *c,
+                                                     const VoxelEdge *edge) {
   return c && c->ready && edge && edge->trunk_curve && edge->trunk_curve<=c->trunk_curve_count
       ? &c->trunk_curves[edge->trunk_curve-1]:NULL;
 }
@@ -529,11 +558,13 @@ static float TrunkCurveWeight(const VoxelTrunkCurve *curve,float world_y) {
   if(curve->ease_out) {const float remaining=1-t;return 1-remaining*remaining*remaining;}
   return t*t*(3-2*t);
 }
-float ActionVoxel_TrunkFrontDepth(const ActionVoxelGeometry *c,const VoxelTrunkCurve *curve,float world_y) {
+float ActionVoxel_TrunkFrontDepth(const ActionVoxelGeometry *c, const VoxelTrunkCurve *curve,
+                                  float world_y) {
   const float contact=ActionVoxel_SceneryRecess(c);
   return contact+(ActionVoxel_Depth(c)-contact)*TrunkCurveWeight(curve,world_y);
 }
-float ActionVoxel_TrunkBackDepth(const ActionVoxelGeometry *c,const VoxelTrunkCurve *curve,float world_y) {
+float ActionVoxel_TrunkBackDepth(const ActionVoxelGeometry *c, const VoxelTrunkCurve *curve,
+                                 float world_y) {
   return ActionVoxel_TrunkFrontDepth(c,curve,world_y)+
       ActionVoxel_TrimDepth(c)*(1-TrunkCurveWeight(curve,world_y));
 }
@@ -549,7 +580,8 @@ const VoxelPatch *ActionVoxel_Patches(const ActionVoxelGeometry *c, unsigned *co
   *count = c ? c->patch_count : 0;
   return c ? c->patches : NULL;
 }
-const VoxelProfileSurface *ActionVoxel_ProfileSurfaces(const ActionVoxelGeometry *c,unsigned *count) {
+const VoxelProfileSurface *ActionVoxel_ProfileSurfaces(const ActionVoxelGeometry *c,
+                                                       unsigned *count) {
   *count=c?c->profile_surface_count:0;
   return c?c->profile_surfaces:NULL;
 }
@@ -601,27 +633,34 @@ float ActionVoxel_EdgeRecess(const ActionVoxelGeometry *c,const VoxelEdge *e) {
 bool ActionVoxel_HasColumns(const ActionVoxelGeometry *c) {
   return c && c->ready && c->column_curve_count;
 }
-const VoxelTrunkCurve *ActionVoxel_ColumnCurveForCell(const ActionVoxelGeometry *c,int tile_x,int tile_y) {
+const VoxelTrunkCurve *ActionVoxel_ColumnCurveForCell(const ActionVoxelGeometry *c, int tile_x,
+                                                      int tile_y) {
   if(!ActionVoxel_HasColumns(c) || !c->column_cells)return NULL;
   const int64_t x=(int64_t)tile_x-c->origin_x/8,y=(int64_t)tile_y-c->origin_y/8;
   if(x<0 || y<0 || x>=c->width/8 || y>=c->height/8)return NULL;
   const unsigned owner=c->column_cells[(size_t)y*(c->width/8)+(size_t)x];
   return owner && owner<=c->column_curve_count?&c->column_curves[owner-1]:NULL;
 }
-const VoxelTrunkCurve *ActionVoxel_ColumnCurveForEdge(const ActionVoxelGeometry *c,const VoxelEdge *e) {
+const VoxelTrunkCurve *ActionVoxel_ColumnCurveForEdge(const ActionVoxelGeometry *c,
+                                                      const VoxelEdge *e) {
   return ActionVoxel_HasColumns(c) && e && e->column_curve && e->column_curve<=c->column_curve_count
       ? &c->column_curves[e->column_curve-1]:NULL;
 }
-void ActionVoxel_ColumnSection(const VoxelTrunkCurve *curve,float world_x,VoxelTrunkCurve *section) {
+void ActionVoxel_ColumnSection(const VoxelTrunkCurve *curve, float world_x,
+                               VoxelTrunkCurve *section) {
   if(!section)return;
   *section=curve?*curve:(VoxelTrunkCurve){0};
   if(curve && curve->native_lip && curve->contact_count==9 && isfinite(world_x)) {
     const float x=fmaxf(0,fminf(8,(world_x-curve->contact_x)*.5f));
-    const unsigned column=(unsigned)fminf(7,floorf(x));const float t=x-column;
+    const unsigned column = (unsigned)fminf(7, floorf(x));
+    const float t = x - column;
     const float contact=curve->contact[column]*(1-t)+curve->contact[column+1]*t;
     const float top=curve->canopy_top[column]*(1-t)+curve->canopy_top[column+1]*t;
-    section->top_y=0;section->base_y=1;
-    section->section_offset=top;section->section_height=fmaxf(1,contact+16-top);section->contact_count=0;
+    section->top_y = 0;
+    section->base_y = 1;
+    section->section_offset = top;
+    section->section_height = fmaxf(1, contact + 16 - top);
+    section->contact_count = 0;
     return;
   }
   if(curve && curve->round_width && isfinite(world_x)) {
@@ -631,13 +670,19 @@ void ActionVoxel_ColumnSection(const VoxelTrunkCurve *curve,float world_x,VoxelT
   }
   if(!curve || curve->contact_count!=8 || !isfinite(world_x))return;
   int column=(int)floorf((world_x-curve->contact_x)*.5f);
-  if(column<0)column=0;else if(column>7)column=7;
+  if (column < 0)
+    column = 0;
+  else if (column > 7)
+    column = 7;
   const short contact=curve->contact[column];
-  section->top_y=contact+4;section->base_y=contact+16;
-  section->contact_x=0;section->contact_count=0;
+  section->top_y = contact + 4;
+  section->base_y = contact + 16;
+  section->contact_x = 0;
+  section->contact_count = 0;
   memset(section->contact,0,sizeof(section->contact));
 }
-float ActionVoxel_ColumnFrontDepth(const ActionVoxelGeometry *c,const VoxelTrunkCurve *curve,float world_y) {
+float ActionVoxel_ColumnFrontDepth(const ActionVoxelGeometry *c, const VoxelTrunkCurve *curve,
+                                   float world_y) {
   if(curve && curve->native_lip && curve->section_height>0)
     world_y=(world_y-curve->section_offset)/curve->section_height;
   if(curve && curve->round_width)return ActionVoxel_SceneryRecess(c)*curve->round_weight;
@@ -651,7 +696,8 @@ float ActionVoxel_ColumnFrontDepth(const ActionVoxelGeometry *c,const VoxelTrunk
     return contact+(ActionVoxel_SceneryRecess(c)-contact)*weight;
   }
   if(c && c->profile==kActionVoxelProfile_KassandoraDesert && curve) {
-    const float target=curve->foreground?fmaxf(0,ActionVoxel_PlayRecess(c)-.025f):ActionVoxel_PlayRecess(c)+.015f;
+    const float target = curve->foreground ? fmaxf(0, ActionVoxel_PlayRecess(c) - .025f)
+                                           : ActionVoxel_PlayRecess(c) + .015f;
     return fminf(ActionVoxel_Depth(c),target)*weight;
   }
   return ActionVoxel_Depth(c)*weight;
@@ -693,11 +739,15 @@ bool ActionVoxel_ResolveEdgeSpanAtY(const ActionVoxelGeometry *c, const VoxelEdg
     if(e->column_curve && e->column_curve<=c->column_curve_count) {
       VoxelTrunkCurve section;
       const VoxelTrunkCurve *curve=&c->column_curves[e->column_curve-1];
-      ActionVoxel_ColumnSection(curve,e->x+(curve->round_width || curve->native_lip?(e->side==1):.5f),&section);
+      ActionVoxel_ColumnSection(
+          curve, e->x + (curve->round_width || curve->native_lip ? (e->side == 1) : .5f), &section);
       exposed_near=ActionVoxel_ColumnFrontDepth(c,&section,world_y);
     }
-    exposed_far=e->far_rank==1?ActionVoxel_SceneryBack(c,exposed_near,e->thin_trim,e->raised_scenery):depths[e->far_rank];
-    float neighbor_near=ActionVoxel_SceneryFront(c,e->neighbor_rear_mounted,e->neighbor_raised_scenery);
+    exposed_far = e->far_rank == 1
+                      ? ActionVoxel_SceneryBack(c, exposed_near, e->thin_trim, e->raised_scenery)
+                      : depths[e->far_rank];
+    float neighbor_near =
+        ActionVoxel_SceneryFront(c, e->neighbor_rear_mounted, e->neighbor_raised_scenery);
     if(e->neighbor_column_curve && e->neighbor_column_curve<=c->column_curve_count) {
       VoxelTrunkCurve section;
       const VoxelTrunkCurve *curve=&c->column_curves[e->neighbor_column_curve-1];
@@ -705,8 +755,10 @@ bool ActionVoxel_ResolveEdgeSpanAtY(const ActionVoxelGeometry *c, const VoxelEdg
           .5f+(e->side==1?1:e->side==3?-1:0)),&section);
       neighbor_near=ActionVoxel_ColumnFrontDepth(c,&section,world_y);
     }
-    const float neighbor_far=e->near_rank==1?ActionVoxel_SceneryBack(c,neighbor_near,e->neighbor_thin_trim,
-        e->neighbor_raised_scenery):depths[e->near_rank];
+    const float neighbor_far =
+        e->near_rank == 1 ? ActionVoxel_SceneryBack(c, neighbor_near, e->neighbor_thin_trim,
+                                                    e->neighbor_raised_scenery)
+                          : depths[e->near_rank];
     if(neighbor_far>exposed_near && neighbor_near<exposed_far) {
       const bool ramp=(e->column_curve && e->column_curve<=c->column_curve_count &&
           c->column_curves[e->column_curve-1].contact_count==8) ||
@@ -732,14 +784,22 @@ bool ActionVoxel_ResolveEdgeSpanAtY(const ActionVoxelGeometry *c, const VoxelEdg
 bool ActionVoxel_ResolveEdgeSpan(const ActionVoxelGeometry *c,const VoxelEdge *e,
     VoxelEdgePass pass,float near_depth,float far_depth,VoxelEdgeSpan *out) {
   const float y=e->y+(e->side==2);
-  if(!(e->side&1) && e->column_curve && e->column_curve<=c->column_curve_count &&
-      (c->column_curves[e->column_curve-1].round_width || c->column_curves[e->column_curve-1].native_lip)) {
+  if (!(e->side & 1) && e->column_curve && e->column_curve <= c->column_curve_count &&
+      (c->column_curves[e->column_curve - 1].round_width ||
+       c->column_curves[e->column_curve - 1].native_lip)) {
     bool any=false;
     const unsigned samples=c->column_curves[e->column_curve-1].native_lip?(e->length+1)/2+1:2;
     for(unsigned i=0;i<samples;++i) {
-      VoxelEdge point=*e;point.x+=samples>1?e->length*i/(samples-1):0;VoxelEdgeSpan span;
+      VoxelEdge point = *e;
+      point.x += samples > 1 ? e->length * i / (samples - 1) : 0;
+      VoxelEdgeSpan span;
       if(!ActionVoxel_ResolveEdgeSpanAtY(c,&point,pass,near_depth,far_depth,y,&span))continue;
-      if(!any)*out=span;else {out->near_depth=fminf(out->near_depth,span.near_depth);out->far_depth=fmaxf(out->far_depth,span.far_depth);}
+      if (!any)
+        *out = span;
+      else {
+        out->near_depth = fminf(out->near_depth, span.near_depth);
+        out->far_depth = fmaxf(out->far_depth, span.far_depth);
+      }
       any=true;
     }
     return any;
@@ -772,7 +832,8 @@ bool ActionVoxel_ResolveEdgeSpan(const ActionVoxelGeometry *c,const VoxelEdge *e
       }
     }
     for(unsigned i=1;i<count;++i) {
-      const float value=knots[i];unsigned j=i;
+      const float value = knots[i];
+      unsigned j = i;
       while(j && knots[j-1]>value){knots[j]=knots[j-1];--j;}knots[j]=value;
     }
     bool any=false,bounds=false;
@@ -785,7 +846,10 @@ bool ActionVoxel_ResolveEdgeSpan(const ActionVoxelGeometry *c,const VoxelEdge *e
       if(!isfinite(sample.near_depth) || !isfinite(sample.far_depth) ||
           sample.far_depth<sample.near_depth)continue;
       if(!bounds)*out=sample;
-      else {out->near_depth=fminf(out->near_depth,sample.near_depth);out->far_depth=fmaxf(out->far_depth,sample.far_depth);}
+      else {
+        out->near_depth = fminf(out->near_depth, sample.near_depth);
+        out->far_depth = fmaxf(out->far_depth, sample.far_depth);
+      }
       bounds=true;
     }
     return any;
@@ -793,9 +857,14 @@ bool ActionVoxel_ResolveEdgeSpan(const ActionVoxelGeometry *c,const VoxelEdge *e
   bool any=false;
   for(unsigned i=0;i<3;++i) {
     VoxelEdgeSpan sample;
-    if(!ActionVoxel_ResolveEdgeSpanAtY(c,e,pass,near_depth,far_depth,y+e->length*i*.5f,&sample))continue;
+    if (!ActionVoxel_ResolveEdgeSpanAtY(c, e, pass, near_depth, far_depth, y + e->length * i * .5f,
+                                        &sample))
+      continue;
     if(!any)*out=sample;
-    else {out->near_depth=fminf(out->near_depth,sample.near_depth);out->far_depth=fmaxf(out->far_depth,sample.far_depth);}
+    else {
+      out->near_depth = fminf(out->near_depth, sample.near_depth);
+      out->far_depth = fmaxf(out->far_depth, sample.far_depth);
+    }
     any=true;
   }
   return any;
@@ -815,7 +884,9 @@ static uint32_t BackingColor(unsigned color, unsigned subtract, unsigned brightn
   return 0xff000000u | rgb;
 }
 uint32_t ActionVoxel_AuthoredColor(unsigned color,const ActionRoomSceneFrameState *frame) {
-  return color&0x8000 ? BackingColor(color,frame?BackingSubtract(frame):0,frame?frame->brightness:15) : 0;
+  return color & 0x8000 ? BackingColor(color, frame ? BackingSubtract(frame) : 0,
+                                       frame ? frame->brightness : 15)
+                        : 0;
 }
 uint32_t ActionVoxel_WaterSurfaceColor(const VoxelWaterSurface *surface, unsigned background,
     const ActionRoomSceneFrameState *frame) {
@@ -829,7 +900,8 @@ uint32_t ActionVoxel_WaterSurfaceColor(const VoxelWaterSurface *surface, unsigne
   return BackingColor(surface->uniform_color[background], subtract,
       frame ? frame->brightness : 15);
 }
-static void BuildBacking(const ActionVoxelGeometry *c, const ActionRoomSceneFrameState *f, uint32_t backing[512]) {
+static void BuildBacking(const ActionVoxelGeometry *c, const ActionRoomSceneFrameState *f,
+                         uint32_t backing[512]) {
   const unsigned subtract = BackingSubtract(f);
   for (unsigned i = 0; i < 16 * 32; ++i) {
     backing[i] = BackingColor(c->backing_color[i], subtract, f->brightness);
@@ -924,7 +996,8 @@ static uint8_t SplitPixelRule(const ActionVoxelGeometry *c, int x, int y, bool c
     rule |= kSplitRearClear;
   }
   const unsigned column = kind == kVoxelSolid && c->column_cells ? c->column_cells[cell] : 0;
-  if (column && column <= c->column_curve_count && c->profile != kActionVoxelProfile_NorthwallSnow) {
+  if (column && column <= c->column_curve_count &&
+      c->profile != kActionVoxelProfile_NorthwallSnow) {
     VoxelTrunkCurve section;
     ActionVoxel_ColumnSection(&c->column_curves[column - 1], c->origin_x + x + .5f, &section);
     if (c->origin_y + y >= section.base_y) rule |= kSplitRearClearOpaque;
@@ -957,7 +1030,8 @@ bool ActionVoxel_Split(const ActionVoxelGeometry *c, int ox, int oy, int width, 
   } else for (int y = 0; y < h; ++y) {
     const int wy = oy + y, my = wy - c->origin_y;
     const bool inside_y = my >= 0 && my < c->height;
-    const uint8_t *rules = inside_y && c->split_rules ? c->split_rules + (size_t)my * c->width : NULL;
+    const uint8_t *rules =
+        inside_y && c->split_rules ? c->split_rules + (size_t)my * c->width : NULL;
     const uint32_t *row = backing + ((unsigned)wy & 31) * 16;
     for (int x = 0; x < width; ++x) {
       const size_t at = (size_t)y * output_pitch + x;
@@ -1012,13 +1086,15 @@ bool ActionVoxel_Split(const ActionVoxelGeometry *c, int ox, int oy, int width, 
   for(int cy=authored_y0;c->authored_count && cy<authored_y1;++cy)
     for(int cx=authored_x0;cx<authored_x1;++cx) {
     const VoxelAuthoredCell *a=ActionVoxel_AuthoredCellAt(c,cx,cy);
-    if(!a || a->native_front_hidden || (a->native_transform_requested && !a->native_transform))continue;
+    if (!a || a->native_front_hidden || (a->native_transform_requested && !a->native_transform))
+      continue;
     const int x0=a->x-ox,y0=a->y-oy;
     if(x0>=width || y0>=h || x0+16<=0 || y0+16<=0)continue;
     for(int y=y0<0?-y0:0;y<16 && y0+y<h;++y)
       for(int x=x0<0?-x0:0;x<16 && x0+x<width;++x) {
         const size_t at=(size_t)(y0+y)*output_pitch+x0+x;
-        if(!(a->native_rear_rows[y]&(1u<<(15-x))))rear[at]=ActionVoxel_AuthoredColor(a->pixels[3][y*16+x],frame);
+        if (!(a->native_rear_rows[y] & (1u << (15 - x))))
+          rear[at] = ActionVoxel_AuthoredColor(a->pixels[3][y * 16 + x], frame);
         if(a->surface)foreground[at]=0;
       }
   }

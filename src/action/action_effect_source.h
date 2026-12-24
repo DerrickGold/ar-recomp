@@ -29,10 +29,11 @@ enum {
 /* Thirteen 16-byte words; mirrored by action_effect_project.comp.glsl. */
 typedef struct ActionEffectSourcePrimitive {
   uint32_t meta[4]; /* kind, projection plane, object priority, shadow enabled */
-  float origin[4];  /* capture XY; flags: atmosphere=1, static=2, clipped=4, grid=8,
-                    * camera-rate=16, finite authored cloud lower extent=32,
-                    * airborne volume=64 (points[5].w is rear-to-front depth;
-                    * rainbow triangles use extra.y to preserve all four sun directions); W holds camera rate. */
+  float origin[4];  /* capture XY, flags: atmosphere=1, static=2, clipped=4, grid=8,
+                     * camera-rate=16, finite authored cloud lower extent=32,
+                     * airborne volume=64 (points[5].w is rear-to-front depth;
+                     * rainbow triangles use extra.y to preserve all four sun directions); W holds
+                     * camera rate. */
   float clip[4];    /* effect-local authored bounds, before motion */
   float points[6][4]; /* Grid: points[5] = world X, cell X, spacing; glow: coefficient extent. */
   float colors[3][4];
@@ -91,7 +92,9 @@ bool ActionEffectSource_Triangle(ActionEffectSourceBatch *, const ActionEffectIn
 /* Four incident sunlight weights per corner; four world-space directions in
  * the remaining three point words. Camera-dependent spectrum stays on GPU. */
 bool ActionEffectSource_RainbowTriangle(ActionEffectSourceBatch *, const ActionEffectInstance *,
-    const ArRenderVertex2D *, const int *, const ActionEffectLocalRect *, const float directions[3][4]);
+                                        const ArRenderVertex2D *, const int *,
+                                        const ActionEffectLocalRect *,
+                                        const float directions[3][4]);
 bool ActionEffectSource_Particle(ActionEffectSourceBatch *, const ActionEffectInstance *, float,
                                  float, float, float, float, float, ArRenderColorF);
 bool ActionEffectSource_VolumeParticle(ActionEffectSourceBatch *, const ActionEffectInstance *,
@@ -103,7 +106,8 @@ bool ActionEffectSource_VolumeRange(ActionEffectSourceBatch *,unsigned first,flo
 bool ActionEffectSource_Leaf(ActionEffectSourceBatch *, const ActionEffectInstance *,
                              const ArRenderPointF[6], ArRenderColorF, ArRenderColorF);
 bool ActionEffectSource_FloorTriangle(ActionEffectSourceBatch *, const ActionEffectInstance *,
-    const ActionEffectLocalRect *, const ArRenderPointF[3], float, float, float, float, unsigned, ArRenderColorF);
+                                      const ActionEffectLocalRect *, const ArRenderPointF[3], float,
+                                      float, float, float, unsigned, ArRenderColorF);
 bool ActionEffectSource_Quad(ActionEffectSourceBatch *, const ActionEffectInstance *,
                              const ArRenderPointF[4], const ArRenderColorF[4]);
 bool ActionEffectSource_Ribbon(ActionEffectSourceBatch *, const ActionEffectInstance *,
@@ -117,8 +121,10 @@ bool ActionEffectSource_GlowTriangle(ActionEffectSourceBatch *, const ActionEffe
 ActionEffectSourceLightJob *ActionEffectSource_BeginLight(ActionEffectSourceBatch *,
     const ActionEffectInstance *, const ActionEffectInstance *, const ActionMoonField *,
     const ActionMoonlightOcclusion *, unsigned, const ActionEffectLocalRect *);
-void ActionEffectSource_Shadow(ActionEffectSourceBatch *, unsigned begin, float, float, bool, float strength);
-void ActionEffectSource_TintRange(ActionEffectSourceBatch *, unsigned begin, unsigned end, uint32_t, float, bool);
+void ActionEffectSource_Shadow(ActionEffectSourceBatch *, unsigned begin, float, float, bool,
+                               float strength);
+void ActionEffectSource_TintRange(ActionEffectSourceBatch *, unsigned begin, unsigned end, uint32_t,
+                                  float, bool);
 void ActionEffectSource_Tint(ActionEffectSourceBatch *, unsigned begin, uint32_t, float, bool);
 
 #endif

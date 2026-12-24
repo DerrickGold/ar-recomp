@@ -60,8 +60,10 @@ static void GroundFogAddMarshTimber(const ActionBloodpoolDetails *marsh,
   const float *tint = field->UnderMistColor;
   for (unsigned i=0; i<marsh->timber_count; ++i) {
     const ActionBloodpoolTimber *edge = &marsh->timber[i];
-    if (!edge->water_landing || edge->y < style[0] || edge->drip_x < left || edge->drip_x >= right) continue;
-    const uint32_t seed = DeterministicHash_Mix32((unsigned)edge->x0+(unsigned)edge->y*(unsigned)field->Seeds[0]);
+    if (!edge->water_landing || edge->y < style[0] || edge->drip_x < left || edge->drip_x >= right)
+      continue;
+    const uint32_t seed =
+        DeterministicHash_Mix32((unsigned)edge->x0 + (unsigned)edge->y * (unsigned)field->Seeds[0]);
     if (seed&3u) continue;
     const float phase = ((effect->phase_ticks+seed)&((unsigned)style[2]-1))*style[3];
     const float x = edge->drip_x+style[4]*sinf(phase);
@@ -80,18 +82,21 @@ static void GroundFogAddMarshSpans(const DioramaScene *scene, const ActionBloodp
       ActionVoxel_Profile(scene->voxel_geometry) != kActionVoxelProfile_BloodpoolMarsh) return;
   const ActionMarshField *field = &marsh->field;
   unsigned surface_count;
-  const VoxelWaterSurface *surfaces = ActionVoxel_WaterSurfaces(scene->voxel_geometry, &surface_count);
+  const VoxelWaterSurface *surfaces =
+      ActionVoxel_WaterSurfaces(scene->voxel_geometry, &surface_count);
   const float height = fminf(-field->MistWindow[0], 2*field->MistShape[2]+field->MistShape[3]);
   const float spacing = field->MistCells[0]*.75f;
   const float radius = field->MistShape[0] + field->MistShape[1]*.5f;
-  const float phase = (effect->phase_ticks & ((unsigned)field->MistMotion[0]-1))*field->MistMotion[1];
+  const float phase =
+      (effect->phase_ticks & ((unsigned)field->MistMotion[0] - 1)) * field->MistMotion[1];
   const ArRenderColorF color = {field->MistColor[0],field->MistColor[1],field->MistColor[2],
       (field->MistGain[0]+field->MistGain[1]*.5f)*field->MistGain[2]*fade};
   const unsigned count = (unsigned)field->SpanCount[0];
   if (count > kActionMarshFieldMaxSpans || spacing <= 0 || radius <= 0) return;
   for (unsigned i=0; i<count; ++i) {
     if (!(effect->source_mask & (1u<<i))) continue;
-    const float left = field->spans[i][0]+field->Surface[3], right = field->spans[i][1]-field->Surface[3];
+    const float left = field->spans[i][0] + field->Surface[3],
+                right = field->spans[i][1] - field->Surface[3];
     /* Claim the native effect only when the current room has a receiving
      * water cap. Checked native spans still bound the mist at the shore. */
     for (unsigned j=0; j<surface_count; ++j) {
@@ -186,7 +191,8 @@ static bool GroundFogMayTouch(float x0, float x1, float y0, float y1) {
   if(fmaxf(y0,y1)>=s_ground_fog.min_y && fminf(y0,y1)<=s_ground_fog.max_y)return true;
   /* Keep a floor underneath a native colliding spike row in the candidate
    * set. Gather still checks the exact connected bed at each sample. */
-  unsigned count;const VoxelPatch *patches=ActionVoxel_Patches(s_ground_fog.geometry,&count);
+  unsigned count;
+  const VoxelPatch *patches = ActionVoxel_Patches(s_ground_fog.geometry, &count);
   for(unsigned i=0;i<count;++i) {
     const VoxelPatch *p=&patches[i];
     if(p->kind==kVoxelPatch_Spikes && p->x<fmaxf(x0,x1) && p->x+p->width>fminf(x0,x1) &&
@@ -215,8 +221,10 @@ static void GroundFogAddSection(const DioramaCapture *capture, const DioramaView
                             &section->depths[i], &section->clip_w[i])) return;
     v->color = color;
     if (i) v->color.a = 0;
-    min_x = fminf(min_x, v->position.x); max_x = fmaxf(max_x, v->position.x);
-    min_y = fminf(min_y, v->position.y); max_y = fmaxf(max_y, v->position.y);
+    min_x = fminf(min_x, v->position.x);
+    max_x = fmaxf(max_x, v->position.x);
+    min_y = fminf(min_y, v->position.y);
+    max_y = fmaxf(max_y, v->position.y);
   }
   if (max_x < 0 || min_x > g->width || max_y < 0 || min_y > g->height) return;
   const unsigned index = s_ground_fog.section_count++;

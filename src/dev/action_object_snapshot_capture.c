@@ -123,7 +123,8 @@ void ActionObjectSnapshotCapture_Capture(const FrameSlot *slot) {
     .owner_tags = slot->diorama_obj_owner_tags, .voxel_sprites = slot->voxel_sprites,
     .actor_count = slot->action_scene_effects.actor_count,
   };
-  if (s_capture.accents.captured && s_capture.accent_frame == frame && s_capture.accent_room == room)
+  if (s_capture.accents.captured && s_capture.accent_frame == frame &&
+      s_capture.accent_room == room)
     view.accents = s_capture.accents;
   if (view.actor_count > kActionEffectActorMax) {
     Fail("native actor count exceeds the capture contract");
@@ -215,6 +216,7 @@ void ActionObjectSnapshotCapture_Capture(const FrameSlot *slot) {
   s_capture.last_frame = frame;
   s_capture.last_room = room;
   ++s_capture.serial;
-  RuntimeLog_Printf("[editor-object-capture] room=%04x gf=%u camera=%d,%d actors=%u props=%u bytes=%zu\n",
-      room, frame, view.camera_x, view.camera_y, view.actor_count, view.voxel_sprites.count, size);
+  RuntimeLog_Printf(
+      "[editor-object-capture] room=%04x gf=%u camera=%d,%d actors=%u props=%u bytes=%zu\n", room,
+      frame, view.camera_x, view.camera_y, view.actor_count, view.voxel_sprites.count, size);
 }

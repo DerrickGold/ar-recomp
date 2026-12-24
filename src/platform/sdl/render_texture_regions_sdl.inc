@@ -8,7 +8,8 @@ typedef struct NativeTextureRegion {
 
 static NativeTextureRegion NativeRegion(ArRenderTexture texture, ArRenderRectI rect) {
   if (!ArRenderTexture_IsValid(texture)) return (NativeTextureRegion){0};
-  const SDL_PropertiesID props = SDL_GetTextureProperties(ArSdlRenderBackend_UnwrapTexture(texture));
+  const SDL_PropertiesID props =
+      SDL_GetTextureProperties(ArSdlRenderBackend_UnwrapTexture(texture));
   const Sint64 width = SDL_GetNumberProperty(props, SDL_PROP_TEXTURE_WIDTH_NUMBER, 0);
   const Sint64 height = SDL_GetNumberProperty(props, SDL_PROP_TEXTURE_HEIGHT_NUMBER, 0);
   const SDL_PixelFormat format = (SDL_PixelFormat)SDL_GetNumberProperty(
@@ -17,14 +18,19 @@ static NativeTextureRegion NativeRegion(ArRenderTexture texture, ArRenderRectI r
       rect.x < 0 || rect.y < 0 || rect.w <= 0 || rect.h <= 0 ||
       rect.x > width - rect.w || rect.y > height - rect.h)
     return (NativeTextureRegion){0};
-  return (NativeTextureRegion){SDL_GetPointerProperty(props, SDL_PROP_TEXTURE_GPU_TEXTURE_POINTER, NULL), format};
+  return (NativeTextureRegion){
+      SDL_GetPointerProperty(props, SDL_PROP_TEXTURE_GPU_TEXTURE_POINTER, NULL), format};
 }
 
-static bool StageTextureRegions(ArSdlRenderBackend *backend, const ArRenderTextureRegionUpload *uploads,
-    const NativeTextureRegion *regions, const ArSdlTextureUploadLayout *layouts, unsigned count, Uint32 size) {
+static bool StageTextureRegions(ArSdlRenderBackend *backend,
+                                const ArRenderTextureRegionUpload *uploads,
+                                const NativeTextureRegion *regions,
+                                const ArSdlTextureUploadLayout *layouts, unsigned count,
+                                Uint32 size) {
   SDL_GPUDevice *gpu = backend->gpu_device;
   if (size > backend->region_staging_capacity) {
-    const SDL_GPUTransferBufferCreateInfo info = {.usage = SDL_GPU_TRANSFERBUFFERUSAGE_UPLOAD, .size = size};
+    const SDL_GPUTransferBufferCreateInfo info = {.usage = SDL_GPU_TRANSFERBUFFERUSAGE_UPLOAD,
+                                                  .size = size};
     SDL_GPUTransferBuffer *buffer = SDL_CreateGPUTransferBuffer(gpu, &info);
     if (!buffer) return false;
     ReleaseRegionStaging(backend);
@@ -47,8 +53,9 @@ static bool StageTextureRegions(ArSdlRenderBackend *backend, const ArRenderTextu
 static bool TransferTextureRegions(void *context, const ArRenderTextureRegionCopy *copies,
     unsigned copy_count, const ArRenderTextureRegionUpload *uploads, unsigned upload_count) {
   ArSdlRenderBackend *backend = context;
-  if (!backend->output_window || copy_count > kMaxTextureRegions || upload_count > kMaxTextureRegions ||
-      !UploadBoundary(backend)) return false;
+  if (!backend->output_window || copy_count > kMaxTextureRegions ||
+      upload_count > kMaxTextureRegions || !UploadBoundary(backend))
+    return false;
   SDL_GPUDevice *gpu = backend->gpu_device;
   SDL_GPUTextureLocation from[kMaxTextureRegions], to[kMaxTextureRegions];
   for (unsigned i = 0; i < copy_count; ++i) {
@@ -60,7 +67,8 @@ static bool TransferTextureRegions(void *context, const ArRenderTextureRegionCop
     if (!src.texture || !dst.texture || src.texture == dst.texture || src.format != dst.format)
       return false;
     from[i] = (SDL_GPUTextureLocation){.texture = src.texture, .x = r.x, .y = r.y};
-    to[i] = (SDL_GPUTextureLocation){.texture = dst.texture, .x = c->destination_x, .y = c->destination_y};
+    to[i] = (SDL_GPUTextureLocation){
+        .texture = dst.texture, .x = c->destination_x, .y = c->destination_y};
   }
   NativeTextureRegion regions[kMaxTextureRegions];
   ArSdlTextureUploadLayout layouts[kMaxTextureRegions];
@@ -70,19 +78,24 @@ static bool TransferTextureRegions(void *context, const ArRenderTextureRegionCop
   for (unsigned i = 0; i < upload_count; ++i) {
     const ArRenderTextureRegionUpload *u = &uploads[i];
     regions[i] = NativeRegion(u->texture, u->rect);
-    if (!regions[i].texture || !u->pixels || u->rect.w > INT_MAX / 4 || u->pitch_bytes < u->rect.w * 4 ||
-        !ArSdlTextureUploadLayout_Append(u->rect.w, u->rect.h, aligned, &size, &layouts[i])) return false;
+    if (!regions[i].texture || !u->pixels || u->rect.w > INT_MAX / 4 ||
+        u->pitch_bytes < u->rect.w * 4 ||
+        !ArSdlTextureUploadLayout_Append(u->rect.w, u->rect.h, aligned, &size, &layouts[i]))
+      return false;
     bytes += (uint64_t)u->rect.w * u->rect.h * 4;
   }
-  if ((upload_count && !StageTextureRegions(backend, uploads, regions, layouts, upload_count, size)) ||
-      !SubmitPendingSdl(backend)) return false;
+  if ((upload_count &&
+       !StageTextureRegions(backend, uploads, regions, layouts, upload_count, size)) ||
+      !SubmitPendingSdl(backend))
+    return false;
   SDL_GPUCommandBuffer *commands = SDL_AcquireGPUCommandBuffer(gpu);
   if (!commands) return false;
   if (copy_count) {
     SDL_GPUCopyPass *pass = SDL_BeginGPUCopyPass(commands);
     if (!pass) { SDL_CancelGPUCommandBuffer(commands); return false; }
     for (unsigned i = 0; i < copy_count; ++i)
-      SDL_CopyGPUTextureToTexture(pass, &from[i], &to[i], copies[i].source_rect.w, copies[i].source_rect.h, 1, false);
+      SDL_CopyGPUTextureToTexture(pass, &from[i], &to[i], copies[i].source_rect.w,
+                                  copies[i].source_rect.h, 1, false);
     SDL_EndGPUCopyPass(pass);
   }
   if (upload_count) {
@@ -91,7 +104,9 @@ static bool TransferTextureRegions(void *context, const ArRenderTextureRegionCop
     for (unsigned i = 0; i < upload_count; ++i) {
       const ArRenderRectI r = uploads[i].rect;
       const SDL_GPUTextureTransferInfo source = {.transfer_buffer = backend->region_staging,
-          .offset = layouts[i].offset, .pixels_per_row = layouts[i].row_pitch / 4, .rows_per_layer = r.h};
+                                                 .offset = layouts[i].offset,
+                                                 .pixels_per_row = layouts[i].row_pitch / 4,
+                                                 .rows_per_layer = r.h};
       const SDL_GPUTextureRegion destination = {.texture = regions[i].texture, .x = r.x, .y = r.y,
           .w = r.w, .h = r.h, .d = 1};
       SDL_UploadToGPUTexture(pass, &source, &destination, false);

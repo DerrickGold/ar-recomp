@@ -493,7 +493,8 @@ static void TestUploadBoundaries(void) {
   assert(ArRenderDevice_BeginTextureUploads(&device));
   assert(ArRenderDevice_UpdateTexture(&device, (ArRenderTexture){1}, &rect, &pixel, 4));
   assert(ArRenderDevice_EndTextureUploads(&device, false));
-  assert(backend.update_count == 1 && backend.upload_begin_count == 0 && backend.upload_end_count == 0);
+  assert(backend.update_count == 1 && backend.upload_begin_count == 0 &&
+         backend.upload_end_count == 0);
 
   ArRenderBackendOps ops = kFakeOps;
   ops.begin_texture_uploads = BeginUploads;

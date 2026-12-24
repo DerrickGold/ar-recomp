@@ -54,7 +54,9 @@ static void CheckNestedSubmission(void) {
   /* Another thread's submission must not be hidden by this thread's scope. */
   SDL_Thread *worker = SDL_CreateThread(MeasureWorker,"nested action timing",NULL);
   assert(worker);
-  int status = -1; SDL_WaitThread(worker,&status); assert(status == 0);
+  int status = -1;
+  SDL_WaitThread(worker, &status);
+  assert(status == 0);
   test_now = 10000000;
   DioramaPerformance_End(outer);
   /* A deferred drain outside the outer submission is an additional 4 ms. */
@@ -65,9 +67,12 @@ static void CheckNestedSubmission(void) {
   DioramaPerformance_End(DioramaPerformance_Begin((DioramaPerformanceStage)-1));
   DioramaPerformance_End(DioramaPerformance_Begin(kDioramaPerformanceStage_Count));
   PerformanceMetrics_PresentCompleted(1000000000);
-  PerformanceSnapshot snapshot; PerformanceMetrics_Snapshot(&snapshot);
-  const PerformanceValue submit = snapshot.stages[kPerformance_ActionFirst+kDioramaPerformance_Submit];
-  const PerformanceValue meshes = snapshot.stages[kPerformance_ActionFirst+kDioramaPerformance_Mesh];
+  PerformanceSnapshot snapshot;
+  PerformanceMetrics_Snapshot(&snapshot);
+  const PerformanceValue submit =
+      snapshot.stages[kPerformance_ActionFirst + kDioramaPerformance_Submit];
+  const PerformanceValue meshes =
+      snapshot.stages[kPerformance_ActionFirst + kDioramaPerformance_Mesh];
   assert(snapshot.ready && snapshot.presents == 2);
   assert(submit.calls == 3 && submit.mean_ms == 10 && submit.maximum_ms == 9);
   assert(meshes.calls == 1 && meshes.mean_ms == 1 && meshes.maximum_ms == 2);

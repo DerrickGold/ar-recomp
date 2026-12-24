@@ -264,12 +264,15 @@ static void PublishStreamInput(StreamJob *stream, uint32_t pressed) {
     atomic_store_explicit(&stream->input_sample, sample, memory_order_release);
     return;
   }
-  const uint_fast64_t new_presses = (uint_fast64_t)(pressed & kStreamButtonMask) << kStreamPressShift;
+  const uint_fast64_t new_presses = (uint_fast64_t)(pressed & kStreamButtonMask)
+                                    << kStreamPressShift;
   uint_fast64_t prior = atomic_load_explicit(&stream->input_sample, memory_order_relaxed);
   /* Publish held state and merge edges together. If a tick consumes the
    * old edges during publication, the retry sees the cleared bits. */
   while (!atomic_compare_exchange_strong_explicit(&stream->input_sample, &prior,
-      sample | new_presses | (prior & kStreamPressMask), memory_order_release, memory_order_relaxed)) {}
+                                                  sample | new_presses | (prior & kStreamPressMask),
+                                                  memory_order_release, memory_order_relaxed)) {
+  }
 }
 
 static void ProduceFrameStream(void *context) {
@@ -307,7 +310,8 @@ static void ProduceFrameStream(void *context) {
         (uint32_t)atomic_load_explicit(&stream->input_time_ms, memory_order_relaxed);
     const uint32_t age_ms = (uint32_t)SDL_GetTicks() - input_time_ms;
     packet->input_ns = packet->started_ns - (uint64_t)age_ms * 1000000;
-    const uint32_t buttons = (uint32_t)(sample | ((sample & kStreamPressMask) >> kStreamPressShift));
+    const uint32_t buttons =
+        (uint32_t)(sample | ((sample & kStreamPressMask) >> kStreamPressShift));
     TickJob tick = {.inputs = HostInput_ResolveActionInputs(buttons & kStreamButtonMask),
         .angel_stick = (uint32_t)(sample >> 32),
         .angel_shot = (uint8_t)((sample >> kStreamShotShift) & 7u),
@@ -479,7 +483,8 @@ static void PresentVoxelActivation(VoxelActivation *activation) {
     activation->last_feedback_ns = SDL_GetTicksNS();
     if (!activation->feedback_frames) {
       activation->first_feedback_ns = activation->last_feedback_ns;
-      RuntimeLog_Printf("[voxel-activation] feedback-ns=%" PRIu64 "\n", activation->first_feedback_ns);
+      RuntimeLog_Printf("[voxel-activation] feedback-ns=%" PRIu64 "\n",
+                        activation->first_feedback_ns);
     }
     ++activation->feedback_frames;
   }
@@ -509,17 +514,21 @@ static bool ServiceVoxelActivation(VoxelActivation *activation) {
   const bool mode_changed = activation->mode != kAction3D_Voxel;
   /* Check layout at activation and while settings can change it. An active
    * renderer can also prepare an unusual bound target lazily. */
-  const DioramaDepthTarget target = (mode_changed || activation->target_dirty || SettingsOverlay_IsOpen())
-      ? VoxelActivationTarget() : activation->target;
+  const DioramaDepthTarget target =
+      (mode_changed || activation->target_dirty || SettingsOverlay_IsOpen())
+          ? VoxelActivationTarget()
+          : activation->target;
   activation->target_dirty = false;
-  if (mode_changed || target != activation->target || activation->depth == kDioramaDepthPreparation_Idle) {
+  if (mode_changed || target != activation->target ||
+      activation->depth == kDioramaDepthPreparation_Idle) {
     if (mode_changed || !activation->started_ns)
       *activation = (VoxelActivation){.mode = kAction3D_Voxel};
     activation->target = target;
     activation->depth_started_ns = SDL_GetTicksNS();
     if (!activation->started_ns) activation->started_ns = activation->depth_started_ns;
     activation->depth = DioramaDepthGpu_Request(&g_render_device, target);
-    if (mode_changed && activation->depth != kDioramaDepthPreparation_Failed && !ImportedWorldTravel_Active())
+    if (mode_changed && activation->depth != kDioramaDepthPreparation_Failed &&
+        !ImportedWorldTravel_Active())
       activation->waiting_for_room = ActRaiser_PrepareCurrentVoxelRoom();
     if (!activation->waiting_for_room && activation->depth == kDioramaDepthPreparation_Ready) {
       if (activation->feedback_frames) HostDisplay_LoadingCompleted();
@@ -647,7 +656,8 @@ static void InputTrace_AfterEvent(const SDL_Event *event, uint32_t before) {
   if (after == before) return;
   const bool keyboard = event->type == SDL_EVENT_KEY_DOWN || event->type == SDL_EVENT_KEY_UP;
   const uint64_t touch_ns = TouchControls_ButtonSourceTime(event);
-  FrameInputLatencyKind source = keyboard ? kFrameInputLatency_Keyboard : kFrameInputLatency_Gamepad;
+  FrameInputLatencyKind source =
+      keyboard ? kFrameInputLatency_Keyboard : kFrameInputLatency_Gamepad;
   if (touch_ns) source = kFrameInputLatency_Touch;
   const FrameInputLatencyRow row = {
     .kind = source, .time_ns = SDL_GetTicksNS(),
@@ -1016,7 +1026,8 @@ void GameLoop_Run(const GameSessionConfig *config) {
         const bool focus = type == SDL_EVENT_WINDOW_FOCUS_GAINED ||
             type == SDL_EVENT_WINDOW_FOCUS_LOST;
         if (focus && g_window && pending_event.window.windowID == SDL_GetWindowID(g_window))
-          HostInput_LogStatus(type == SDL_EVENT_WINDOW_FOCUS_GAINED ? "focus-gained" : "focus-lost");
+          HostInput_LogStatus(type == SDL_EVENT_WINDOW_FOCUS_GAINED ? "focus-gained"
+                                                                    : "focus-lost");
         if (!ignored && !focus) {
           const uint32_t before = InputTrace_BeforeEvent(&pending_event);
           const bool latch_event = stream.latch_button_presses &&
@@ -1077,7 +1088,8 @@ void GameLoop_Run(const GameSessionConfig *config) {
       if (!stream.sim_town && native_delay_us < 0 && !playout.interpolate)
         playout = HostFramePlayout_ForMatchingOutputRate(
             playout, HostDisplay_NativePlayoutIntervalNs());
-      const bool native_vsync_stream = !stream.sim_town && !playout.interpolate && !playout.delay_ns &&
+      const bool native_vsync_stream =
+          !stream.sim_town && !playout.interpolate && !playout.delay_ns &&
           g_settings.refresh_mode == kRefreshMode_Vsync && HostDisplayStatus_VsyncActive();
       if (allow_metal_display_link && native_vsync_stream && !metal_display_link_tried &&
           !stream_done && !has_event && !SessionFatal_Requested()) {
@@ -1087,7 +1099,8 @@ void GameLoop_Run(const GameSessionConfig *config) {
         if (metal_display_link)
           RuntimeLog_Printf("[metal-display-link] callback presentation active\n");
       }
-      if (metal_display_link && (!native_vsync_stream || stream_done || has_event || SessionFatal_Requested())) {
+      if (metal_display_link &&
+          (!native_vsync_stream || stream_done || has_event || SessionFatal_Requested())) {
         ArSdlMetalDisplayLink_SetEnabled(g_window, false);
         metal_display_link = false;
       }
@@ -1220,7 +1233,8 @@ void GameLoop_Run(const GameSessionConfig *config) {
             phase, true, playout.interpolate, false);
         if (!presented && stream_try_vulkan_acquire &&
             ArSdlRenderBackend_FinishUnusedWindowImage(&g_render_device)) {
-          RuntimeLog_Printf("[vulkan-acquire] draw abandoned an acquired image, using SDL presentation\n");
+          RuntimeLog_Printf(
+              "[vulkan-acquire] draw abandoned an acquired image, using SDL presentation\n");
           stream_try_vulkan_acquire = false;
         }
         if (presented && !playout.interpolate && stream_endpoint_ns) {
@@ -1249,19 +1263,31 @@ void GameLoop_Run(const GameSessionConfig *config) {
         if (pacing_trace && (presented || trace_uploads ||
                             trace_ready_ns - trace_loop_ns > kNanosecondsPerMillisecond)) {
           const FramePacingTraceRow row = {
-            .loop_ns = trace_loop_ns, .prepare_ns = present_start_ns,
-            .ready_ns = trace_ready_ns, .complete_ns = trace_complete_ns,
-            .uploads = trace_uploads, .queue_before = trace_queue_before,
-            .queue_after = HostFrameQueue_ReadyCount(stream.queue), .presented = presented,
-            .tick = stream_tick, .epoch = stream_epoch, .source_ns = stream_endpoint_ns,
-            .producer_start_ns = trace_producer_start, .producer_complete_ns = trace_producer_complete,
-            .input_ns = trace_input, .pump_ns = trace_pump_end - trace_loop_ns,
-            .input_events_ns = trace_events_end - trace_pump_end,
-            .owner_poll_ns = present_start_ns - trace_events_end,
-            .producer_cpu_ns = trace_producer_cpu, .playout_target_ns = present_target_ns,
-            .sample_ns = sample_ns, .interval_ns = stream.interval_ns,
-            .interpolation = playout.interpolate, .pacing_source = HostDisplay_PacingSource(),
-            .render = await_endpoint ? (HostDisplayPresentTrace){0} : HostDisplay_LastPresentTrace(),
+              .loop_ns = trace_loop_ns,
+              .prepare_ns = present_start_ns,
+              .ready_ns = trace_ready_ns,
+              .complete_ns = trace_complete_ns,
+              .uploads = trace_uploads,
+              .queue_before = trace_queue_before,
+              .queue_after = HostFrameQueue_ReadyCount(stream.queue),
+              .presented = presented,
+              .tick = stream_tick,
+              .epoch = stream_epoch,
+              .source_ns = stream_endpoint_ns,
+              .producer_start_ns = trace_producer_start,
+              .producer_complete_ns = trace_producer_complete,
+              .input_ns = trace_input,
+              .pump_ns = trace_pump_end - trace_loop_ns,
+              .input_events_ns = trace_events_end - trace_pump_end,
+              .owner_poll_ns = present_start_ns - trace_events_end,
+              .producer_cpu_ns = trace_producer_cpu,
+              .playout_target_ns = present_target_ns,
+              .sample_ns = sample_ns,
+              .interval_ns = stream.interval_ns,
+              .interpolation = playout.interpolate,
+              .pacing_source = HostDisplay_PacingSource(),
+              .render =
+                  await_endpoint ? (HostDisplayPresentTrace){0} : HostDisplay_LastPresentTrace(),
           };
           FrameTrace_Record(pacing_trace, &row, sizeof(row));
         }
@@ -1482,11 +1508,13 @@ void GameLoop_Run(const GameSessionConfig *config) {
      * queue must not throttle the game clock down to the requested render rate. */
     const bool low_render_limit = g_settings.refresh_mode == kRefreshMode_Limit &&
         (uint64_t)g_settings.frame_limit_fps < kNanosecondsPerSecond / source_interval_ns;
-    const bool stream_allowed = stream.queue && !low_render_limit && !s_window_hidden && !HostInput_IsTurbo() &&
-        (Diorama_IsActiveThisFrame() || (sim_stream_enabled &&
-            ActRaiser_IsSimulationTown(g_ram[kActRaiserWram_MapGroup],
-                g_ram[kActRaiserWram_CurrentMap]) &&
-            !ActRaiserSimMenu_OwnsInput() && !ActRaiserSimMenu_OwnsPresentation())) &&
+    const bool stream_allowed =
+        stream.queue && !low_render_limit && !s_window_hidden && !HostInput_IsTurbo() &&
+        (Diorama_IsActiveThisFrame() ||
+         (sim_stream_enabled &&
+          ActRaiser_IsSimulationTown(g_ram[kActRaiserWram_MapGroup],
+                                     g_ram[kActRaiserWram_CurrentMap]) &&
+          !ActRaiserSimMenu_OwnsInput() && !ActRaiserSimMenu_OwnsPresentation())) &&
         !g_settings.scene_inspector;
     if (HostDisplay_TakeVoxelCameraReseed(camera_reseed_handoff &&
             stream_allowed && !config->headless && stream.next_ns &&
@@ -1663,7 +1691,8 @@ void GameLoop_Run(const GameSessionConfig *config) {
           if (snes_frame_counter == sync_last_tick)
             PerformanceMetrics_Add(kPerformanceCount_SourceHolds, 1);
           else if (snes_frame_counter > sync_last_tick + 1)
-            PerformanceMetrics_Add(kPerformanceCount_SourceSkips, snes_frame_counter - sync_last_tick - 1);
+            PerformanceMetrics_Add(kPerformanceCount_SourceSkips,
+                                   snes_frame_counter - sync_last_tick - 1);
         }
         sync_last_tick = snes_frame_counter;
       }

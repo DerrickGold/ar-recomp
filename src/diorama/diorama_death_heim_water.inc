@@ -77,7 +77,8 @@ static void PrepareDeathHeimWaterExtension(const DioramaCapture *capture,
    * entire sky aperture at maximum zoom wastes bounded geometry offscreen. */
   unsigned count = 4;
   for (unsigned side = 0; side < 2 && count; ++side) {
-    const float edge = capture->authentic_y0 + (side ? kActRaiserAuthenticHeight : kDeathHeimFaceRows);
+    const float edge =
+        capture->authentic_y0 + (side ? kActRaiserAuthenticHeight : kDeathHeimFaceRows);
     unsigned next = 0;
     for (unsigned i = 0; i < count; ++i) {
       const ArRenderPointF a = polygon[i], b = polygon[(i + 1) % count];

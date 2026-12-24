@@ -75,9 +75,10 @@ static void Check(unsigned source, unsigned band, unsigned y, unsigned width) {
   for (unsigned x = 0; x < width; ++x) {
     const uint32_t expected = SrPpuBgPacket_Color(&packet, source, band, x, y);
     if (output[x + 1] != expected) {
-      fprintf(stderr, "decode source=%u band=%u x=%u y=%u format=%u phase=%u got=%08x expected=%08x\n",
-          source, band, x, y, SrPpuBgPacket_Meta(&packet, source, y)[0],
-          SrPpuBgPacket_Meta(&packet, source, y)[4], output[x + 1], expected);
+      fprintf(stderr,
+              "decode source=%u band=%u x=%u y=%u format=%u phase=%u got=%08x expected=%08x\n",
+              source, band, x, y, SrPpuBgPacket_Meta(&packet, source, y)[0],
+              SrPpuBgPacket_Meta(&packet, source, y)[4], output[x + 1], expected);
       assert(output[x + 1] == expected);
     }
   }
@@ -120,7 +121,8 @@ static void PaintedCells(void) {
         for (unsigned y = 0; y < 2; ++y) {
           uint32_t *tiles = Row(source, y, 4, phase);
           Tiles(tiles, phase, y, 255, owned % 3, phase + source);
-          uint32_t *edits = SrPpuBgPacket_AllocateEdits(&packet, SrPpuBgPacket_Meta(&packet, source, y));
+          uint32_t *edits =
+              SrPpuBgPacket_AllocateEdits(&packet, SrPpuBgPacket_Meta(&packet, source, y));
           assert(edits);
           for (unsigned x = 0; x < 25; ++x)
             for (unsigned band = 0; band < 3; ++band) {
@@ -225,7 +227,8 @@ static void SkyboxAliases(void) {
       packet.words[6] = source;
       uint32_t *pixels = Row(2, 0, 2, 0);
       uint32_t *meta = SrPpuBgPacket_Meta(&packet, 2, 0);
-      meta[2] = 0; meta[3] = 17;
+      meta[2] = 0;
+      meta[3] = 17;
       meta[4] = 2u | (15u << 16);
       meta[5] = 631; /* Alias crosses the fixed640 source-row boundary. */
       for (unsigned i = 0; i < 9; ++i) pixels[i] = Random();

@@ -1,6 +1,8 @@
 #ifndef AR_FRAME_TRACE_H
 #define AR_FRAME_TRACE_H
 
+/* Frame timing and input latency traces for a game session. */
+
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>

@@ -1,5 +1,5 @@
-#ifndef AR_PPU_GPU_PROBE_PACKET_H
-#define AR_PPU_GPU_PROBE_PACKET_H
+#ifndef AR_PACKET_H
+#define AR_PACKET_H
 
 /* Experimental, owned Mode-1 background job. No GPU handles, borrowed callbacks
  * or native struct dumps cross the upload boundary. RGBA8 texels encode little

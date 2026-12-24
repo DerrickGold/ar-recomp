@@ -549,7 +549,8 @@ static void TestAnimatedGroundComposition(void) {
       uint8_t old_map[kSimWorldMapBytes] = {0}, new_map[kSimWorldMapBytes] = {0};
       SimWorldNavigationTownGround previous = ground;
       CHECK(SimWorldNavigationArt_Build(first, pitch, developed, source_pitch));
-      CHECK(SimWorldNavigationArt_OverlayTownGround(first, pitch, &ground, detailed, models, cliffs, 0));
+      CHECK(SimWorldNavigationArt_OverlayTownGround(first, pitch, &ground, detailed, models, cliffs,
+                                                    0));
       for (int step = 0; step < 7; ++step) {
         if (step == 0) ground.terrain[0][0] = 0x25;
         if (step == 1) ground.object_rows[0][0] ^= 1;
@@ -567,7 +568,8 @@ static void TestAnimatedGroundComposition(void) {
         CHECK(SimWorldNavigationArt_UpdateAnimation(first, pitch, developed, source_pitch,
             dirty.cells, &ground, detailed, models, cliffs, 0, 0, &applied));
         CHECK(SimWorldNavigationArt_Build(second, pitch, developed, source_pitch));
-        CHECK(SimWorldNavigationArt_OverlayTownGround(second, pitch, &ground, detailed, models, cliffs, 0));
+        CHECK(SimWorldNavigationArt_OverlayTownGround(second, pitch, &ground, detailed, models,
+                                                      cliffs, 0));
         CHECK(!memcmp(first, second, count * sizeof(*first)));
         previous = ground;
         memcpy(old_map, new_map, sizeof(old_map));

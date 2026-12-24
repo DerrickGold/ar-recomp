@@ -11,7 +11,8 @@ void ActionVoxel_FillRecordOwners(const DioramaVoxelEdits *edits, int x, int y,
     int width, int height, uint16_t *owners);
 typedef struct VoxelRearFill {
   short x, y;
-  bool preserve_existing, replace_front; /* Reviewed baked shadows may need both native split images repaired. */
+  bool preserve_existing,
+      replace_front;        /* Reviewed baked shadows may need both native split images repaired. */
   uint16_t colors[16 * 16]; /* RGB555; bit 15 marks an opaque source pixel. */
 } VoxelRearFill;
 struct ActionVoxelGeometry {
@@ -33,13 +34,16 @@ struct ActionVoxelGeometry {
   unsigned char *front;
   uint8_t *split_rules; /* Immutable rear/front ownership for the complex split. */
   unsigned char *semantic_cells; /* Native roles per16px cell, before authored overlays. */
-  unsigned char *native_priority_decks; /* Per16px quadrant mask of reviewed solid native-priority beams. */
+  unsigned char
+      *native_priority_decks; /* Per16px quadrant mask of reviewed solid native-priority beams. */
   unsigned char *cutouts; /* Optional BG1 matte mask, bit 7 leftmost, width/8 bytes per row. */
   unsigned char *branch_pixels; /* Optional one-bit depth tag per world pixel. */
   unsigned char *front_recess; /* Optional recession tag per 8px world cell. */
   uint8_t *front_classes; /* Combined immutable front topology inputs. */
-  unsigned char *thin_trim_cells; /* Reviewed foreground timber uses a shallow depth per 8px cell. */
-  unsigned char *raised_scenery_cells; /* Reviewed rear architecture projects slightly beyond adjacent trim. */
+  unsigned char
+      *thin_trim_cells; /* Reviewed foreground timber uses a shallow depth per 8px cell. */
+  unsigned char *
+      raised_scenery_cells; /* Reviewed rear architecture projects slightly beyond adjacent trim. */
   unsigned char *pixel_recess_cells; /* One-based sparse mask owner per 8px cell. */
   uint8_t pixel_recess_rows[kVoxelMaxPixelRecessMasks][8];
   unsigned pixel_recess_mask_count, pixel_recess_cell_count, pixel_recess_extra_faces;
@@ -76,7 +80,8 @@ struct ActionVoxelGeometry {
   unsigned waterfall_count;
   uint16_t pass_edges[kVoxelPassLists][kVoxelMaxEdges];
   unsigned pass_counts[kVoxelPassLists];
-  VoxelEdgeChunk pass_chunks[kVoxelPassLists][(kVoxelMaxEdges+kVoxelEdgeChunkSize-1)/kVoxelEdgeChunkSize];
+  VoxelEdgeChunk pass_chunks[kVoxelPassLists]
+                            [(kVoxelMaxEdges + kVoxelEdgeChunkSize - 1) / kVoxelEdgeChunkSize];
   ActionVoxelSettings settings;
   bool ready;
   bool edge_chunks_ready;
@@ -95,7 +100,8 @@ static inline float ActionVoxel_SceneryLift(const ActionVoxelGeometry *c,bool ra
 static inline float ActionVoxel_SceneryFront(const ActionVoxelGeometry *c,bool rear,bool raised) {
   return rear ? ActionVoxel_SceneryRecess(c)-ActionVoxel_SceneryLift(c,raised) : 0;
 }
-static inline float ActionVoxel_SceneryBack(const ActionVoxelGeometry *c,float front,bool thin,bool raised) {
+static inline float ActionVoxel_SceneryBack(const ActionVoxelGeometry *c, float front, bool thin,
+                                            bool raised) {
   /* A lift adds relief toward the viewer, never a gap at the original wall. */
   return (raised?ActionVoxel_SceneryRecess(c):front)+ActionVoxel_LocalTrimDepth(c,thin);
 }

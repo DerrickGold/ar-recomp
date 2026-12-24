@@ -88,9 +88,12 @@ static bool ActionCamera_ResolvePlayfield(ActionBgPlan *plan) {
   /* Atomic rejection leaves the canonical plan intact, matching frame-plan
    * rendering when an edited policy is invalid for the current topology. */
   const bool castle = Diorama_ModeIsOn() && g_settings.diorama_mode == kAction3D_Voxel &&
-      ActRaiserActionBg_VoxelGeometry(g_ram[kActRaiserWram_MapGroup], g_ram[kActRaiserWram_CurrentMap]);
+                      ActRaiserActionBg_VoxelGeometry(g_ram[kActRaiserWram_MapGroup],
+                                                      g_ram[kActRaiserWram_CurrentMap]);
   if (castle) return true;
-  if(Diorama_ModeIsOn())DioramaTrunk_ApplyBgPolicyForMode(g_settings.diorama_mode,g_ram[kActRaiserWram_MapGroup],g_ram[kActRaiserWram_CurrentMap],room,plan);
+  if (Diorama_ModeIsOn())
+    DioramaTrunk_ApplyBgPolicyForMode(g_settings.diorama_mode, g_ram[kActRaiserWram_MapGroup],
+                                      g_ram[kActRaiserWram_CurrentMap], room, plan);
   else if(room)DioramaBgPolicy_Apply(room->bg_policy,plan);
   return true;
 }
@@ -200,29 +203,41 @@ static bool ActionCamera_DioramaMargins(const ActionBgPlan *plan,
   const bool stretch = Settings_IgnoreAspectRatio();
   const int fixed_aspect_height = pillarbox ? 9 :
       visible_width > kActRaiserAuthenticWidth ? Settings_ExtendedAspectY() : 0;
-  const DioramaView view = {.camera = {
-      .tilt_x = (float)g_settings.diorama_dyncam_baseline_tilt_x_mrad / 1000.0f,
-      .tilt_y = (float)g_settings.diorama_dyncam_baseline_tilt_y_mrad / 1000.0f,
-      .distance = (float)g_settings.diorama_dyncam_baseline_distance_x100 / 100.0f},
-    .distance_scale = 1, .camera_framing_weight = 1, .pixel_aspect = g_settings.pixel_aspect,
-    .ignore_aspect_ratio = stretch, .visible_width = visible_width, .visible_height = visible_height,
-    .viewport = ArPresentationLayout_ResolveViewport(output_width, output_height,
-        stretch, crt && !fixed_aspect_height, fixed_aspect_height ? 16 : visible_width,
-        fixed_aspect_height ? fixed_aspect_height : visible_height)};
+  const DioramaView view = {
+      .camera = {.tilt_x = (float)g_settings.diorama_dyncam_baseline_tilt_x_mrad / 1000.0f,
+                 .tilt_y = (float)g_settings.diorama_dyncam_baseline_tilt_y_mrad / 1000.0f,
+                 .distance = (float)g_settings.diorama_dyncam_baseline_distance_x100 / 100.0f},
+      .distance_scale = 1,
+      .camera_framing_weight = 1,
+      .pixel_aspect = g_settings.pixel_aspect,
+      .ignore_aspect_ratio = stretch,
+      .visible_width = visible_width,
+      .visible_height = visible_height,
+      .viewport = ArPresentationLayout_ResolveViewport(
+          output_width, output_height, stretch, crt && !fixed_aspect_height,
+          fixed_aspect_height ? 16 : visible_width,
+          fixed_aspect_height ? fixed_aspect_height : visible_height)};
   const DioramaTrunkSettings trunk=DioramaTrunk_ResolveForMode(g_settings.diorama_mode,
       g_ram[kActRaiserWram_MapGroup],g_ram[kActRaiserWram_CurrentMap],room);
-  const struct ActionVoxelGeometry *castle = g_settings.diorama_mode == kAction3D_Voxel
-      ? ActRaiserActionBg_VoxelGeometry(g_ram[kActRaiserWram_MapGroup],g_ram[kActRaiserWram_CurrentMap]) : NULL;
-  const DioramaRenderOptions options = {.layers = DioramaLayerManifest_Table(),
-    .visible_planes = (trunk.enabled||castle||g_settings.diorama_layer_bg1) ? (1u << SR_PPU_OVERLAY_BG1) | (1u << kDioramaPlane_Bg1Hi) : 0,
-    .skybox = trunk.enabled ? kDioramaSky_Only : g_settings.diorama_skybox};
+  const struct ActionVoxelGeometry *castle =
+      g_settings.diorama_mode == kAction3D_Voxel
+          ? ActRaiserActionBg_VoxelGeometry(g_ram[kActRaiserWram_MapGroup],
+                                            g_ram[kActRaiserWram_CurrentMap])
+          : NULL;
+  const DioramaRenderOptions options = {
+      .layers = DioramaLayerManifest_Table(),
+      .visible_planes = (trunk.enabled || castle || g_settings.diorama_layer_bg1)
+                            ? (1u << SR_PPU_OVERLAY_BG1) | (1u << kDioramaPlane_Bg1Hi)
+                            : 0,
+      .skybox = trunk.enabled ? kDioramaSky_Only : g_settings.diorama_skybox};
   const DioramaScene scene = {.render = &options, .voxel_geometry = castle,
     .map_group = g_ram[kActRaiserWram_MapGroup], .map_number = g_ram[kActRaiserWram_CurrentMap],
     .layer_section = room ? room->section : kDioramaLayerSection_Room,
     .trunk_settings=trunk,.trunk=trunk.enabled?ActRaiserActionBg_TrunkAssets(
         g_ram[kActRaiserWram_MapGroup],g_ram[kActRaiserWram_CurrentMap],room):NULL};
   int minimum, maximum;
-  if (!Diorama_ResolveCaptureCameraRange(&capture, &view, &scene, x, &minimum, &maximum)) return false;
+  if (!Diorama_ResolveCaptureCameraRange(&capture, &view, &scene, x, &minimum, &maximum))
+    return false;
   *before = minimum > 0 ? minimum : 0;
   *after = native_width - 256 - maximum;
   if (*after < 0) *after = 0;
@@ -238,7 +253,8 @@ RecompReturn ActRaiser_UpdateActionCamera(CpuState *cpu) {
 
   ActionBgPlan plan;
   const bool wide = ActionCamera_ResolvePlayfield(&plan);
-  const DioramaRoomOverride *room = g_settings.diorama_mode ? ActRaiser_CurrentVirtualLayerRoom() : NULL;
+  const DioramaRoomOverride *room =
+      g_settings.diorama_mode ? ActRaiser_CurrentVirtualLayerRoom() : NULL;
   int horizontal_before, horizontal_after;
   int margin_budget = wide ? g_ws_extra : 0;
   if (wide && DisplayGeometry_UsesAutoCanvas(g_settings.extended_aspect)) {

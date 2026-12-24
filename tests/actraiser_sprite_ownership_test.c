@@ -187,27 +187,36 @@ static void TestActionReceivers(void) {
   ActRaiserSpriteOwnership_RecordActionObject(0,0x08a0,100,200,0,12);
   ActRaiserSpriteOwnership_RecordActionObject(0,0x08e0,300,400,12,20);
   ActRaiserSpriteOwnership_RecordActionObject(0,0x06a0,500,600,20,24);
-  ActRaiserSpriteOwnership_Complete(shadow);ActRaiserSpriteOwnership_Upload(1,2,shadow);
+  ActRaiserSpriteOwnership_Complete(shadow);
+  ActRaiserSpriteOwnership_Upload(1, 2, shadow);
   ActRaiserSpriteOwnership owner=ActRaiserSpriteOwnership_Presented(1,2);
-  CHECK(owner.valid&&owner.slots[0]==kActRaiserSprite_Player&&owner.slots[2]==kActRaiserSprite_Player);
+  CHECK(owner.valid && owner.slots[0] == kActRaiserSprite_Player &&
+        owner.slots[2] == kActRaiserSprite_Player);
   CHECK(owner.slots[3]==kActRaiserSprite_Enemy&&owner.slots[5]==kActRaiserSprite_Unowned);
   CHECK(owner.world_x[2]==100&&owner.world_y[3]==400);
   /* Every emitted dynamic object participates, including inactive attackers,
    * snakes, pickups and props. Combat flags no longer enter this API. */
-  const unsigned end=kActRaiserWram_ActionObjectTable+kActRaiserActionObjectStride*kActRaiserActionObjectCount;
-  for(unsigned record=kActRaiserWram_PlayerObject+kActRaiserActionObjectStride;record<end;record+=kActRaiserActionObjectStride)
+  const unsigned end =
+      kActRaiserWram_ActionObjectTable + kActRaiserActionObjectStride * kActRaiserActionObjectCount;
+  for (unsigned record = kActRaiserWram_PlayerObject + kActRaiserActionObjectStride; record < end;
+       record += kActRaiserActionObjectStride)
     CHECK(ActRaiserSpriteOwnership_ActionRole(record)==kActRaiserSprite_Enemy);
   CHECK(ActRaiserSpriteOwnership_ActionRole(0x08e1)==kActRaiserSprite_Unowned);
   CHECK(ActRaiserSpriteOwnership_ActionRole(end)==kActRaiserSprite_Unowned);
-  CHECK(ActRaiserSpriteOwnership_ActionRole(kActRaiserWram_MagicController)==kActRaiserSprite_Unowned);
-  shadow[0]^=1;ActRaiserSpriteOwnership_Upload(1,2,shadow);CHECK(!ActRaiserSpriteOwnership_Presented(1,2).valid);
+  CHECK(ActRaiserSpriteOwnership_ActionRole(kActRaiserWram_MagicController) ==
+        kActRaiserSprite_Unowned);
+  shadow[0] ^= 1;
+  ActRaiserSpriteOwnership_Upload(1, 2, shadow);
+  CHECK(!ActRaiserSpriteOwnership_Presented(1, 2).valid);
   ActRaiserSpriteOwnership_Begin(7,1,0);
   ActRaiserSpriteOwnership_RecordActionObject(0xf3fa,0x08e0,0,0,0,4);
-  ActRaiserSpriteOwnership_Complete(shadow);ActRaiserSpriteOwnership_Upload(7,1,shadow);
+  ActRaiserSpriteOwnership_Complete(shadow);
+  ActRaiserSpriteOwnership_Upload(7, 1, shadow);
   CHECK(ActRaiserSpriteOwnership_Presented(7,1).slots[0]==kActRaiserSprite_StatueEyes);
   ActRaiserSpriteOwnership_Begin(1,2,0);
   ActRaiserSpriteOwnership_RecordActionObject(0,0x08a0,0,0,0,516);
-  ActRaiserSpriteOwnership_Complete(shadow);ActRaiserSpriteOwnership_Upload(1,2,shadow);
+  ActRaiserSpriteOwnership_Complete(shadow);
+  ActRaiserSpriteOwnership_Upload(1, 2, shadow);
   CHECK(!ActRaiserSpriteOwnership_Presented(1,2).valid);
 }
 static void TestVoxelProps(void) {
@@ -231,7 +240,8 @@ static void TestVoxelProps(void) {
   const ActRaiserSpriteOwnership last={.valid=true,.prop_owner={[127]=0xee0}};
   CHECK(ActRaiserSpriteOwnership_PropTag(&last,0xee0)==128);
   CHECK(!ActRaiserSpriteOwnership_Presented(4,4).valid);
-  shadow[0]=1;ActRaiserSpriteOwnership_Upload(4,5,shadow);
+  shadow[0] = 1;
+  ActRaiserSpriteOwnership_Upload(4, 5, shadow);
   CHECK(!ActRaiserSpriteOwnership_Presented(4,5).valid);
   /* Type $01 bridge logs ($B4C0) are modeled wherever they are, including
    * after they begin falling with unchanged artwork. Type $00 floating logs
@@ -246,14 +256,16 @@ static void TestVoxelProps(void) {
     ActRaiserSpriteOwnership_RecordActionObject(source,0xee0,1040,y,40,52);
     ActRaiserSpriteOwnership_RecordActionVisual(source,0xee0,0x4000,0x7e,
         short_log?0x45bc:0x45a2,20,80,40,52);
-    ActRaiserSpriteOwnership_Complete(shadow);ActRaiserSpriteOwnership_Upload(2,1,shadow);
+    ActRaiserSpriteOwnership_Complete(shadow);
+    ActRaiserSpriteOwnership_Upload(2, 1, shadow);
     o=ActRaiserSpriteOwnership_Presented(2,1);
     CHECK(o.valid && ActRaiserSpriteOwnership_PropTag(&o,0xee0)==(short_log?11:0));
     for(unsigned slot=10;slot<13;++slot) {
       CHECK(o.slots[slot]==kActRaiserSprite_Enemy);
       CHECK(o.prop_owner[slot]==(short_log?0xee0:0));
       CHECK(o.prop_shape[slot]==(short_log?kActRaiserSpriteProp_Log:0));
-      CHECK(o.visual_owner[slot]==0xee0 && o.visual_source[slot]==source && o.visual_animation[slot]==0x4000);
+      CHECK(o.visual_owner[slot] == 0xee0 && o.visual_source[slot] == source &&
+            o.visual_animation[slot] == 0x4000);
       CHECK(ActRaiserSpriteOwnership_VisualTag(&o,0xee0)==11);
       CHECK(o.world_x[slot]==1040 && o.world_y[slot]==(int)y);
     }
@@ -282,8 +294,11 @@ static void TestVoxelProps(void) {
     ActRaiserSpriteOwnership_RecordActionObject(0xd601,record,192,212,20,28);
     ActRaiserSpriteOwnership_RecordActionVisual(scenario==2?0xd602:0xd601,record,
         scenario==3?0x4002:0x4000,scenario==4?0:0x7e,0x4750,20,80,20,28);
-    if(scenario==6)ActRaiserSpriteOwnership_RecordActionVisual(0xd601,record,0x4000,0x7e,0x4763,20,80,20,28);
-    ActRaiserSpriteOwnership_Complete(shadow);ActRaiserSpriteOwnership_Upload(4,room,shadow);
+    if (scenario == 6)
+      ActRaiserSpriteOwnership_RecordActionVisual(0xd601, record, 0x4000, 0x7e, 0x4763, 20, 80, 20,
+                                                  28);
+    ActRaiserSpriteOwnership_Complete(shadow);
+    ActRaiserSpriteOwnership_Upload(4, room, shadow);
     o=ActRaiserSpriteOwnership_Presented(4,room);
     CHECK(o.valid && o.prop_shape[5]==(scenario==0?kActRaiserSpriteProp_RockPlatform:0));
     CHECK(o.prop_owner[6]==(scenario==0?record:0));
@@ -306,7 +321,8 @@ static void TestVoxelProps(void) {
         temple[i].animation+(scenario==4?2:0),scenario==5?0:0x7e,
         temple[i].composition+(scenario==6?2:0),-32,80,16,40);
     if(scenario==7)ActRaiserSpriteOwnership_Record(kActRaiserSprite_Enemy,16,40);
-    ActRaiserSpriteOwnership_Complete(shadow);ActRaiserSpriteOwnership_Upload(group,room,shadow);
+    ActRaiserSpriteOwnership_Complete(shadow);
+    ActRaiserSpriteOwnership_Upload(group, room, shadow);
     o=ActRaiserSpriteOwnership_Presented(group,room);
     CHECK(o.valid && o.prop_shape[4]==(scenario==0?temple[i].shape:0));
     CHECK(o.prop_owner[9]==(scenario==0?0xba0:0));
@@ -315,7 +331,8 @@ static void TestVoxelProps(void) {
   ActRaiserSpriteOwnership_Begin(5,6,0);
   ActRaiserSpriteOwnership_RecordActionObject(0xe3a1,0xba0,400,200,16,32);
   ActRaiserSpriteOwnership_RecordActionVisual(0xe3a1,0xba0,0x4000,0x7e,0x48e4,0,0,16,32);
-  ActRaiserSpriteOwnership_Complete(shadow);ActRaiserSpriteOwnership_Upload(5,6,shadow);
+  ActRaiserSpriteOwnership_Complete(shadow);
+  ActRaiserSpriteOwnership_Upload(5, 6, shadow);
   CHECK(!ActRaiserSpriteOwnership_Presented(5,6).prop_owner[4]);
   CHECK(ActRaiserSpriteOwnership_Presented(5,6).visual_owner[4]==0xba0);
   CHECK(ActRaiserSpriteOwnership_Presented(5,6).visual_source[4]==0xe3a1);
@@ -330,7 +347,8 @@ static void TestVoxelProps(void) {
     ActRaiserSpriteOwnership_RecordActionObject(ice[i].source,0xba0,400,200,16,32);
     ActRaiserSpriteOwnership_RecordActionVisual(ice[i].source,0xba0,0x4000,0x7e,
         ice[i].composition,0,0,16,32);
-    ActRaiserSpriteOwnership_Complete(shadow);ActRaiserSpriteOwnership_Upload(6,ice[i].room,shadow);
+    ActRaiserSpriteOwnership_Complete(shadow);
+    ActRaiserSpriteOwnership_Upload(6, ice[i].room, shadow);
     o=ActRaiserSpriteOwnership_Presented(6,ice[i].room);
     CHECK(o.prop_shape[4]==(ice[i].platform?kActRaiserSpriteProp_IcePlatform:0));
   }
@@ -347,7 +365,8 @@ static void TestVoxelProps(void) {
     ActRaiserSpriteOwnership_RecordActionVisual(source,record,
         scenario==4?0x5000:0x4000,scenario==5?6:0x7e,0x49ff,-4,80,20,28);
     if(scenario==7)ActRaiserSpriteOwnership_Record(kActRaiserSprite_Enemy,20,28);
-    ActRaiserSpriteOwnership_Complete(shadow);ActRaiserSpriteOwnership_Upload(group,map,shadow);
+    ActRaiserSpriteOwnership_Complete(shadow);
+    ActRaiserSpriteOwnership_Upload(group, map, shadow);
     o=ActRaiserSpriteOwnership_Presented(group,map);
     CHECK(o.valid && o.prop_shape[5]==(scenario==0?kActRaiserSpriteProp_WallTorch:0));
     CHECK(o.prop_owner[6]==(scenario==0?record:0));
@@ -371,20 +390,23 @@ static void TestApronWallTorches(void) {
   ActRaiserSpriteOwnership_RecordWallTorchPart(0xba01,0x8a0,0x4000,0x7e,-160,80,
       48,464,-160,80,0x2000,16);
   CHECK(!ActRaiserSpriteOwnership_Presented(2,3).wall_torch_part_count);
-  ActRaiserSpriteOwnership_Complete(shadow);ActRaiserSpriteOwnership_Upload(2,3,shadow);
+  ActRaiserSpriteOwnership_Complete(shadow);
+  ActRaiserSpriteOwnership_Upload(2, 3, shadow);
   ActRaiserSpriteOwnership o=ActRaiserSpriteOwnership_Presented(2,3);
   CHECK(o.valid && o.wall_torch_part_count==2);
   CHECK(ActRaiserSpriteOwnership_PropTag(&o,0xfa0)==128);
   CHECK(ActRaiserSpriteOwnership_PropTag(&o,0xfe0)==127);
   CHECK(o.wall_torch_parts[0].owner_tag==128 && o.wall_torch_parts[1].owner_tag==127);
   CHECK(o.wall_torch_parts[1].x==-160 && o.wall_torch_parts[1].world_x==48);
-  shadow[20]=1;ActRaiserSpriteOwnership_Upload(2,3,shadow);
+  shadow[20] = 1;
+  ActRaiserSpriteOwnership_Upload(2, 3, shadow);
   CHECK(!ActRaiserSpriteOwnership_Presented(2,3).valid);
   ActRaiserSpriteOwnership_Begin(2,3,0);
   for(unsigned i=0;i<kActRaiserWallTorchPartLimit+1;++i)
     ActRaiserSpriteOwnership_RecordWallTorchPart(0xba01,0x8e0+i*64,0x4000,0x7e,
         -160,80,48,464,-160,80,0x2000,16);
-  ActRaiserSpriteOwnership_Complete(shadow);ActRaiserSpriteOwnership_Upload(2,3,shadow);
+  ActRaiserSpriteOwnership_Complete(shadow);
+  ActRaiserSpriteOwnership_Upload(2, 3, shadow);
   o=ActRaiserSpriteOwnership_Presented(2,3);
   CHECK(o.wall_torch_part_count==kActRaiserWallTorchPartLimit);
   CHECK(!ActRaiserSpriteOwnership_PropTag(&o,0x8e0+kActRaiserWallTorchPartLimit*64));

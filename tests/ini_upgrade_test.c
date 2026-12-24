@@ -697,7 +697,8 @@ static void TestReleaseContentUpdatesAndRetries(void) {
   CHECK(WriteFileText("defaults/action-effects.ini", "[effects]\nversion=1\n; release effects\n"));
   IniUpgrade_ApplyShippedDefaults();
   CHECK(FileTextEquals("action-effects.ini", "[effects]\nversion=1\n; release effects\n"));
-  CHECK(FileTextEquals("action-effects.ini.pre-update-1", "[effects]\nversion=1\n; local effects\n"));
+  CHECK(
+      FileTextEquals("action-effects.ini.pre-update-1", "[effects]\nversion=1\n; local effects\n"));
   CHECK(WriteFileText("action-effects.ini", "[effects]\nversion=1\n; edited effects\n"));
   IniUpgrade_ApplyShippedDefaults();
   CHECK(FileTextEquals("action-effects.ini", "[effects]\nversion=1\n; edited effects\n"));

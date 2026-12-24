@@ -13,12 +13,15 @@ static void BakeCloud(unsigned variant,uint8_t *atlas) {
   CloudVolumeMaterial material;
   CloudMaterial_Billows(variant,&material);
   const unsigned column=variant%kActionMaskAtlasColumns*kActionMaskCellSize;
-  const unsigned body=(kActionMaskCloudBodyFirst+variant)/kActionMaskAtlasColumns*kActionMaskCellSize;
-  const unsigned light=(kActionMaskCloudLightFirst+variant)/kActionMaskAtlasColumns*kActionMaskCellSize;
+  const unsigned body =
+      (kActionMaskCloudBodyFirst + variant) / kActionMaskAtlasColumns * kActionMaskCellSize;
+  const unsigned light =
+      (kActionMaskCloudLightFirst + variant) / kActionMaskAtlasColumns * kActionMaskCellSize;
   const bool baked=CloudMaterial_BakeMasks(&material,&kCloudBillowLight,&scratch,
       atlas+body*kActionMaskAtlasWidth+column,atlas+light*kActionMaskAtlasWidth+column,
       kActionMaskAtlasWidth,kActionMaskCellSize,kActionMaskCellSize);
-  assert(baked); (void)baked;
+  assert(baked);
+  (void)baked;
 }
 static float Density(unsigned cell,float u,float v) {
   if(!cell)return 1;
@@ -57,7 +60,8 @@ static float Density(unsigned cell,float u,float v) {
         const float turn=CloudNoise_Seed(i*53+11)*6.2831853f,cs=cosf(turn),sn=sinf(turn);
         const float dx=(x-cx)*cs+(y-cy)*sn,dy=-(x-cx)*sn+(y-cy)*cs;
         const float half=.14f*fmaxf(0,1-dx*dx/.16f);
-        a=fmaxf(a,(1-CloudNoise_Ramp(half*.65f,half+.025f,fabsf(dy)))*(1-CloudNoise_Ramp(.32f,.42f,fabsf(dx))));
+        a = fmaxf(a, (1 - CloudNoise_Ramp(half * .65f, half + .025f, fabsf(dy))) *
+                         (1 - CloudNoise_Ramp(.32f, .42f, fabsf(dx))));
       }
       return a*CloudNoise_Ramp(0,.16f,1-fabsf(x))*CloudNoise_Ramp(0,.16f,1-fabsf(y));
     }
@@ -94,14 +98,16 @@ static float Density(unsigned cell,float u,float v) {
   if(cell>=kActionMaskMossFirst&&cell<kActionMaskMossFirst+kActionMaskMossCount) {
     /* Small branching patches with holes, not circular light blobs. The four
      * variants occupy spare atlas cells; texture size and draw batching stay fixed. */
-    const float edge=CloudNoise_Ramp(0,.24f,u)*CloudNoise_Ramp(0,.24f,1-u)*CloudNoise_Ramp(0,.26f,v)*CloudNoise_Ramp(0,.26f,1-v);
+    const float edge = CloudNoise_Ramp(0, .24f, u) * CloudNoise_Ramp(0, .24f, 1 - u) *
+                       CloudNoise_Ramp(0, .26f, v) * CloudNoise_Ramp(0, .26f, 1 - v);
     const float coarse=CloudNoise_Seeded2(u*5,v*3,seed),fine=CloudNoise_Seeded2(u*19,v*11,seed^71);
     return edge*CloudNoise_Ramp(.37f,.67f,coarse)*CloudNoise_Ramp(.25f,.68f,fine);
   }
   if(cell==kActionMaskLeaf) {
     const float x=u*2-1,y=v*2-1;
     const float half=.70f*fmaxf(0,1-x*x);
-    return (1-CloudNoise_Ramp(half*.65f,half+.05f,fabsf(y-.12f*sinf(x*3.1415927f))))*CloudNoise_Ramp(0,.12f,1-fabsf(x));
+    return (1 - CloudNoise_Ramp(half * .65f, half + .05f, fabsf(y - .12f * sinf(x * 3.1415927f)))) *
+           CloudNoise_Ramp(0, .12f, 1 - fabsf(x));
   }
   if(cell>=kActionMaskGlow) {
     const float r=hypotf(u*2-1,v*2-1);
@@ -124,7 +130,8 @@ static float Density(unsigned cell,float u,float v) {
       const float d=fabsf(v-y-t*.06f);
       alpha=fmaxf(alpha,(1-CloudNoise_Ramp(half*.5f,half+.007f,d))*.92f);
     }
-    return alpha*CloudNoise_Ramp(0,.04f,u)*CloudNoise_Ramp(0,.04f,1-u)*CloudNoise_Ramp(0,.025f,v)*CloudNoise_Ramp(0,.025f,1-v);
+    return alpha * CloudNoise_Ramp(0, .04f, u) * CloudNoise_Ramp(0, .04f, 1 - u) *
+           CloudNoise_Ramp(0, .025f, v) * CloudNoise_Ramp(0, .025f, 1 - v);
   }
   const float x=u*2-1,y=v*2-1;
   const float edge=CloudNoise_Ramp(0,.22f,1-x*x)*CloudNoise_Ramp(0,.32f,1-y*y);
@@ -134,17 +141,23 @@ static float Density(unsigned cell,float u,float v) {
   if(cell<kActionMaskCanopyFirst)return CloudMaterial_Wisps(u,v,seed);
   /* Leaf gaps vary along the light as well as across it. Nearly constant
    * vertical noise reads as evenly spaced stripes rather than dappled light. */
-  const float gaps=.65f*CloudNoise_Seeded2(u*32,v*32,seed^31)+.35f*CloudNoise_Seeded2(u*57,v*57,seed^97);
+  const float gaps = .65f * CloudNoise_Seeded2(u * 32, v * 32, seed ^ 31) +
+                     .35f * CloudNoise_Seeded2(u * 57, v * 57, seed ^ 97);
   /* Larger crowns leave irregular shaded pockets between the fine leaf gaps.
    * This hierarchy is baked once into the atlas, not evaluated per frame. */
-  const float crowns=.65f*CloudNoise_Seeded2(u*3.2f,v*3.2f,seed^151)+.35f*CloudNoise_Seeded2(u*7,v*7,seed^317);
+  const float crowns = .65f * CloudNoise_Seeded2(u * 3.2f, v * 3.2f, seed ^ 151) +
+                       .35f * CloudNoise_Seeded2(u * 7, v * 7, seed ^ 317);
   const float leaves=CloudNoise_Ramp(.32f,.70f,gaps),opening=CloudNoise_Ramp(.61f,.82f,crowns);
   return edge*(leaves*(.18f+.82f*CloudNoise_Ramp(.24f,.72f,crowns))+.18f*opening*(1-leaves));
 }
 ArRenderPointF ActionEffectMasks_Uv(unsigned cell,float u,float v) {
   cell%=kActionMaskAtlasColumns*(kActionMaskAtlasHeight/kActionMaskCellSize);
-  return (ArRenderPointF){((cell%kActionMaskAtlasColumns)*kActionMaskCellSize+.5f+u*(kActionMaskCellSize-1))/kActionMaskAtlasWidth,
-      ((cell/kActionMaskAtlasColumns)*kActionMaskCellSize+.5f+v*(kActionMaskCellSize-1))/kActionMaskAtlasHeight};
+  return (ArRenderPointF){((cell % kActionMaskAtlasColumns) * kActionMaskCellSize + .5f +
+                           u * (kActionMaskCellSize - 1)) /
+                              kActionMaskAtlasWidth,
+                          ((cell / kActionMaskAtlasColumns) * kActionMaskCellSize + .5f +
+                           v * (kActionMaskCellSize - 1)) /
+                              kActionMaskAtlasHeight};
 }
 static uint32_t GeneratePixel(unsigned x,unsigned y) {
   const unsigned cell=(y/kActionMaskCellSize)*kActionMaskAtlasColumns+x/kActionMaskCellSize;
@@ -159,17 +172,21 @@ static atomic_uint s_ready=ATOMIC_VAR_INIT(0);
 static void Prepare(void) {
   if(atomic_load_explicit(&s_ready,memory_order_acquire)==2)return;
   unsigned empty=0;
-  if(atomic_compare_exchange_strong_explicit(&s_ready,&empty,1,memory_order_acq_rel,memory_order_acquire)) {
+  if (atomic_compare_exchange_strong_explicit(&s_ready, &empty, 1, memory_order_acq_rel,
+                                              memory_order_acquire)) {
     for(unsigned y=0;y<kActionMaskCloudBodyFirst/kActionMaskAtlasColumns*kActionMaskCellSize;++y)
       for(unsigned x=0;x<kActionMaskAtlasWidth;++x)
       s_alpha[y*kActionMaskAtlasWidth+x]=(uint8_t)(GeneratePixel(x,y)>>24);
     for (unsigned variant=0; variant<kActionMaskCloudCount; ++variant)
       BakeCloud(variant,s_alpha);
-    for(unsigned y=kActionMaskCausticFirst/kActionMaskAtlasColumns*kActionMaskCellSize;
-        y<kActionMaskAtlasHeight;++y)for(unsigned x=0;x<kActionMaskAtlasWidth;++x)
-      s_alpha[y*kActionMaskAtlasWidth+x]=(uint8_t)(GeneratePixel(x,y)>>24);
+    for (unsigned y = kActionMaskCausticFirst / kActionMaskAtlasColumns * kActionMaskCellSize;
+         y < kActionMaskAtlasHeight; ++y)
+      for (unsigned x = 0; x < kActionMaskAtlasWidth; ++x)
+        s_alpha[y * kActionMaskAtlasWidth + x] = (uint8_t)(GeneratePixel(x, y) >> 24);
     atomic_store_explicit(&s_ready,2,memory_order_release);
-  } else while(atomic_load_explicit(&s_ready,memory_order_acquire)!=2) {}
+  } else
+    while (atomic_load_explicit(&s_ready, memory_order_acquire) != 2) {
+    }
 }
 uint32_t ActionEffectMasks_Pixel(unsigned x,unsigned y) {
   Prepare();
@@ -186,7 +203,8 @@ void ActionEffectMasks_Build(uint32_t *pixels) {
 float ActionEffectMasks_Sample(float u,float v) {
   if(u==0&&v==0)return 1;
   Prepare();
-  const float x=fmaxf(0,fminf(kActionMaskAtlasWidth-1,u*kActionMaskAtlasWidth-.5f)),y=fmaxf(0,fminf(kActionMaskAtlasHeight-1,v*kActionMaskAtlasHeight-.5f));
+  const float x = fmaxf(0, fminf(kActionMaskAtlasWidth - 1, u * kActionMaskAtlasWidth - .5f)),
+              y = fmaxf(0, fminf(kActionMaskAtlasHeight - 1, v * kActionMaskAtlasHeight - .5f));
   const unsigned ix=(unsigned)x,iy=(unsigned)y;
   const unsigned next_x=ix+1<kActionMaskAtlasWidth?ix+1:ix;
   const unsigned next_y=iy+1<kActionMaskAtlasHeight?iy+1:iy;

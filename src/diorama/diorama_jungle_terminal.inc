@@ -7,7 +7,8 @@ static uint32_t s_jungle_terminal_colors[128];
 static void ResetJungleTerminalColors(ArRenderDevice *device) {
   for(unsigned i=0;i<128;++i) {
     ArRenderDevice_DestroyTexture(device,s_jungle_terminal_textures[i]);
-    s_jungle_terminal_textures[i]=ArRenderTexture_Invalid();s_jungle_terminal_colors[i]=0;
+    s_jungle_terminal_textures[i] = ArRenderTexture_Invalid();
+    s_jungle_terminal_colors[i] = 0;
   }
 }
 static ArRenderTexture JungleTerminalTexture(ArRenderDevice *device,unsigned index,uint32_t color) {
@@ -20,7 +21,8 @@ static ArRenderTexture JungleTerminalTexture(ArRenderDevice *device,unsigned ind
     s_jungle_terminal_colors[index]=0;
   }
   if(s_jungle_terminal_colors[index]!=color) {
-    if(!ArRenderDevice_UpdateTexture(device,*t,NULL,&color,sizeof(color)))return ArRenderTexture_Invalid();
+    if (!ArRenderDevice_UpdateTexture(device, *t, NULL, &color, sizeof(color)))
+      return ArRenderTexture_Invalid();
     s_jungle_terminal_colors[index]=color;
   }
   return *t;
@@ -32,13 +34,17 @@ static bool DrawJungleTerminal(ArRenderDevice *device,const DioramaCapture *capt
   const unsigned plane=layer->description->plane;
   const bool high=plane==kDioramaPlane_Bg1Hi;
   const ActionRoomSceneFrameState *frame=capture->voxel_frame;
-  if(!source||source->count>kVoxelMaxJungleTerminalRuns||!native_subscreen||!scene->voxel_mode||scene->map_group!=5||scene->map_number!=3||
-      !frame||layer->voxel_depth<=0||(!high&&plane!=SR_PPU_OVERLAY_BG1)||
-      layer->authored->rake||layer->authored->bow||layer->blend!=kArRenderBlendMode_Alpha||
-      scene->render->voxel_inspection!=kDioramaVoxelInspect_All||
-      !(DioramaCaptureBlend_IndependentSubscreenSources(true,frame->cgwsel,frame->cgadsub,
-        frame->screen_enabled[0],frame->screen_enabled[1])&1)||
-      !ActionVoxel_Active(layer->voxel_geometry,5,3))return true;
+  if (!source || source->count > kVoxelMaxJungleTerminalRuns || !native_subscreen ||
+      !scene->voxel_mode || scene->map_group != 5 || scene->map_number != 3 || !frame ||
+      layer->voxel_depth <= 0 || (!high && plane != SR_PPU_OVERLAY_BG1) || layer->authored->rake ||
+      layer->authored->bow || layer->blend != kArRenderBlendMode_Alpha ||
+      scene->render->voxel_inspection != kDioramaVoxelInspect_All ||
+      !(DioramaCaptureBlend_IndependentSubscreenSources(true, frame->cgwsel, frame->cgadsub,
+                                                        frame->screen_enabled[0],
+                                                        frame->screen_enabled[1]) &
+        1) ||
+      !ActionVoxel_Active(layer->voxel_geometry, 5, 3))
+    return true;
   const float du=g->u1-g->u0,dv=g->v1-g->v0;
   if(!(du>0)||!(dv>0)||g->width<=0||g->height<=0)return true;
   const float ox=capture->bg1_camera_x-(capture->width-256)*.5f-capture->obj_apron;
@@ -51,12 +57,16 @@ static bool DrawJungleTerminal(ArRenderDevice *device,const DioramaCapture *capt
     const float sx=(i==1||i==2)?1+2.f/g->width:-2.f/g->width;
     const float sy=i>=2?1+2.f/g->height:-2.f/g->height;
     float x,y;
-    if(!DioramaSkyboxWorldPoint(g->matrix,z,g->aspect_x*scale,g->height_scale*scale,sx,sy,&x,&y))return true;
+    if (!DioramaSkyboxWorldPoint(g->matrix, z, g->aspect_x * scale, g->height_scale * scale, sx, sy,
+                                 &x, &y))
+      return true;
     x=ox+(g->u0+x*du)*SR_PPU_SURFACE_MAX_WIDTH;
     y=oy+(g->v0+y*dv)*SR_PPU_SURFACE_MAX_HEIGHT;
     if(!isfinite(x)||!isfinite(y))return true;
-    view.x0=fminf(view.x0,x);view.x1=fmaxf(view.x1,x);
-    view.y0=fminf(view.y0,y);view.y1=fmaxf(view.y1,y);
+    view.x0 = fminf(view.x0, x);
+    view.x1 = fmaxf(view.x1, x);
+    view.y0 = fminf(view.y0, y);
+    view.y1 = fmaxf(view.y1, y);
   }
   for(unsigned i=0;i<source->count;++i) {
     const VoxelJungleTerminalRun *run=source->runs+i;
@@ -85,20 +95,27 @@ static bool DrawJungleTerminal(ArRenderDevice *device,const DioramaCapture *capt
         if(right<=left)continue;
         const float inside_u=((left+right)*.5f-ox)/SR_PPU_SURFACE_MAX_WIDTH;
         const float inside_v=((top+bottom)*.5f-oy)/SR_PPU_SURFACE_MAX_HEIGHT;
-        ArRenderVertex2D vertices[4];float depths[4],clip_w[4];
+        ArRenderVertex2D vertices[4];
+        float depths[4], clip_w[4];
         for(unsigned j=0;j<4;++j) {
           const float x=(j==1||j==2)?right:left,y=j>=2?bottom:top;
           const float u=(x-ox)/SR_PPU_SURFACE_MAX_WIDTH,v=(y-oy)/SR_PPU_SURFACE_MAX_HEIGHT;
           const float wx=((u-g->u0)/du-.5f)*g->aspect_x*scale;
           const float wy=(.5f-(v-g->v0)/dv)*g->height_scale*scale;
           Scene3DClipPoint p;
-          if(!Scene3D_TransformToClip(g->matrix,wx,wy,z,&p)||p.w<=kScene3DMinimumProjectionDepth)return true;
-          const float inv=1.f/p.w;depths[j]=p.z*inv*.5f+.5f;clip_w[j]=p.w;
+          if (!Scene3D_TransformToClip(g->matrix, wx, wy, z, &p) ||
+              p.w <= kScene3DMinimumProjectionDepth)
+            return true;
+          const float inv = 1.f / p.w;
+          depths[j] = p.z * inv * .5f + .5f;
+          clip_w[j] = p.w;
           vertices[j]=(ArRenderVertex2D){.position={(p.x*inv*.5f+.5f)*g->width,
             (1-(p.y*inv*.5f+.5f))*g->height},.color=layer->shade,.tex_coord={u,v}};
           if(field) {
             const float exposure=field->sample(field->userdata,u,v,inside_u,inside_v);
-            vertices[j].color.r*=exposure;vertices[j].color.g*=exposure;vertices[j].color.b*=exposure;
+            vertices[j].color.r *= exposure;
+            vertices[j].color.g *= exposure;
+            vertices[j].color.b *= exposure;
           }
         }
         ShadeDioramaVertices(layer,vertices,4);

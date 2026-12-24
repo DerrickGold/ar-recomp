@@ -23,14 +23,17 @@ static bool Update(void *context, ArRenderTexture texture, const ArRenderRectI *
       (const uint8_t *)pixels+(size_t)y*pitch,(size_t)r->w*4);
   return true;
 }
-static const ArRenderBackendOps ops={.struct_size=sizeof(ArRenderBackendOps),.update_texture=Update};
+static const ArRenderBackendOps ops = {.struct_size = sizeof(ArRenderBackendOps),
+                                       .update_texture = Update};
 
 DioramaPerformanceScope DioramaPerformance_Begin(DioramaPerformanceStage stage) {
   return (DioramaPerformanceScope){.stage=stage};
 }
 void DioramaPerformance_End(DioramaPerformanceScope scope) { (void)scope; }
 void DioramaPerformance_AddPlaneSync(bool synchronized, bool changed, uint64_t bytes) {
-  (void)synchronized;(void)changed;(void)bytes;
+  (void)synchronized;
+  (void)changed;
+  (void)bytes;
 }
 
 static void Artwork(uint32_t pixels[Pitch*H],unsigned x,unsigned y) {
@@ -48,14 +51,16 @@ static void ToggleAndFailure(unsigned plane) {
   DioramaUpload_Reset();
   Backend backend={0};ArRenderDevice device={.ops=&ops,.context=&backend};
   ArRenderTexture textures[kDioramaPlane_Count]={0};textures[plane]=(ArRenderTexture){1};
-  uint32_t art[Pitch*H];const uint8_t *pixels[kDioramaPlane_Count]={0};
+  uint32_t art[Pitch * H];
+  const uint8_t *pixels[kDioramaPlane_Count] = {0};
   size_t pitches[kDioramaPlane_Count]={0};pixels[plane]=(const uint8_t *)art;pitches[plane]=Pitch*4;
   const uint32_t bit=1u<<plane;
   const DioramaCoverageMask upper=DioramaCoverage_Dilate(UINT64_C(1));
   const DioramaCoverageMask lower=DioramaCoverage_Dilate(UINT64_C(1)<<47);
   Artwork(art,0,0);
   DioramaUploadResult r=Diorama_Upload(&device,textures,pixels,pitches,W,H,0,0,bit);
-  assert(r.synchronized_plane_mask==bit && r.changed_plane_mask==bit && r.coverage_masks[plane]==upper);
+  assert(r.synchronized_plane_mask == bit && r.changed_plane_mask == bit &&
+         r.coverage_masks[plane] == upper);
   CheckTexture(&backend,art);
 
   Artwork(art,W-1,H-1);
@@ -76,7 +81,8 @@ static void ToggleAndFailure(unsigned plane) {
   assert(!r.synchronized_plane_mask && !r.changed_plane_mask && !r.coverage_masks[plane]);
   backend.fail=false;
   r=Diorama_Upload(&device,textures,pixels,pitches,W,H,0,0,bit);
-  assert(r.synchronized_plane_mask==bit && r.changed_plane_mask==bit && r.coverage_masks[plane]==upper);
+  assert(r.synchronized_plane_mask == bit && r.changed_plane_mask == bit &&
+         r.coverage_masks[plane] == upper);
   CheckTexture(&backend,art);
 
   r=Diorama_UploadResolved(NULL,textures,pixels,pitches,W,H,0,0,bit,0,0,false);
@@ -88,13 +94,15 @@ static void ToggleAndFailure(unsigned plane) {
 
   /* A GPU-owned frame has no CPU upload. Returning to a CPU source must retry
    * the current bytes and coverage, even if that GPU frame skipped masks. */
-  Artwork(art,W-1,H-1);calls=backend.calls;
+  Artwork(art, W - 1, H - 1);
+  calls = backend.calls;
   pixels[plane]=NULL;
   r=Diorama_UploadResolved(&device,textures,pixels,pitches,W,H,0,0,bit,bit,bit,false);
   assert(r.synchronized_plane_mask==bit && r.changed_plane_mask==bit && backend.calls==calls);
   pixels[plane]=(const uint8_t *)art;
   r=Diorama_Upload(&device,textures,pixels,pitches,W,H,0,0,bit);
-  assert(r.synchronized_plane_mask==bit && r.changed_plane_mask==bit && r.coverage_masks[plane]==lower);
+  assert(r.synchronized_plane_mask == bit && r.changed_plane_mask == bit &&
+         r.coverage_masks[plane] == lower);
   CheckTexture(&backend,art);
   DioramaUpload_Reset();
 }
@@ -111,11 +119,15 @@ static bool BeginBatch(void *context) {
   ++b->begins;
   if(b->fail_begin)return false;
   memcpy(b->pending,b->pixels,sizeof(b->pixels));
-  b->updates=0;b->open=true;return true;
+  b->updates = 0;
+  b->open = true;
+  return true;
 }
 static bool EndBatch(void *context,bool commit) {
   BatchBackend *b=context;
-  assert(b->open);++b->ends;b->open=false;
+  assert(b->open);
+  ++b->ends;
+  b->open = false;
   if(commit&&!b->fail_end)memcpy(b->pixels,b->pending,sizeof(b->pixels));
   return !commit||!b->fail_end;
 }
@@ -144,10 +156,13 @@ static void TransactionsAndSourceRevisions(void) {
   const uint32_t mask=(1u<<planes[0])|(1u<<planes[1]);
   ArRenderTexture textures[kDioramaPlane_Count]={0};
   const uint8_t *pixels[kDioramaPlane_Count]={0};size_t pitches[kDioramaPlane_Count]={0};
-  uint32_t art[2][Pitch*H];uint8_t rows[H]={0};
+  uint32_t art[2][Pitch * H];
+  uint8_t rows[H] = {0};
   for(unsigned i=0;i<2;++i) {
-    Artwork(art[i],i,0);textures[planes[i]]=(ArRenderTexture){i+1};
-    pixels[planes[i]]=(const uint8_t *)art[i];pitches[planes[i]]=Pitch*4;
+    Artwork(art[i], i, 0);
+    textures[planes[i]] = (ArRenderTexture){i + 1};
+    pixels[planes[i]] = (const uint8_t *)art[i];
+    pitches[planes[i]] = Pitch * 4;
   }
   PresentationUploadChanges source={.revision=1,.row_count=H};
   const PresentationUploadChanges *changes[kDioramaPlane_Count]={0};
@@ -164,49 +179,69 @@ static void TransactionsAndSourceRevisions(void) {
 
   /* A failed later copy must discard the earlier one and invalidate both
    * speculative mirrors. Same-revision hints cannot suppress the retry. */
-  art[0][Pitch+3]=0xff112233u;art[1][5*Pitch+7]=0xff456789u;
-  rows[1]=rows[5]=1;source.changed_rows=rows;source.revision=2;
+  art[0][Pitch + 3] = 0xff112233u;
+  art[1][5 * Pitch + 7] = 0xff456789u;
+  rows[1] = rows[5] = 1;
+  source.changed_rows = rows;
+  source.revision = 2;
   backend.fail_update=2;
   r=UPLOAD(mask);
   assert(!r.synchronized_plane_mask && !r.changed_plane_mask && !backend.open);
   assert(backend.pixels[0][W+3]!=art[0][Pitch+3]);
-  backend.fail_update=0;source.previous_revision=2;
+  backend.fail_update = 0;
+  source.previous_revision = 2;
   r=UPLOAD(mask);
   assert(r.synchronized_plane_mask==mask && r.changed_plane_mask==mask && backend.updates==2);
   CheckBatchPixels(&backend,art);
 
-  art[0][Pitch+3]^=0xff;art[1][5*Pitch+7]^=0xff;
-  source.revision=3;backend.fail_end=true;
+  art[0][Pitch + 3] ^= 0xff;
+  art[1][5 * Pitch + 7] ^= 0xff;
+  source.revision = 3;
+  backend.fail_end = true;
   r=UPLOAD(mask);
   assert(!r.synchronized_plane_mask && !r.changed_plane_mask && !backend.open);
-  backend.fail_end=false;source.previous_revision=3;
+  backend.fail_end = false;
+  source.previous_revision = 3;
   r=UPLOAD(mask);
   assert(r.synchronized_plane_mask==mask && backend.updates==2);
   CheckBatchPixels(&backend,art);
 
-  backend.fail_begin=true;const unsigned ends=backend.ends;
+  backend.fail_begin = true;
+  const unsigned ends = backend.ends;
   r=UPLOAD(mask);
   assert(!r.synchronized_plane_mask && backend.ends==ends && !backend.open);
-  backend.fail_begin=false;r=UPLOAD(mask);
+  backend.fail_begin = false;
+  r = UPLOAD(mask);
   assert(r.synchronized_plane_mask==mask && backend.updates==2);
   CheckBatchPixels(&backend,art);
 
   /* The rear plane misses revision four. Its next changed-row hint only
    * describes four-to-five, so its older mirror must compare every row. */
-  art[0][5*Pitch+2]=0xffabcdefu;art[1][5*Pitch+2]=0xff234567u;
-  memset(rows,0,sizeof(rows));rows[5]=1;source.revision=4;
-  r=UPLOAD(1u<<planes[0]);assert(r.synchronized_plane_mask==(1u<<planes[0]));
+  art[0][5 * Pitch + 2] = 0xffabcdefu;
+  art[1][5 * Pitch + 2] = 0xff234567u;
+  memset(rows, 0, sizeof(rows));
+  rows[5] = 1;
+  source.revision = 4;
+  r = UPLOAD(1u << planes[0]);
+  assert(r.synchronized_plane_mask == (1u << planes[0]));
   art[1][9*Pitch+4]=0xff987654u;
-  memset(rows,0,sizeof(rows));rows[9]=1;
-  source.previous_revision=4;source.revision=5;
-  r=UPLOAD(mask);assert(r.synchronized_plane_mask==mask);
+  memset(rows, 0, sizeof(rows));
+  rows[9] = 1;
+  source.previous_revision = 4;
+  source.revision = 5;
+  r = UPLOAD(mask);
+  assert(r.synchronized_plane_mask == mask);
   CheckBatchPixels(&backend,art);
   art[1][11*Pitch+3]=0xff102938u;
-  memset(rows,0,sizeof(rows));rows[11]=1;
-  source.previous_revision=5;source.revision=6;
-  r=UPLOAD(1u<<planes[0]);assert(r.synchronized_plane_mask==(1u<<planes[0]));
+  memset(rows, 0, sizeof(rows));
+  rows[11] = 1;
+  source.previous_revision = 5;
+  source.revision = 6;
+  r = UPLOAD(1u << planes[0]);
+  assert(r.synchronized_plane_mask == (1u << planes[0]));
   source.previous_revision=6; /* Entire source is now unchanged. */
-  r=UPLOAD(mask);assert(r.synchronized_plane_mask==mask);
+  r = UPLOAD(mask);
+  assert(r.synchronized_plane_mask == mask);
   CheckBatchPixels(&backend,art);
 
   /* Independent row hints must preserve both the new footprint and the
@@ -235,6 +270,7 @@ int main(void) {
   ToggleAndFailure(kDioramaPlane_Bg1Far);
   ToggleAndFailure(DioramaPlaneForObjectPriority(3));
   TransactionsAndSourceRevisions();
-  puts("diorama_upload_test: coverage, GPU ownership, transaction rollback and skipped-revision recovery passed");
+  puts("diorama_upload_test: coverage, GPU ownership, transaction rollback and skipped-revision "
+       "recovery passed");
   return 0;
 }

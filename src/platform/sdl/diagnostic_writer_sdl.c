@@ -124,7 +124,8 @@ DiagnosticWriter *DiagnosticWriter_Create(FILE *output, size_t capacity, size_t 
   if (capacity < 2 || (capacity & (capacity - 1)) || !item_size ||
       item_size > SIZE_MAX - sizeof(DiagnosticSlot) - alignment)
     return NULL;
-  const size_t stride = sizeof(DiagnosticSlot) + (item_size + alignment - 1) / alignment * alignment;
+  const size_t stride =
+      sizeof(DiagnosticSlot) + (item_size + alignment - 1) / alignment * alignment;
   if (capacity > SIZE_MAX / stride) return NULL;
   DiagnosticWriter *writer = calloc(1, sizeof(*writer));
   if (!writer) return NULL;

@@ -51,8 +51,12 @@ static void BuildJungleTerminal(ActionVoxelGeometry *c,const ActionRoomScene *s,
     const uint16_t *tiles,size_t tile_pitch) {
   if(s->group!=5||s->map!=3||c->profile!=kActionVoxelProfile_MarahnaJungle||
       c->settings.depth<=0||!JungleWaterMainColor(s,terrain,palette))return;
-  VoxelJungleTerminal *t=calloc(1,sizeof(*t));if(!t)return;
-  t->left=c->origin_x;t->top=c->origin_y;t->right=t->left+c->width;t->bottom=t->top+c->height;
+  VoxelJungleTerminal *t = calloc(1, sizeof(*t));
+  if (!t) return;
+  t->left = c->origin_x;
+  t->top = c->origin_y;
+  t->right = t->left + c->width;
+  t->bottom = t->top + c->height;
   /* Exactly three finite boundaries. Left background stops at architecture;
    * only the reviewed water sources may continue on that side. */
   for(unsigned edge=1;edge<=3;++edge) {
@@ -60,7 +64,9 @@ static void BuildJungleTerminal(ActionVoxelGeometry *c,const ActionRoomScene *s,
     for(int cell=start/16;cell<end/16;++cell) {
       const int cx=edge==2?cell:edge==1?t->right/16-1:t->left/16;
       const int cy=edge==2?t->bottom/16-1:cell;
-      CastleMaterial m;if(!JungleTerminalCell(s,terrain,stamps,native,cx,cy,edge,&m,tiles,tile_pitch))continue;
+      CastleMaterial m;
+      if (!JungleTerminalCell(s, terrain, stamps, native, cx, cy, edge, &m, tiles, tile_pitch))
+        continue;
       for(unsigned p=0;p<16;++p) {
         const unsigned x=edge==2?p:edge==1?15:0,y=edge==2?15:p,q=(y/8)*2+x/8;
         const unsigned ink=m.pixels[q][(y&7)*8+(x&7)],word=m.words[q];
@@ -71,5 +77,8 @@ static void BuildJungleTerminal(ActionVoxelGeometry *c,const ActionRoomScene *s,
       }
     }
   }
-  if(t->count)c->jungle_terminal=t;else free(t);
+  if (t->count)
+    c->jungle_terminal = t;
+  else
+    free(t);
 }

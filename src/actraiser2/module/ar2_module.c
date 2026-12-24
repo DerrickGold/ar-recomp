@@ -59,8 +59,8 @@ static bool warp_ready(const SnesRunnerApi *api, SrRunnerHandle *runner) {
                                  .dsp_registers = dsp,
                                  .dsp_register_capacity = sizeof(dsp)};
   SrApuStateSnapshot apu = {.struct_size = SR_APU_STATE_SNAPSHOT_V2_SIZE};
-  return api->query_apu_state(runner, &query, &apu) == SR_RESULT_OK && g_ram[kAr2Wram_ApuCommand] == 1 &&
-         apu.apu_to_cpu_ports[0] == 1;
+  return api->query_apu_state(runner, &query, &apu) == SR_RESULT_OK &&
+         g_ram[kAr2Wram_ApuCommand] == 1 && apu.apu_to_cpu_ports[0] == 1;
 }
 static void queue_stage(uint8_t stage) {
   /* Native action-entry initialization at $82:B108..B137. Reset has already

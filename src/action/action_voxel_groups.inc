@@ -29,11 +29,15 @@ ActionVoxelGroupStatus ActionVoxel_SemanticGroup(const ActionVoxelGeometry *c,
   const size_t total=(size_t)width*height;
   if(total>kVoxelAuthoredCellMax)return kActionVoxelGroup_Invalid;
   const VoxelSemanticKind seed=SemanticKindAt(c,x-ox,y-oy);
-  out->kind=seed;out->label=SemanticLabel(seed);
+  out->kind = seed;
+  out->label = SemanticLabel(seed);
   if(seed==kVoxelSemantic_None)return kActionVoxelGroup_Empty;
-  unsigned char *seen=calloc(total,1);if(!seen)return kActionVoxelGroup_Invalid;
+  unsigned char *seen = calloc(total, 1);
+  if (!seen) return kActionVoxelGroup_Invalid;
   if(capacity>kVoxelSemanticGroupMaxCells)capacity=kVoxelSemanticGroupMaxCells;
-  unsigned count=1;cells[0]=(VoxelGroupCell){x,y};seen[(size_t)(y-oy)*width+x-ox]=1;
+  unsigned count = 1;
+  cells[0] = (VoxelGroupCell){x, y};
+  seen[(size_t)(y - oy) * width + x - ox] = 1;
   int x0=x,y0=y,x1=x+1,y1=y+1;
   const int dx[]={-1,1,0,0},dy[]={0,0,-1,1};
   for(unsigned head=0;head<count;++head) {
@@ -47,23 +51,33 @@ ActionVoxelGroupStatus ActionVoxel_SemanticGroup(const ActionVoxelGeometry *c,
       seen[at]=1;
       if(!SemanticCompatible(seed,SemanticKindAt(c,nx,ny)))continue;
       if(count==capacity) {
-        out->label=SemanticLabel(out->kind);free(seen);return kActionVoxelGroup_TooLarge;
+        out->label = SemanticLabel(out->kind);
+        free(seen);
+        return kActionVoxelGroup_TooLarge;
       }
       cells[count++]=(VoxelGroupCell){nx+ox,ny+oy};
-      if(nx+ox<x0)x0=nx+ox;if(ny+oy<y0)y0=ny+oy;
-      if(nx+ox+1>x1)x1=nx+ox+1;if(ny+oy+1>y1)y1=ny+oy+1;
+      if (nx + ox < x0) x0 = nx + ox;
+      if (ny + oy < y0) y0 = ny + oy;
+      if (nx + ox + 1 > x1) x1 = nx + ox + 1;
+      if (ny + oy + 1 > y1) y1 = ny + oy + 1;
       /* One continuous terrain body can run beneath many apparent floors.
        * There is no native object boundary at an arbitrary editor cut, and
        * its newly exposed interior walls do not exist. Refuse that ambiguous
        * selection instead of selecting the level or inventing a truncation. */
       if(seed==kVoxelSemantic_Platform &&
           (x1-x0>kVoxelSemanticPlatformMaxSpan || y1-y0>kVoxelSemanticPlatformMaxSpan)) {
-        free(seen);return kActionVoxelGroup_Ambiguous;
+        free(seen);
+        return kActionVoxelGroup_Ambiguous;
       }
     }
   }
-  free(seen);out->label=SemanticLabel(out->kind);
-  out->x=x0;out->y=y0;out->width=x1-x0;out->height=y1-y0;out->count=count;
+  free(seen);
+  out->label = SemanticLabel(out->kind);
+  out->x = x0;
+  out->y = y0;
+  out->width = x1 - x0;
+  out->height = y1 - y0;
+  out->count = count;
   return kActionVoxelGroup_Complete;
 }
 static bool SemanticRectIntersects(int x,int y,int px,int py,int width,int height) {
@@ -77,7 +91,8 @@ const char *ActionVoxel_TransformUnsupportedReason(const ActionVoxelGeometry *c,
   if(authored && authored->surface)return NULL;
   if(authored && !authored->native_front_hidden && !authored->native_transform_requested)
     return "Reset backing-only overrides before moving or resizing this native structural group.";
-  x*=16;y*=16;
+  x *= 16;
+  y *= 16;
   for(unsigned i=0;i<c->gate_count;++i) {
     const VoxelGate *p=&c->gates[i];
     if(SemanticRectIntersects(x,y,p->x,p->y,p->width?p->width:8,p->height))
@@ -105,8 +120,10 @@ const char *ActionVoxel_TransformUnsupportedReason(const ActionVoxelGeometry *c,
       return "Waterfalls cannot be moved or resized as structural groups yet.";
   }
   if(c->front)for(int yy=0;yy<16;++yy)for(int xx=0;xx<16;++xx) {
-    const unsigned kind=c->front[(size_t)(y+yy-c->origin_y)*c->width+x+xx-c->origin_x]&kVoxelKindMask;
-    if(kind==kVoxelSolid || kind==kVoxelForeground || kind==kVoxelThin)return NULL;
+        const unsigned kind =
+            c->front[(size_t)(y + yy - c->origin_y) * c->width + x + xx - c->origin_x] &
+            kVoxelKindMask;
+        if (kind == kVoxelSolid || kind == kVoxelForeground || kind == kVoxelThin) return NULL;
   }
   return "This cell has no native structural surface to move or resize.";
 }

@@ -58,8 +58,9 @@ static bool UpdateContiguous(ArRenderDevice *device, Contiguous *store,
   bool ok = true;
   for (unsigned bank = 0; ok && bank < kBanks; ++bank) {
     PresentationUploadResult update;
-    ok = PresentationUploadMirror_UploadArgb8888(&store->mirrors[bank], device,
-        store->textures[bank], (const uint8_t *)TerrainBank(window, bank), w, h, w * 4, 0, 0, &update);
+    ok = PresentationUploadMirror_UploadArgb8888(
+        &store->mirrors[bank], device, store->textures[bank],
+        (const uint8_t *)TerrainBank(window, bank), w, h, w * 4, 0, 0, &update);
     if (ok && update.changed) {
       ++transfers->calls;
       transfers->bytes += update.uploaded_bytes;
@@ -92,7 +93,8 @@ static bool Validate(ArRenderDevice *device, const ArRenderTexture textures[kBan
     SDL_Surface *read = ok ? SDL_RenderReadPixels(renderer, NULL) : NULL;
     SDL_Surface *argb = read ? SDL_ConvertSurface(read, SDL_PIXELFORMAT_ARGB8888) : NULL;
     ok = argb && argb->w == bounds.w && argb->h == bounds.h &&
-        EqualPixels(argb->pixels, argb->pitch / 4, TerrainBank(window, bank), bounds.w, bounds.w, bounds.h);
+         EqualPixels(argb->pixels, argb->pitch / 4, TerrainBank(window, bank), bounds.w, bounds.w,
+                     bounds.h);
     SDL_DestroySurface(argb);
     SDL_DestroySurface(read);
     ok = SDL_SetTextureBlendMode(art, blend) && ok;
@@ -134,8 +136,9 @@ static bool RunSequence(ArRenderDevice *device, SDL_GPUDevice *gpu, const Terrai
     const uint64_t serial_ns = SDL_GetTicksNS() - wall;
     if (ok && repeat >= 0)
       fprintf(csv, "%s,%d,%u,%u,%d,%d,%d,%d,%u,%" PRIu64 ",%" PRIu64 ",%" PRIu64 ",%" PRIu64 "\n",
-          names[method], repeat, frame, window->tick, window->bounds.x, window->bounds.y,
-          window->bounds.w, window->bounds.h, transfers.calls, transfers.bytes, cpu_ns, wall_ns, serial_ns);
+              names[method], repeat, frame, window->tick, window->bounds.x, window->bounds.y,
+              window->bounds.w, window->bounds.h, transfers.calls, transfers.bytes, cpu_ns, wall_ns,
+              serial_ns);
   }
   FreeContiguous(device, &contiguous);
   DioramaTerrainSpare_Reset(device, &spare);
@@ -169,10 +172,12 @@ static unsigned CaptureWindows(EditorRoomScene *scene, FILE *route, TerrainWindo
     uint32_t *banks[kBanks];
     for (unsigned bank = 0; window->pixels && bank < kBanks; ++bank)
       banks[bank] = window->pixels + bank * pixels;
-    const bool ok = window->pixels && native && EditorRoomScene_CaptureVoxelTerrain(scene, *r, banks, native);
+    const bool ok =
+        window->pixels && native && EditorRoomScene_CaptureVoxelTerrain(scene, *r, banks, native);
     free(native);
     if (!ok) {
-      SDL_SetError("terrain capture failed at tick %u (%d,%d %dx%d)", window->tick, r->x,r->y,r->w,r->h);
+      SDL_SetError("terrain capture failed at tick %u (%d,%d %dx%d)", window->tick, r->x, r->y,
+                   r->w, r->h);
       return 0;
     }
     ++count;
@@ -182,7 +187,9 @@ static unsigned CaptureWindows(EditorRoomScene *scene, FILE *route, TerrainWindo
 
 int TerrainUploadBenchmark_Main(int argc, char **argv) {
   if (argc != 7) {
-    fprintf(stderr, "usage: %s --terrain-uploads output.csv layers.ini room.arscene windows.csv repeats\n", argv[0]);
+    fprintf(stderr,
+            "usage: %s --terrain-uploads output.csv layers.ini room.arscene windows.csv repeats\n",
+            argv[0]);
     return 2;
   }
   char *end;
@@ -208,7 +215,8 @@ int TerrainUploadBenchmark_Main(int argc, char **argv) {
   const unsigned count = route ? CaptureWindows(scene, route, windows) : 0;
   if (!count || !SDL_Init(SDL_INIT_VIDEO)) goto done;
   window = SDL_CreateWindow("Voxel terrain upload benchmark", 1280, 800, SDL_WINDOW_HIDDEN);
-  if (!window || !ArSdlRenderBackend_CreateForWindow(&device, window, getenv("SDL_GPU_DRIVER"))) goto done;
+  if (!window || !ArSdlRenderBackend_CreateForWindow(&device, window, getenv("SDL_GPU_DRIVER")))
+    goto done;
   SDL_GPUDevice *gpu = ArSdlRenderBackend_GpuDevice(&device);
   if (!gpu) goto done;
   fprintf(stderr, "GPU backend: %s, %u native room windows\n", SDL_GetGPUDeviceDriver(gpu), count);
@@ -217,10 +225,12 @@ int TerrainUploadBenchmark_Main(int argc, char **argv) {
   fprintf(stderr, "GPU readback matched all three banks for every window on all paths\n");
   out = fopen(argv[2], "w");
   if (!out) goto done;
-  fprintf(out, "method,repeat,frame,tick,x,y,width,height,uploads,bytes,cpu_ns,wall_ns,serial_ns\n");
+  fprintf(out,
+          "method,repeat,frame,tick,x,y,width,height,uploads,bytes,cpu_ns,wall_ns,serial_ns\n");
   for (int repeat = 0; repeat < repeats; ++repeat)
     for (unsigned method = 0; method < kMethodCount; ++method)
-      if (!RunSequence(&device, gpu, windows, count, (method + repeat) % kMethodCount, repeat, out)) goto done;
+      if (!RunSequence(&device, gpu, windows, count, (method + repeat) % kMethodCount, repeat, out))
+        goto done;
   result = 0;
 done:
   if (out && fclose(out)) result = 1;

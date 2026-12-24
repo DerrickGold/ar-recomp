@@ -1,6 +1,8 @@
 #ifndef AR_OWNED_BG_PACKET_H
 #define AR_OWNED_BG_PACKET_H
 
+/* Reference-counted background data retained across presentation frames. */
+
 #include <stdatomic.h>
 #include <stdlib.h>
 #include "snesrecomp/runner/ppu.h"

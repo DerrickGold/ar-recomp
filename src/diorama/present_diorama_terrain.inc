@@ -59,7 +59,8 @@ static void ResetLiveTerrain(ArRenderDevice *device) {
   s_terrain_split = (TerrainSplitState){0};
 }
 
-static bool TerrainSplitOverlap(const DioramaTerrainSource *source, const DioramaTerrainSource *previous) {
+static bool TerrainSplitOverlap(const DioramaTerrainSource *source,
+                                const DioramaTerrainSource *previous) {
   return previous && source->overlap_serial && source->overlap_serial == previous->serial &&
       source->geometry_revision == previous->geometry_revision &&
       source->brightness == previous->brightness && source->cgwsel == previous->cgwsel &&
@@ -143,7 +144,8 @@ static bool SplitLiveTerrain(const PresentTerrainRequest *request, uint32_t *spl
     y += h;
   }
   if (DioramaPerformance_LoggingEnabled())
-    RuntimeLog_Printf("[voxel-live-terrain] split pixels=%zu reused=%zu\n", count - reused_pixels, reused_pixels);
+    RuntimeLog_Printf("[voxel-live-terrain] split pixels=%zu reused=%zu\n", count - reused_pixels,
+                      reused_pixels);
   *binary_alpha = alpha;
   return true;
 }
@@ -202,7 +204,9 @@ static bool CaptureLiveTerrain(void *userdata, const DioramaProjection *projecti
       fmaxf(depth + relief, ActionVoxel_BranchBackDepth(request->geometry)));
   ArRenderRectI need;
   if (!Diorama_ResolveVoxelFootprint(projection, native, request->world,
-      projection->bg1_plane.capture_offset, -.125f * depth, far_depth, &need) || !need.w || !need.h) {
+                                     projection->bg1_plane.capture_offset, -.125f * depth,
+                                     far_depth, &need) ||
+      !need.w || !need.h) {
     DioramaTerrain_Request(request->room, (DioramaTerrainMargins){0});
     return false;
   }

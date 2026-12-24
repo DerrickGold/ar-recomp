@@ -289,12 +289,17 @@ bool ArLocalizationFrame_AddScreenTextWithObjects(
       ArLocalizationFrame_FindScreenText(frame, surface_id))
     return false;
 
-  if ((object_count && !objects) || object_count > kArLocalizationFrameInlineObjectCapacity-frame->inline_object_count) return false;
+  if ((object_count && !objects) ||
+      object_count > kArLocalizationFrameInlineObjectCapacity - frame->inline_object_count)
+    return false;
   for (uint8_t i=0;i<object_count;++i) {
-    if (objects[i].kind<=kArLocalizationInlineObject_None || objects[i].kind>kArLocalizationInlineObject_Button ||
-        (objects[i].kind==kArLocalizationInlineObject_Button && !ArButtonGlyph_IsValid(objects[i].button)) ||
-        !objects[i].end_utf8_byte || objects[i].end_utf8_byte>utf8_bytes ||
-        (i && objects[i].end_utf8_byte<objects[i-1].end_utf8_byte)) return false;
+    if (objects[i].kind <= kArLocalizationInlineObject_None ||
+        objects[i].kind > kArLocalizationInlineObject_Button ||
+        (objects[i].kind == kArLocalizationInlineObject_Button &&
+         !ArButtonGlyph_IsValid(objects[i].button)) ||
+        !objects[i].end_utf8_byte || objects[i].end_utf8_byte > utf8_bytes ||
+        (i && objects[i].end_utf8_byte < objects[i - 1].end_utf8_byte))
+      return false;
   }
   const uint8_t slot = frame->snapshot_count;
   const uint32_t offset = frame->text_bytes;
@@ -326,7 +331,9 @@ bool ArLocalizationFrame_AddScreenTextWithObjects(
           .height = height,
           .snapshot_slot = slot,
       };
-  if (object_count) memcpy(frame->inline_objects+frame->inline_object_count,objects,object_count*sizeof(*objects));
+  if (object_count)
+    memcpy(frame->inline_objects + frame->inline_object_count, objects,
+           object_count * sizeof(*objects));
   frame->inline_object_count+=object_count;
   frame->snapshot_count++;
   return true;
@@ -527,9 +534,9 @@ bool ArLocalizationFrame_IsValid(const ArLocalizationFrame *frame) {
           &frame->inline_objects[snapshot->inline_object_offset + object];
       if (entry->kind <= kArLocalizationInlineObject_None ||
           entry->kind > kArLocalizationInlineObject_Button ||
-          (entry->kind == kArLocalizationInlineObject_Button && !ArButtonGlyph_IsValid(entry->button)) ||
-          entry->end_utf8_byte < previous_end ||
-          entry->end_utf8_byte > snapshot->utf8_bytes)
+          (entry->kind == kArLocalizationInlineObject_Button &&
+           !ArButtonGlyph_IsValid(entry->button)) ||
+          entry->end_utf8_byte < previous_end || entry->end_utf8_byte > snapshot->utf8_bytes)
         return false;
       previous_end = entry->end_utf8_byte;
     }
@@ -640,9 +647,9 @@ static bool AddTextInternal(
         &inline_objects[index];
     if (object->kind <= kArLocalizationInlineObject_None ||
         object->kind > kArLocalizationInlineObject_Button ||
-        (object->kind == kArLocalizationInlineObject_Button && !ArButtonGlyph_IsValid(object->button)) ||
-        object->end_utf8_byte < previous_end ||
-        object->end_utf8_byte > utf8_bytes)
+        (object->kind == kArLocalizationInlineObject_Button &&
+         !ArButtonGlyph_IsValid(object->button)) ||
+        object->end_utf8_byte < previous_end || object->end_utf8_byte > utf8_bytes)
       return false;
     previous_end = object->end_utf8_byte;
   }

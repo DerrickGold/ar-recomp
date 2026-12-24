@@ -187,12 +187,15 @@ void ActRaiser_DioramaApronFinish(const ActionApronGeometry *geom) {
     const unsigned receiver=receivers[i].role==kActRaiserSprite_Player?kActionReceiver_Player:
         receivers[i].role==kActRaiserSprite_Enemy?kActionReceiver_Enemies:0;
     const bool tinted=receiver&&s_receiver_lighting&&!s_projected_receivers;
-    if(tinted)ActionEffectReceivers_Sample(s_receiver_lighting,receiver,receivers[i].x,receivers[i].y,multiply,add);
+    if (tinted)
+      ActionEffectReceivers_Sample(s_receiver_lighting, receiver, receivers[i].x, receivers[i].y,
+                                   multiply, add);
     uint32_t attribute=ActionEffectReceivers_Attribute(s_receiver_lighting,
         receiver,receivers[i].x,receivers[i].y);
     unsigned owner_tag=s_authoring_object_attributes?
         ActRaiserSpriteOwnership_VisualTag(&s_prop_attribute_owners,receivers[i].owner):0;
-    if(!owner_tag)owner_tag=ActRaiserSpriteOwnership_PropTag(&s_prop_attribute_owners,receivers[i].owner);
+    if (!owner_tag)
+      owner_tag = ActRaiserSpriteOwnership_PropTag(&s_prop_attribute_owners, receivers[i].owner);
     if(owner_tag)attribute=(attribute&0xffffffu)|(owner_tag<<24);
     uint32_t *attributes=s_projected_receivers ? (uint32_t *)g_diorama_layer_pixels[
         kDioramaPlane_ObjAttributes0+priority] : NULL;
@@ -235,10 +238,14 @@ void ActRaiser_DioramaApronFinish(const ActionApronGeometry *geom) {
           uint32_t pixel = scratch[(size_t)y * w + x];
           if (!pixel)continue;
           if(tinted) {
-            const uint32_t original=pixel;pixel&=0xff000000u;
+            const uint32_t original = pixel;
+            pixel &= 0xff000000u;
             for(unsigned c=0;c<3;++c) {
-              const unsigned shift=16-8*c;unsigned value=((original>>shift)&255u)*transform.multiply[c]/256u+transform.add[c]*brightness/255u;
-              if(value>255)value=255;pixel|=value<<shift;
+              const unsigned shift = 16 - 8 * c;
+              unsigned value = ((original >> shift) & 255u) * transform.multiply[c] / 256u +
+                               transform.add[c] * brightness / 255u;
+              if (value > 255) value = 255;
+              pixel |= value << shift;
             }
           }
           const size_t index = row_base + x;
@@ -268,7 +275,8 @@ unsigned ActRaiser_PrepareTrunkGuard(const SnesRunnerApi *api,
   if (!guards || !source) return 0;
   memset(guards, 0, 2 * sizeof(*guards));
   memset(source, 0, sizeof(*source));
-  const unsigned group = g_ram[kActRaiserWram_MapGroup], room_number = g_ram[kActRaiserWram_CurrentMap];
+  const unsigned group = g_ram[kActRaiserWram_MapGroup],
+                 room_number = g_ram[kActRaiserWram_CurrentMap];
   const DioramaRoomOverride *room = ActRaiser_CurrentVirtualLayerRoom();
   const ActionBgLayerPlan *layer = &ActRaiser_PendingActionBgPlan()->layer[0];
   if (!scanout_ready || !profile_diorama || !api ||
@@ -431,13 +439,17 @@ static void ActRaiser_BindDioramaPriorityBands(size_t pitch) {
               g_ram[kActRaiserWram_DeathHeimProgress],
               frame->state.background_tilemap_control[0],
               frame->state.background_tilemap_control[1]);
-      const bool trunk=DioramaTrunk_ResolveForMode(g_settings.diorama_mode,g_ram[kActRaiserWram_MapGroup],
-          g_ram[kActRaiserWram_CurrentMap],virtual_room).enabled;
+      const bool trunk =
+          DioramaTrunk_ResolveForMode(g_settings.diorama_mode, g_ram[kActRaiserWram_MapGroup],
+                                      g_ram[kActRaiserWram_CurrentMap], virtual_room)
+              .enabled;
       const bool castle = g_settings.diorama_mode == kAction3D_Voxel &&
-          ActRaiserActionBg_VoxelGeometry(g_ram[kActRaiserWram_MapGroup],g_ram[kActRaiserWram_CurrentMap]);
-      if (!trunk && !castle && !face_skybox && (!virtual_room || (!DioramaLayerOrder_VirtualLayerIsAuthored(
-                               &virtual_room->virtual_layers[virtual_bg]) &&
-                            !virtual_room->stamp_layers[virtual_bg].count)))
+                          ActRaiserActionBg_VoxelGeometry(g_ram[kActRaiserWram_MapGroup],
+                                                          g_ram[kActRaiserWram_CurrentMap]);
+      if (!trunk && !castle && !face_skybox &&
+          (!virtual_room ||
+           (!DioramaLayerOrder_VirtualLayerIsAuthored(&virtual_room->virtual_layers[virtual_bg]) &&
+            !virtual_room->stamp_layers[virtual_bg].count)))
         continue;
     }
     ActRaiser_BindPpuOutput(SR_PPU_OUTPUT_OVERLAY_PRIORITY, bands[i].source,
@@ -449,8 +461,11 @@ static void ActRaiser_BindDioramaPriorityBands(size_t pitch) {
 
 void ActRaiser_PrepareDioramaCapture(const SrPpuStateSnapshot *ppu) {
   DioramaCapture_SetIndependentSubscreenSources(0);
-  ActRaiserActionBg_ConfigureLavaBubbles(g_diorama_frame_active && g_settings.action_environmental_effects
-      ? ActionEffectManifest_NativeBubbleField(g_ram[kActRaiserWram_MapGroup],g_ram[kActRaiserWram_CurrentMap]) : NULL,
+  ActRaiserActionBg_ConfigureLavaBubbles(
+      g_diorama_frame_active && g_settings.action_environmental_effects
+          ? ActionEffectManifest_NativeBubbleField(g_ram[kActRaiserWram_MapGroup],
+                                                   g_ram[kActRaiserWram_CurrentMap])
+          : NULL,
       ActionEffectCapture_VisualClock());
   /* Diorama per-layer capture: when active (D toggle) or armed for a one-shot
    * dump (Shift+D), override all existing capture policies with full-frame
@@ -465,12 +480,15 @@ void ActRaiser_PrepareDioramaCapture(const SrPpuStateSnapshot *ppu) {
   s_bg_apron_mask = 0;
   s_bg2_source_bounds = (DioramaBgSourceBounds){0};
   int source_x0, source_x1;
-  s_track_bg2_source_bounds = want_capture && ppu &&
-      g_settings.diorama_margin_fix &&
-      (g_settings.diorama_skybox != kDioramaSky_Off || DioramaTrunk_ResolveForMode(g_settings.diorama_mode,
-        g_ram[kActRaiserWram_MapGroup],g_ram[kActRaiserWram_CurrentMap],ActRaiser_CurrentVirtualLayerRoom()).enabled) &&
-      ActRaiserActionBg_HorizontalSourceBounds(
-          1, ppu->backgrounds[1].h_scroll, &source_x0, &source_x1);
+  s_track_bg2_source_bounds =
+      want_capture && ppu && g_settings.diorama_margin_fix &&
+      (g_settings.diorama_skybox != kDioramaSky_Off ||
+       DioramaTrunk_ResolveForMode(g_settings.diorama_mode, g_ram[kActRaiserWram_MapGroup],
+                                   g_ram[kActRaiserWram_CurrentMap],
+                                   ActRaiser_CurrentVirtualLayerRoom())
+           .enabled) &&
+      ActRaiserActionBg_HorizontalSourceBounds(1, ppu->backgrounds[1].h_scroll, &source_x0,
+                                               &source_x1);
   const bool pixel_edits_active = want_capture &&
       ActRaiserActionBg_PixelEditsActive();
   const DioramaRoomOverride *room = ActRaiser_CurrentVirtualLayerRoom();
@@ -536,8 +554,9 @@ void ActRaiser_PrepareDioramaCapture(const SrPpuStateSnapshot *ppu) {
       static bool reported_independent;
       if(!reported_independent) {
         reported_independent=true;
-        RuntimeLog_Printf("[diorama-blend] gf=%u Voxel full-add independent TS sources=$%02x preserved before 3D separation\n",
-            ActRaiser_ReadWram16(kActRaiserWram_GameFrame),independent_sub_sources);
+        RuntimeLog_Printf("[diorama-blend] gf=%u Voxel full-add independent TS sources=$%02x "
+                          "preserved before 3D separation\n",
+                          ActRaiser_ReadWram16(kActRaiserWram_GameFrame), independent_sub_sources);
       }
     }
     uint8_t layer_group = 0, layer_map = 0;
@@ -618,8 +637,11 @@ void ActRaiser_PrepareDioramaCapture(const SrPpuStateSnapshot *ppu) {
        * disabled: a named ROM skybox can source BG1/BG2 independently of the
        * current room's screen-enable bits. Geometry and fill setup are
        * deliberately order-independent within this per-frame policy. */
-      if (layer_room_live && !(g_settings.diorama_mode == kAction3D_Voxel &&
-              ActRaiserActionBg_VoxelGeometry(layer_group,layer_map)) && !DioramaTrunk_ResolveForMode(g_settings.diorama_mode,layer_group,layer_map,room).enabled &&
+      if (layer_room_live &&
+          !(g_settings.diorama_mode == kAction3D_Voxel &&
+            ActRaiserActionBg_VoxelGeometry(layer_group, layer_map)) &&
+          !DioramaTrunk_ResolveForMode(g_settings.diorama_mode, layer_group, layer_map, room)
+               .enabled &&
           (src == SR_PPU_OVERLAY_BG1 || src == SR_PPU_OVERLAY_BG2)) {
         DioramaTransparentFill fill = kDioramaTransparentFill_None;
         uint8_t fill_cgram = 0;
@@ -666,9 +688,13 @@ void ActRaiser_PrepareSceneMasks(uint8_t map_group, uint8_t map_number) {
   const bool authoring=voxel && (ActionObjectSnapshotCapture_Enabled() ||
       ActionVoxel_HasObjectEdits(ActRaiserActionBg_VoxelGeometry(map_group,map_number)));
   if(g_settings.action_environmental_effects || voxel) {
-    const ActRaiserSpriteOwnership ownership=ActRaiserSpriteOwnership_Presented(map_group,map_number);
-    const ActionReceiverLighting *lighting=ownership.valid && g_settings.action_environmental_effects?
-        ActionEffectManifest_PrepareReceivers(map_group,map_number,g_ram,kActRaiserWramSize,g_diorama_frame_active):NULL;
+    const ActRaiserSpriteOwnership ownership =
+        ActRaiserSpriteOwnership_Presented(map_group, map_number);
+    const ActionReceiverLighting *lighting =
+        ownership.valid && g_settings.action_environmental_effects
+            ? ActionEffectManifest_PrepareReceivers(map_group, map_number, g_ram,
+                                                    kActRaiserWramSize, g_diorama_frame_active)
+            : NULL;
     s_receiver_lighting=lighting;
     bool prop_attributes=false;
     if(voxel && ownership.valid)
@@ -687,8 +713,10 @@ void ActRaiser_PrepareSceneMasks(uint8_t map_group, uint8_t map_number) {
         ready &= attributes.pixels[band]!=NULL;
       }
       for(unsigned slot=0;slot<128;++slot) {
-        const unsigned receiver=ownership.slots[slot]==kActRaiserSprite_Player?kActionReceiver_Player:
-            ownership.slots[slot]==kActRaiserSprite_Enemy?kActionReceiver_Enemies:0;
+        const unsigned receiver =
+            ownership.slots[slot] == kActRaiserSprite_Player  ? kActionReceiver_Player
+            : ownership.slots[slot] == kActRaiserSprite_Enemy ? kActionReceiver_Enemies
+                                                              : 0;
         /* Multipart actors repeat the same exposure sample for each OAM
          * piece. Reuse adjacent owners just as the flat tint path does. */
         if(slot && ownership.slots[slot]==ownership.slots[slot-1] &&
@@ -709,35 +737,53 @@ void ActRaiser_PrepareSceneMasks(uint8_t map_group, uint8_t map_number) {
           .attributes=&attributes};
       s_projected_receivers=ready && ActRaiser_ConfigurePpuObjCapture(&request);
       if(s_projected_receivers && prop_attributes) {
-        s_prop_attribute_owners=ownership;s_authoring_object_attributes=authoring;
+        s_prop_attribute_owners = ownership;
+        s_authoring_object_attributes = authoring;
       }
     }
     if(lighting && !s_projected_receivers) {
       if(g_diorama_frame_active) {
-        lighting=ActionEffectManifest_PrepareReceivers(map_group,map_number,g_ram,kActRaiserWramSize,false);
+        lighting = ActionEffectManifest_PrepareReceivers(map_group, map_number, g_ram,
+                                                         kActRaiserWramSize, false);
         s_receiver_lighting=lighting;
       }
       SrPpuObjColorTransform transforms[128];
-      unsigned last_receiver=0;int last_x=0,last_y=0;float cached_multiply[3]={1,1,1},cached_add[3]={0};
+      unsigned last_receiver = 0;
+      int last_x = 0, last_y = 0;
+      float cached_multiply[3] = {1, 1, 1}, cached_add[3] = {0};
       for(unsigned slot=0;slot<128;++slot) {
-        const unsigned receiver=ownership.slots[slot]==kActRaiserSprite_Player?kActionReceiver_Player:
-            ownership.slots[slot]==kActRaiserSprite_Enemy?kActionReceiver_Enemies:0;
+        const unsigned receiver =
+            ownership.slots[slot] == kActRaiserSprite_Player  ? kActionReceiver_Player
+            : ownership.slots[slot] == kActRaiserSprite_Enemy ? kActionReceiver_Enemies
+                                                              : 0;
         float multiply[3]={1,1,1},add[3]={0};
         if(receiver) {
-          if(last_receiver!=receiver||last_x!=ownership.world_x[slot]||last_y!=ownership.world_y[slot]) {
-            ActionEffectReceivers_Sample(lighting,receiver,ownership.world_x[slot],ownership.world_y[slot],cached_multiply,cached_add);
-            last_receiver=receiver;last_x=ownership.world_x[slot];last_y=ownership.world_y[slot];
+          if (last_receiver != receiver || last_x != ownership.world_x[slot] ||
+              last_y != ownership.world_y[slot]) {
+            ActionEffectReceivers_Sample(lighting, receiver, ownership.world_x[slot],
+                                         ownership.world_y[slot], cached_multiply, cached_add);
+            last_receiver = receiver;
+            last_x = ownership.world_x[slot];
+            last_y = ownership.world_y[slot];
           }
-          memcpy(multiply,cached_multiply,sizeof(multiply));memcpy(add,cached_add,sizeof(add));
+          memcpy(multiply, cached_multiply, sizeof(multiply));
+          memcpy(add, cached_add, sizeof(add));
         }
         transforms[slot]=ReceiverTransform(multiply,add);
       }
-      const SrPpuObjCaptureRequest request={.struct_size=sizeof(request),
-        .flags=SR_PPU_OBJ_CAPTURE_COLOR_TRANSFORMS,.lifetime_generation=ActRaiser_PpuFrame()->lifetime_generation,.color_transforms=transforms,.color_transform_count=128};
+      const SrPpuObjCaptureRequest request = {.struct_size = sizeof(request),
+                                              .flags = SR_PPU_OBJ_CAPTURE_COLOR_TRANSFORMS,
+                                              .lifetime_generation =
+                                                  ActRaiser_PpuFrame()->lifetime_generation,
+                                              .color_transforms = transforms,
+                                              .color_transform_count = 128};
       if(!ActRaiser_ConfigurePpuObjCapture(&request)) {
         s_receiver_lighting=NULL;
         static bool reported;
-        if(!reported){RuntimeLog_Printf("[action-effects] runner rejected object receiver transforms\n");reported=true;}
+        if (!reported) {
+          RuntimeLog_Printf("[action-effects] runner rejected object receiver transforms\n");
+          reported = true;
+        }
       }
     }
   }
@@ -751,7 +797,8 @@ void ActRaiser_PrepareSceneMasks(uint8_t map_group, uint8_t map_number) {
       g_settings.action_environmental_effects;
   if (environmental_effects_enabled && !g_diorama_frame_active &&
       !HostDevTools_DioramaDumpArmed() &&
-      (ActionSceneEffects_RoomUsesBg1Decorations(g_ram, kActRaiserWramSize) || ActionEffectManifest_NeedsBg1Mask(map_group,map_number))) {
+      (ActionSceneEffects_RoomUsesBg1Decorations(g_ram, kActRaiserWramSize) ||
+       ActionEffectManifest_NeedsBg1Mask(map_group, map_number))) {
     const SrPpuOverlayCaptureState *bg1 =
         ActRaiser_PpuCapture(SR_PPU_OVERLAY_BG1);
     if (bg1->x1 <= bg1->x0 || bg1->y1 <= bg1->y0) {
@@ -772,7 +819,8 @@ void ActRaiser_PrepareSceneMasks(uint8_t map_group, uint8_t map_number) {
   }
   if (environmental_effects_enabled && !g_diorama_frame_active &&
       !HostDevTools_DioramaDumpArmed() &&
-      (ActionSceneEffects_RoomUsesBg2Decorations(g_ram, kActRaiserWramSize) || ActionEffectManifest_NeedsBg2Mask(map_group,map_number))) {
+      (ActionSceneEffects_RoomUsesBg2Decorations(g_ram, kActRaiserWramSize) ||
+       ActionEffectManifest_NeedsBg2Mask(map_group, map_number))) {
     const SrPpuOverlayCaptureState *bg2 =
         ActRaiser_PpuCapture(SR_PPU_OVERLAY_BG2);
     if (bg2->x1 <= bg2->x0 || bg2->y1 <= bg2->y0) {
@@ -871,7 +919,10 @@ ActRaiser_PrepareSkyboxView(const SrPpuFrameTransactionContext *context,
   SrPpuBackgroundViewRequest skybox_view = {0};
   const ActionBgLayerPlan *sky_layer = &ActRaiser_PendingActionBgPlan()->layer[1];
   const DioramaRoomOverride *sky_room = ActRaiser_CurrentVirtualLayerRoom();
-  const bool trunk=DioramaTrunk_ResolveForMode(g_settings.diorama_mode,g_ram[kActRaiserWram_MapGroup],g_ram[kActRaiserWram_CurrentMap],sky_room).enabled;
+  const bool trunk =
+      DioramaTrunk_ResolveForMode(g_settings.diorama_mode, g_ram[kActRaiserWram_MapGroup],
+                                  g_ram[kActRaiserWram_CurrentMap], sky_room)
+          .enabled;
   const DioramaPlaneOverride *backdrop_override =
       sky_room&&!trunk ? &sky_room->planes[kDioramaPlane_Backdrop] : NULL;
   const bool skybox_capable =

@@ -36,7 +36,9 @@ static bool IncludeSurfaceLighting(const ActionEffectInstance *effect, unsigned 
   const ActionEffectProjectionContext *context = project == ActionEffectSource_ProjectPoint
       ? &((ActionEffectSourceBatch *)userdata)->context
       : project == ActionEffectProjection_ProjectPoint ? userdata : NULL;
-  const unsigned receiver = frame->light_receiver ? frame->light_receiver : context ? context->light_receiver : 0;
+  const unsigned receiver = frame->light_receiver ? frame->light_receiver
+                            : context             ? context->light_receiver
+                                                  : 0;
   if (receiver)
     return ActionEffectReceivers_IsLight(effect->kind) &&
         (mask & receiver) && ActionEffectReceivers_Layer(effect) == layer;
@@ -65,7 +67,8 @@ static bool IncludeSurfaceLighting(const ActionEffectInstance *effect, unsigned 
    * scattering. Once in the material map they must not brighten the final
    * scene a second time. Rear additive ray volumes still draw normally. */
   return !(context->scenery_lighting_in_material && surface &&
-      (!volume || layer == kActionEffectRenderLayer_ForegroundLight || layer == kActionEffectRenderLayer_Bg1Light));
+           (!volume || layer == kActionEffectRenderLayer_ForegroundLight ||
+            layer == kActionEffectRenderLayer_Bg1Light));
 }
 
 /* Calibrate incoming light independently of the visible volume/particles.
@@ -96,9 +99,14 @@ static float SurfacePulse(const ActionEffectInstance *effect,const ActionSurface
   return f->Pulse[0]+f->Pulse[1]*TriangleWave(ticks+seed,(unsigned)f->Clock[2])+
     f->Pulse[2]*TriangleWave(ticks+seed*(unsigned)f->Clock[4],(unsigned)f->Clock[3]);
 }
-static ActionEffectGlowStyle SurfaceStyle(const ActionSurfaceField *f,unsigned index,float width,float height,unsigned seed){
-  ActionEffectGlowStyle style=f->styles[index];const float *v=index?f->Body:f->Spill;
-  style.radius_x=fmaxf(v[0],width*v[2]+v[4]);style.radius_y=fmaxf(v[1],height*v[3]+v[5]);style.seed=seed;return style;
+static ActionEffectGlowStyle SurfaceStyle(const ActionSurfaceField *f, unsigned index, float width,
+                                          float height, unsigned seed) {
+  ActionEffectGlowStyle style = f->styles[index];
+  const float *v = index ? f->Body : f->Spill;
+  style.radius_x = fmaxf(v[0], width * v[2] + v[4]);
+  style.radius_y = fmaxf(v[1], height * v[3] + v[5]);
+  style.seed = seed;
+  return style;
 }
 
 /* One source-alpha cloud puff. Unlike AppendGlow this is not a light and is
@@ -144,8 +152,10 @@ static bool AppendWaterfallMistCloudVolume(
     const unsigned seed = DeterministicHash_Mix32(
         (uint32_t)effect->pulse_generation ^
         ((uint32_t)cloud + 1u) * 0x9E3779B9u);
-    const unsigned x_period = (unsigned)f->CloudPeriods[0] + tier * (unsigned)f->CloudPeriods[1] + (seed & (unsigned)f->CloudPeriods[2]);
-    const unsigned y_period = (unsigned)f->CloudPeriods[3] + tier * (unsigned)f->CloudPeriods[4] + ((seed >> 4) & (unsigned)f->CloudPeriods[5]);
+    const unsigned x_period = (unsigned)f->CloudPeriods[0] + tier * (unsigned)f->CloudPeriods[1] +
+                              (seed & (unsigned)f->CloudPeriods[2]);
+    const unsigned y_period = (unsigned)f->CloudPeriods[3] + tier * (unsigned)f->CloudPeriods[4] +
+                              ((seed >> 4) & (unsigned)f->CloudPeriods[5]);
     float x_wave = TriangleWave(ticks + seed % x_period, x_period) * 2.0f - 1.0f;
     float y_wave = TriangleWave(
         ticks + (seed >> 8) % y_period, y_period);
@@ -171,12 +181,11 @@ static bool AppendWaterfallMistCloudVolume(
     const float opacity = f->tiers[tier][3] *
         (f->CloudShape[4] + f->CloudShape[5] * pulse) *
         (f->CloudShape[6] + f->CloudShape[7] * HashUnit(seed ^ 0xA7u));
-    if (!AppendSceneSoftCloud(
-            writer, effect, x, y,
-            sx * f->tiers[tier][1] * size_jitter * breathe,
-            sy * f->tiers[tier][2] * size_jitter / breathe,
-            ((ArRenderColorF){f->tiers[tier][5],f->tiers[tier][6],f->tiers[tier][7],f->tiers[tier][8]}), opacity, seed,
-            project_point, userdata))
+    if (!AppendSceneSoftCloud(writer, effect, x, y, sx * f->tiers[tier][1] * size_jitter * breathe,
+                              sy * f->tiers[tier][2] * size_jitter / breathe,
+                              ((ArRenderColorF){f->tiers[tier][5], f->tiers[tier][6],
+                                                f->tiers[tier][7], f->tiers[tier][8]}),
+                              opacity, seed, project_point, userdata))
       return false;
   }
   return true;
@@ -202,9 +211,13 @@ bool SceneActorHeading(const ActionEffectInstance *effect,
   return true;
 }
 
-static void SceneFireballHeading(const ActionEffectInstance *effect,const ActionProjectileField *f,float *x,float *y){
+static void SceneFireballHeading(const ActionEffectInstance *effect, const ActionProjectileField *f,
+                                 float *x, float *y) {
   if(SceneActorHeading(effect,x,y))return;
-  const float *rest=effect->kind==kActionEffect_MarahnaFireball&&effect->phase==kActionEffectPhase_MarahnaFireballOrb?f->OrbHeading:f->RestHeading;
+  const float *rest = effect->kind == kActionEffect_MarahnaFireball &&
+                              effect->phase == kActionEffectPhase_MarahnaFireballOrb
+                          ? f->OrbHeading
+                          : f->RestHeading;
   *x=rest[0];*y=rest[1];
 }
 
@@ -319,7 +332,9 @@ static float NativeBubbleFlash(const ActionNativeBubbleEvent *bubble) {
   return pulse*pulse;
 }
 
-enum {kLavaBurstMax=4+kActionNativeBubbleMax}; /* Validated procedural sites plus captured mounds. */
+enum {
+  kLavaBurstMax = 4 + kActionNativeBubbleMax
+}; /* Validated procedural sites plus captured mounds. */
 typedef struct LavaBurst {
   float x,y,reach,height,lift,flash; /* lift is a fraction of reach. */
   const ActionNativeBubbleEvent *native;
@@ -333,20 +348,27 @@ static unsigned PrepareLavaBursts(const ActionEffectInstance *e,const ActionSurf
   unsigned count=0;
   const unsigned sites=f->BurstLight[0]>0?MoltenBubbleCount(e,f):0;
   for(unsigned i=0;i<sites&&count<kLavaBurstMax;++i) {
-    MoltenBubble bubble;if(!MoltenBubbleAt(e,f,i,&bubble))continue;
+    MoltenBubble bubble;
+    if (!MoltenBubbleAt(e, f, i, &bubble)) continue;
     const float flash=MoltenBubbleFlash(bubble.age)*f->BurstLight[0],reach=f->BurstLight[1];
     if(flash<=0)continue;
     bursts[count++]=(LavaBurst){.x=bubble.x,.y=bubble.y,.reach=reach,
         .height=reach*.55f,.lift=.45f,.flash=flash};
   }
-  if(frame&&f->NativeReaction[0]>0)for(unsigned i=0;i<frame->native_bubble_count&&count<kLavaBurstMax;++i) {
-    const ActionNativeBubbleEvent *b=&frame->native_bubbles[i];
-    if(b->owner!=e->generation)continue;
-    const float flash=NativeBubbleFlash(b)*f->NativeReaction[0],reach=f->NativeReaction[1];
-    if(flash<=0)continue;
-    bursts[count++]=(LavaBurst){.x=b->x-e->world_x,.y=b->y-e->world_y,.reach=reach,
-        .height=reach*.65f,.lift=.35f,.flash=flash,.native=b};
-  }
+  if (frame && f->NativeReaction[0] > 0)
+    for (unsigned i = 0; i < frame->native_bubble_count && count < kLavaBurstMax; ++i) {
+      const ActionNativeBubbleEvent *b = &frame->native_bubbles[i];
+      if (b->owner != e->generation) continue;
+      const float flash = NativeBubbleFlash(b) * f->NativeReaction[0], reach = f->NativeReaction[1];
+      if (flash <= 0) continue;
+      bursts[count++] = (LavaBurst){.x = b->x - e->world_x,
+                                    .y = b->y - e->world_y,
+                                    .reach = reach,
+                                    .height = reach * .65f,
+                                    .lift = .35f,
+                                    .flash = flash,
+                                    .native = b};
+    }
   return count;
 }
 static float LavaLightMotion(const ActionEffectInstance *e,const ActionSurfaceField *f,
@@ -360,8 +382,11 @@ static float LavaLightMotion(const ActionEffectInstance *e,const ActionSurfaceFi
 void ActionLavaActivity_Sample(const ActionSceneEffectFrame *frame,
     const ArRenderPointF *points,unsigned count,float *light) {
   for(unsigned i=0;i<count;++i)light[i]=0;
-  if(!count||!frame||frame->decoration_count>kActionSceneDecorationMaxInstances||frame->native_bubble_count>kActionNativeBubbleMax)return;
-  const ActionSurfaceField *f=(frame->surface_fields_valid&2)?&frame->surface_fields[1]:ActionSurfaceField_Bundled(1);
+  if (!count || !frame || frame->decoration_count > kActionSceneDecorationMaxInstances ||
+      frame->native_bubble_count > kActionNativeBubbleMax)
+    return;
+  const ActionSurfaceField *f =
+      (frame->surface_fields_valid & 2) ? &frame->surface_fields[1] : ActionSurfaceField_Bundled(1);
   if(!f||(!f->BurstLight[0]&&!f->NativeReaction[0])||!((unsigned)f->Components[0]&1))return;
   for(unsigned i=0;i<frame->decoration_count;++i) {
     const ActionEffectInstance *e=&frame->decorations[i];
@@ -372,7 +397,9 @@ void ActionLavaActivity_Sample(const ActionSceneEffectFrame *frame,
     const float reach=fmaxf(f->BurstLight[1],f->NativeReaction[1]);
     const ActionEffectLocalRect bounds={e->world_x+r->x0-reach,e->world_y-reach*2,
         e->world_x+r->x1+reach,e->world_y+reach};
-    LavaBurst bursts[kLavaBurstMax];unsigned burst_count=0;bool prepared=false;
+    LavaBurst bursts[kLavaBurstMax];
+    unsigned burst_count = 0;
+    bool prepared = false;
     const float intensity=e->tuning.active?e->tuning.intensity:1;
     for(unsigned p=0;p<count;++p) {
       const float x=points[p].x,y=points[p].y;
@@ -415,7 +442,9 @@ static bool AppendLavaUpLight(ActionEffectGeometryWriter *writer,
   const unsigned ticks=effect->pulse_ticks+(effect->pulse_generation&65535u);
   const float pulse=f->Pulse[0]+f->Pulse[1]*TriangleWave(ticks,(unsigned)f->Clock[2])+
       f->Pulse[2]*TriangleWave(ticks,(unsigned)f->Clock[3]);
-  const float phase=f->UpMotion[0]>0?(effect->pulse_ticks%(unsigned)f->UpMotion[2])*6.2831853f/f->UpMotion[2]:0;
+  const float phase = f->UpMotion[0] > 0 ? (effect->pulse_ticks % (unsigned)f->UpMotion[2]) *
+                                               6.2831853f / f->UpMotion[2]
+                                         : 0;
   const float seed=f->UpMotion[0]>0?HashUnit(effect->pulse_generation^0x92u)*6.2831853f:0;
   const float rows[]={-reach,-reach*.75f,-reach*.5f,-reach*.25f,0,16};
   float alpha[2][6];
@@ -445,7 +474,9 @@ static bool AppendLavaUpLight(ActionEffectGeometryWriter *writer,
           .color={f->UpColor[0],f->UpColor[1],f->UpColor[2],opacity[i]}};
       }
       if(!AppendSceneClippedQuad(writer,&mesh,vertices,&clip,project,context))return false;
-      if(f->UpLight[3]>0)ActionSceneryShadow_Apply(writer,begin,&mesh,source_x,-12,false,f->UpLight[3],project,context);
+      if (f->UpLight[3] > 0)
+        ActionSceneryShadow_Apply(writer, begin, &mesh, source_x, -12, false, f->UpLight[3],
+                                  project, context);
     }
   }
   return true;
@@ -455,32 +486,41 @@ static bool AppendLavaUpLight(ActionEffectGeometryWriter *writer,
  * ring is intentionally transparent, so the ends look unlit until the camera
  * approaches the lake centre. Overlapping bounded emitters keep every part of
  * the lip locally hot and also follow Diorama perspective more faithfully. */
-static bool AppendLavaReservoirLighting(
-    ActionEffectGeometryWriter *writer,
-    const ActionEffectInstance *effect, const ActionSurfaceField *f, float pulse,
-    ActionEffectProjectPointFn project_point, ActionEffectClipBoundsFn clip_bounds, void *userdata) {
+static bool AppendLavaReservoirLighting(ActionEffectGeometryWriter *writer,
+                                        const ActionEffectInstance *effect,
+                                        const ActionSurfaceField *f, float pulse,
+                                        ActionEffectProjectPointFn project_point,
+                                        ActionEffectClipBoundsFn clip_bounds, void *userdata) {
   if(!((unsigned)f->Components[0]&1))return true;
   const ActionEffectLocalRect *rect = &effect->geometry.data.rect;
   const unsigned segments = LavaReservoirGlowSegmentCount(effect,f);
   if (!segments || segments > kActionSceneEffectMaxLavaGlowSegments)
     return false;
-  if(f->UpLight[0]>0&&!AppendLavaUpLight(writer,effect,f,segments,project_point,clip_bounds,userdata))return false;
+  if (f->UpLight[0] > 0 &&
+      !AppendLavaUpLight(writer, effect, f, segments, project_point, clip_bounds, userdata))
+    return false;
   const float segment_width = (rect->x1 - rect->x0) / (float)segments;
   for (unsigned i = 0; i < segments; i++) {
     const float centre_x = rect->x0 + ((float)i + 0.5f) * segment_width;
-    const ActionEffectGlowStyle spill=SurfaceStyle(f,0,segment_width,0,(unsigned)effect->generation+i*0x5BD1u);
-    const ActionEffectGlowStyle body=SurfaceStyle(f,1,segment_width,0,(unsigned)effect->pulse_generation+i*0x7A4Du);
-    if ((!f->UpLight[0]&&!AppendGlowAtTicks(writer, effect, &spill, pulse, centre_x+f->Spill[31], f->Spill[32],
-                    project_point, userdata,(unsigned)f->Clock[0]*effect->pulse_ticks)) ||
-        !AppendGlowAtTicks(writer, effect, &body, pulse, centre_x+f->Body[31], f->Body[32],
-                    project_point, userdata,(unsigned)f->Clock[0]*effect->pulse_ticks))
+    const ActionEffectGlowStyle spill =
+        SurfaceStyle(f, 0, segment_width, 0, (unsigned)effect->generation + i * 0x5BD1u);
+    const ActionEffectGlowStyle body =
+        SurfaceStyle(f, 1, segment_width, 0, (unsigned)effect->pulse_generation + i * 0x7A4Du);
+    if ((!f->UpLight[0] &&
+         !AppendGlowAtTicks(writer, effect, &spill, pulse, centre_x + f->Spill[31], f->Spill[32],
+                            project_point, userdata,
+                            (unsigned)f->Clock[0] * effect->pulse_ticks)) ||
+        !AppendGlowAtTicks(writer, effect, &body, pulse, centre_x + f->Body[31], f->Body[32],
+                           project_point, userdata, (unsigned)f->Clock[0] * effect->pulse_ticks))
       return false;
   }
   return AppendLavaBurstLighting(writer,effect,f,project_point,userdata);
 }
 
-const ActionEffectProjectionContext *SceneVoxelVolumeContext(const ActionEffectGeometryWriter *writer,
-    const ActionEffectInstance *effect,ActionEffectProjectPointFn project,void *userdata) {
+const ActionEffectProjectionContext *
+SceneVoxelVolumeContext(const ActionEffectGeometryWriter *writer,
+                        const ActionEffectInstance *effect, ActionEffectProjectPointFn project,
+                        void *userdata) {
   const ActionEffectProjectionContext *context=writer->source?&writer->source->context:
       project==ActionEffectProjection_ProjectPoint?userdata:NULL;
   const bool voxel=context && (context->diorama_projection?
@@ -488,19 +528,27 @@ const ActionEffectProjectionContext *SceneVoxelVolumeContext(const ActionEffectG
   return voxel && effect->projection_plane==kActionEffectProjectionPlane_Bg1?context:NULL;
 }
 
-bool AppendSceneVolumeParticle(ActionEffectGeometryWriter *writer,const ActionEffectInstance *effect,
-    float x,float y,float previous_x,float previous_y,float width,float reach,float depth,
-    ArRenderColorF color,ActionEffectProjectPointFn project,void *userdata) {
-  const ActionEffectProjectionContext *context=SceneVoxelVolumeContext(writer,effect,project,userdata);
+bool AppendSceneVolumeParticle(ActionEffectGeometryWriter *writer,
+                               const ActionEffectInstance *effect, float x, float y,
+                               float previous_x, float previous_y, float width, float reach,
+                               float depth, ArRenderColorF color,
+                               ActionEffectProjectPointFn project, void *userdata) {
+  const ActionEffectProjectionContext *context =
+      SceneVoxelVolumeContext(writer, effect, project, userdata);
   if(!context)
-    return AppendSceneParticle(writer,effect,x,y,previous_x,previous_y,width,reach,color,project,userdata);
+    return AppendSceneParticle(writer, effect, x, y, previous_x, previous_y, width, reach, color,
+                               project, userdata);
   if(writer->source) {
-    const bool ok=ActionEffectSource_VolumeParticle(writer->source,effect,x,y,previous_x,previous_y,width,reach,depth,color);
-    writer->vertex_count=(int)writer->source->count;return ok;
+    const bool ok = ActionEffectSource_VolumeParticle(writer->source, effect, x, y, previous_x,
+                                                      previous_y, width, reach, depth, color);
+    writer->vertex_count = (int)writer->source->count;
+    return ok;
   }
-  ActionEffectProjectionContext volume;DioramaProjection projection;
+  ActionEffectProjectionContext volume;
+  DioramaProjection projection;
   if(!ActionEffectProjection_VolumeContext(context,depth,&volume,&projection))return true;
-  return AppendSceneParticle(writer,effect,x,y,previous_x,previous_y,width,reach,color,project,&volume);
+  return AppendSceneParticle(writer, effect, x, y, previous_x, previous_y, width, reach, color,
+                             project, &volume);
 }
 
 bool AppendSceneParticle(ActionEffectGeometryWriter *writer,
@@ -530,8 +578,10 @@ bool AppendSceneParticle(ActionEffectGeometryWriter *writer,
     ActionEffectLocalRect clip={-1e9f,-1e9f,1e9f,1e9f};
     if (!writer->source && !ActionEffectProjection_ViewBounds(context,effect,&clip)) return true;
     if (effect->flags&kActionEffectFlag_ClipToRect) {
-      clip.x0=fmaxf(clip.x0,effect->clip_rect.x0);clip.y0=fmaxf(clip.y0,effect->clip_rect.y0);
-      clip.x1=fminf(clip.x1,effect->clip_rect.x1);clip.y1=fminf(clip.y1,effect->clip_rect.y1);
+      clip.x0 = fmaxf(clip.x0, effect->clip_rect.x0);
+      clip.y0 = fmaxf(clip.y0, effect->clip_rect.y0);
+      clip.x1 = fminf(clip.x1, effect->clip_rect.x1);
+      clip.y1 = fminf(clip.y1, effect->clip_rect.y1);
     }
     if (clip.x0>=clip.x1 || clip.y0>=clip.y1) return true;
     ActionEffectInstance mesh=*effect;
@@ -615,7 +665,9 @@ static bool AppendMoltenRing(ActionEffectGeometryWriter *writer,
   float corners[1+3*kSegments][4]={{0}};
   const float radii[]={.48f,.76f,1};
   ArRenderColorF colors[]={color,color,color,color};
-  colors[0].a*=fill;colors[1].a*=.4f;colors[3].a=0;
+  colors[0].a *= fill;
+  colors[1].a *= .4f;
+  colors[3].a = 0;
   /* Complete definitions require alpha placement for molten detail. Older
    * fields retain their glow/embers and draw layer through the codec upgrade. */
   if(crust&&effect->render_layer==kActionEffectRenderLayer_WorldDust) {
@@ -650,9 +702,12 @@ static bool AppendLavaBurstLighting(ActionEffectGeometryWriter *w,const ActionEf
   for(unsigned i=0;i<count;++i) {
     const LavaBurst *b=&bursts[i];
     ActionEffectGlowStyle spill=styles[b->native!=NULL];
-    spill.radius_x=b->reach;spill.radius_y=b->height;
+    spill.radius_x = b->reach;
+    spill.radius_y = b->height;
     const int begin=w->vertex_count;
-    if(!AppendGlowAtTicks(w,e,&spill,b->flash,b->x,b->y-b->reach*b->lift,project,context,0))return false;
+    if (!AppendGlowAtTicks(w, e, &spill, b->flash, b->x, b->y - b->reach * b->lift, project,
+                           context, 0))
+      return false;
     if(f->UpLight[3]>0)ActionSceneryShadow_Apply(w,begin,e,b->x,b->native?b->y-2:-12,
         false,f->UpLight[3],project,context);
   }
@@ -669,7 +724,8 @@ static bool AppendMoltenSurface(ActionEffectGeometryWriter *w,
   const bool lake=e->kind==kActionEffect_AitosLavaReservoir;
   const unsigned cells=lake?(unsigned)fminf(m[1],ceilf(width/20)):(unsigned)m[1];
   const unsigned ticks=e->pulse_ticks;
-  const ArRenderColorF molten={f->MoltenColor[0],f->MoltenColor[1],f->MoltenColor[2],f->MoltenColor[3]};
+  const ArRenderColorF molten = {f->MoltenColor[0], f->MoltenColor[1], f->MoltenColor[2],
+                                 f->MoltenColor[3]};
   if(m[0]>0)for(unsigned i=0;i<cells;++i) {
     const unsigned seed=e->pulse_generation^(i+1)*0x9e3779b9u;
     const unsigned period=(unsigned)m[2]+(unsigned)(HashUnit(seed^71)*m[2]*.43f);
@@ -697,12 +753,14 @@ static bool AppendMoltenSurface(ActionEffectGeometryWriter *w,
     if(!AppendMoltenRing(w,e,x,y,rx,ry,tint,.08f,true,seed,flow_ticks,project,context))return false;
   }
   for(unsigned i=0;i<MoltenBubbleCount(e,f);++i) {
-    MoltenBubble bubble;if(!MoltenBubbleAt(e,f,i,&bubble))continue;
+    MoltenBubble bubble;
+    if (!MoltenBubbleAt(e, f, i, &bubble)) continue;
     const unsigned seed=bubble.seed;
     const float age=bubble.age,radius=bubble.radius,x=bubble.x,y=bubble.y;
     if(age<.34f) {
       const float swell=sinf(age/.34f*3.14159265f);
-      ArRenderColorF tint=molten;tint.a*=swell;
+      ArRenderColorF tint = molten;
+      tint.a *= swell;
       if(!AppendMoltenRing(w,e,x,y-radius*.3f*swell,radius*(.5f+swell*.5f),
           radius*(.25f+.65f*swell),tint,.25f,false,seed,ticks/5,project,context))return false;
     }
@@ -722,8 +780,11 @@ static bool AppendMoltenSurface(ActionEffectGeometryWriter *w,
         if(!AppendSceneParticle(w,e,px,py,x+spread*previous,y-4*reach*previous*(1-previous),
             size,size*1.8f,tint,project,context))return false;
       }
-      ArRenderColorF tint=molten;tint.a*=sinf(t*3.14159265f)*.65f;
-      if(!AppendMoltenRing(w,e,x,y,radius*(1+t),.5f+t,tint,0,false,seed,ticks/5,project,context))return false;
+      ArRenderColorF tint = molten;
+      tint.a *= sinf(t * 3.14159265f) * .65f;
+      if (!AppendMoltenRing(w, e, x, y, radius * (1 + t), .5f + t, tint, 0, false, seed, ticks / 5,
+                            project, context))
+        return false;
     }
   }
   return true;
@@ -736,7 +797,8 @@ static bool AppendLavaEmbers(ActionEffectGeometryWriter *writer,
   const ArRenderColorF hot={f->Hot[0],f->Hot[1],f->Hot[2],f->Hot[3]};
   const ArRenderColorF cool={f->Cool[0],f->Cool[1],f->Cool[2],f->Cool[3]};
   const ActionEffectLocalRect *rect = &effect->geometry.data.rect;
-  const SceneParticleLifetime lifetime={(unsigned)f->Particles[1],(unsigned)f->Particles[2],(unsigned)f->Particles[3]};
+  const SceneParticleLifetime lifetime = {(unsigned)f->Particles[1], (unsigned)f->Particles[2],
+                                          (unsigned)f->Particles[3]};
   const float half_width = (rect->x1 - rect->x0) * 0.5f;
   /* A side-view lake emits at its lip; a pit's apparent surface sits above
    * the centre of its captured volume. All subsequent ember motion is shared. */
@@ -757,7 +819,8 @@ static bool AppendLavaEmbers(ActionEffectGeometryWriter *writer,
     const float x = birth + drift * t * t;
     const float y = source_y - f->Motion[4] * t - f->Motion[5] * t * t;
     const float previous_x = birth + drift * previous_t * previous_t;
-    const float previous_y = source_y - f->Motion[4] * previous_t - f->Motion[5] * previous_t * previous_t;
+    const float previous_y =
+        source_y - f->Motion[4] * previous_t - f->Motion[5] * previous_t * previous_t;
     const float width = f->Shape[0] + f->Shape[1] * (1.0f - t);
     const float reach = f->Shape[2] + f->Shape[3] * t;
     const ArRenderColorF color = SceneParticleColor(hot, cool, clock);
@@ -798,23 +861,30 @@ static bool AppendLavaPitLighting(ActionEffectGeometryWriter *writer,
   return true;
 }
 
-static bool AppendLavaReservoirParticles(
-    ActionEffectGeometryWriter *writer, const ActionEffectInstance *effect, const ActionSurfaceField *f,
-    ActionEffectProjectPointFn project_point, void *userdata) {
+static bool AppendLavaReservoirParticles(ActionEffectGeometryWriter *writer,
+                                         const ActionEffectInstance *effect,
+                                         const ActionSurfaceField *f,
+                                         ActionEffectProjectPointFn project_point, void *userdata) {
   if(!((unsigned)f->Components[0]&2))return true;
-  if(writer->frame&&f->NativeReaction[2]>0)for(unsigned n=0;n<writer->frame->native_bubble_count;++n) {
-    const ActionNativeBubbleEvent *b=&writer->frame->native_bubbles[n];
-    if(b->owner!=effect->generation||!b->cadence||b->age<2*b->cadence||b->age>=4*b->cadence)continue;
-    const float t=(b->age-2*b->cadence)/(2.f*b->cadence);
-    for(unsigned i=0;i<(unsigned)f->NativeReaction[2];++i) {
-      const unsigned seed=b->seed^i*0x9e3779b9u;
-      const float drift=(HashUnit(seed^71)-.5f)*12;
-      const float x=b->x-effect->world_x+drift*t,y=b->y-effect->world_y-f->NativeReaction[3]*4*t*(1-t);
-      const float size=.4f+.35f*HashUnit(seed^29);
-      const ArRenderColorF color={1,.65f-.4f*t,.14f*(1-t),.8f*(1-t)};
-      if(!AppendSceneParticle(writer,effect,x,y,x-drift*.05f,y+(1-2*t),size,size*1.6f,color,project_point,userdata))return false;
+  if (writer->frame && f->NativeReaction[2] > 0)
+    for (unsigned n = 0; n < writer->frame->native_bubble_count; ++n) {
+      const ActionNativeBubbleEvent *b = &writer->frame->native_bubbles[n];
+      if (b->owner != effect->generation || !b->cadence || b->age < 2 * b->cadence ||
+          b->age >= 4 * b->cadence)
+        continue;
+      const float t = (b->age - 2 * b->cadence) / (2.f * b->cadence);
+      for (unsigned i = 0; i < (unsigned)f->NativeReaction[2]; ++i) {
+        const unsigned seed = b->seed ^ i * 0x9e3779b9u;
+        const float drift = (HashUnit(seed ^ 71) - .5f) * 12;
+        const float x = b->x - effect->world_x + drift * t,
+                    y = b->y - effect->world_y - f->NativeReaction[3] * 4 * t * (1 - t);
+        const float size = .4f + .35f * HashUnit(seed ^ 29);
+        const ArRenderColorF color = {1, .65f - .4f * t, .14f * (1 - t), .8f * (1 - t)};
+        if (!AppendSceneParticle(writer, effect, x, y, x - drift * .05f, y + (1 - 2 * t), size,
+                                 size * 1.6f, color, project_point, userdata))
+          return false;
+      }
     }
-  }
   return AppendLavaEmbers(writer,effect,f,project_point,userdata);
 }
 
@@ -907,9 +977,9 @@ static bool AppendMoltenRockLighting(ActionEffectGeometryWriter *writer,
 }
 
 static bool AppendWaterSplashParticles(ActionEffectGeometryWriter *writer,
-                                       const ActionEffectInstance *effect, const ActionSurfaceField *f,
-                                       ActionEffectProjectPointFn project_point,
-                                       void *userdata) {
+                                       const ActionEffectInstance *effect,
+                                       const ActionSurfaceField *f,
+                                       ActionEffectProjectPointFn project_point, void *userdata) {
   if(!((unsigned)f->Components[0]&2))return true;
   const unsigned count=(unsigned)f->Particles[0];
   const ArRenderColorF hot={f->Hot[0],f->Hot[1],f->Hot[2],f->Hot[3]};
@@ -918,8 +988,10 @@ static bool AppendWaterSplashParticles(ActionEffectGeometryWriter *writer,
   const unsigned visual_ticks =
       (unsigned)f->Clock[0] * (unsigned)effect->pulse_ticks;
   for (unsigned i = 0; i < count; ++i) {
-    const SceneParticleClock clock =
-        SceneParticleClockAt(effect, visual_ticks, i, (SceneParticleLifetime){(unsigned)f->Particles[1],(unsigned)f->Particles[2],(unsigned)f->Particles[3]});
+    const SceneParticleClock clock = SceneParticleClockAt(
+        effect, visual_ticks, i,
+        (SceneParticleLifetime){(unsigned)f->Particles[1], (unsigned)f->Particles[2],
+                                (unsigned)f->Particles[3]});
     const uint32_t seed = clock.seed;
     const float t = clock.t, previous_t = clock.previous_t;
     float x = 0.0f, y = 0.0f, previous_x = 0.0f, previous_y = 0.0f;
@@ -933,10 +1005,12 @@ static bool AppendWaterSplashParticles(ActionEffectGeometryWriter *writer,
     previous_x = birth_x + drift * previous_t;
     if (drip) {
       y = f->Motion[2] + f->Motion[3] * t + f->Motion[4] * t * t;
-      previous_y = f->Motion[2] + f->Motion[3] * previous_t + f->Motion[4] * previous_t * previous_t;
+      previous_y =
+          f->Motion[2] + f->Motion[3] * previous_t + f->Motion[4] * previous_t * previous_t;
     } else {
       y = f->Motion[5] - f->Motion[6] * t + f->Motion[7] * t * t;
-      previous_y = f->Motion[5] - f->Motion[6] * previous_t + f->Motion[7] * previous_t * previous_t;
+      previous_y =
+          f->Motion[5] - f->Motion[6] * previous_t + f->Motion[7] * previous_t * previous_t;
     }
     width = f->Shape[0] + f->Shape[1] * (1.0f - t);
     reach = f->Shape[2] + f->Shape[3] * t;
@@ -950,9 +1024,9 @@ static bool AppendWaterSplashParticles(ActionEffectGeometryWriter *writer,
 }
 
 static bool AppendWaterSplashLighting(ActionEffectGeometryWriter *writer,
-                                      const ActionEffectInstance *effect, const ActionSurfaceField *f,
-                                      ActionEffectProjectPointFn project_point,
-                                      void *userdata) {
+                                      const ActionEffectInstance *effect,
+                                      const ActionSurfaceField *f,
+                                      ActionEffectProjectPointFn project_point, void *userdata) {
   if(!((unsigned)f->Components[0]&1))return true;
   const ActionEffectLocalRect *rect = &effect->geometry.data.rect;
   const float mid_x = (rect->x0 + rect->x1) * 0.5f;
@@ -972,9 +1046,9 @@ static bool AppendWaterSplashLighting(ActionEffectGeometryWriter *writer,
 }
 
 static bool AppendWaterfallParticles(ActionEffectGeometryWriter *writer,
-                                     const ActionEffectInstance *effect, const ActionSurfaceField *f,
-                                     ActionEffectProjectPointFn project_point,
-                                     void *userdata) {
+                                     const ActionEffectInstance *effect,
+                                     const ActionSurfaceField *f,
+                                     ActionEffectProjectPointFn project_point, void *userdata) {
   if(!((unsigned)f->Components[0]&2))return true;
   const unsigned count=(unsigned)f->Particles[0];
   const ArRenderColorF hot={f->Hot[0],f->Hot[1],f->Hot[2],f->Hot[3]};
@@ -983,8 +1057,10 @@ static bool AppendWaterfallParticles(ActionEffectGeometryWriter *writer,
   const unsigned visual_ticks =
       (unsigned)f->Clock[0] * (unsigned)effect->pulse_ticks;
   for (unsigned i = 0; i < count; ++i) {
-    const SceneParticleClock clock =
-        SceneParticleClockAt(effect, visual_ticks, i, (SceneParticleLifetime){(unsigned)f->Particles[1],(unsigned)f->Particles[2],(unsigned)f->Particles[3]});
+    const SceneParticleClock clock = SceneParticleClockAt(
+        effect, visual_ticks, i,
+        (SceneParticleLifetime){(unsigned)f->Particles[1], (unsigned)f->Particles[2],
+                                (unsigned)f->Particles[3]});
     const uint32_t seed = clock.seed;
     const float t = clock.t;
     float x = 0.0f, y = 0.0f, previous_x = 0.0f, previous_y = 0.0f;
@@ -1042,9 +1118,10 @@ static bool AppendWaterfallLighting(ActionEffectGeometryWriter *writer,
   return true;
 }
 
-static bool AppendWaterfallMistParticles(
-    ActionEffectGeometryWriter *writer, const ActionEffectInstance *effect, const ActionSurfaceField *f,
-    ActionEffectProjectPointFn project_point, void *userdata) {
+static bool AppendWaterfallMistParticles(ActionEffectGeometryWriter *writer,
+                                         const ActionEffectInstance *effect,
+                                         const ActionSurfaceField *f,
+                                         ActionEffectProjectPointFn project_point, void *userdata) {
   if(!((unsigned)f->Components[0]&2))return true;
   const unsigned count=(unsigned)f->Particles[0];
   const ArRenderColorF hot={f->Hot[0],f->Hot[1],f->Hot[2],f->Hot[3]};
@@ -1055,8 +1132,10 @@ static bool AppendWaterfallMistParticles(
   const unsigned visual_ticks =
       (unsigned)f->Clock[0] * (unsigned)effect->pulse_ticks;
   for (unsigned i = 0; i < count; ++i) {
-    const SceneParticleClock clock =
-        SceneParticleClockAt(effect, visual_ticks, i, (SceneParticleLifetime){(unsigned)f->Particles[1],(unsigned)f->Particles[2],(unsigned)f->Particles[3]});
+    const SceneParticleClock clock = SceneParticleClockAt(
+        effect, visual_ticks, i,
+        (SceneParticleLifetime){(unsigned)f->Particles[1], (unsigned)f->Particles[2],
+                                (unsigned)f->Particles[3]});
     const uint32_t seed = clock.seed;
     const float t = clock.t, previous_t = clock.previous_t;
     float x = 0.0f, y = 0.0f, previous_x = 0.0f, previous_y = 0.0f;
@@ -1089,13 +1168,17 @@ static bool AppendWallTorchParticles(ActionEffectGeometryWriter *writer,
                                      void *userdata) {
   if (!((unsigned)f->Components[0]&2)) return true;
   const unsigned count = (unsigned)f->Particles[0];
-  const ArRenderColorF hot = {f->ParticleHot[0],f->ParticleHot[1],f->ParticleHot[2],f->ParticleHot[3]};
-  const ArRenderColorF cool = {f->ParticleCool[0],f->ParticleCool[1],f->ParticleCool[2],f->ParticleCool[3]};
+  const ArRenderColorF hot = {f->ParticleHot[0], f->ParticleHot[1], f->ParticleHot[2],
+                              f->ParticleHot[3]};
+  const ArRenderColorF cool = {f->ParticleCool[0], f->ParticleCool[1], f->ParticleCool[2],
+                               f->ParticleCool[3]};
   const unsigned visual_ticks =
       (unsigned)f->Clock[0] * (unsigned)effect->pulse_ticks;
   for (unsigned i = 0; i < count; ++i) {
-    const SceneParticleClock clock =
-        SceneParticleClockAt(effect, visual_ticks, i, (SceneParticleLifetime){(unsigned)f->Particles[1],(unsigned)f->Particles[2],(unsigned)f->Particles[3]});
+    const SceneParticleClock clock = SceneParticleClockAt(
+        effect, visual_ticks, i,
+        (SceneParticleLifetime){(unsigned)f->Particles[1], (unsigned)f->Particles[2],
+                                (unsigned)f->Particles[3]});
     const uint32_t seed = clock.seed;
     const float t = clock.t, previous_t = clock.previous_t;
     float x = 0.0f, y = 0.0f, previous_x = 0.0f, previous_y = 0.0f;
@@ -1105,7 +1188,8 @@ static bool AppendWallTorchParticles(ActionEffectGeometryWriter *writer,
     x = birth + drift * t * t;
     y = f->ParticleMotion[2] + f->ParticleMotion[3] * t + f->ParticleMotion[4] * t * t;
     previous_x = birth + drift * previous_t * previous_t;
-    previous_y = f->ParticleMotion[2] + f->ParticleMotion[3] * previous_t + f->ParticleMotion[4] * previous_t * previous_t;
+    previous_y = f->ParticleMotion[2] + f->ParticleMotion[3] * previous_t +
+                 f->ParticleMotion[4] * previous_t * previous_t;
     width = f->ParticleShape[0] + f->ParticleShape[1] * (1.0f - t);
 
     const ArRenderColorF color = SceneParticleColor(hot, cool, clock);
@@ -1121,7 +1205,9 @@ static bool AppendWallTorchLighting(ActionEffectGeometryWriter *writer,
     ActionEffectProjectPointFn project_point, void *userdata) {
   if (!((unsigned)f->Components[0]&1)) return true;
   const ActionEffectLocalRect *rect = &effect->geometry.data.rect;
-  const float sway=effect->field_style.shadows?sinf(effect->pulse_ticks*.071f+effect->generation%31)*.8f:0;
+  const float sway = effect->field_style.shadows
+                         ? sinf(effect->pulse_ticks * .071f + effect->generation % 31) * .8f
+                         : 0;
   const float mid_x = (rect->x0 + rect->x1) * 0.5f+sway;
   const float mid_y = (rect->y0 + rect->y1) * 0.5f;
   const unsigned ticks=(unsigned)f->Clock[0]*effect->phase_ticks;
@@ -1134,12 +1220,18 @@ static bool AppendWallTorchLighting(ActionEffectGeometryWriter *writer,
     spill.radius_x *= effect->tuning.reach;
     spill.radius_y *= effect->tuning.reach;
   }
-  spill.seed=effect->generation;body.seed=effect->pulse_generation;
+  spill.seed = effect->generation;
+  body.seed = effect->pulse_generation;
   const int begin=writer->vertex_count;
-  if(!AppendGlowAtTicks(writer,effect,&spill,pulse,mid_x,mid_y,project_point,userdata,glow_ticks))return false;
+  if (!AppendGlowAtTicks(writer, effect, &spill, pulse, mid_x, mid_y, project_point, userdata,
+                         glow_ticks))
+    return false;
   /* Retain broad bounced light; only the direct spill casts a moving shadow. */
-  if(effect->field_style.shadows)ActionSceneryShadow_Apply(writer,begin,effect,mid_x,mid_y,false,.35f,project_point,userdata);
-  return AppendGlowAtTicks(writer,effect,&body,pulse,mid_x+f->BodyOffset[0],f->BodyOffset[1],project_point,userdata,glow_ticks);
+  if (effect->field_style.shadows)
+    ActionSceneryShadow_Apply(writer, begin, effect, mid_x, mid_y, false, .35f, project_point,
+                              userdata);
+  return AppendGlowAtTicks(writer, effect, &body, pulse, mid_x + f->BodyOffset[0], f->BodyOffset[1],
+                           project_point, userdata, glow_ticks);
 }
 
 static bool AppendStatueFireParticles(ActionEffectGeometryWriter *writer,
@@ -1240,19 +1332,22 @@ static bool AppendStatueFireLighting(ActionEffectGeometryWriter *writer,
 }
 
 static bool AppendFireballParticles(ActionEffectGeometryWriter *writer,
-                                    const ActionEffectInstance *effect,const ActionProjectileField *f,
-                                    ActionEffectProjectPointFn project_point,
-                                    void *userdata) {
+                                    const ActionEffectInstance *effect,
+                                    const ActionProjectileField *f,
+                                    ActionEffectProjectPointFn project_point, void *userdata) {
   if(!((unsigned)f->Components[0]&2))return true;
   const unsigned count=(unsigned)f->Particles[0];
-  const ArRenderColorF hot={f->Hot[0],f->Hot[1],f->Hot[2],f->Hot[3]},cool={f->Cool[0],f->Cool[1],f->Cool[2],f->Cool[3]};
+  const ArRenderColorF hot = {f->Hot[0], f->Hot[1], f->Hot[2], f->Hot[3]},
+                       cool = {f->Cool[0], f->Cool[1], f->Cool[2], f->Cool[3]};
   const unsigned visual_ticks =
       (unsigned)f->Clock[0]*effect->pulse_ticks;
   float heading_x = 1.0f, heading_y = 0.0f;
   SceneFireballHeading(effect,f, &heading_x, &heading_y);
   for (unsigned i = 0; i < count; ++i) {
-    const SceneParticleClock clock =
-        SceneParticleClockAt(effect, visual_ticks, i, (SceneParticleLifetime){(unsigned)f->Particles[1],(unsigned)f->Particles[2],(unsigned)f->Particles[3]});
+    const SceneParticleClock clock = SceneParticleClockAt(
+        effect, visual_ticks, i,
+        (SceneParticleLifetime){(unsigned)f->Particles[1], (unsigned)f->Particles[2],
+                                (unsigned)f->Particles[3]});
     const uint32_t seed = clock.seed;
     const float t = clock.t, previous_t = clock.previous_t;
     float x = 0.0f, y = 0.0f, previous_x = 0.0f, previous_y = 0.0f;
@@ -1285,14 +1380,19 @@ static bool AppendFireballLighting(ActionEffectGeometryWriter *writer,
   if(!((unsigned)f->Components[0]&1))return true;
   const ActionEffectLocalRect *r=&effect->geometry.data.rect;
   const float x=(r->x0+r->x1)*.5f,y=(r->y0+r->y1)*.5f;
-  const unsigned ticks=(unsigned)f->Clock[0]*effect->phase_ticks,seed=(unsigned)f->Clock[1]*effect->visual;
+  const unsigned ticks = (unsigned)f->Clock[0] * effect->phase_ticks,
+                 seed = (unsigned)f->Clock[1] * effect->visual;
   const float pulse=f->Pulse[0]+f->Pulse[1]*TriangleWave(ticks+seed,(unsigned)f->Clock[2])+
       f->Pulse[2]*TriangleWave(ticks+seed*(unsigned)f->Clock[4],(unsigned)f->Clock[3]);
-  float hx,hy;SceneFireballHeading(effect,f,&hx,&hy);
+  float hx, hy;
+  SceneFireballHeading(effect, f, &hx, &hy);
   ActionEffectGlowStyle spill=f->spill,body=f->body;
-  spill.axis_x=body.axis_x=hx;spill.axis_y=body.axis_y=hy;
-  spill.lift_x=body.lift_x=-hx;spill.lift_y=body.lift_y=-hy;
-  spill.seed=effect->record_address;body.seed=effect->pulse_generation;
+  spill.axis_x = body.axis_x = hx;
+  spill.axis_y = body.axis_y = hy;
+  spill.lift_x = body.lift_x = -hx;
+  spill.lift_y = body.lift_y = -hy;
+  spill.seed = effect->record_address;
+  body.seed = effect->pulse_generation;
   const float body_x=x+hx*f->BodyOffset[0]-hy*f->BodyOffset[1];
   const float body_y=y+hy*f->BodyOffset[0]+hx*f->BodyOffset[1];
   const unsigned glow_ticks=(unsigned)f->Clock[0]*effect->pulse_ticks;
@@ -1734,16 +1834,22 @@ static bool AppendNorthwallMagicLighting(ActionEffectGeometryWriter *writer,
 
 /* These dispatchers select complete family operations. Palettes, motion,
  * timing and phase-specific geometry stay together above. */
-static bool AppendSceneParticles(ActionEffectGeometryWriter *writer,
-                                 const ActionEffectInstance *effect,
-                                 const ActionRayField *ray_field, const ActionWaterField *water_field, const ActionAtmosphereField *atmosphere_field, const ActionMoonField *moon_field, const ActionMarshField *marsh_field, const ActionGlowField *glow_field, const ActionArcField *arc_field, const ActionProjectileField *projectile_field, const ActionSurfaceField *surface_field, const ActionNativeMembers *members,
-                                 ActionEffectProjectPointFn project_point,
-                                 ActionEffectClipBoundsFn clip_bounds, void *userdata) {
+static bool
+AppendSceneParticles(ActionEffectGeometryWriter *writer, const ActionEffectInstance *effect,
+                     const ActionRayField *ray_field, const ActionWaterField *water_field,
+                     const ActionAtmosphereField *atmosphere_field,
+                     const ActionMoonField *moon_field, const ActionMarshField *marsh_field,
+                     const ActionGlowField *glow_field, const ActionArcField *arc_field,
+                     const ActionProjectileField *projectile_field,
+                     const ActionSurfaceField *surface_field, const ActionNativeMembers *members,
+                     ActionEffectProjectPointFn project_point, ActionEffectClipBoundsFn clip_bounds,
+                     void *userdata) {
   switch (effect->kind) {
   case kActionEffect_BloodpoolWater:
   case kActionEffect_BloodpoolMist:
   case kActionEffect_BloodpoolMoonReflection:
-    return AppendBloodpoolEnvironment(moon_field, marsh_field, writer, effect, project_point, clip_bounds, userdata);
+    return AppendBloodpoolEnvironment(moon_field, marsh_field, writer, effect, project_point,
+                                      clip_bounds, userdata);
   case kActionEffect_CaveMist:
   case kActionEffect_TempleGrit:
   case kActionEffect_TempleGroundMist:
@@ -1751,7 +1857,8 @@ static bool AppendSceneParticles(ActionEffectGeometryWriter *writer,
   case kActionEffect_CaveDrips:
   case kActionEffect_TempleDust:
   case kActionEffect_LandingDust:
-    return AppendCaveEnvironment(writer, effect, water_field, atmosphere_field, members, project_point, clip_bounds, userdata);
+    return AppendCaveEnvironment(writer, effect, water_field, atmosphere_field, members,
+                                 project_point, clip_bounds, userdata);
   case kActionEffect_ForestLeaves:
     return AppendForestLeaves(writer, effect, ray_field, members, project_point, userdata);
   case kActionEffect_ForestCanopyLight:
@@ -1771,7 +1878,9 @@ static bool AppendSceneParticles(ActionEffectGeometryWriter *writer,
     return AppendWaterfallMistParticles(writer, effect, surface_field, project_point,
                                         userdata);
   case kActionEffect_WallTorch:
-    return AppendWallTorchParticles(writer, effect, glow_field?glow_field:ActionGlowField_Bundled(2,3), project_point, userdata);
+    return AppendWallTorchParticles(writer, effect,
+                                    glow_field ? glow_field : ActionGlowField_Bundled(2, 3),
+                                    project_point, userdata);
   case kActionEffect_AitosStatueFire:
     return AppendStatueFireParticles(writer, effect, project_point, userdata);
   case kActionEffect_EnemyFireball:
@@ -1811,24 +1920,35 @@ static bool AppendSceneParticles(ActionEffectGeometryWriter *writer,
 }
 
 static bool AppendSceneLighting(ActionEffectGeometryWriter *writer,
-                                const ActionEffectInstance *effect,
-                                const ActionRayField *ray_field, const ActionWaterField *water_field, const ActionAtmosphereField *atmosphere_field, const ActionGlowField *glow_field, const ActionArcField *arc_field, const ActionProjectileField *projectile_field, const ActionSurfaceField *surface_field, const ActionNativeMembers *members,
+                                const ActionEffectInstance *effect, const ActionRayField *ray_field,
+                                const ActionWaterField *water_field,
+                                const ActionAtmosphereField *atmosphere_field,
+                                const ActionGlowField *glow_field, const ActionArcField *arc_field,
+                                const ActionProjectileField *projectile_field,
+                                const ActionSurfaceField *surface_field,
+                                const ActionNativeMembers *members,
                                 ActionEffectProjectPointFn project_point,
                                 ActionEffectClipBoundsFn clip_bounds, void *userdata) {
   switch (effect->kind) {
   case kActionEffect_CaveSheen:
   case kActionEffect_CaveAmbientLight:
   case kActionEffect_TowerWindowLight:
-    return AppendCaveEnvironment(writer, effect, water_field, atmosphere_field, members, project_point, clip_bounds, userdata);
+    return AppendCaveEnvironment(writer, effect, water_field, atmosphere_field, members,
+                                 project_point, clip_bounds, userdata);
   case kActionEffect_ForestForwardLight:
-    return AppendForestRays(writer, effect, ray_field, members, true, project_point, clip_bounds, userdata);
+    return AppendForestRays(writer, effect, ray_field, members, true, project_point, clip_bounds,
+                            userdata);
   case kActionEffect_ForestCanopyLight:
-    return AppendForestRays(writer, effect, ray_field, members, false, project_point, clip_bounds, userdata);
+    return AppendForestRays(writer, effect, ray_field, members, false, project_point, clip_bounds,
+                            userdata);
   case kActionEffect_AitosLavaReservoir:
-    return AppendLavaReservoirLighting(
-        writer, effect, surface_field, SurfacePulse(effect,surface_field), project_point, clip_bounds, userdata);
+    return AppendLavaReservoirLighting(writer, effect, surface_field,
+                                       SurfacePulse(effect, surface_field), project_point,
+                                       clip_bounds, userdata);
   case kActionEffect_WallTorch:
-    return AppendWallTorchLighting(writer, effect, glow_field?glow_field:ActionGlowField_Bundled(2,3), project_point, userdata);
+    return AppendWallTorchLighting(writer, effect,
+                                   glow_field ? glow_field : ActionGlowField_Bundled(2, 3),
+                                   project_point, userdata);
   case kActionEffect_AitosStatueFire:
     return AppendStatueFireLighting(writer, effect, project_point, userdata);
   case kActionEffect_AitosLavaPit:
@@ -1881,9 +2001,10 @@ static bool SceneEffectStyleKnown(const ActionEffectInstance *effect) {
   if (!effect) return false;
   switch (effect->kind) {
     case kActionEffect_CastleWater:
-      return effect->phase == kActionEffectPhase_CastleEnvironment && effect->environment_room == 5 &&
-          effect->render_layer == kActionEffectRenderLayer_Bg1Plane &&
-          effect->projection_plane == kActionEffectProjectionPlane_Bg1;
+      return effect->phase == kActionEffectPhase_CastleEnvironment &&
+             effect->environment_room == 5 &&
+             effect->render_layer == kActionEffectRenderLayer_Bg1Plane &&
+             effect->projection_plane == kActionEffectProjectionPlane_Bg1;
     case kActionEffect_CastleLight:
     case kActionEffect_CastleSky:
     case kActionEffect_CastleMist:
@@ -1932,11 +2053,11 @@ static bool SceneEffectStyleKnown(const ActionEffectInstance *effect) {
           effect->projection_plane == kActionEffectProjectionPlane_Bg1;
     case kActionEffect_TempleGroundMist:
       return effect->phase == kActionEffectPhase_CaveEnvironment &&
-          effect->render_layer == kActionEffectRenderLayer_Bg1Mist &&
-          effect->projection_plane == kActionEffectProjectionPlane_Bg1 &&
-          effect->geometry.data.rect.x0 == 0 && effect->geometry.data.rect.x1 >= 16 &&
-          effect->geometry.data.rect.x1 <= 880 &&
-          effect->geometry.data.rect.y0 <= -1 && effect->geometry.data.rect.y0 >= -64 && effect->geometry.data.rect.y1 == 0;
+             effect->render_layer == kActionEffectRenderLayer_Bg1Mist &&
+             effect->projection_plane == kActionEffectProjectionPlane_Bg1 &&
+             effect->geometry.data.rect.x0 == 0 && effect->geometry.data.rect.x1 >= 16 &&
+             effect->geometry.data.rect.x1 <= 880 && effect->geometry.data.rect.y0 <= -1 &&
+             effect->geometry.data.rect.y0 >= -64 && effect->geometry.data.rect.y1 == 0;
     case kActionEffect_CaveAmbientLight:
     case kActionEffect_TempleGrit:
       return effect->phase == kActionEffectPhase_CaveEnvironment &&
@@ -2090,23 +2211,29 @@ static SceneEnvironmentFamily SceneEnvironmentFamilyFor(uint8_t kind) {
 }
 
 static bool VoxelOwnsFog(const ActionEffectProjectionContext *projection, unsigned claim) {
-  return projection && ((projection->diorama_projection
-      ? projection->diorama_projection->voxel_fog_claims : projection->staged_voxel_fog_claims) & claim);
+  return projection &&
+         ((projection->diorama_projection ? projection->diorama_projection->voxel_fog_claims
+                                          : projection->staged_voxel_fog_claims) &
+          claim);
 }
 
-static bool
-BuildSceneEffectList(const ActionEffectInstance *effects, uint8_t effect_count,
-                     const ActionMoonlightOcclusion *moonlight,
-                     const ActionBloodpoolDetails *bloodpool, const ActionRayField *ray_field, const ActionWaterField *water_field, const ActionAtmosphereField *atmosphere_field, const ActionMoonField *moon_field, const ActionCastleField *castle_field, const ActionGlowField *glow_field, const ActionSceneEffectFrame *field_frame, const ActionNativeMembers *members,
-                     const ActionMoonlightOcclusion *scenery, uint8_t capacity, bool overflow,
-                     bool append, uint8_t render_layer, bool want_lighting, bool want_particles,
-                     ActionEffectProjectPointFn project_point, ActionEffectClipBoundsFn clip_bounds,
-                     void *project_userdata, ActionSceneEffectRenderBatch *batch) {
+static bool BuildSceneEffectList(
+    const ActionEffectInstance *effects, uint8_t effect_count,
+    const ActionMoonlightOcclusion *moonlight, const ActionBloodpoolDetails *bloodpool,
+    const ActionRayField *ray_field, const ActionWaterField *water_field,
+    const ActionAtmosphereField *atmosphere_field, const ActionMoonField *moon_field,
+    const ActionCastleField *castle_field, const ActionGlowField *glow_field,
+    const ActionSceneEffectFrame *field_frame, const ActionNativeMembers *members,
+    const ActionMoonlightOcclusion *scenery, uint8_t capacity, bool overflow, bool append,
+    uint8_t render_layer, bool want_lighting, bool want_particles,
+    ActionEffectProjectPointFn project_point, ActionEffectClipBoundsFn clip_bounds,
+    void *project_userdata, ActionSceneEffectRenderBatch *batch) {
   if (!batch) return false;
   /* Submitters consume only [0, count). The scene capacity is deliberately
    * large, so zeroing its unused tail would touch hundreds of KiB per build. */
   if (!append) batch->vertex_count = batch->index_count = 0;
-  if (!effects || effect_count > capacity || (field_frame&&field_frame->native_bubble_count>kActionNativeBubbleMax) ||
+  if (!effects || effect_count > capacity ||
+      (field_frame && field_frame->native_bubble_count > kActionNativeBubbleMax) ||
       render_layer >= kActionEffectRenderLayer_Count)
     return false;
   if (overflow || (!want_lighting && !want_particles)) return true;
@@ -2140,17 +2267,25 @@ BuildSceneEffectList(const ActionEffectInstance *effects, uint8_t effect_count,
   for (uint8_t i = 0; i < effect_count; i++) {
     const ActionEffectInstance *effect = &effects[i];
     const int surface_index=ActionSurfaceField_Index(effect->kind);
-    const ActionSurfaceField *surface_field=surface_index<0?NULL:
-      (field_frame->surface_fields_valid&(1u<<surface_index))?&field_frame->surface_fields[surface_index]:ActionSurfaceField_Bundled((unsigned)surface_index);
+    const ActionSurfaceField *surface_field =
+        surface_index < 0 ? NULL
+        : (field_frame->surface_fields_valid & (1u << surface_index))
+            ? &field_frame->surface_fields[surface_index]
+            : ActionSurfaceField_Bundled((unsigned)surface_index);
     if(surface_index>=0&&!surface_field)return false;
-    const bool lighting_enabled=want_lighting && IncludeSurfaceLighting(effect,render_layer,project_point,project_userdata,field_frame) && !(effect->flags&kActionEffectFlag_LightingOff);
+    const bool lighting_enabled = want_lighting &&
+                                  IncludeSurfaceLighting(effect, render_layer, project_point,
+                                                         project_userdata, field_frame) &&
+                                  !(effect->flags & kActionEffectFlag_LightingOff);
     const bool particles_enabled=want_particles && effect->render_layer==render_layer;
     /* Lakes keep their priority-1 material light and existing embers. Cooling
      * crust needs alpha blending, so only molten detail uses the dust batch,
      * still projected from the captured BG1-high source plane. */
-    const bool lake_detail=want_particles&&surface_index==1&&
-        render_layer==kActionEffectRenderLayer_WorldDust&&((unsigned)surface_field->Components[0]&2)&&
-        (surface_field->MoltenSurface[0]>0||surface_field->MoltenBursts[0]>0);
+    const bool lake_detail =
+        want_particles && surface_index == 1 &&
+        render_layer == kActionEffectRenderLayer_WorldDust &&
+        ((unsigned)surface_field->Components[0] & 2) &&
+        (surface_field->MoltenSurface[0] > 0 || surface_field->MoltenBursts[0] > 0);
     const int first_vertex = writer.vertex_count;
     const ActionEffectProjectionContext *projection = writer.source ? &writer.source->context :
         project_point == ActionEffectProjection_ProjectPoint ? project_userdata : NULL;
@@ -2166,8 +2301,10 @@ BuildSceneEffectList(const ActionEffectInstance *effects, uint8_t effect_count,
         (!lighting_enabled && !particles_enabled && !lake_detail) ||
         effect->projection_plane > kActionEffectProjectionPlane_BetweenBackgrounds)
       continue;
-    if ((effect->kind == kActionEffect_CastleMist || effect->kind == kActionEffect_TempleGroundMist) &&
-        VoxelOwnsFog(projection, kDioramaFog_Floor)) continue;
+    if ((effect->kind == kActionEffect_CastleMist ||
+         effect->kind == kActionEffect_TempleGroundMist) &&
+        VoxelOwnsFog(projection, kDioramaFog_Floor))
+      continue;
     /* Generated terrain has distinct front and walking planes. Keep native
      * source records unchanged; the same resolved copy feeds CPU and deferred
      * GPU primitives, so ceiling drops and contact dust cannot lag behind on
@@ -2235,8 +2372,12 @@ BuildSceneEffectList(const ActionEffectInstance *effects, uint8_t effect_count,
       if (environment_seen[effect->kind]) return false;
       environment_seen[effect->kind] = true;
     }
-    if (!writer.source && lighting_enabled && (effect->kind == kActionEffect_ForestForwardLight ||
-        (surface_index==1&&(surface_field->UpLight[0]>0||surface_field->BurstLight[0]>0||surface_field->NativeReaction[0]>0)&&surface_field->UpLight[3]>0)) &&
+    if (!writer.source && lighting_enabled &&
+        (effect->kind == kActionEffect_ForestForwardLight ||
+         (surface_index == 1 &&
+          (surface_field->UpLight[0] > 0 || surface_field->BurstLight[0] > 0 ||
+           surface_field->NativeReaction[0] > 0) &&
+          surface_field->UpLight[3] > 0)) &&
         !shadow_prepared) {
       if (!ActionSceneryShadow_Prepare(&shadow, &batch->shadow, scenery, project_point,
                                        clip_bounds, project_userdata))
@@ -2245,7 +2386,9 @@ BuildSceneEffectList(const ActionEffectInstance *effects, uint8_t effect_count,
       shadow_prepared = true;
     }
     if (family == kSceneEnvironment_Castle &&
-        !AppendCastleEnvironment(castle_field?castle_field:ActionCastleField_Bundled(effect->environment_room), &writer, effect, members, lighting_enabled, particles_enabled,
+        !AppendCastleEnvironment(castle_field ? castle_field
+                                              : ActionCastleField_Bundled(effect->environment_room),
+                                 &writer, effect, members, lighting_enabled, particles_enabled,
                                  project_point, clip_bounds, project_userdata))
       return false;
     if (effect->kind == kActionEffect_LandingDust &&
@@ -2257,10 +2400,9 @@ BuildSceneEffectList(const ActionEffectInstance *effects, uint8_t effect_count,
         if (effects[j].kind == effect->kind && effects[j].generation == effect->generation)
           return false;
     }
-    if (lighting_enabled &&
-        effect->kind == kActionEffect_BloodpoolMoonlight &&
-        !AppendBloodpoolMoonlight(moon_field, &writer,effect,moonlight,&batch->moonlight,project_point,
-            clip_bounds,project_userdata))
+    if (lighting_enabled && effect->kind == kActionEffect_BloodpoolMoonlight &&
+        !AppendBloodpoolMoonlight(moon_field, &writer, effect, moonlight, &batch->moonlight,
+                                  project_point, clip_bounds, project_userdata))
       return false;
     const bool marsh_mist_owned = effect->kind == kActionEffect_BloodpoolMist &&
         VoxelOwnsFog(projection, kDioramaFog_Marsh);
@@ -2280,13 +2422,18 @@ BuildSceneEffectList(const ActionEffectInstance *effects, uint8_t effect_count,
         moon_resolved = true;
       }
       if (lighting_enabled && effect->kind == kActionEffect_BloodpoolWater &&
-          !AppendBloodpoolWaterMoonlight(moon_field, marsh_field, &writer,effect,moon,moonlight,&batch->moonlight,
-              project_point,clip_bounds,project_userdata)) return false;
+          !AppendBloodpoolWaterMoonlight(moon_field, marsh_field, &writer, effect, moon, moonlight,
+                                         &batch->moonlight, project_point, clip_bounds,
+                                         project_userdata))
+        return false;
       if (lighting_enabled && effect->kind == kActionEffect_BloodpoolTimber &&
-          !AppendBloodpoolTimberMoonlight(moon_field, marsh_field, &writer,effect,moon,bloodpool,moonlight,&batch->moonlight,
-              project_point,clip_bounds,project_userdata)) return false;
+          !AppendBloodpoolTimberMoonlight(moon_field, marsh_field, &writer, effect, moon, bloodpool,
+                                          moonlight, &batch->moonlight, project_point, clip_bounds,
+                                          project_userdata))
+        return false;
       if (lighting_enabled && effect->kind == kActionEffect_BloodpoolCloud &&
-          !AppendBloodpoolCloud(moon_field, &writer,effect,project_point,clip_bounds,project_userdata))
+          !AppendBloodpoolCloud(moon_field, &writer, effect, project_point, clip_bounds,
+                                project_userdata))
         return false;
       if (particles_enabled && effect->kind == kActionEffect_BloodpoolMoonReflection &&
           !AppendBloodpoolWaveCaps(moon_field, &writer,effect,bloodpool,project_point,clip_bounds,
@@ -2296,25 +2443,38 @@ BuildSceneEffectList(const ActionEffectInstance *effects, uint8_t effect_count,
               project_point,clip_bounds,project_userdata)) return false;
     }
     const int projectile_index=ActionProjectileField_Index(effect->kind);
-    const ActionProjectileField *projectile_field=projectile_index<0?NULL:
-      (field_frame->projectile_fields_valid&(1u<<projectile_index))?&field_frame->projectile_fields[projectile_index]:ActionProjectileField_Bundled((unsigned)projectile_index);
+    const ActionProjectileField *projectile_field =
+        projectile_index < 0 ? NULL
+        : (field_frame->projectile_fields_valid & (1u << projectile_index))
+            ? &field_frame->projectile_fields[projectile_index]
+            : ActionProjectileField_Bundled((unsigned)projectile_index);
     const int arc_index=ActionArcField_Index(effect->kind);
-    const ActionArcField *arc_field=arc_index<0?NULL:
-      (field_frame->arc_fields_valid&(1u<<arc_index))?&field_frame->arc_fields[arc_index]:ActionArcField_Bundled((unsigned)arc_index);
-    if (lighting_enabled && !AppendSceneLighting(&writer, effect, ray_field, water_field, atmosphere_field, glow_field, arc_field, projectile_field, surface_field, members, project_point,
-                                                 clip_bounds, project_userdata))
+    const ActionArcField *arc_field = arc_index < 0 ? NULL
+                                      : (field_frame->arc_fields_valid & (1u << arc_index))
+                                          ? &field_frame->arc_fields[arc_index]
+                                          : ActionArcField_Bundled((unsigned)arc_index);
+    if (lighting_enabled &&
+        !AppendSceneLighting(&writer, effect, ray_field, water_field, atmosphere_field, glow_field,
+                             arc_field, projectile_field, surface_field, members, project_point,
+                             clip_bounds, project_userdata))
       return false;
-    if (particles_enabled && !marsh_mist_owned && !AppendSceneParticles(&writer, effect, ray_field, water_field, atmosphere_field, moon_field, marsh_field, glow_field, arc_field, projectile_field, surface_field, members, project_point,
-                                                   clip_bounds, project_userdata))
+    if (particles_enabled && !marsh_mist_owned &&
+        !AppendSceneParticles(&writer, effect, ray_field, water_field, atmosphere_field, moon_field,
+                              marsh_field, glow_field, arc_field, projectile_field, surface_field,
+                              members, project_point, clip_bounds, project_userdata))
       return false;
     if(lake_detail) {
-      ActionEffectInstance alpha=*effect;alpha.render_layer=kActionEffectRenderLayer_WorldDust;
-      if(!AppendMoltenSurface(&writer,&alpha,surface_field,project_point,project_userdata))return false;
+      ActionEffectInstance alpha = *effect;
+      alpha.render_layer = kActionEffectRenderLayer_WorldDust;
+      if (!AppendMoltenSurface(&writer, &alpha, surface_field, project_point, project_userdata))
+        return false;
     }
     if (effect->tuning.active) {
       const ActionEffectTuning *t = &effect->tuning;
-      if (!isfinite(t->intensity) || t->intensity < 0 || t->intensity > ActionLightKind_MaxIntensity(effect->kind) ||
-          !isfinite(t->reach) || t->reach < .25f || t->reach > 4) return false;
+      if (!isfinite(t->intensity) || t->intensity < 0 ||
+          t->intensity > ActionLightKind_MaxIntensity(effect->kind) || !isfinite(t->reach) ||
+          t->reach < .25f || t->reach > 4)
+        return false;
       const ActionNativeMember tint = {.color=t->color,.intensity=t->intensity};
       TintEffectMember(&writer,&tint,first_vertex,writer.vertex_count,false);
     }
@@ -2340,10 +2500,16 @@ bool ActionSceneEffectRender_Build(const ActionSceneEffectFrame *frame,
     }
     return false;
   }
-  return BuildSceneEffectList(frame->effects, frame->effect_count, NULL, NULL, frame->ray_field_valid?&frame->ray_field:NULL, frame->water_field_valid?&frame->water_field:NULL, frame->atmosphere_field_valid?&frame->atmosphere_field:NULL, frame->moon_field_valid?&frame->moon_field:NULL, frame->castle_field_valid?&frame->castle_field:NULL, frame->glow_field_valid?&frame->glow_field:NULL, frame, &frame->members,
-                              &frame->scenery, kActionSceneEffectMaxInstances, frame->overflow,
-                              false, kActionEffectRenderLayer_WorldOverlay, lighting_enabled,
-                              particles_enabled, project_point, NULL, project_userdata, batch);
+  return BuildSceneEffectList(
+      frame->effects, frame->effect_count, NULL, NULL,
+      frame->ray_field_valid ? &frame->ray_field : NULL,
+      frame->water_field_valid ? &frame->water_field : NULL,
+      frame->atmosphere_field_valid ? &frame->atmosphere_field : NULL,
+      frame->moon_field_valid ? &frame->moon_field : NULL,
+      frame->castle_field_valid ? &frame->castle_field : NULL,
+      frame->glow_field_valid ? &frame->glow_field : NULL, frame, &frame->members, &frame->scenery,
+      kActionSceneEffectMaxInstances, frame->overflow, false, kActionEffectRenderLayer_WorldOverlay,
+      lighting_enabled, particles_enabled, project_point, NULL, project_userdata, batch);
 }
 
 static bool BuildFireballSmoke(const ActionSceneEffectFrame *frame, bool particles,
@@ -2449,19 +2615,30 @@ bool ActionSceneDecorationRender_Build(
   if (render_layer == kActionEffectRenderLayer_WorldSmoke)
     return BuildFireballSmoke(frame, particles_enabled, project_point, project_userdata, batch);
   if (!BuildSceneEffectList(frame->decorations, frame->decoration_count, &frame->moonlight,
-                            &frame->bloodpool, frame->ray_field_valid?&frame->ray_field:NULL, frame->water_field_valid?&frame->water_field:NULL, frame->atmosphere_field_valid?&frame->atmosphere_field:NULL, frame->moon_field_valid?&frame->moon_field:NULL, frame->castle_field_valid?&frame->castle_field:NULL, frame->glow_field_valid?&frame->glow_field:NULL, frame, &frame->members, &frame->scenery,
-                            kActionSceneDecorationMaxInstances, frame->decoration_overflow, false,
-                            render_layer, lighting_enabled, particles_enabled, project_point,
-                            clip_bounds, project_userdata, batch))
+                            &frame->bloodpool, frame->ray_field_valid ? &frame->ray_field : NULL,
+                            frame->water_field_valid ? &frame->water_field : NULL,
+                            frame->atmosphere_field_valid ? &frame->atmosphere_field : NULL,
+                            frame->moon_field_valid ? &frame->moon_field : NULL,
+                            frame->castle_field_valid ? &frame->castle_field : NULL,
+                            frame->glow_field_valid ? &frame->glow_field : NULL, frame,
+                            &frame->members, &frame->scenery, kActionSceneDecorationMaxInstances,
+                            frame->decoration_overflow, false, render_layer, lighting_enabled,
+                            particles_enabled, project_point, clip_bounds, project_userdata, batch))
     return false;
   /* Append actor light directly to the caller's retained batch. Each caller
    * owns its geometry, so game-thread receiver sampling and render-thread
    * presentation cannot race through a shared actor scratch buffer. */
   if (render_layer == kActionEffectRenderLayer_Bg1Plane && lighting_enabled &&
-      !BuildSceneEffectList(frame->effects, frame->effect_count, NULL, NULL, frame->ray_field_valid?&frame->ray_field:NULL, frame->water_field_valid?&frame->water_field:NULL, frame->atmosphere_field_valid?&frame->atmosphere_field:NULL, frame->moon_field_valid?&frame->moon_field:NULL, frame->castle_field_valid?&frame->castle_field:NULL, frame->glow_field_valid?&frame->glow_field:NULL, frame, &frame->members,
-                            &frame->scenery, kActionSceneEffectMaxInstances, frame->overflow, true,
-                            render_layer, true, false, project_point, clip_bounds, project_userdata,
-                            batch)) {
+      !BuildSceneEffectList(frame->effects, frame->effect_count, NULL, NULL,
+                            frame->ray_field_valid ? &frame->ray_field : NULL,
+                            frame->water_field_valid ? &frame->water_field : NULL,
+                            frame->atmosphere_field_valid ? &frame->atmosphere_field : NULL,
+                            frame->moon_field_valid ? &frame->moon_field : NULL,
+                            frame->castle_field_valid ? &frame->castle_field : NULL,
+                            frame->glow_field_valid ? &frame->glow_field : NULL, frame,
+                            &frame->members, &frame->scenery, kActionSceneEffectMaxInstances,
+                            frame->overflow, true, render_layer, true, false, project_point,
+                            clip_bounds, project_userdata, batch)) {
     batch->vertex_count = batch->index_count = 0;
     return false;
   }
@@ -2469,10 +2646,12 @@ bool ActionSceneDecorationRender_Build(
     batch->vertex_count = batch->index_count = 0;
     return false;
   }
-  ActionEffectGeometryWriter writer = GeometryWriter(batch->vertices,kActionSceneEffectRenderMaxVertices,
-      batch->indices,kActionSceneEffectRenderMaxIndices);
+  ActionEffectGeometryWriter writer =
+      GeometryWriter(batch->vertices, kActionSceneEffectRenderMaxVertices, batch->indices,
+                     kActionSceneEffectRenderMaxIndices);
   if (project_point == ActionEffectSource_ProjectPoint) writer.source = project_userdata;
-  writer.vertex_count=batch->vertex_count;writer.index_count=batch->index_count;
+  writer.vertex_count = batch->vertex_count;
+  writer.index_count = batch->index_count;
   writer.frame=frame;
   writer.cloud_light_ready=!lighting_enabled;
   const int base_vertices=writer.vertex_count, base_indices=writer.index_count;
@@ -2482,7 +2661,8 @@ bool ActionSceneDecorationRender_Build(
     const ActionEffectInstance *e=&frame->authored[i];
     const ActionEffectProjectionContext *projection=writer.source?&writer.source->context:
         project_point==ActionEffectProjection_ProjectPoint?project_userdata:NULL;
-    if (e->kind == kActionEffect_AuthoredFloorMist && VoxelOwnsFog(projection, kDioramaFog_Floor)) continue;
+    if (e->kind == kActionEffect_AuthoredFloorMist && VoxelOwnsFog(projection, kDioramaFog_Floor))
+      continue;
     const bool falling_contact = e->kind == kActionEffect_AuthoredSpray ||
         (e->kind == kActionEffect_AuthoredDrips && e->field_style.debris && e->field_style.landing);
     ActionEffectInstance contact;
@@ -2514,18 +2694,26 @@ bool ActionSceneDecorationRender_Build(
        * powder. Voxel receivers own both dense faces at their actual depth;
        * loose grains still follow the unchanged WorldDust route. */
       if(writer.voxel_ground_cover_owned)continue;
-      ground_top=*e;ground_top.render_layer=render_layer;e=&ground_top;
+      ground_top = *e;
+      ground_top.render_layer = render_layer;
+      e = &ground_top;
     }
     writer.atmosphere_unlit=projection&&projection->atmosphere_unlit;
-    writer.light_receiver=frame->light_receiver?frame->light_receiver:
-        projection&&projection->light_receiver?projection->light_receiver:
-        (projection&&projection->scenery_lighting_only)||project_point==ActionEffectReceivers_ProjectPoint||!HasLightVolume(e)
-            ?kActionReceiver_Scenery:0;
-    const bool light=lighting_enabled&&IncludeSurfaceLighting(e,render_layer,project_point,project_userdata,frame);
+    writer.light_receiver = frame->light_receiver                      ? frame->light_receiver
+                            : projection && projection->light_receiver ? projection->light_receiver
+                            : (projection && projection->scenery_lighting_only) ||
+                                    project_point == ActionEffectReceivers_ProjectPoint ||
+                                    !HasLightVolume(e)
+                                ? kActionReceiver_Scenery
+                                : 0;
+    const bool light = lighting_enabled && IncludeSurfaceLighting(e, render_layer, project_point,
+                                                                  project_userdata, frame);
     const bool particles=particles_enabled&&e->render_layer==render_layer;
     if(!(e->flags&kActionEffectFlag_Visible)||(!light&&!particles))continue;
     const int first_vertex=writer.vertex_count;
-    if (!writer.source && (e->kind == kActionEffect_AuthoredFan || e->kind==kActionEffect_AuthoredTorch) && e->field_style.shadows && light && !shadow_prepared) {
+    if (!writer.source &&
+        (e->kind == kActionEffect_AuthoredFan || e->kind == kActionEffect_AuthoredTorch) &&
+        e->field_style.shadows && light && !shadow_prepared) {
       if (!ActionSceneryShadow_Prepare(&shadow, &batch->shadow, &frame->scenery,
                                        project_point, clip_bounds, project_userdata))
         return false;
@@ -2539,18 +2727,29 @@ bool ActionSceneDecorationRender_Build(
       if(projection&&projection->scenery_exposure_in_mesh)continue;
       if(!(e->tuning.dim_receivers&kActionReceiver_Scenery))continue;
       bool previous=false;
-      for(unsigned j=0;j<i;++j)if(ActionExposure_Matches(e,&frame->authored[j],kActionReceiver_Scenery))previous=true;
+      for (unsigned j = 0; j < i; ++j)
+        if (ActionExposure_Matches(e, &frame->authored[j], kActionReceiver_Scenery))
+          previous = true;
       if(previous)continue;
-      const ActionEffectInstance *boxes[kActionAuthoredMaxInstances];unsigned count=0;
-      for(unsigned j=i;j<frame->authored_count;++j)if(ActionExposure_Matches(e,&frame->authored[j],kActionReceiver_Scenery))boxes[count++]=&frame->authored[j];
+      const ActionEffectInstance *boxes[kActionAuthoredMaxInstances];
+      unsigned count = 0;
+      for (unsigned j = i; j < frame->authored_count; ++j)
+        if (ActionExposure_Matches(e, &frame->authored[j], kActionReceiver_Scenery))
+          boxes[count++] = &frame->authored[j];
       ok=AppendExposureGroup(&writer,boxes,count,project_point,clip_bounds,project_userdata);
     }else if(e->kind==kActionEffect_AuthoredTorch) {
-      const ActionGlowField *field=frame->glow_field_valid?&frame->glow_field:ActionGlowField_Bundled(2,3);
-      ActionEffectInstance torch=*e;torch.kind=kActionEffect_WallTorch;torch.phase=kActionEffectPhase_WallTorch;
-      torch.geometry.data.rect=(ActionEffectLocalRect){field->Geometry[0],field->Geometry[1],field->Geometry[2],field->Geometry[3]};
+      const ActionGlowField *field =
+          frame->glow_field_valid ? &frame->glow_field : ActionGlowField_Bundled(2, 3);
+      ActionEffectInstance torch = *e;
+      torch.kind = kActionEffect_WallTorch;
+      torch.phase = kActionEffectPhase_WallTorch;
+      torch.geometry.data.rect = (ActionEffectLocalRect){field->Geometry[0], field->Geometry[1],
+                                                         field->Geometry[2], field->Geometry[3]};
       const int begin=writer.vertex_count;
-      ok=(!light||AppendWallTorchLighting(&writer,&torch,field,project_point,project_userdata))&&
-         (!particles||AppendWallTorchParticles(&writer,&torch,field,project_point,project_userdata));
+      ok = (!light ||
+            AppendWallTorchLighting(&writer, &torch, field, project_point, project_userdata)) &&
+           (!particles ||
+            AppendWallTorchParticles(&writer, &torch, field, project_point, project_userdata));
       const ActionNativeMember tint = {.color=e->tuning.color,.intensity=e->tuning.intensity};
       TintEffectMember(&writer,&tint,begin,writer.vertex_count,false);
       if(ok&&particles&&e->particle_count) {
@@ -2559,18 +2758,23 @@ bool ActionSceneDecorationRender_Build(
         const float ry=fminf(256,field->spill.radius_y*e->tuning.reach);
         if(rx>=2&&ry>=2) {
           motes.geometry.data.rect=(ActionEffectLocalRect){-rx,-ry,rx,ry};
-          ok=AppendAuthoredEnvironment(&writer,&motes,NULL,false,true,project_point,clip_bounds,project_userdata);
+          ok = AppendAuthoredEnvironment(&writer, &motes, NULL, false, true, project_point,
+                                         clip_bounds, project_userdata);
         }
       }
-    }else ok=AppendAuthoredEnvironment(&writer,e,&frame->authored_floor[i],light,particles,project_point,clip_bounds,project_userdata);
+    } else
+      ok = AppendAuthoredEnvironment(&writer, e, &frame->authored_floor[i], light, particles,
+                                     project_point, clip_bounds, project_userdata);
     if (ok && light && !particles)
       ok=ApplyIllumination(&writer,e,first_vertex,project_point,project_userdata);
     if (!ok || (!writer.source &&
         (writer.vertex_count-base_vertices>kActionAuthoredMaxVertices ||
          writer.index_count-base_indices>kActionAuthoredMaxIndices))) {
-      batch->vertex_count=batch->index_count=0;return false;
+      batch->vertex_count = batch->index_count = 0;
+      return false;
     }
   }
-  batch->vertex_count=writer.vertex_count;batch->index_count=writer.index_count;
+  batch->vertex_count = writer.vertex_count;
+  batch->index_count = writer.index_count;
   return true;
 }

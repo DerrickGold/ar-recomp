@@ -45,8 +45,10 @@ typedef struct ActionEnvironmentScene {
    * already owns a resolved frame; live capture reconstructs only on a flash. */
   const ActionRoomSceneFrameState *background_frame;
   const ActionRoomScene *background_scene;
-  bool (*capture_background_frame)(const struct ActionEnvironmentScene *, ActionRoomSceneFrameState *);
-  bool (*capture_background_depth)(const struct ActionEnvironmentScene *, float [kActionRoomSceneFrameHeight]);
+  bool (*capture_background_frame)(const struct ActionEnvironmentScene *,
+                                   ActionRoomSceneFrameState *);
+  bool (*capture_background_depth)(const struct ActionEnvironmentScene *,
+                                   float[kActionRoomSceneFrameHeight]);
   uint16_t tile_base[2];
   ActionEnvironmentTileEditFn tile_edit;
   void *tile_edit_context;
@@ -66,7 +68,9 @@ static inline const ActionRoomSceneFrameState *ActionEnvironmentScene_Background
     const ActionEnvironmentScene *scene,ActionRoomSceneFrameState *scratch) {
   if(!scene)return NULL;
   if(scene->background_frame)return scene->background_frame;
-  return scene->capture_background_frame&&scene->capture_background_frame(scene,scratch)?scratch:NULL;
+  return scene->capture_background_frame && scene->capture_background_frame(scene, scratch)
+             ? scratch
+             : NULL;
 }
 
 typedef struct ActionEnvironmentWaterfallTrace {
@@ -74,7 +78,9 @@ typedef struct ActionEnvironmentWaterfallTrace {
   unsigned x0, y0, x1, y1, splash_count;
   bool valid, published;
 } ActionEnvironmentWaterfallTrace;
-void ActionSurfaceField_Capture(const ActionEnvironmentScene *,ActionSceneEffectFrame *,const ActionSurfaceField *const [5],ActionEnvironmentWaterfallTrace *);
+void ActionSurfaceField_Capture(const ActionEnvironmentScene *, ActionSceneEffectFrame *,
+                                const ActionSurfaceField *const[5],
+                                ActionEnvironmentWaterfallTrace *);
 bool ActionMapEnvironmentScene_UsesTorches(uint8_t group, uint8_t room);
 void ActionMapEnvironmentScene_Capture(const ActionEnvironmentScene *scene,
     ActionSceneEffectFrame *frame, ActionEnvironmentWaterfallTrace *trace);
@@ -104,7 +110,8 @@ void ActionEnvironmentScene_Capture(const ActionEnvironmentScene *scene,
 void ActionRayField_Capture(const ActionEnvironmentScene *scene,
     ActionSceneEffectFrame *frame, const ActionRayField *definition, uint32_t source);
 
-void ActionMarshField_Capture(const ActionEnvironmentScene *,ActionSceneEffectFrame *,const ActionMarshField *,uint32_t);
+void ActionMarshField_Capture(const ActionEnvironmentScene *, ActionSceneEffectFrame *,
+                              const ActionMarshField *, uint32_t);
 void ActionMoonField_Capture(const ActionEnvironmentScene *scene,
     ActionSceneEffectFrame *frame,const ActionMoonField *definition,uint32_t source);
 void ActionWaterField_Capture(const ActionEnvironmentScene *scene,
@@ -113,6 +120,8 @@ void ActionWaterField_Capture(const ActionEnvironmentScene *scene,
 void ActionAtmosphereField_Capture(const ActionEnvironmentScene *scene,
     ActionSceneEffectFrame *frame,const ActionAtmosphereField *definition,uint32_t source);
 
-void ActionCastleField_Capture(const ActionEnvironmentScene *,ActionSceneEffectFrame *,const ActionCastleField *,uint32_t);
-void ActionGlowField_Capture(const ActionEnvironmentScene *,ActionSceneEffectFrame *,const ActionGlowField *,uint32_t);
+void ActionCastleField_Capture(const ActionEnvironmentScene *, ActionSceneEffectFrame *,
+                               const ActionCastleField *, uint32_t);
+void ActionGlowField_Capture(const ActionEnvironmentScene *, ActionSceneEffectFrame *,
+                             const ActionGlowField *, uint32_t);
 #endif

@@ -1,5 +1,7 @@
-#ifndef AR_EDITOR_VOXEL_PICK_H
-#define AR_EDITOR_VOXEL_PICK_H
+#ifndef AR_VOXEL_PICK_H
+#define AR_VOXEL_PICK_H
+
+/* Voxel hit testing and selection hulls for the action editor. */
 
 #include <stdbool.h>
 #include "render/render_types.h"
@@ -22,4 +24,4 @@ bool EditorVoxelPick_Hit(const struct DioramaVoxelPickFace *face,
  * keeps support corners when segmented faces differ by one float ULP. */
 unsigned EditorVoxelPick_Hull(ArRenderPointF *points,unsigned count,ArRenderPointF *out);
 
-#endif /* AR_EDITOR_VOXEL_PICK_H */
+#endif /* AR_VOXEL_PICK_H */

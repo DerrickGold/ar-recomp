@@ -42,7 +42,8 @@ static void CheckCpuOwnership(const ActionTrunkAssets *a,int ox,int oy,unsigned 
         if(a->masks[0][mask_at]&bit){high=low;low=0;}
         if(a->masks[2][mask_at]&bit)low=high=0;
         if(wx>=352&&wx<672) {
-          const uint32_t color=a->wall[(wy&63)*320+wx-352];far=color;
+          const uint32_t color = a->wall[(wy & 63) * 320 + wx - 352];
+          far = color;
           if(brightness<15) {
             far=color&0xff000000u;
             for(unsigned shift=0;shift<=16;shift+=8)
@@ -72,27 +73,42 @@ int main(void) {
   const unsigned planes[3]={SR_PPU_OVERLAY_BG1,kDioramaPlane_Bg1Hi,kDioramaPlane_Bg1Far};
   const uint32_t mask=(1u<<planes[0])|(1u<<planes[1])|(1u<<planes[2]);
   ArRenderTexture raw[3];
-  const ArRenderTextureDesc desc={.width=640,.height=352,.format=kArRenderPixelFormat_Argb8888,
-      .usage=kArRenderTextureUsage_Streaming,.filter=kArRenderFilter_Nearest,.blend=kArRenderBlendMode_Alpha};
-  const uint32_t *src[3];uint32_t *dst[3];const size_t pitches[3]={640,640,640};
+  const ArRenderTextureDesc desc = {.width = 640,
+                                    .height = 352,
+                                    .format = kArRenderPixelFormat_Argb8888,
+                                    .usage = kArRenderTextureUsage_Streaming,
+                                    .filter = kArRenderFilter_Nearest,
+                                    .blend = kArRenderBlendMode_Alpha};
+  const uint32_t *src[3];
+  uint32_t *dst[3];
+  const size_t pitches[3] = {640, 640, 640};
   for(unsigned band=0;band<3;++band) {
     for(unsigned i=0;i<640*352;++i)
       if(i%13&&(i%3==band||i%17==0))input[band][i]=0xff000000u|((i*173+(band+1)*79013)&0xffffffu);
-    src[band]=input[band];dst[band]=expected[band];
+    src[band] = input[band];
+    dst[band] = expected[band];
     assert(ArRenderDevice_CreateTexture(&device,&desc,&raw[band]));
     assert(ArRenderDevice_UpdateTexture(&device,raw[band],NULL,input[band],640*4));
   }
-  assets.room=6;assets.height=1024;assets.revision=1;
+  assets.room = 6;
+  assets.height = 1024;
+  assets.revision = 1;
   for(unsigned i=0;i<sizeof(assets.masks);++i)((uint8_t *)assets.masks)[i]=(uint8_t)(i*19+i/17);
   for(unsigned i=0;i<320*64;++i)assets.wall[i]=0xff000000u|((i*4717+1234)&0xffffffu);
   SetSideMasks(&assets);
-  frame.diorama_active=true;frame.diorama_trunk=&assets;frame.diorama_trunk_settings=DioramaTrunk_Default();
-  frame.snes_height=224;frame.ws_extra_top=frame.ws_extra_bottom=64;frame.ws_extra=128;frame.obj_apron=64;
+  frame.diorama_active = true;
+  frame.diorama_trunk = &assets;
+  frame.diorama_trunk_settings = DioramaTrunk_Default();
+  frame.snes_height = 224;
+  frame.ws_extra_top = frame.ws_extra_bottom = 64;
+  frame.ws_extra = 128;
+  frame.obj_apron = 64;
   unsigned checks=0;
   for(unsigned phase=0;phase<15;++phase) {
     if(phase<5) {
       /* Legacy side_width=0: all old core/fade/capture cases must remain exact. */
-      frame.bg1_camera_x=450+phase*21;frame.bg1_camera_y=phase==4?12:300;
+      frame.bg1_camera_x = 450 + phase * 21;
+      frame.bg1_camera_y = phase == 4 ? 12 : 300;
       frame.inidisp=phase==2?7:phase==3?0:15;
     } else {
       static const int origins[10][2]={{-64,300},{640,300},{704,-16},{320,300},{64,1900},
@@ -115,7 +131,8 @@ int main(void) {
       }
       if(phase==14){replacement.side_width=0;++replacement.revision;}
     }
-    const int ox=frame.bg1_camera_x-frame.ws_extra-frame.obj_apron,oy=frame.bg1_camera_y-frame.ws_extra_top+1;
+    const int ox = frame.bg1_camera_x - frame.ws_extra - frame.obj_apron,
+              oy = frame.bg1_camera_y - frame.ws_extra_top + 1;
     ActionTrunk_Split(frame.diorama_trunk,ox,oy,640,352,640,src,pitches,dst,frame.inidisp);
     CheckCpuOwnership(frame.diorama_trunk,ox,oy,frame.inidisp);
     ArRenderTexture textures[kDioramaPlane_Count]={0};
@@ -124,20 +141,32 @@ int main(void) {
     assert(DioramaTrunkGpu_Upload(&device,&frame,textures,phase?0:mask,&changed)&&changed==mask);
     for(unsigned i=0;i<3;++i) {
       assert(SDL_SetRenderTarget(renderer,ArSdlRenderBackend_UnwrapTexture(textures[planes[i]])));
-      SDL_Surface *read=SDL_RenderReadPixels(renderer,NULL);assert(read);
-      SDL_Surface *pixels=SDL_ConvertSurface(read,SDL_PIXELFORMAT_ARGB8888);assert(pixels);
+      SDL_Surface *read = SDL_RenderReadPixels(renderer, NULL);
+      assert(read);
+      SDL_Surface *pixels = SDL_ConvertSurface(read, SDL_PIXELFORMAT_ARGB8888);
+      assert(pixels);
       for(unsigned y=0;y<352;++y)for(unsigned x=0;x<640;++x) {
         const uint32_t actual=((uint32_t *)((uint8_t *)pixels->pixels+y*pixels->pitch))[x];
-        if(actual!=expected[i][y*640+x])fprintf(stderr,"phase=%u plane=%u xy=%u/%u actual=%08x expected=%08x\n",phase,i,x,y,actual,expected[i][y*640+x]);
-        assert(actual==expected[i][y*640+x]);++checks;
+        if (actual != expected[i][y * 640 + x])
+          fprintf(stderr, "phase=%u plane=%u xy=%u/%u actual=%08x expected=%08x\n", phase, i, x, y,
+                  actual, expected[i][y * 640 + x]);
+        assert(actual == expected[i][y * 640 + x]);
+        ++checks;
       }
-      SDL_DestroySurface(pixels);SDL_DestroySurface(read);
+      SDL_DestroySurface(pixels);
+      SDL_DestroySurface(read);
     }
     assert(SDL_SetRenderTarget(renderer,target));
-    changed=0;assert(DioramaTrunkGpu_Upload(&device,&frame,textures,0,&changed)&&!changed);
+    changed = 0;
+    assert(DioramaTrunkGpu_Upload(&device, &frame, textures, 0, &changed) && !changed);
   }
   DioramaTrunkGpu_Reset(&device);
   for(unsigned i=0;i<3;++i)ArRenderDevice_DestroyTexture(&device,raw[i]);
-  ArSdlRenderBackend_Destroy(&device);SDL_DestroyWindow(window);SDL_Quit();
-  printf("trunk CPU/GPU parity: %u exact pixels; legacy core, side ownership/priority, transparent sources, merged bands, negative/cropped origins, fades, asset replacement and reuse passed\n",checks);
+  ArSdlRenderBackend_Destroy(&device);
+  SDL_DestroyWindow(window);
+  SDL_Quit();
+  printf("trunk CPU/GPU parity: %u exact pixels; legacy core, side ownership/priority, transparent "
+         "sources, merged bands, negative/cropped origins, fades, asset replacement and reuse "
+         "passed\n",
+         checks);
 }

@@ -1,5 +1,5 @@
-#ifndef AR_EDITOR_RECEIVER_PREVIEW_H
-#define AR_EDITOR_RECEIVER_PREVIEW_H
+#ifndef AR_RECEIVER_PREVIEW_H
+#define AR_RECEIVER_PREVIEW_H
 
 #include "action/action_effect_receivers.h"
 #include "diorama/diorama.h"
@@ -21,10 +21,12 @@ typedef struct EditorReceiverPreviewSettings {
  * clipping, filtering and rim lighting. The caller owns the texture's lifetime.
  * Only changed rectangles upload; orbit/output changes reuse the same pixels. */
 bool EditorReceiverPreview_Capture(ArRenderDevice *device,
-    const EditorReceiverPreviewSettings *settings,
-    const ActionReceiverLighting *lighting, int camera_x, int camera_y, int extra,
-    const DioramaCapture *capture, ArRenderTexture *texture,
-    const uint8_t **pixels, ArRenderTexture *attribute_texture, const uint8_t **attributes, unsigned *uploads);
+                                   const EditorReceiverPreviewSettings *settings,
+                                   const ActionReceiverLighting *lighting, int camera_x,
+                                   int camera_y, int extra, const DioramaCapture *capture,
+                                   ArRenderTexture *texture, const uint8_t **pixels,
+                                   ArRenderTexture *attribute_texture, const uint8_t **attributes,
+                                   unsigned *uploads);
 
 /* Invert the published OBJ projection for click/drag placement. Returns capture
  * coordinates, including the extended rows, with no parallel camera model. */

@@ -9,9 +9,13 @@ static bool BackgroundDepth(const ActionEnvironmentScene *scene, float *rows) {
 bool ActionEnvironmentScene_FromRoom(ActionEnvironmentScene *out,
     const ActionRoomScene *room, const ActionRoomSceneFrameState *frame) {
   if (!out || !room || !frame) return false;
-  ActionEnvironmentScene s = {.group = room->group, .room = room->map,
-    .clock = (uint16_t)frame->game_frame, .big_endian = true,
-    .background_frame = frame, .background_scene = room, .capture_background_depth = BackgroundDepth};
+  ActionEnvironmentScene s = {.group = room->group,
+                              .room = room->map,
+                              .clock = (uint16_t)frame->game_frame,
+                              .big_endian = true,
+                              .background_frame = frame,
+                              .background_scene = room,
+                              .capture_background_depth = BackgroundDepth};
   for (unsigned bg = 0; bg < 2; ++bg) {
     const ActionRoomSceneBg *source = &room->bg[bg];
     if (!ActionRoomScene_HasBackground(room,bg+1)) return false;

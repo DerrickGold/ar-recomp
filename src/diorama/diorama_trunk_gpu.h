@@ -1,5 +1,7 @@
 #ifndef AR_DIORAMA_TRUNK_GPU_H
 #define AR_DIORAMA_TRUNK_GPU_H
+
+/* GPU preparation and upload of trunk geometry. */
 #include "render/render_device.h"
 #include "diorama_planes.h"
 struct FrameSlot;

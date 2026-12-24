@@ -1,5 +1,7 @@
 #ifndef AR_ACTION_ATMOSPHERE_FIELD_H
 #define AR_ACTION_ATMOSPHERE_FIELD_H
+
+/* Atmospheric effect definitions and per-frame preparation for action scenes. */
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
@@ -19,16 +21,20 @@ bool ActionAtmosphereField_Valid(const ActionAtmosphereField *field);
 size_t ActionAtmosphereField_Write(const ActionAtmosphereField *field,char *text,size_t capacity);
 /* Selection only: all three defaults are complete external recipes. */
 const ActionAtmosphereField *ActionAtmosphereField_Bundled(unsigned room);
-static inline const float *ActionAtmosphereField_Ambient(const ActionAtmosphereField *field,unsigned index) {
+static inline const float *ActionAtmosphereField_Ambient(const ActionAtmosphereField *field,
+                                                         unsigned index) {
   return index<8?field->ambient[index]:NULL;
 }
-static inline const float *ActionAtmosphereField_Area(const ActionAtmosphereField *field,unsigned index) {
+static inline const float *ActionAtmosphereField_Area(const ActionAtmosphereField *field,
+                                                      unsigned index) {
   return index<3?field->areas[index]:NULL;
 }
-static inline const float *ActionAtmosphereField_Grit(const ActionAtmosphereField *field,unsigned index) {
+static inline const float *ActionAtmosphereField_Grit(const ActionAtmosphereField *field,
+                                                      unsigned index) {
   return index<4?field->grit[index]:NULL;
 }
-static inline const float *ActionAtmosphereField_Tower(const ActionAtmosphereField *field,unsigned index) {
+static inline const float *ActionAtmosphereField_Tower(const ActionAtmosphereField *field,
+                                                       unsigned index) {
   return index<3?field->tower[index]:NULL;
 }
 const float *ActionAtmosphereField_Witness(const ActionAtmosphereField *field,unsigned index);

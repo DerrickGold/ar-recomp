@@ -1,6 +1,8 @@
 #ifndef AR_DIAGNOSTIC_WRITER_SDL_H
 #define AR_DIAGNOSTIC_WRITER_SDL_H
 
+/* Background writing of diagnostics submitted by the SDL host. */
+
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdio.h>

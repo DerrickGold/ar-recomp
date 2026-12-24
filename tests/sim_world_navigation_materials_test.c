@@ -1628,11 +1628,14 @@ static void TestMountainSourceInvalidation(void) {
   assert(SimWorldNavigationMountains_SameSources(&a, &b));
   b.object_rows[0][0] |= 1; /* Occupancy on mountain sources changes clipping. */
   assert(!SimWorldNavigationMountains_SameSources(&a, &b));
-  b = a; b.terrain[0][0] = 8;
+  b = a;
+  b.terrain[0][0] = 8;
   assert(!SimWorldNavigationMountains_SameSources(&a, &b));
-  b = a; b.development_tier[0]++;
+  b = a;
+  b.development_tier[0]++;
   assert(!SimWorldNavigationMountains_SameSources(&a, &b));
-  b = a; b.enabled_town_mask = 0;
+  b = a;
+  b.enabled_town_mask = 0;
   assert(!SimWorldNavigationMountains_SameSources(&a, &b));
 }
 

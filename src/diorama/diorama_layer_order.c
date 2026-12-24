@@ -491,21 +491,29 @@ static bool VoxelCellInputs(uint64_t *hash, const DioramaVoxelCell *a, const Dio
   return true;
 }
 
-static bool VoxelObjectInputs(uint64_t *hash, const DioramaVoxelObject *a, const DioramaVoxelObject *b) {
+static bool VoxelObjectInputs(uint64_t *hash, const DioramaVoxelObject *a,
+                              const DioramaVoxelObject *b) {
   if (!VOXEL_INPUT_FIELD(a, b, source) || !VOXEL_INPUT_FIELD(a, b, selector_fields) ||
       !VOXEL_INPUT_FIELD(a, b, fields) || !VOXEL_INPUT_FIELD(a, b, terrain_mask)) return false;
-  if ((a->selector_fields & kDioramaVoxelObject_Parent) && !VOXEL_INPUT_FIELD(a, b, parent)) return false;
-  if ((a->selector_fields & kDioramaVoxelObject_Animation) && !VOXEL_INPUT_FIELD(a, b, animation)) return false;
+  if ((a->selector_fields & kDioramaVoxelObject_Parent) && !VOXEL_INPUT_FIELD(a, b, parent))
+    return false;
+  if ((a->selector_fields & kDioramaVoxelObject_Animation) && !VOXEL_INPUT_FIELD(a, b, animation))
+    return false;
   if ((a->fields & kDioramaVoxelObject_Mode) && !VOXEL_INPUT_FIELD(a, b, mode)) return false;
   if ((a->fields & kDioramaVoxelObject_Offset) && !VOXEL_INPUT_FIELD(a, b, offset)) return false;
-  if ((a->fields & kDioramaVoxelObject_Thickness) && !VOXEL_INPUT_FIELD(a, b, thickness)) return false;
-  if ((a->fields & kDioramaVoxelObject_Width) && !VOXEL_INPUT_FIELD(a, b, width_scale)) return false;
+  if ((a->fields & kDioramaVoxelObject_Thickness) && !VOXEL_INPUT_FIELD(a, b, thickness))
+    return false;
+  if ((a->fields & kDioramaVoxelObject_Width) && !VOXEL_INPUT_FIELD(a, b, width_scale))
+    return false;
   return true;
 }
 
-static bool VoxelEditInputs(uint64_t *hash, const DioramaVoxelEdits *a, const DioramaVoxelEdits *b) {
-  if (!a || !b || a->cell_count > kDioramaVoxelCellMax || a->object_count > kDioramaVoxelObjectMax ||
-      !VOXEL_INPUT_FIELD(a, b, cell_count) || !VOXEL_INPUT_FIELD(a, b, object_count)) return false;
+static bool VoxelEditInputs(uint64_t *hash, const DioramaVoxelEdits *a,
+                            const DioramaVoxelEdits *b) {
+  if (!a || !b || a->cell_count > kDioramaVoxelCellMax ||
+      a->object_count > kDioramaVoxelObjectMax || !VOXEL_INPUT_FIELD(a, b, cell_count) ||
+      !VOXEL_INPUT_FIELD(a, b, object_count))
+    return false;
   for (unsigned i = 0; i < a->cell_count; ++i)
     if (!VoxelCellInputs(hash, &a->cells[i], &b->cells[i])) return false;
   for (unsigned i = 0; i < a->object_count; ++i)
@@ -519,11 +527,15 @@ static bool VoxelRoomEditInputs(uint64_t *hash, const DioramaRoomOverride *a,
   for (unsigned bg = 0; bg < (include_bg2 ? 2u : 1u); ++bg) {
     const DioramaStampLayerOverride *left = &a->stamp_layers[bg], *right = &b->stamp_layers[bg];
     if (!VOXEL_INPUT_FIELD(left, right, set_bounds)) return false;
-    if (left->set_bounds && (!VOXEL_INPUT_FIELD(left, right, x0) || !VOXEL_INPUT_FIELD(left, right, y0) ||
-        !VOXEL_INPUT_FIELD(left, right, x1) || !VOXEL_INPUT_FIELD(left, right, y1))) return false;
+    if (left->set_bounds &&
+        (!VOXEL_INPUT_FIELD(left, right, x0) || !VOXEL_INPUT_FIELD(left, right, y0) ||
+         !VOXEL_INPUT_FIELD(left, right, x1) || !VOXEL_INPUT_FIELD(left, right, y1)))
+      return false;
     if (!VOXEL_INPUT_FIELD(left, right, count) ||
-        !VoxelInputBytes(hash, left->cells, right->cells, left->count * sizeof(*left->cells))) return false;
-    const DioramaPixelLayerOverride *left_pixels = &a->pixel_layers[bg], *right_pixels = &b->pixel_layers[bg];
+        !VoxelInputBytes(hash, left->cells, right->cells, left->count * sizeof(*left->cells)))
+      return false;
+    const DioramaPixelLayerOverride *left_pixels = &a->pixel_layers[bg],
+                                    *right_pixels = &b->pixel_layers[bg];
     if (left_pixels->count > kDioramaPixelEditMax ||
         !VOXEL_INPUT_FIELD(left_pixels, right_pixels, count)) return false;
     for (unsigned i = 0; i < left_pixels->count; ++i) {
@@ -629,7 +641,8 @@ bool DioramaLayerOrder_ForTerrain(const DioramaRoomOverride *room,
     unsigned at = out->voxel.cell_count;
     for (unsigned j = 0; j < at; ++j)
       if (DioramaVoxelCell_SameRegion(&out->voxel.cells[j], cell)) {
-        at = j; break;
+        at = j;
+        break;
       }
     /* Move replacements to the end: matching object filters and overlapping
      * regional records consistently use the last authored complete record. */
@@ -646,7 +659,8 @@ bool DioramaLayerOrder_ForTerrain(const DioramaRoomOverride *room,
     unsigned at = out->voxel.object_count;
     for (unsigned j = 0; j < at; ++j)
       if (DioramaVoxelObject_SameSelector(&out->voxel.objects[j], object)) {
-        at = j; break;
+        at = j;
+        break;
       }
     if (at < out->voxel.object_count) {
       memmove(&out->voxel.objects[at], &out->voxel.objects[at + 1],
@@ -1221,7 +1235,10 @@ static bool ParsePixelLine(DioramaRoomOverride *room, unsigned bg,
         }
         (transparent ? edit.transparent : edit.black)[row] = (uint16_t)value;
       }
-      if (transparent) transparent_mask = true; else mask = true;
+      if (transparent)
+        transparent_mask = true;
+      else
+        mask = true;
     } else goto invalid;
   }
   if (!selector || (!mask && !transparent_mask)) goto invalid;
@@ -1245,7 +1262,9 @@ static bool ParsePixelLine(DioramaRoomOverride *room, unsigned bg,
   layer->indexed = false;
   return true;
 invalid:
-  if (out_error) *out_error = "expected cell:x,y or metatile:HH and non-overlapping black:64hex / transparent:64hex masks";
+  if (out_error)
+    *out_error = "expected cell:x,y or metatile:HH and non-overlapping black:64hex / "
+                 "transparent:64hex masks";
   return false;
 }
 
@@ -1467,12 +1486,14 @@ static bool ParseVoxelCell(DioramaRoomOverride *room, unsigned terrain,
       int x, y;
       flag = kCell;
       if (!ParseVoxelPair(value, -512, 511, -512, 511, &x, &y)) goto bad;
-      next.x = (int16_t)x; next.y = (int16_t)y;
+      next.x = (int16_t)x;
+      next.y = (int16_t)y;
     } else if (!strcmp(word, "size")) {
       int w, h;
       flag = kSize;
       if (!ParseVoxelPair(value, 1, 1024, 1, 1024, &w, &h)) goto bad;
-      next.w = (uint16_t)w; next.h = (uint16_t)h;
+      next.w = (uint16_t)w;
+      next.h = (uint16_t)h;
     } else if (!strcmp(word, "auto")) {
       flag = kAuto;
       if (strcmp(value, "1")) goto bad;
@@ -1509,7 +1530,8 @@ static bool ParseVoxelCell(DioramaRoomOverride *room, unsigned terrain,
       int y, h;
       flag = kSpan;
       if (!ParseVoxelPair(value, -8192, 8191, 1, 16384, &y, &h) || y + h > 8192) goto bad;
-      next.shape_y = (int16_t)y; next.shape_h = (uint16_t)h;
+      next.shape_y = (int16_t)y;
+      next.shape_h = (uint16_t)h;
     } else if (!strcmp(word, "front-end")) {
       flag = kDioramaVoxelCell_FrontEnd;
       if (!VoxelFloat(value, -.4, .8, &next.front_end)) goto bad;
@@ -1527,7 +1549,8 @@ static bool ParseVoxelCell(DioramaRoomOverride *room, unsigned terrain,
       const float lo[] = {-8192,-8192,-2,-256,-256,-1.2f,.125f,.125f,.125f};
       const float hi[] = {8192,8192,2,256,256,1.2f,4,4,4};
       for(unsigned i=0;i<9;++i) {
-        char *comma=strchr(value,',');if((i!=8)!=(comma!=NULL))goto bad;
+        char *comma = strchr(value, ',');
+        if ((i != 8) != (comma != NULL)) goto bad;
         if(comma)*comma='\0';
         if(!VoxelFloat(value,lo[i],hi[i],fields[i]))goto bad;
         if(comma)value=comma+1;
@@ -1573,8 +1596,10 @@ static bool ParseVoxelCell(DioramaRoomOverride *room, unsigned terrain,
   if (error) *error = "too many voxel regions (maximum 256 records per room)";
   return false;
  bad:
-  if (error) *error = "invalid voxel region, depth/width, faces, shape, bend, transform, backing or current-room artwork";
-  return false;
+   if (error)
+     *error = "invalid voxel region, depth/width, faces, shape, bend, transform, backing or "
+              "current-room artwork";
+   return false;
 }
 
 static bool ParseVoxelObject(DioramaRoomOverride *room, unsigned terrain,
@@ -1597,11 +1622,13 @@ static bool ParseVoxelObject(DioramaRoomOverride *room, unsigned terrain,
     } else if (!strcmp(word, "parent")) {
       flag = 1u << 9;
       if (!VoxelUnsigned(value, 16, 65535, &n)) goto bad;
-      next.parent = (uint16_t)n; next.selector_fields |= kDioramaVoxelObject_Parent;
+      next.parent = (uint16_t)n;
+      next.selector_fields |= kDioramaVoxelObject_Parent;
     } else if (!strcmp(word, "animation")) {
       flag = 1u << 10;
       if (!VoxelUnsigned(value, 16, 65535, &n)) goto bad;
-      next.animation = (uint16_t)n; next.selector_fields |= kDioramaVoxelObject_Animation;
+      next.animation = (uint16_t)n;
+      next.selector_fields |= kDioramaVoxelObject_Animation;
     } else if (!strcmp(word, "mode")) {
       static const char *const names[] = {"auto", "flat", "extruded"};
       flag = kDioramaVoxelObject_Mode;
@@ -1851,7 +1878,9 @@ bool DioramaLayerOrder_ParseLine(DioramaRoomOverride *room, const char *line,
     return ParseVoxelObject(room, terrain, equals + 1, out_error);
   if (!strcmp(token, "trunk")) {
     DioramaTrunkSettings t=DioramaTrunk_Default();
-    unsigned enabled; int used=0; char tail;
+    unsigned enabled;
+    int used = 0;
+    char tail;
     if(scoped || !DioramaTrunk_Room(room->map_group,room->map_number) ||
         sscanf(equals+1," enabled:%u depth:%f recess:%f wrap:%f gust:%f frost:%f bark:%f %n",
           &enabled,&t.depth,&t.recess,&t.wrap,&t.gust,&t.frost,&t.bark,&used)!=7 ||
@@ -1863,7 +1892,10 @@ bool DioramaLayerOrder_ParseLine(DioramaRoomOverride *room, const char *line,
       if(out_error)*out_error="invalid trunk enclosure settings";
       return false;
     }
-    t.enabled=enabled!=0;t.set=true;room->trunk=t;return true;
+    t.enabled = enabled != 0;
+    t.set = true;
+    room->trunk = t;
+    return true;
   }
   if (!strcmp(token, "native-bloom")) {
     DioramaNativeBloom b = DioramaNativeBloom_Default();
@@ -1879,7 +1911,9 @@ bool DioramaLayerOrder_ParseLine(DioramaRoomOverride *room, const char *line,
         !isfinite(b.saturation) || b.saturation < 0 || b.saturation > 2 ||
         !isfinite(b.contrast) || b.contrast < .5f || b.contrast > 2 ||
         !isfinite(b.light) || b.light < 0 || b.light > 4 || (b.receivers & ~6u)) {
-      if (out_error) *out_error = "invalid native-bloom strength/radius/threshold/saturation/contrast/light/receivers";
+      if (out_error)
+        *out_error =
+            "invalid native-bloom strength/radius/threshold/saturation/contrast/light/receivers";
       return false;
     }
     /* Old saved projects omit dust; new saves write the complete material. */
@@ -1904,10 +1938,13 @@ bool DioramaLayerOrder_ParseLine(DioramaRoomOverride *room, const char *line,
         !isfinite(grade.strength) || grade.strength < 0 || grade.strength > 1 ||
         !isfinite(grade.saturation) || grade.saturation < 0 || grade.saturation > 2 ||
         shadow > 0xffffff || highlight > 0xffffff) {
-      if (out_error) *out_error = "expected scenery-grade = strength:0..1 saturation:0..2 shadows:RRGGBB highlights:RRGGBB";
+      if (out_error)
+        *out_error = "expected scenery-grade = strength:0..1 saturation:0..2 shadows:RRGGBB "
+                     "highlights:RRGGBB";
       return false;
     }
-    grade.shadows=shadow;grade.highlights=highlight;
+    grade.shadows = shadow;
+    grade.highlights = highlight;
     room->scenery_grade=grade;
     return true;
   }
@@ -2214,9 +2251,11 @@ static void DioramaLayerOrder_FormatRoomBody(const DioramaRoomOverride *room,
   }
   if (room->native_bloom.set) {
     const DioramaNativeBloom *b=&room->native_bloom;
-    APPEND("native-bloom = strength:%.6g radius:%.6g threshold:%.6g saturation:%.6g contrast:%.6g light:%.6g receivers:%u dust:%.6g dust-scale:%.6g dust-speed:%u dust-blue:%06x dust-rose:%06x\n",
-        b->strength,b->radius,b->threshold,b->saturation,b->contrast,b->light,b->receivers,
-        b->dust,b->dust_scale,b->dust_speed,(unsigned)b->dust_blue,(unsigned)b->dust_rose);
+    APPEND("native-bloom = strength:%.6g radius:%.6g threshold:%.6g saturation:%.6g contrast:%.6g "
+           "light:%.6g receivers:%u dust:%.6g dust-scale:%.6g dust-speed:%u dust-blue:%06x "
+           "dust-rose:%06x\n",
+           b->strength, b->radius, b->threshold, b->saturation, b->contrast, b->light, b->receivers,
+           b->dust, b->dust_scale, b->dust_speed, (unsigned)b->dust_blue, (unsigned)b->dust_rose);
   }
   if (room->scenery_grade.set) {
     const DioramaSceneryGrade *g=&room->scenery_grade;
@@ -2406,7 +2445,8 @@ static void DioramaLayerOrder_FormatRoomBody(const DioramaRoomOverride *room,
       APPEND(" backing:%s", names[cell->backing < 4 ? cell->backing : 0]);
     }
     const DioramaVoxelArtField *art_fields = DioramaVoxelCell_ArtFields();
-    for (uint32_t flag = kDioramaVoxelCell_BackArt; flag <= kDioramaVoxelCell_BottomArt; flag <<= 1) {
+    for (uint32_t flag = kDioramaVoxelCell_BackArt; flag <= kDioramaVoxelCell_BottomArt;
+         flag <<= 1) {
       if (!(cell->fields & flag)) continue;
       for (unsigned j = 0; j < kDioramaVoxelArtSlotCount; ++j) {
         const DioramaVoxelArtField *field = &art_fields[j];
@@ -2427,7 +2467,8 @@ static void DioramaLayerOrder_FormatRoomBody(const DioramaRoomOverride *room,
         static const char *const names[] = {"front", "back", "top", "bottom", "left", "right"};
         bool first = true;
         for (unsigned j = 0; j < 6; ++j) if (cell->faces & (1u << j)) {
-          APPEND("%s%s", first ? "" : "+", names[j]); first = false;
+            APPEND("%s%s", first ? "" : "+", names[j]);
+            first = false;
         }
       }
     }
@@ -2437,11 +2478,13 @@ static void DioramaLayerOrder_FormatRoomBody(const DioramaRoomOverride *room,
       if (cell->shape != kDioramaVoxelShape_Box)
         APPEND(" shape-span:%d,%u", cell->shape_y, cell->shape_h);
     }
-    if (cell->fields & kDioramaVoxelCell_FrontEnd) APPEND(" front-end:%.9g", (double)cell->front_end);
+    if (cell->fields & kDioramaVoxelCell_FrontEnd)
+      APPEND(" front-end:%.9g", (double)cell->front_end);
     if (cell->fields & kDioramaVoxelCell_BackEnd) APPEND(" back-end:%.9g", (double)cell->back_end);
     if (cell->fields & kDioramaVoxelCell_Bend)
       APPEND(" bend:%c,%d,%d,%.9g,%.9g,%.9g", cell->bend.axis == kDioramaVoxelBend_X ? 'x' : 'y',
-          cell->bend.anchor, cell->bend.tip, (double)cell->bend.dx, (double)cell->bend.dy, (double)cell->bend.dz);
+             cell->bend.anchor, cell->bend.tip, (double)cell->bend.dx, (double)cell->bend.dy,
+             (double)cell->bend.dz);
     if (cell->fields & kDioramaVoxelCell_Transform)
       APPEND(" transform:%.9g,%.9g,%.9g,%.9g,%.9g,%.9g,%.9g,%.9g,%.9g",
           (double)cell->transform.px, (double)cell->transform.py, (double)cell->transform.pz,
@@ -2452,15 +2495,19 @@ static void DioramaLayerOrder_FormatRoomBody(const DioramaRoomOverride *room,
   for (unsigned i = 0; i < room->voxel.object_count && i < kDioramaVoxelObjectMax; ++i) {
     const DioramaVoxelObject *object = &room->voxel.objects[i];
     APPEND("voxel-object%s = source:%04X", TerrainSuffix(object->terrain_mask), object->source);
-    if (object->selector_fields & kDioramaVoxelObject_Parent) APPEND(" parent:%04X", object->parent);
-    if (object->selector_fields & kDioramaVoxelObject_Animation) APPEND(" animation:%04X", object->animation);
+    if (object->selector_fields & kDioramaVoxelObject_Parent)
+      APPEND(" parent:%04X", object->parent);
+    if (object->selector_fields & kDioramaVoxelObject_Animation)
+      APPEND(" animation:%04X", object->animation);
     if (object->fields & kDioramaVoxelObject_Mode) {
       static const char *const names[] = {"auto", "flat", "extruded"};
       APPEND(" mode:%s", names[object->mode < 3 ? object->mode : 0]);
     }
     if (object->fields & kDioramaVoxelObject_Offset) APPEND(" offset:%.9g", (double)object->offset);
-    if (object->fields & kDioramaVoxelObject_Thickness) APPEND(" thickness:%.9g", (double)object->thickness);
-    if (object->fields & kDioramaVoxelObject_Width) APPEND(" width:%.9g", (double)object->width_scale);
+    if (object->fields & kDioramaVoxelObject_Thickness)
+      APPEND(" thickness:%.9g", (double)object->thickness);
+    if (object->fields & kDioramaVoxelObject_Width)
+      APPEND(" width:%.9g", (double)object->width_scale);
     APPEND("\n");
   }
 

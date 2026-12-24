@@ -402,7 +402,8 @@ static bool PresentCompositedFrame(HostDisplayPresentMode mode,
     ThrottlePresent(s_vsync_guard.probing ? 0 : PresentIntervalNs(mode));
   PerformanceMetrics_End(pacing);
   const PerformanceScope swap = PerformanceMetrics_Begin(kPerformance_Swap);
-  const bool resumed_gameplay = s_first_gameplay_after_loading && mode == kHostDisplayPresent_GameTick;
+  const bool resumed_gameplay =
+      s_first_gameplay_after_loading && mode == kHostDisplayPresent_GameTick;
   const uint64_t swap_start_ns = resumed_gameplay ? SDL_GetTicksNS() : 0;
   if (s_present_trace_enabled) s_present_trace.submit_start_ns = SDL_GetTicksNS();
   const bool swapped = ArRenderDevice_Present(&g_render_device);
@@ -644,7 +645,8 @@ static void ResolveVideoGeometry(bool apply_runtime_changes,
     memset(g_hud_bg_pixels, 0, sizeof(g_hud_bg_pixels));
     memset(g_hud_obj_pixels, 0, sizeof(g_hud_obj_pixels));
     HostPpuOutput_Rebind();
-    if (resize_window && (!automatic || g_settings.render_resolution)) HostDisplay_ApplyWindowScale();
+    if (resize_window && (!automatic || g_settings.render_resolution))
+      HostDisplay_ApplyWindowScale();
     HostDisplay_InvalidatePresentHistory();
   }
 

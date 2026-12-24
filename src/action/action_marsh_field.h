@@ -1,5 +1,7 @@
 #ifndef AR_ACTION_MARSH_FIELD_H
 #define AR_ACTION_MARSH_FIELD_H
+
+/* Marsh effect sources and their per-frame placement. */
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>

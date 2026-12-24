@@ -45,7 +45,9 @@ bool PpuGpuProbe_Build(const SrSceneFrame *f, PpuGpuProbePacket *p) {
   }
   memset(p->rgba, 0, sizeof(p->rgba));
   const unsigned width = 256 + f->extra_x * 2, height = 224 + f->top + f->bottom;
-  Word(p, 0, width + 128); Word(p, 1, height); Word(p, 2, width);
+  Word(p, 0, width + 128);
+  Word(p, 1, height);
+  Word(p, 2, width);
   /* Two VRAM words per texel. No decoded atlas or palette expansion per pixel. */
   for (unsigned i = 0; i < 16384; ++i)
     Word(p, kProbeVramBase + i, f->vram[i * 2] | ((uint32_t)f->vram[i * 2 + 1] << 16));
@@ -61,20 +63,26 @@ bool PpuGpuProbe_Build(const SrSceneFrame *f, PpuGpuProbePacket *p) {
     for (unsigned y = 0; y < height; ++y) {
       const int screen_y = (int)y - f->top;
       const unsigned row = screen_y < 0 ? 0 : screen_y >= 224 ? 223 : (unsigned)screen_y;
-      const int wx = b->tiles.camera_x - f->extra_x + Delta(b->hscroll[row], b->tiles.hscroll_anchor);
-      const int wy = b->tiles.camera_y + screen_y + 1 + Delta(b->vscroll[row], b->tiles.vscroll_anchor);
+      const int wx =
+          b->tiles.camera_x - f->extra_x + Delta(b->hscroll[row], b->tiles.hscroll_anchor);
+      const int wy =
+          b->tiles.camera_y + screen_y + 1 + Delta(b->vscroll[row], b->tiles.vscroll_anchor);
       const int tx = Floor8(wx), ty = Floor8(wy);
       unsigned left = b->rows[row].left < f->extra_x ? f->extra_x - b->rows[row].left : 0;
-      unsigned right = width - (b->rows[row].right < f->extra_x ? f->extra_x - b->rows[row].right : 0);
+      unsigned right =
+          width - (b->rows[row].right < f->extra_x ? f->extra_x - b->rows[row].right : 0);
       if (!((f->main_screen | f->sub_screen) & (1u << bg)) ||
           (screen_y < 0 && (-screen_y > b->top || (b->clip_vertical && -screen_y > b->clip_top))) ||
           (screen_y >= 224 && (screen_y - 223 > b->bottom ||
               (b->clip_vertical && screen_y - 223 > b->clip_bottom)))) left = right = 0;
       const unsigned desc = kProbeRowBase + (bg * SR_SCENE_HEIGHT + y) * kProbeRowWords;
       const unsigned tiles = kProbeTileBase + (bg * SR_SCENE_HEIGHT + y) * kProbeTilesPerRow;
-      Word(p, desc, (unsigned)(wx - tx * 8)); Word(p, desc + 1, (unsigned)(wy - ty * 8));
-      Word(p, desc + 2, left); Word(p, desc + 3, right);
-      Word(p, desc + 4, fill); Word(p, desc + 5, tiles);
+      Word(p, desc, (unsigned)(wx - tx * 8));
+      Word(p, desc + 1, (unsigned)(wy - ty * 8));
+      Word(p, desc + 2, left);
+      Word(p, desc + 3, right);
+      Word(p, desc + 4, fill);
+      Word(p, desc + 5, tiles);
       if (left >= right) continue;
       const unsigned count = (width + (unsigned)(wx - tx * 8) + 7) / 8;
       const uint16_t *entries = NULL;
@@ -105,6 +113,7 @@ bool PpuGpuProbe_Build(const SrSceneFrame *f, PpuGpuProbePacket *p) {
       }
     }
   }
-  p->width = width + 128; p->height = height;
+  p->width = width + 128;
+  p->height = height;
   return true;
 }

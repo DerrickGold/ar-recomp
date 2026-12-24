@@ -51,21 +51,29 @@ static uint32_t ButtonPixel(ArButtonGlyph glyph,float x,float y) {
       (shoulder && (fabsf(dx)>0.415f || fabsf(dy)>0.265f))) colour=0xff8b9098;
   uint32_t ink=glyph.family==kArButtonGlyphFamily_Nintendo ? 0xff252930 : 0xfff7f7fa;
   if (glyph.family==kArButtonGlyphFamily_Xbox && symbol<=kArButtonGlyphSymbol_Y) {
-    static const uint32_t colours[]={0xff83d85a,0xffff655f,0xff6fb5ff,0xffffd95a}; ink=colours[symbol];
+    static const uint32_t colours[] = {0xff83d85a, 0xffff655f, 0xff6fb5ff, 0xffffd95a};
+    ink = colours[symbol];
   }
   bool mark=false;
   if (symbol==kArButtonGlyphSymbol_Cross) {
     ink=0xff82baff;
-    mark=ButtonStroke(x,y,.32f,.32f,.68f,.68f)<.0016f || ButtonStroke(x,y,.68f,.32f,.32f,.68f)<.0016f;
+    mark = ButtonStroke(x, y, .32f, .32f, .68f, .68f) < .0016f ||
+           ButtonStroke(x, y, .68f, .32f, .32f, .68f) < .0016f;
   } else if (symbol==kArButtonGlyphSymbol_Circle) {
-    ink=0xffff817d; const float r=sqrtf(dx*dx+dy*dy); mark=fabsf(r-.235f)<.036f;
+    ink = 0xffff817d;
+    const float r = sqrtf(dx * dx + dy * dy);
+    mark = fabsf(r - .235f) < .036f;
   } else if (symbol==kArButtonGlyphSymbol_Square) {
-    ink=0xffe7a0dc; mark=fabsf(fmaxf(fabsf(dx),fabsf(dy))-.22f)<.032f;
+    ink = 0xffe7a0dc;
+    mark = fabsf(fmaxf(fabsf(dx), fabsf(dy)) - .22f) < .032f;
   } else if (symbol==kArButtonGlyphSymbol_Triangle) {
     ink=0xff79debd;
-    mark=ButtonStroke(x,y,.5f,.25f,.24f,.70f)<.0013f || ButtonStroke(x,y,.24f,.70f,.76f,.70f)<.0013f || ButtonStroke(x,y,.76f,.70f,.5f,.25f)<.0013f;
+    mark = ButtonStroke(x, y, .5f, .25f, .24f, .70f) < .0013f ||
+           ButtonStroke(x, y, .24f, .70f, .76f, .70f) < .0013f ||
+           ButtonStroke(x, y, .76f, .70f, .5f, .25f) < .0013f;
   } else if (symbol<=kArButtonGlyphSymbol_Y || shoulder || symbol>=kArButtonGlyphSymbol_LeftStick) {
-    static const char *const words[]={"A","B","X","Y","","","","","LB","RB","LT","RT","L1","R1","L2","R2","L","R","ZL","ZR"};
+    static const char *const words[] = {"A",  "B",  "X",  "Y",  "",   "",   "",  "",  "LB", "RB",
+                                        "LT", "RT", "L1", "R1", "L2", "R2", "L", "R", "ZL", "ZR"};
     const char *word=symbol<20 ? words[symbol] : symbol==kArButtonGlyphSymbol_LeftStick ? "L" : "R";
     mark=ButtonTextInk(word,x,y);
     if (symbol>=kArButtonGlyphSymbol_LeftStick) mark=mark || fabsf(sqrtf(dx*dx+dy*dy)-.33f)<.025f;
@@ -73,19 +81,23 @@ static uint32_t ButtonPixel(ArButtonGlyph glyph,float x,float y) {
     if (symbol==kArButtonGlyphSymbol_Down) { x=1-x; y=1-y; }
     else if (symbol==kArButtonGlyphSymbol_Left) { float old=x; x=y; y=old; }
     else if (symbol==kArButtonGlyphSymbol_Right) { float old=x; x=y; y=1-old; }
-    mark=ButtonStroke(x,y,.5f,.28f,.5f,.73f)<.0016f || ButtonStroke(x,y,.5f,.28f,.3f,.48f)<.0016f || ButtonStroke(x,y,.5f,.28f,.7f,.48f)<.0016f;
+    mark = ButtonStroke(x, y, .5f, .28f, .5f, .73f) < .0016f ||
+           ButtonStroke(x, y, .5f, .28f, .3f, .48f) < .0016f ||
+           ButtonStroke(x, y, .5f, .28f, .7f, .48f) < .0016f;
   } else if (symbol==kArButtonGlyphSymbol_Start) {
     mark=x>.29f && x<.71f && (fabsf(y-.34f)<.032f || fabsf(y-.5f)<.032f || fabsf(y-.66f)<.032f);
   } else if (symbol==kArButtonGlyphSymbol_Back) {
     mark=(x>.27f && x<.59f && y>.27f && y<.59f && (x<.30f || y<.30f || x>.56f || y>.56f)) ||
          (x>.42f && x<.74f && y>.42f && y<.74f && (x<.45f || y<.45f || x>.71f || y>.71f));
   } else {
-    mark=ButtonStroke(x,y,.25f,.48f,.5f,.27f)<.0013f || ButtonStroke(x,y,.5f,.27f,.75f,.48f)<.0013f ||
-         (x>.34f && x<.66f && y>.45f && y<.73f && (x<.38f || x>.62f || y>.69f));
+    mark = ButtonStroke(x, y, .25f, .48f, .5f, .27f) < .0013f ||
+           ButtonStroke(x, y, .5f, .27f, .75f, .48f) < .0013f ||
+           (x > .34f && x < .66f && y > .45f && y < .73f && (x < .38f || x > .62f || y > .69f));
   }
   return mark ? ink : colour;
 }
-static bool PrepareButtonTexture(ArRenderDevice *device,ArButtonGlyph glyph,ArRenderTexture *texture) {
+static bool PrepareButtonTexture(ArRenderDevice *device, ArButtonGlyph glyph,
+                                 ArRenderTexture *texture) {
   if (!ArButtonGlyph_IsValid(glyph)) return false;
   ArRenderTexture *cached=&s_button_textures[glyph.family][glyph.symbol];
   if (!ArRenderTexture_IsValid(*cached)) {
@@ -93,17 +105,28 @@ static bool PrepareButtonTexture(ArRenderDevice *device,ArButtonGlyph glyph,ArRe
     for (unsigned y=0;y<kButtonGlyphExtent;++y) for (unsigned x=0;x<kButtonGlyphExtent;++x) {
       unsigned alpha=0,red=0,green=0,blue=0;
       for (unsigned sy=0;sy<2;++sy) for (unsigned sx=0;sx<2;++sx) {
-        const uint32_t p=ButtonPixel(glyph,(x+(sx+.5f)/2)/kButtonGlyphExtent,(y+(sy+.5f)/2)/kButtonGlyphExtent);
-        if (p>>24) { ++alpha; red+=(p>>16)&255; green+=(p>>8)&255; blue+=p&255; }
+          const uint32_t p = ButtonPixel(glyph, (x + (sx + .5f) / 2) / kButtonGlyphExtent,
+                                         (y + (sy + .5f) / 2) / kButtonGlyphExtent);
+          if (p >> 24) {
+            ++alpha;
+            red += (p >> 16) & 255;
+            green += (p >> 8) & 255;
+            blue += p & 255;
+          }
       }
-      pixels[y*kButtonGlyphExtent+x]=alpha ? ((alpha*255/4)<<24)|(red/alpha<<16)|(green/alpha<<8)|(blue/alpha) : 0;
+      pixels[y * kButtonGlyphExtent + x] = alpha ? ((alpha * 255 / 4) << 24) | (red / alpha << 16) |
+                                                       (green / alpha << 8) | (blue / alpha)
+                                                 : 0;
     }
     const ArRenderTextureDesc desc={.width=kButtonGlyphExtent,.height=kButtonGlyphExtent,
       .format=kArRenderPixelFormat_Argb8888,.usage=kArRenderTextureUsage_Static,
       .filter=kArRenderFilter_Linear,.blend=kArRenderBlendMode_Alpha};
     if (!ArRenderDevice_CreateTexture(device,&desc,cached)) return false;
-    if (!ArRenderDevice_UpdateTexture(device,*cached,NULL,pixels,kButtonGlyphExtent*sizeof(uint32_t))) {
-      ArRenderDevice_DestroyTexture(device,*cached); *cached=ArRenderTexture_Invalid(); return false;
+    if (!ArRenderDevice_UpdateTexture(device, *cached, NULL, pixels,
+                                      kButtonGlyphExtent * sizeof(uint32_t))) {
+      ArRenderDevice_DestroyTexture(device, *cached);
+      *cached = ArRenderTexture_Invalid();
+      return false;
     }
   }
   *texture=*cached; return true;

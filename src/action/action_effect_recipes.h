@@ -16,7 +16,9 @@ typedef enum ActionEffectAnchor {
   kActionEffectAnchor_Bg1, kActionEffectAnchor_Bg2Point, kActionEffectAnchor_Bg2Raster,
 } ActionEffectAnchor;
 typedef struct ActionEffectRecipe {
-  uint8_t group, room, terrain, kind, enabled, emitter, member, field, water_field, atmosphere_field, moon_field, marsh_field, castle_field, glow_field, arc_field, projectile_field, surface_field;
+  uint8_t group, room, terrain, kind, enabled, emitter, member, field, water_field,
+      atmosphere_field, moon_field, marsh_field, castle_field, glow_field, arc_field,
+      projectile_field, surface_field;
   ActionEffectActorSelector actor;
   ActionNativeMember shape;
   float x, y, width, height, mist_height;
@@ -61,12 +63,16 @@ bool ActionEffectRecipes_ReplacesRayField(const ActionEffectRecipes *table,
     unsigned group, unsigned room, unsigned terrain);
 bool ActionEffectRecipes_NeedsBgMask(const ActionEffectRecipes *table,
     unsigned group,unsigned room,unsigned terrain,unsigned bg);
-void ActionEffectRecipes_SurfaceFields(const ActionEffectRecipes *,unsigned,unsigned,unsigned,const ActionSurfaceField **);
-const ActionSurfaceField *ActionEffectRecipes_NativeBubbleField(const ActionEffectRecipes *,unsigned,unsigned,unsigned);
+void ActionEffectRecipes_SurfaceFields(const ActionEffectRecipes *, unsigned, unsigned, unsigned,
+                                       const ActionSurfaceField **);
+const ActionSurfaceField *ActionEffectRecipes_NativeBubbleField(const ActionEffectRecipes *,
+                                                                unsigned, unsigned, unsigned);
 bool ActionEffectRecipes_ReplacesGlowField(const ActionEffectRecipes *,unsigned,unsigned,unsigned);
-bool ActionEffectRecipes_ReplacesCastleField(const ActionEffectRecipes *,unsigned,unsigned,unsigned);
+bool ActionEffectRecipes_ReplacesCastleField(const ActionEffectRecipes *, unsigned, unsigned,
+                                             unsigned);
 bool ActionEffectRecipes_ReplacesMarshField(const ActionEffectRecipes *,unsigned,unsigned,unsigned);
-bool ActionEffectRecipes_ReplacesMoonField(const ActionEffectRecipes *table,unsigned group,unsigned room,unsigned terrain);
+bool ActionEffectRecipes_ReplacesMoonField(const ActionEffectRecipes *table, unsigned group,
+                                           unsigned room, unsigned terrain);
 bool ActionEffectRecipes_ReplacesWaterField(const ActionEffectRecipes *table,
     unsigned group,unsigned room,unsigned terrain);
 bool ActionEffectRecipes_ReplacesAtmosphereField(const ActionEffectRecipes *table,
@@ -84,6 +90,7 @@ typedef struct ActionEffectRecipeError {
 } ActionEffectRecipeError;
 bool ActionEffectRecipes_ParseWithError(ActionEffectRecipes *table, const char *text,
     size_t size, ActionEffectRecipeError *error);
-void ActionEffectRecipes_Apply(const ActionEffectRecipes *table, unsigned group,
-    unsigned room, unsigned terrain, uint16_t clock, const ActionEnvironmentScene *scene, ActionSceneEffectFrame *frame);
+void ActionEffectRecipes_Apply(const ActionEffectRecipes *table, unsigned group, unsigned room,
+                               unsigned terrain, uint16_t clock,
+                               const ActionEnvironmentScene *scene, ActionSceneEffectFrame *frame);
 #endif

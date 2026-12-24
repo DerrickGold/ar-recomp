@@ -1,6 +1,8 @@
 #ifndef AR_DIORAMA_TERRAIN_TRANSFER_H
 #define AR_DIORAMA_TERRAIN_TRANSFER_H
 
+/* Reusable terrain textures for transfers between diorama frames. */
+
 #include "present/presentation_upload_mirror.h"
 
 typedef struct DioramaTerrainSpare {
@@ -13,18 +15,24 @@ static inline void DioramaTerrainSpare_Reset(ArRenderDevice *device, DioramaTerr
   *spare = (DioramaTerrainSpare){0};
 }
 
-static inline bool DioramaTerrainTextures(ArRenderDevice *device, ArRenderTexture textures[3], int w, int h) {
-  const ArRenderTextureDesc desc = {.width = w, .height = h, .format = kArRenderPixelFormat_Argb8888,
-      .usage = kArRenderTextureUsage_Streaming, .filter = kArRenderFilter_Nearest,
-      .blend = kArRenderBlendMode_Alpha};
+static inline bool DioramaTerrainTextures(ArRenderDevice *device, ArRenderTexture textures[3],
+                                          int w, int h) {
+  const ArRenderTextureDesc desc = {.width = w,
+                                    .height = h,
+                                    .format = kArRenderPixelFormat_Argb8888,
+                                    .usage = kArRenderTextureUsage_Streaming,
+                                    .filter = kArRenderFilter_Nearest,
+                                    .blend = kArRenderBlendMode_Alpha};
   for (unsigned i = 0; i < 3; ++i)
-    if (!ArRenderTexture_IsValid(textures[i]) && !ArRenderDevice_CreateTexture(device, &desc, &textures[i]))
+    if (!ArRenderTexture_IsValid(textures[i]) &&
+        !ArRenderDevice_CreateTexture(device, &desc, &textures[i]))
       return false;
   return true;
 }
 
-static inline void TerrainUploadRect(ArRenderTextureRegionUpload *uploads, unsigned *count, uint64_t *bytes,
-    ArRenderTexture texture, const uint32_t *pixels, ArRenderRectI rect, int pitch) {
+static inline void TerrainUploadRect(ArRenderTextureRegionUpload *uploads, unsigned *count,
+                                     uint64_t *bytes, ArRenderTexture texture,
+                                     const uint32_t *pixels, ArRenderRectI rect, int pitch) {
   if (rect.w <= 0 || rect.h <= 0) return;
   uploads[(*count)++] = (ArRenderTextureRegionUpload){texture, rect,
       pixels + (size_t)rect.y * pitch + rect.x, pitch * (int)sizeof(*pixels)};
@@ -74,14 +82,16 @@ static inline bool DioramaTransferTerrainWindow(ArRenderDevice *device, DioramaT
     const uint32_t *next = pixels[band] + (size_t)dst.y * b.w + dst.x;
     const uint32_t *old_pixel = old_pixels[band] + (size_t)src.y * old.w + src.x;
     ArRenderRectI dirty;
-    if (PresentationUploadMirror_FindDirtyRect((const uint8_t *)next, b.w * 4, (const uint8_t *)old_pixel,
-        old.w * 4, dst.w, dst.h, &dirty)) {
+    if (PresentationUploadMirror_FindDirtyRect((const uint8_t *)next, b.w * 4,
+                                               (const uint8_t *)old_pixel, old.w * 4, dst.w, dst.h,
+                                               &dirty)) {
       dirty.x += dst.x;
       dirty.y += dst.y;
       TerrainUploadRect(uploads, &updated, bytes, textures[band], pixels[band], dirty, b.w);
     }
   }
-  if (!ArRenderDevice_TransferTextureRegions(device, copies, copied, uploads, updated)) return false;
+  if (!ArRenderDevice_TransferTextureRegions(device, copies, copied, uploads, updated))
+    return false;
   if (upload_count) *upload_count = updated;
   if (moved) {
     for (unsigned i = 0; i < 3; ++i) {

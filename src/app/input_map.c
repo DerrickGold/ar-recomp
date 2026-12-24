@@ -956,8 +956,8 @@ bool InputMap_GamepadIsActive(void) {
   GamepadSlot *selected = SelectedGamepad();
   if (!selected || !selected->pad) return false;
   if (HostGamepadPoll_Enabled())
-    return HostGamepadPoll_PhysicalActive(selected->id, (unsigned)left_percent, (unsigned)right_percent,
-                                         kAxisPressThreshold);
+    return HostGamepadPoll_PhysicalActive(selected->id, (unsigned)left_percent,
+                                          (unsigned)right_percent, kAxisPressThreshold);
   if (!s_watching_gamepads) return PhysicalGamepadIsActive(selected, left_deadzone, right_deadzone);
   /* The watch invalidates at enqueue time. A synthesized keyboard event can
    * still see physical activity before the corresponding pad event is read. */

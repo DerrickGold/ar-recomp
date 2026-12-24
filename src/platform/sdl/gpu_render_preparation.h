@@ -34,7 +34,8 @@ static inline bool GpuRenderPreparation_WarmTargetForBlends(ArRenderDevice *devi
     /* SDL keys its cached pipelines by shader, target format and blend mode.
      * Light, mask and premultiplied-add draws must not compile on first use. */
     for (int blend = kArRenderBlendMode_Opaque; ok && blend <= (int)last_blend; ++blend) {
-      const ArRenderDrawState state = {.flags = kArRenderDrawState_Blend, .blend = (ArRenderBlendMode)blend};
+      const ArRenderDrawState state = {.flags = kArRenderDrawState_Blend,
+                                       .blend = (ArRenderBlendMode)blend};
       if (geometry) {
         const ArRenderVertex2D vertices[] = {
           {{0, 0}, {1, 1, 1, 1}, {0, 0}}, {{8, 0}, {1, 1, 1, 1}, {1, 0}},

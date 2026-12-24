@@ -47,7 +47,8 @@ typedef struct SkyBatchProbe {
 typedef struct AuthoredCapProbe {
   DioramaVoxelPickFace faces[512];
   bool submitted[512], after_actor[512];
-  unsigned count, automatic_caps, explicit_caps, material_caps, transparent_explicit, transparent_front;
+  unsigned count, automatic_caps, explicit_caps, material_caps, transparent_explicit,
+      transparent_front;
   unsigned priorities[2];
   uint32_t atlas[512*16];
   ArRenderTexture texture;
@@ -168,10 +169,12 @@ static void CheckGroundCoverDraw(Recorder *, const ArRenderVertex2D *, int, cons
                                 const float *);
 
 static float Exposure(void *context,float u,float v,float inside_u,float inside_v) {
-  (void)inside_u;(void)inside_v;
+  (void)inside_u;
+  (void)inside_v;
   Recorder *r=context;
   if(!r->exposure_samples)r->exposure_u0=r->exposure_u1=u;
-  r->exposure_u0=fminf(r->exposure_u0,u);r->exposure_u1=fmaxf(r->exposure_u1,u);
+  r->exposure_u0 = fminf(r->exposure_u0, u);
+  r->exposure_u1 = fmaxf(r->exposure_u1, u);
   ++r->exposure_samples;
   return .6f+.2f*fmaxf(0,fminf(1,u+v));
 }
@@ -226,7 +229,8 @@ static bool Create(void *ctx, const ArRenderTextureDesc *desc, ArRenderTexture *
   if(r->native_affine && desc->width==2048 && desc->usage==kArRenderTextureUsage_Static &&
       desc->filter==kArRenderFilter_Linear) {
     assert(desc->height>0 && desc->height<=64);
-    r->native_affine->crisp_texture=*texture;r->native_affine->crisp_height=desc->height;
+    r->native_affine->crisp_texture = *texture;
+    r->native_affine->crisp_height = desc->height;
   }
   Record(1);
   Record(r->next);
@@ -253,50 +257,71 @@ static bool Update(void *ctx, ArRenderTexture t, const ArRenderRectI *rect,
   Recorder *r=ctx;
   if(r->ground_cover) {
     const ArRenderTextureDesc *d=&r->textures[t.value];
-    if((r->ground_cover->kind==1||r->ground_cover->pressure_transform)&&d->width==512&&d->height==2048) {
+    if ((r->ground_cover->kind == 1 || r->ground_cover->pressure_transform) && d->width == 512 &&
+        d->height == 2048) {
       assert(rect&&rect->x==0&&rect->y==0&&rect->w==512&&rect->h==16&&pixels&&pitch==512*4);
-      ++r->uploads;return true;
+      ++r->uploads;
+      return true;
     }
-    if(r->ground_cover->pressure_transform&&d->width==2048&&d->height<=64&&d->usage==kArRenderTextureUsage_Static) {
+    if (r->ground_cover->pressure_transform && d->width == 2048 && d->height <= 64 &&
+        d->usage == kArRenderTextureUsage_Static) {
       assert(pixels&&pitch==2048*4);
       assert(!rect||(rect->x==0&&rect->w==2048&&rect->y>=0&&rect->y+rect->h<=d->height));
-      ++r->uploads;return true;
+      ++r->uploads;
+      return true;
     }
     if(r->ground_cover->dedicated&&d->width==32&&(d->height==32||d->height==64)) {
-      assert(!rect&&pixels&&pitch==32*4);++r->uploads;return true;
+      assert(!rect && pixels && pitch == 32 * 4);
+      ++r->uploads;
+      return true;
     }
   }
   if(r->native_affine && t.value==r->native_affine->crisp_texture.value) {
     NativeAffineProbe *probe=r->native_affine;
     const ArRenderRectI area=rect?*rect:(ArRenderRectI){0,0,2048,(int)probe->crisp_height};
-    assert(pixels && area.x==0 && area.w==2048 && area.y>=0 && area.y+area.h<=(int)probe->crisp_height && pitch==2048*4);
+    assert(pixels && area.x == 0 && area.w == 2048 && area.y >= 0 &&
+           area.y + area.h <= (int)probe->crisp_height && pitch == 2048 * 4);
     for(int y=0;y<area.h;++y)memcpy(probe->crisp_pixels+(area.y+y)*2048,
         (const uint8_t *)pixels+y*pitch,2048*4);
-    probe->crisp_uploaded=true;++r->uploads;return true;
+    probe->crisp_uploaded = true;
+    ++r->uploads;
+    return true;
   }
-  if(r->native_affine && r->textures[t.value].usage==kArRenderTextureUsage_Static &&
-      r->textures[t.value].width==SR_PPU_SURFACE_MAX_WIDTH && r->textures[t.value].height==SR_PPU_SURFACE_MAX_HEIGHT) {
+  if (r->native_affine && r->textures[t.value].usage == kArRenderTextureUsage_Static &&
+      r->textures[t.value].width == SR_PPU_SURFACE_MAX_WIDTH &&
+      r->textures[t.value].height == SR_PPU_SURFACE_MAX_HEIGHT) {
     assert(!rect && pixels && pitch==SR_PPU_SURFACE_MAX_WIDTH*4);
     for(unsigned i=0;i<SR_PPU_SURFACE_MAX_WIDTH*SR_PPU_SURFACE_MAX_HEIGHT;++i)
       assert(!((const uint32_t *)pixels)[i]);
-    ++r->uploads;return true;
+    ++r->uploads;
+    return true;
   }
   if(r->native_affine && t.value==r->native_affine->texture.value) {
     assert(rect && rect->x==0 && rect->y==0 && rect->w==512 && rect->h==16 && pitch==512*4);
-    assert(pixels);memcpy(r->native_affine->atlas,pixels,sizeof(r->native_affine->atlas));
-    r->native_affine->uploaded=true;++r->uploads;return true;
+    assert(pixels);
+    memcpy(r->native_affine->atlas, pixels, sizeof(r->native_affine->atlas));
+    r->native_affine->uploaded = true;
+    ++r->uploads;
+    return true;
   }
   if(r->authored_caps && t.value==r->authored_caps->texture.value) {
     assert(rect && rect->x==0 && rect->y==0 && rect->w==512 && rect->h==16 && pitch==512*4);
-    assert(pixels);memcpy(r->authored_caps->atlas,pixels,sizeof(r->authored_caps->atlas));
-    r->authored_caps->uploaded=true;++r->uploads;return true;
+    assert(pixels);
+    memcpy(r->authored_caps->atlas, pixels, sizeof(r->authored_caps->atlas));
+    r->authored_caps->uploaded = true;
+    ++r->uploads;
+    return true;
   }
   if(r->owned_cap && r->textures[t.value].width==512 && r->textures[t.value].height==2048) {
     assert(rect && rect->x==0 && rect->y==0 && rect->w==512 && rect->h==16 && pitch==512*4);
-    assert(pixels && *(const uint32_t *)pixels==r->owned_cap_pixel);++r->uploads;return true;
+    assert(pixels && *(const uint32_t *)pixels == r->owned_cap_pixel);
+    ++r->uploads;
+    return true;
   }
   if(r->trunk && r->textures[t.value].width==32 && r->textures[t.value].height==32) {
-    assert(!rect && pixels==r->trunk->bark && pitch==32*4);++r->uploads;return true;
+    assert(!rect && pixels == r->trunk->bark && pitch == 32 * 4);
+    ++r->uploads;
+    return true;
   }
   if(r->trunk_side && r->textures[t.value].width==32 && r->textures[t.value].height==64) {
     assert(!rect && pixels && pitch==32*4);
@@ -304,7 +329,10 @@ static bool Update(void *ctx, ArRenderTexture t, const ArRenderRectI *rect,
     for(unsigned y=0;y<64;++y)for(unsigned x=0;x<32;++x)
       assert(atlas[y*32+x]==(y<32?r->trunk->bark[y*32+x]:
           r->trunk->side_snow[(y&15)*16+(x&15)]));
-    r->trunk_side->material=t;++r->trunk_side->atlas_uploads;++r->uploads;return true;
+    r->trunk_side->material = t;
+    ++r->trunk_side->atlas_uploads;
+    ++r->uploads;
+    return true;
   }
   if (r->baked_uploads) {
     assert(t.value<128 && r->textures[t.value].usage==kArRenderTextureUsage_Static);
@@ -395,9 +423,11 @@ static bool Texture(void *ctx, ArRenderTexture t, const ArRenderRectF *src,
                     const ArRenderRectF *dst, const ArRenderDrawState *state) {
   Recorder *r = ctx;
   assert(t.value < 128 && r->textures[t.value].width > 0);
-  if(r->state.target.value && (r->water_texture.value || r->grass_texture.value ||
-      r->fold_front_texture.value || r->cap_texture.value || r->root_texture.value ||
-      r->cloud_textures[0].value || r->perspective_capture || r->check_subscreen || r->authored_caps || r->native_affine || r->trunk_side))
+  if (r->state.target.value &&
+      (r->water_texture.value || r->grass_texture.value || r->fold_front_texture.value ||
+       r->cap_texture.value || r->root_texture.value || r->cloud_textures[0].value ||
+       r->perspective_capture || r->check_subscreen || r->authored_caps || r->native_affine ||
+       r->trunk_side))
     r->copied_sources[r->state.target.value]=r->copied_sources[t.value].value
         ?r->copied_sources[t.value]:t;
   Record(9);
@@ -413,10 +443,12 @@ static void AuthoredCapObserve(void *context,const DioramaVoxelPickFace *face) {
   if(!face->authored)return;
   AuthoredCapProbe *probe=context;
   assert(probe->count<sizeof(probe->faces)/sizeof(*probe->faces));
-  assert(face->priority<2 && face->plane==(face->priority?kDioramaPlane_Bg1Hi:kDioramaPlane_Bg1Far));
+  assert(face->priority < 2 &&
+         face->plane == (face->priority ? kDioramaPlane_Bg1Hi : kDioramaPlane_Bg1Far));
   probe->faces[probe->count++]=*face;
 }
-static void CheckAuthoredCapGeometry(AuthoredCapProbe *probe,const ArRenderVertex2D *vertices,int count,bool after_actor) {
+static void CheckAuthoredCapGeometry(AuthoredCapProbe *probe, const ArRenderVertex2D *vertices,
+                                     int count, bool after_actor) {
   assert(probe->uploaded && count%4==0);
   for(int first=0;first<count;first+=4) {
     const ArRenderVertex2D *v=vertices+first;
@@ -427,8 +459,11 @@ static void CheckAuthoredCapGeometry(AuthoredCapProbe *probe,const ArRenderVerte
           fabsf(v[j].position.y-probe->faces[f].screen_xy[j*2+1])<.001f;
       if(same)found=f;
     }
-    assert(found<probe->count);probe->submitted[found]=true;probe->after_actor[found]=after_actor;
-    const DioramaVoxelPickFace *face=&probe->faces[found];++probe->priorities[face->priority];
+    assert(found < probe->count);
+    probe->submitted[found] = true;
+    probe->after_actor[found] = after_actor;
+    const DioramaVoxelPickFace *face = &probe->faces[found];
+    ++probe->priorities[face->priority];
     const bool front=face->kind==kDioramaVoxelFace_Front;
     const bool automatic=!front && (probe->automatic_art&(1u<<face->art_index));
     const bool material=face->art_source_size>1;
@@ -438,7 +473,8 @@ static void CheckAuthoredCapGeometry(AuthoredCapProbe *probe,const ArRenderVerte
       const bool side=face->kind==kDioramaVoxelFace_Left || face->kind==kDioramaVoxelFace_Right;
       for(unsigned j=0;j<4;++j) {
         assert(face->art_uv[j*2]>=.5f && face->art_uv[j*2]<=(side?15.5f:face->art_source_size-.5f));
-        assert(face->art_uv[j*2+1]>=.5f && face->art_uv[j*2+1]<=(side?face->art_source_size-.5f:15.5f));
+        assert(face->art_uv[j * 2 + 1] >= .5f &&
+               face->art_uv[j * 2 + 1] <= (side ? face->art_source_size - .5f : 15.5f));
         if(side)assert(fabsf(face->art_uv[j*2+1]-(.5f+15*(face->world_xy[j*2+1]-96)/16))<.0001f);
       }
       /* Full patches preserve their phase where native actor-priority
@@ -453,7 +489,10 @@ static void CheckAuthoredCapGeometry(AuthoredCapProbe *probe,const ArRenderVerte
           }
     }
     if(!front) {
-      if(automatic)++probe->automatic_caps;else ++probe->explicit_caps;
+      if (automatic)
+        ++probe->automatic_caps;
+      else
+        ++probe->explicit_caps;
       /* Opposite depth vertices retain the same native contour texel only
        * for automatic art. Explicit chosen alpha keeps its repeating UVs. */
       if(automatic)for(unsigned i=0;i<2;++i) {
@@ -474,7 +513,10 @@ static void CheckAuthoredCapGeometry(AuthoredCapProbe *probe,const ArRenderVerte
       const bool opaque=(probe->atlas[py*512+px]>>24)!=0;
       if(automatic || material)assert(opaque);
       else if(!opaque) {
-        if(front)++probe->transparent_front;else ++probe->transparent_explicit;
+        if (front)
+          ++probe->transparent_front;
+        else
+          ++probe->transparent_explicit;
       }
     }
   }
@@ -497,10 +539,11 @@ static bool Geometry(void *ctx, ArRenderTexture t, const ArRenderVertex2D *v,
       if(same)r->voxel_cull->submitted[f]=true;
     }
   }
-  if(r->native_affine && (t.value==r->native_affine->texture.value ||
-      t.value==r->native_affine->crisp_texture.value ||
-      source.value==r->native_affine->native_texture.value ||
-      (r->native_affine->rear_texture.value && source.value==r->native_affine->rear_texture.value))) {
+  if (r->native_affine && (t.value == r->native_affine->texture.value ||
+                           t.value == r->native_affine->crisp_texture.value ||
+                           source.value == r->native_affine->native_texture.value ||
+                           (r->native_affine->rear_texture.value &&
+                            source.value == r->native_affine->rear_texture.value))) {
     NativeAffineProbe *probe=r->native_affine;
     for(int first=0;first+3<nv;first+=4) {
       unsigned found=probe->count;
@@ -510,9 +553,11 @@ static bool Geometry(void *ctx, ArRenderTexture t, const ArRenderVertex2D *v,
               fabsf(v[first+j].position.y-probe->faces[f].screen_xy[j*2+1])<.001f;
         if(same)found=f;
       }
-      if(t.value==probe->texture.value || t.value==probe->crisp_texture.value)assert(found<probe->count);
+      if (t.value == probe->texture.value || t.value == probe->crisp_texture.value)
+        assert(found < probe->count);
       if(found==probe->count)continue;
-      probe->submitted[found]=true;probe->after_actor[found]=r->actor_seen;
+      probe->submitted[found] = true;
+      probe->after_actor[found] = r->actor_seen;
       probe->face_textures[found]=t;
       memcpy(probe->vertices[found],v+first,4*sizeof(*v));
     }
@@ -591,7 +636,10 @@ static bool Geometry(void *ctx, ArRenderTexture t, const ArRenderVertex2D *v,
   if(r->actor_texture.value && source.value==r->actor_texture.value)r->actor_seen=true;
   if(r->prop_texture.value && t.value==r->prop_texture.value) {
     assert(r->bound_effect==(r->prop_lit?kDioramaEffect_Count:-1));
-    if(r->actor_seen)r->prop_after_actor+=nv;else r->prop_before_actor+=nv;
+    if (r->actor_seen)
+      r->prop_after_actor += nv;
+    else
+      r->prop_before_actor += nv;
     for(int i=0;i<nv;++i)assert(v[i].tex_coord.x>=0 && v[i].tex_coord.x<=1 &&
         v[i].tex_coord.y>=0 && v[i].tex_coord.y<=1 && v[i].color.a==1);
   }
@@ -600,7 +648,9 @@ static bool Geometry(void *ctx, ArRenderTexture t, const ArRenderVertex2D *v,
     if(r->pool && nv==4) {
       assert(r->actor_seen && ni==6);
       for(int i=0;i<4;++i) {
-        const float expected=(r->lava?159+(i>=2?15.5f:.5f):171+(i>=2?3.5f:.5f))/SR_PPU_SURFACE_MAX_HEIGHT;
+        const float expected =
+            (r->lava ? 159 + (i >= 2 ? 15.5f : .5f) : 171 + (i >= 2 ? 3.5f : .5f)) /
+            SR_PPU_SURFACE_MAX_HEIGHT;
         assert(v[i].tex_coord.y==expected);
         assert(v[i].color.a==(r->lava?1.f:.85f));
         r->pool_positions[i]=v[i].position;
@@ -704,10 +754,16 @@ static bool Bind(ArRenderDevice *device, int effect) {
   Record(effect);
   return true;
 }
-bool DioramaEffectBackend_BindNativeBloom(ArRenderDevice *d, const DioramaNativeBloomEffectParams *p) {
+bool DioramaEffectBackend_BindNativeBloom(ArRenderDevice *d,
+                                          const DioramaNativeBloomEffectParams *p) {
   Bind(d,kDioramaEffect_NativeBloom);
-  Record(p->step_x);Record(p->step_y);Record(p->threshold);Record(p->mode);
-  Record(p->saturation);Record(p->contrast);Record(p->gain);
+  Record(p->step_x);
+  Record(p->step_y);
+  Record(p->threshold);
+  Record(p->mode);
+  Record(p->saturation);
+  Record(p->contrast);
+  Record(p->gain);
   return true;
 }
 bool DioramaEffectBackend_BindBlur(ArRenderDevice *d, const DioramaBlurEffectParams *p) {
@@ -861,7 +917,8 @@ static float PlaneDepth(const DioramaProjection *p,float world_z,ArRenderPointF 
   const double z=world_z;
   const double a=m[0]-x*m[3],b=m[4]-x*m[7],c=m[1]-y*m[3],d=m[5]-y*m[7];
   const double u=(x*m[11]-m[8])*z+x*m[15]-m[12],v=(y*m[11]-m[9])*z+y*m[15]-m[13];
-  const double det=a*d-b*c;assert(fabs(det)>.000001);
+  const double det = a * d - b * c;
+  assert(fabs(det) > .000001);
   const double wx=(u*d-b*v)/det,wy=(a*v-u*c)/det;
   return (float)(.5+.5*(m[2]*wx+m[6]*wy+m[10]*z+m[14])/(m[3]*wx+m[7]*wy+m[11]*z+m[15]));
 }
@@ -874,11 +931,13 @@ static float TrunkRimExpectedFront(float x) {
  * actual native pixel endpoints at the actor plane, regardless of orbit or
  * capture origin. The rear corners then use that same world-space endpoint. */
 static ArRenderPointF TrunkSideNativePoint(const Recorder *r,ArRenderPointF point) {
-  const DioramaProjection *p=r->projection;const float *m=p->matrix;
+  const DioramaProjection *p = r->projection;
+  const float *m = p->matrix;
   const double x=2.0*point.x/p->output_width-1,y=1-2.0*point.y/p->output_height,z=-.24;
   const double a=m[0]-x*m[3],b=m[4]-x*m[7],c=m[1]-y*m[3],d=m[5]-y*m[7];
   const double u=(x*m[11]-m[8])*z+x*m[15]-m[12],v=(y*m[11]-m[9])*z+y*m[15]-m[13];
-  const double det=a*d-b*c;assert(fabs(det)>.000001);
+  const double det = a * d - b * c;
+  assert(fabs(det) > .000001);
   const double wx=(u*d-b*v)/det,wy=(a*v-u*c)/det;
   const float ox=r->capture->bg1_camera_x-(r->capture->width-256)*.5f;
   const float oy=r->capture->camera_y-r->capture->authentic_y0+1;
@@ -891,12 +950,14 @@ static float TrunkSideExpectedSpan(float x,bool voxel) {
   const float distance=x<320?320-x:x>704?x-704:0;
   return (voxel?.08f:.18f)*fminf(1,distance/32.f);
 }
-static void CheckTrunkSideCaps(Recorder *r,const ArRenderVertex2D *vertices,int count,const float *depths) {
+static void CheckTrunkSideCaps(Recorder *r, const ArRenderVertex2D *vertices, int count,
+                               const float *depths) {
   assert(count>0 && count%4==0);
   TrunkSideProbe *probe=r->trunk_side;
   for(int first=0;first<count;first+=4) {
     const ArRenderVertex2D *v=vertices+first;
-    const ArRenderPointF a=TrunkSideNativePoint(r,v[0].position),b=TrunkSideNativePoint(r,v[1].position);
+    const ArRenderPointF a = TrunkSideNativePoint(r, v[0].position),
+                         b = TrunkSideNativePoint(r, v[1].position);
     const int dx=(int)(b.x-a.x),dy=(int)(b.y-a.y);
     assert(abs(dx)+abs(dy)==1);
     const unsigned side=dx==1?0:dy==1?1:dx==-1?2:3;
@@ -918,11 +979,15 @@ static void CheckTrunkSideCaps(Recorder *r,const ArRenderVertex2D *vertices,int 
     if(blue_wall)assert(ActionTrunk_SideSolid(r->trunk,x,y,kActionTrunkSideSnow) &&
         !ActionTrunk_SideSolid(r->trunk,x,y,kActionTrunkSideSnowFace));
     const bool vertical_snow=snow_riser||white_wall;
-    const bool snow=(side==0 && ActionTrunk_SideSolid(r->trunk,x,y,kActionTrunkSideSnow))||vertical_snow;
+    const bool snow =
+        (side == 0 && ActionTrunk_SideSolid(r->trunk, x, y, kActionTrunkSideSnow)) || vertical_snow;
     assert(r->actor_seen==high);
     if(!depths) {
       ++probe->caps[high];
-      if(snow)++probe->snow_caps;else ++probe->bark_caps;
+      if (snow)
+        ++probe->snow_caps;
+      else
+        ++probe->bark_caps;
       if(one_pixel)++probe->one_pixel_risers;
       if(two_pixel)++probe->two_pixel_risers;
       if(white_wall)++probe->white_walls;
@@ -962,55 +1027,78 @@ static void CheckTrunkSideCaps(Recorder *r,const ArRenderVertex2D *vertices,int 
 static bool DepthGeometry(void *context,ArRenderDevice *device,const DioramaDepthSubmission *draw) {
   Recorder *r=context;
   assert(draw && draw->depths && draw->vertex_count>0 && draw->index_count>0);
-  ++r->depth_draws;r->depth_vertices+=draw->vertex_count;
+  ++r->depth_draws;
+  r->depth_vertices += draw->vertex_count;
   if(r->fail_depth)return false;
   if(r->check_fog && draw->read_only_depth) {
     assert(!draw->native_actor && draw->blend==kArRenderBlendMode_Alpha && draw->clip_w);
     assert(draw->vertex_count%9==0);
     for(int i=0;i<draw->vertex_count;++i) {
-      float xyz[3];GroundCoverNativePoint(r,&draw->vertices[i],draw->depths[i],draw->clip_w[i],xyz);
-      r->fog_top=fminf(r->fog_top,xyz[1]);r->fog_bottom=fmaxf(r->fog_bottom,xyz[1]);
-      r->fog_near=fminf(r->fog_near,xyz[2]);r->fog_far=fmaxf(r->fog_far,xyz[2]);
+      float xyz[3];
+      GroundCoverNativePoint(r, &draw->vertices[i], draw->depths[i], draw->clip_w[i], xyz);
+      r->fog_top = fminf(r->fog_top, xyz[1]);
+      r->fog_bottom = fmaxf(r->fog_bottom, xyz[1]);
+      r->fog_near = fminf(r->fog_near, xyz[2]);
+      r->fog_far = fmaxf(r->fog_far, xyz[2]);
       assert(draw->vertices[i].color.a>=0 && draw->vertices[i].color.a<=.5f);
     }
-    r->fog_vertices+=draw->vertex_count;Record(29);Record(draw->vertex_count);
+    r->fog_vertices += draw->vertex_count;
+    Record(29);
+    Record(draw->vertex_count);
     return true;
   }
   const bool ground_cover=r->ground_cover&&!draw->texture.value;
   if(ground_cover) {
     assert(!draw->native_actor && draw->blend==kArRenderBlendMode_Alpha && draw->clip_w);
     assert(!draw->lighting && draw->vertex_count%3==0);
-    assert(draw->plane==kDioramaPlane_Bg1Far||draw->plane==kDioramaPlane_Bg1Hi||draw->plane==SR_PPU_OVERLAY_BG1);
+    assert(draw->plane == kDioramaPlane_Bg1Far || draw->plane == kDioramaPlane_Bg1Hi ||
+           draw->plane == SR_PPU_OVERLAY_BG1);
     CheckGroundCoverDraw(r, draw->vertices, draw->vertex_count, draw->depths, draw->clip_w);
-    Record(22);Record(draw->plane);Record(false);Record(draw->vertex_count);
+    Record(22);
+    Record(draw->plane);
+    Record(false);
+    Record(draw->vertex_count);
     for(int i=0;i<draw->vertex_count;++i) {
       assert(isfinite(draw->depths[i])&&draw->depths[i]>0&&draw->depths[i]<1);
       assert(isfinite(draw->clip_w[i])&&draw->clip_w[i]>0);
-      Record(draw->depths[i]);Record(draw->clip_w[i]);
+      Record(draw->depths[i]);
+      Record(draw->clip_w[i]);
     }
-    const ArRenderDrawState cover_state={.flags=kArRenderDrawState_Blend,.blend=kArRenderBlendMode_Alpha};
-    return ArRenderDevice_DrawGeometryWithState(device,draw->texture,draw->vertices,draw->vertex_count,
-        draw->indices,draw->index_count,&cover_state);
+    const ArRenderDrawState cover_state = {.flags = kArRenderDrawState_Blend,
+                                           .blend = kArRenderBlendMode_Alpha};
+    return ArRenderDevice_DrawGeometryWithState(device, draw->texture, draw->vertices,
+                                                draw->vertex_count, draw->indices,
+                                                draw->index_count, &cover_state);
   }
   assert(draw->lighting);
-  if(r->trunk_side && r->trunk_side->material.value && draw->texture.value==r->trunk_side->material.value)
+  if (r->trunk_side && r->trunk_side->material.value &&
+      draw->texture.value == r->trunk_side->material.value)
     CheckTrunkSideCaps(r,draw->vertices,draw->vertex_count,draw->depths);
   const int priority=DioramaPlaneObjectPriority(draw->plane);
-  if(draw->native_actor)assert(priority>=0 && draw->texture.value!=r->prop_texture.value && !draw->clip_w);
+  if (draw->native_actor)
+    assert(priority >= 0 && draw->texture.value != r->prop_texture.value && !draw->clip_w);
   if(draw->clip_w) {
     assert(!draw->native_actor);
     for(int i=0;i<draw->vertex_count;++i)assert(isfinite(draw->clip_w[i]) && draw->clip_w[i]>0);
     if(r->perspective_capture) {
       assert(r->perspective_count+draw->vertex_count<=32);
-      memcpy(r->perspective_vertices+r->perspective_count,draw->vertices,draw->vertex_count*sizeof(*draw->vertices));
-      memcpy(r->perspective_w+r->perspective_count,draw->clip_w,draw->vertex_count*sizeof(*draw->clip_w));
-      for(int i=0;i<draw->vertex_count;i+=4)r->perspective_after_actor[(r->perspective_count+i)/4]=r->actor_seen;
+      memcpy(r->perspective_vertices + r->perspective_count, draw->vertices,
+             draw->vertex_count * sizeof(*draw->vertices));
+      memcpy(r->perspective_w + r->perspective_count, draw->clip_w,
+             draw->vertex_count * sizeof(*draw->clip_w));
+      for (int i = 0; i < draw->vertex_count; i += 4)
+        r->perspective_after_actor[(r->perspective_count + i) / 4] = r->actor_seen;
       r->perspective_count+=draw->vertex_count;
     }
   }
-  Record(22);Record(draw->plane);Record(draw->native_actor);Record(draw->vertex_count);
+  Record(22);
+  Record(draw->plane);
+  Record(draw->native_actor);
+  Record(draw->vertex_count);
   for(int i=0;i<draw->vertex_count;++i) {
-    const float z=draw->depths[i];assert(isfinite(z) && z>0 && z<1);Record(z);
+    const float z = draw->depths[i];
+    assert(isfinite(z) && z > 0 && z < 1);
+    Record(z);
     for(unsigned high=0;high<2;++high)if(r->cloud_textures[high].value &&
         draw->plane==(high?kDioramaPlane_Bg1Hi:kDioramaPlane_Bg1Far)) {
       assert(!draw->native_actor && r->projection);
@@ -1045,9 +1133,11 @@ static bool DepthGeometry(void *context,ArRenderDevice *device,const DioramaDept
     if(r->trunk&&r->trunk_voxel&&draw->plane==kDioramaPlane_Bg1Hi) {
       assert(draw->lighting&&draw->lighting->blur_radius==0);
       const ArRenderVertex2D *vertex=draw->vertices+i;
-      const bool bark=r->textures[draw->texture.value].width==32&&r->textures[draw->texture.value].height==32;
+      const bool bark = r->textures[draw->texture.value].width == 32 &&
+                        r->textures[draw->texture.value].height == 32;
       if(bark) {
-        const float near=PlaneDepth(r->projection,-.12f,vertex->position),far=PlaneDepth(r->projection,-.24f,vertex->position);
+        const float near = PlaneDepth(r->projection, -.12f, vertex->position),
+                    far = PlaneDepth(r->projection, -.24f, vertex->position);
         assert(z>=fminf(near,far)-.000002f&&z<=fmaxf(near,far)+.000002f);
         ++r->depth_rim_vertices;
       } else if(r->textures[draw->texture.value].width!=32) {
@@ -1093,7 +1183,8 @@ static bool DepthGeometry(void *context,ArRenderDevice *device,const DioramaDept
   }
   /* Test adapter draws the same material through the recorder. The portable
    * handoff must preserve light/filter/priority parameters, not just vertices. */
-  const DioramaSceneryLightEffectParams *p=draw->lighting;bool bound=false;
+  const DioramaSceneryLightEffectParams *p = draw->lighting;
+  bool bound = false;
   if(ArRenderTexture_IsValid(p->illumination))bound=DioramaEffectBackend_BindSceneryLight(device,p);
   else if(p->mode==2)bound=DioramaEffectBackend_BindPrioritySurface(device,&p->priority);
   else if(p->rim_strength>0) {
@@ -1104,10 +1195,13 @@ static bool DepthGeometry(void *context,ArRenderDevice *device,const DioramaDept
         .blur_radius=p->blur_radius,.u_max=1,.v_max=1,.lower_content_v_max=p->lower_content_v_max};
     bound=DioramaEffectBackend_BindDofEdge(device,&dof);
   }
-  const ArRenderDrawState state={.flags=kArRenderDrawState_Blend|kArRenderDrawState_Address,
-      .blend=draw->blend,.address_u=kArRenderTextureAddressMode_Clamp,.address_v=kArRenderTextureAddressMode_Clamp};
-  const bool ok=ArRenderDevice_DrawGeometryWithState(device,draw->texture,draw->vertices,draw->vertex_count,
-      draw->indices,draw->index_count,&state);
+  const ArRenderDrawState state = {.flags = kArRenderDrawState_Blend | kArRenderDrawState_Address,
+                                   .blend = draw->blend,
+                                   .address_u = kArRenderTextureAddressMode_Clamp,
+                                   .address_v = kArRenderTextureAddressMode_Clamp};
+  const bool ok = ArRenderDevice_DrawGeometryWithState(device, draw->texture, draw->vertices,
+                                                       draw->vertex_count, draw->indices,
+                                                       draw->index_count, &state);
   return (!bound || DioramaEffectBackend_Unbind(device)) && ok;
 }
 
@@ -1116,19 +1210,23 @@ static unsigned AstralFixture(unsigned scenario) {
   Recorder r={.width=640,.height=360,.bound_effect=-1,.shaders=scenario!=13,.baked_uploads=true};
   ArRenderDevice device;
   assert(ArRenderDevice_Init(&device,&kOps,&r,(ArRenderCapabilities){.flags=UINT64_MAX}));
-  DioramaRenderOptions options={.visible_planes=(1u<<kDioramaPlane_Count)-1,.skybox=kDioramaSky_Both};
+  DioramaRenderOptions options = {.visible_planes = (1u << kDioramaPlane_Count) - 1,
+                                  .skybox = kDioramaSky_Both};
   const DioramaRenderOptions before=options;
   DioramaScene scene={.render=&options,.map_group=7,.map_number=8};
   assert(!DioramaAstralRift_Attach(false,&device,&scene));
-  scene.map_number=7;assert(!DioramaAstralRift_Attach(true,&device,&scene));
-  scene.map_number=8;scene.layer_section=kDioramaLayerSection_DeathHeimCompletion;
+  scene.map_number = 7;
+  assert(!DioramaAstralRift_Attach(true, &device, &scene));
+  scene.map_number = 8;
+  scene.layer_section = kDioramaLayerSection_DeathHeimCompletion;
   assert(!DioramaAstralRift_Attach(true,&device,&scene));
   scene.layer_section=kDioramaLayerSection_Room;
   assert(DioramaAstralRift_Attach(true,&device,&scene)==r.shaders);
   assert(scene.native_bloom.set==r.shaders);
   assert(!memcmp(&options,&before,sizeof(options))); /* Native captures/skybox stay intact. */
   assert(!scene.backdrop); /* Original backgrounds remain in their painter slots. */
-  assert(r.creates==(r.shaders?1:0)&&r.uploads==(r.shaders?1:0)); /* One retained procedural atlas. */
+  assert(r.creates == (r.shaders ? 1 : 0) &&
+         r.uploads == (r.shaders ? 1 : 0)); /* One retained procedural atlas. */
   assert(DioramaAstralRift_Attach(true,&device,&scene)==r.shaders);
   assert(r.creates==(r.shaders?1:0)&&r.uploads==(r.shaders?1:0));
   if(r.shaders) {
@@ -1149,7 +1247,8 @@ static unsigned AstralFixture(unsigned scenario) {
   return s_count;
 }
 
-static ArRenderPointF RootExpectedPoint(const DioramaProjection *,const DioramaCapture *,float,float,float);
+static ArRenderPointF RootExpectedPoint(const DioramaProjection *, const DioramaCapture *, float,
+                                        float, float);
 static unsigned VoxelWaterFixture(unsigned scenario) {
   s_count=0;
   const bool lava=scenario>=20;
@@ -1171,12 +1270,18 @@ static unsigned VoxelWaterFixture(unsigned scenario) {
         .usage=kArRenderTextureUsage_Streaming},&textures[i]));
     pixels[i]=&present;
   }
-  ActionVoxelGeometry *voxel=ActionVoxel_Create();assert(voxel);
-  voxel->active_group=lava?4:pool?2:1;voxel->active_room=lava?(scenario&1?1:4):pool?1:2;
-  voxel->profile=lava?(scenario&1?kActionVoxelProfile_AitosMountains:kActionVoxelProfile_AitosCaverns):
-      pool?kActionVoxelProfile_BloodpoolMarsh:kActionVoxelProfile_FillmoreCave;
+  ActionVoxelGeometry *voxel = ActionVoxel_Create();
+  assert(voxel);
+  voxel->active_group = lava ? 4 : pool ? 2 : 1;
+  voxel->active_room = lava ? (scenario & 1 ? 1 : 4) : pool ? 1 : 2;
+  voxel->profile =
+      lava ? (scenario & 1 ? kActionVoxelProfile_AitosMountains : kActionVoxelProfile_AitosCaverns)
+      : pool ? kActionVoxelProfile_BloodpoolMarsh
+             : kActionVoxelProfile_FillmoreCave;
   voxel->settings=ActionVoxel_SettingsForRoom(voxel->active_group,voxel->active_room);
-  voxel->width=1024;voxel->height=256;voxel->ready=true;
+  voxel->width = 1024;
+  voxel->height = 256;
+  voxel->ready = true;
   voxel->waterfall_count=!pool;
   voxel->waterfalls[0]=(VoxelWaterfall){.x=scenario&4?640:80,.y=0,
       .width=32,.height=192,.high_priority=1};
@@ -1191,21 +1296,29 @@ static unsigned VoxelWaterFixture(unsigned scenario) {
       .textures=textures,.pixels=pixels};
   const DioramaView view={.viewport={0,0,960,600},.visible_width=256,
       .distance_scale=1,.camera={.tilt_x=lava?.7f:.15f,.tilt_y=scenario&1?.4f:-.4f}};
-  const DioramaRenderOptions options={.edge_aa=s_depth_fixture,.visible_planes=(1u<<kDioramaPlane_Count)-1};
+  const DioramaRenderOptions options = {.edge_aa = s_depth_fixture,
+                                        .visible_planes = (1u << kDioramaPlane_Count) - 1};
   const DioramaDepthSink depth_sink={.submit=DepthGeometry,.userdata=&r};
-  const DioramaScene scene={.render=&options,.depth_sink=s_depth_fixture?&depth_sink:NULL,.map_group=voxel->active_group,.map_number=voxel->active_room,
-      .voxel_geometry=scenario<8?voxel:NULL};
+  const DioramaScene scene = {.render = &options,
+                              .depth_sink = s_depth_fixture ? &depth_sink : NULL,
+                              .map_group = voxel->active_group,
+                              .map_number = voxel->active_room,
+                              .voxel_geometry = scenario < 8 ? voxel : NULL};
   r.water_texture=textures[pool?kDioramaPlane_Bg1Hi:kDioramaPlane_Bg2Hi];
-  r.pool=pool;r.lava=lava;
+  r.pool = pool;
+  r.lava = lava;
   r.actor_texture=textures[kDioramaPlane_Obj2];
   r.front_texture=textures[kDioramaPlane_Bg1Far];
   const unsigned base_resources=r.live;
   for(unsigned frame=0;frame<2;++frame) {
     const unsigned creates=r.creates;
-    r.actor_seen=r.front_seen=false;r.water_before_actor=r.water_after_actor=0;
+    r.actor_seen = r.front_seen = false;
+    r.water_before_actor = r.water_after_actor = 0;
     r.pool_vertices=0;
-    DioramaProjection projection;r.projection=&projection;
-    assert(PresentationOutcome_IsUsable(Diorama_Composite(&device,&capture,&view,&scene,&projection)));
+    DioramaProjection projection;
+    r.projection = &projection;
+    assert(PresentationOutcome_IsUsable(
+        Diorama_Composite(&device, &capture, &view, &scene, &projection)));
     assert(projection.valid && r.actor_seen && r.water_after_actor>0);
     /* Both orbit directions, with/without captured guards. Offscreen falls
      * add no rear pass, and ordinary Diorama retains its original ordering. */
@@ -1249,17 +1362,22 @@ static unsigned VoxelGrowthFixture(unsigned scenario) {
         .maximum_texture_height=8192,.maximum_render_target_width=8192,
         .maximum_render_target_height=8192}));
   ArRenderTexture textures[kDioramaPlane_Count];
-  const uint8_t *pixels[kDioramaPlane_Count];const uint8_t present=255;
+  const uint8_t *pixels[kDioramaPlane_Count];
+  const uint8_t present = 255;
   for(int i=0;i<kDioramaPlane_Count;++i) {
     assert(Create(&r,&(ArRenderTextureDesc){.width=SR_PPU_SURFACE_MAX_WIDTH,
         .height=SR_PPU_SURFACE_MAX_HEIGHT,.format=kArRenderPixelFormat_Argb8888,
         .usage=kArRenderTextureUsage_Streaming},&textures[i]));pixels[i]=&present;
   }
-  ActionVoxelGeometry *voxel=ActionVoxel_Create();assert(voxel);
-  voxel->active_group=1;voxel->active_room=1;
+  ActionVoxelGeometry *voxel = ActionVoxel_Create();
+  assert(voxel);
+  voxel->active_group = 1;
+  voxel->active_room = 1;
   voxel->profile=kActionVoxelProfile_FillmoreForest;
   voxel->settings=ActionVoxel_SettingsForRoom(1,1);
-  voxel->width=1024;voxel->height=256;voxel->ready=true;
+  voxel->width = 1024;
+  voxel->height = 256;
+  voxel->ready = true;
   const bool visible=scenario<10,active=scenario<8 || scenario>=10;
   const int x=visible?80:640;
   voxel->patch_count=2;
@@ -1270,11 +1388,15 @@ static unsigned VoxelGrowthFixture(unsigned scenario) {
       .bg_apron_mask=3,.textures=textures,.pixels=pixels};
   const DioramaView view={.viewport={0,0,960,600},.visible_width=256,.distance_scale=1,
       .camera={.tilt_x=.15f,.tilt_y=scenario&1?.4f:-.4f}};
-  const DioramaRenderOptions options={.edge_aa=s_depth_fixture,.visible_planes=(1u<<kDioramaPlane_Count)-1,
-      .depth_of_field=true};
+  const DioramaRenderOptions options = {.edge_aa = s_depth_fixture,
+                                        .visible_planes = (1u << kDioramaPlane_Count) - 1,
+                                        .depth_of_field = true};
   const DioramaDepthSink depth_sink={.submit=DepthGeometry,.userdata=&r};
-  const DioramaScene scene={.render=&options,.depth_sink=s_depth_fixture?&depth_sink:NULL,.map_group=1,.map_number=1,
-      .voxel_geometry=active?voxel:NULL};
+  const DioramaScene scene = {.render = &options,
+                              .depth_sink = s_depth_fixture ? &depth_sink : NULL,
+                              .map_group = 1,
+                              .map_number = 1,
+                              .voxel_geometry = active ? voxel : NULL};
   r.grass_texture=textures[SR_PPU_OVERLAY_BG1];
   r.thorn_high=!!(scenario&4);
   r.thorn_texture=textures[r.thorn_high?kDioramaPlane_Bg1Hi:kDioramaPlane_Bg1Far];
@@ -1282,9 +1404,13 @@ static unsigned VoxelGrowthFixture(unsigned scenario) {
   r.exposure_u0=(x+capture.obj_apron+.5f)/SR_PPU_SURFACE_MAX_WIDTH;
   r.exposure_u1=(x+capture.obj_apron+31.5f)/SR_PPU_SURFACE_MAX_WIDTH;
   for(unsigned frame=0;frame<2;++frame) {
-    r.actor_seen=false;r.grass_vertices=r.thorn_vertices=0;
-    const unsigned creates=r.creates;DioramaProjection projection;r.projection=&projection;
-    assert(PresentationOutcome_IsUsable(Diorama_Composite(&device,&capture,&view,&scene,&projection)));
+    r.actor_seen = false;
+    r.grass_vertices = r.thorn_vertices = 0;
+    const unsigned creates = r.creates;
+    DioramaProjection projection;
+    r.projection = &projection;
+    assert(PresentationOutcome_IsUsable(
+        Diorama_Composite(&device, &capture, &view, &scene, &projection)));
     assert(projection.valid && r.actor_seen);
     /* Rear tufts share backdrop blur and stay behind actors. Thorn profiles
      * retain low/high native priority; offscreen and Diorama add no clumps. */
@@ -1294,19 +1420,25 @@ static unsigned VoxelGrowthFixture(unsigned scenario) {
     if(frame)assert(r.creates==creates);
   }
   if(s_depth_fixture) {
-    assert((r.depth_draws>0)==active);if(active)assert(r.depth_actor_vertices);
+    assert((r.depth_draws > 0) == active);
+    if (active) assert(r.depth_actor_vertices);
   }
-  ActionVoxel_Release(voxel);Diorama_ResetCompositorResources(&device);
+  ActionVoxel_Release(voxel);
+  Diorama_ResetCompositorResources(&device);
   for(int i=0;i<kDioramaPlane_Count;++i)Destroy(&r,textures[i]);
-  assert(!r.live);return s_count;
+  assert(!r.live);
+  return s_count;
 }
 
 static void PropActorSlot(void *userdata,int plane,const DioramaProjection *projection) {
-  Recorder *r=userdata;(void)projection;
+  Recorder *r = userdata;
+  (void)projection;
   if(plane==DioramaPlaneForObjectPriority(r->prop_priority))r->actor_seen=true;
 }
 static bool PropLight(void *userdata,const DioramaProjection *projection,unsigned receiver) {
-  (void)userdata;assert(projection && (receiver==2 || receiver==4));return true;
+  (void)userdata;
+  assert(projection && (receiver == 2 || receiver == 4));
+  return true;
 }
 typedef struct PropObserved {
   unsigned count;
@@ -1332,72 +1464,109 @@ static unsigned VoxelSpriteFixture(unsigned scenario) {
       .maximum_texture_width=8192,.maximum_texture_height=8192,
       .maximum_render_target_width=8192,.maximum_render_target_height=8192}));
   ArRenderTexture textures[kDioramaPlane_Count];
-  const uint8_t *pixels[kDioramaPlane_Count];const uint8_t present=255;
+  const uint8_t *pixels[kDioramaPlane_Count];
+  const uint8_t present = 255;
   for(int i=0;i<kDioramaPlane_Count;++i) {
-    assert(Create(&r,&(ArRenderTextureDesc){.width=640,.height=352,
-        .format=kArRenderPixelFormat_Argb8888,.usage=kArRenderTextureUsage_Streaming},&textures[i]));
+    assert(Create(&r,
+                  &(ArRenderTextureDesc){.width = 640,
+                                         .height = 352,
+                                         .format = kArRenderPixelFormat_Argb8888,
+                                         .usage = kArRenderTextureUsage_Streaming},
+                  &textures[i]));
     pixels[i]=&present;
   }
   assert(Create(&r,&(ArRenderTextureDesc){.width=kVoxelSpriteAtlasWidth,
       .height=kVoxelSpriteAtlasHeight,.format=kArRenderPixelFormat_Argb8888,
       .usage=kArRenderTextureUsage_Streaming},&r.prop_texture));
-  ActionVoxelGeometry *voxel=ActionVoxel_Create();assert(voxel);
-  voxel->active_group=temple?5:rock?4:2;voxel->active_room=temple?7:rock?5:1;
-  voxel->profile=temple?kActionVoxelProfile_MarahnaTemple:rock?kActionVoxelProfile_AitosCaverns:kActionVoxelProfile_BloodpoolMarsh;
+  ActionVoxelGeometry *voxel = ActionVoxel_Create();
+  assert(voxel);
+  voxel->active_group = temple ? 5 : rock ? 4 : 2;
+  voxel->active_room = temple ? 7 : rock ? 5 : 1;
+  voxel->profile = temple ? kActionVoxelProfile_MarahnaTemple
+                   : rock ? kActionVoxelProfile_AitosCaverns
+                          : kActionVoxelProfile_BloodpoolMarsh;
   voxel->settings=ActionVoxel_SettingsForRoom(voxel->active_group,voxel->active_room);
-  voxel->width=1024;voxel->height=512;voxel->ready=true;
+  voxel->width = 1024;
+  voxel->height = 512;
+  voxel->ready = true;
   const unsigned priority=scenario%4;
   ActionVoxelSpriteFrame props={.count=1,.sprites={{.owner=0xee0,.shape=rock?2:1,
       .priority=priority,.width=rock?32:16,.height=16,.solid_height=16,.x=104,.y=180,.ambient=1}}};
   for(unsigned y=0;y<16;++y)props.sprites[0].rows[y]=rock?0xffffffff:0xffff;
   unsigned before=20,after=16;
   if(temple) {
-    ActionVoxelSprite *p=&props.sprites[0];p->width=32;p->shape=kind+1;
+    ActionVoxelSprite *p = &props.sprites[0];
+    p->width = 32;
+    p->shape = kind + 1;
     for(unsigned y=0;y<32;++y)p->rows[y]=UINT64_C(0xffffffff);
     if(kind==3) {
       /* Two bounded cells: upper spikes plus body, then the lower spikes. */
-      p->height=32;p->solid_y=16;p->solid_height=16;
-      props.count=2;props.sprites[1]=*p;
-      props.sprites[1].height=16;props.sprites[1].y+=32;props.sprites[1].component_y=32;
+      p->height = 32;
+      p->solid_y = 16;
+      p->solid_height = 16;
+      props.count = 2;
+      props.sprites[1] = *p;
+      props.sprites[1].height = 16;
+      props.sprites[1].y += 32;
+      props.sprites[1].component_y = 32;
       props.sprites[1].solid_y=props.sprites[1].solid_height=0;
-      before=88;after=52;
+      before = 88;
+      after = 52;
     } else if(kind==4) {
-      p->solid_height=0;before=36;after=20;
+      p->solid_height = 0;
+      before = 36;
+      after = 20;
     } else if(kind==5) {
-      p->solid_height=3;before=52;after=32;
+      p->solid_height = 3;
+      before = 52;
+      after = 32;
     } else if(kind==6) {
-      props.count=3;p->width=64;p->height=p->solid_height=32;
+      props.count = 3;
+      p->width = 64;
+      p->height = p->solid_height = 32;
       for(unsigned y=0;y<32;++y)p->rows[y]=UINT64_MAX;
       for(unsigned i=0;i<3;++i) {
-        props.sprites[i]=*p;props.sprites[i].x=104+i*64;
+        props.sprites[i] = *p;
+        props.sprites[i].x = 104 + i * 64;
         props.sprites[i].component_x=i*64;
         props.sprites[i].join_left=i?UINT32_MAX:0;
         props.sprites[i].join_right=i==2?0:UINT32_MAX;
       }
-      before=44;after=32;
+      before = 44;
+      after = 32;
     }
   }
   if(scenario>=4)before=after=0;
   const DioramaCapture capture={.width=256,.height=224,.textures=textures,.pixels=pixels};
   const DioramaView view={.viewport={0,0,960,600},.visible_width=256,.distance_scale=1,
       .camera={.tilt_x=.18f,.tilt_y=scenario&1?.4f:-.4f}};
-  DioramaRenderOptions options={.edge_aa=s_depth_fixture,.visible_planes=(1u<<kDioramaPlane_Count)-1,
-      .depth_of_field=true};
+  DioramaRenderOptions options = {.edge_aa = s_depth_fixture,
+                                  .visible_planes = (1u << kDioramaPlane_Count) - 1,
+                                  .depth_of_field = true};
   const DioramaDepthSink depth_sink={.submit=DepthGeometry,.userdata=&r};
-  DioramaScene scene={.render=&options,.depth_sink=s_depth_fixture?&depth_sink:NULL,.map_group=voxel->active_group,.map_number=voxel->active_room,
-      .voxel_geometry=scenario==4?NULL:voxel,.voxel_sprites=&props,
-      .voxel_sprite_atlas=scenario==5?ArRenderTexture_Invalid():r.prop_texture,
-      .plane_effect=PropActorSlot,.plane_effect_userdata=&r,
-      .actor_light=scenario==2||scenario==3?PropLight:NULL};
+  DioramaScene scene = {.render = &options,
+                        .depth_sink = s_depth_fixture ? &depth_sink : NULL,
+                        .map_group = voxel->active_group,
+                        .map_number = voxel->active_room,
+                        .voxel_geometry = scenario == 4 ? NULL : voxel,
+                        .voxel_sprites = &props,
+                        .voxel_sprite_atlas =
+                            scenario == 5 ? ArRenderTexture_Invalid() : r.prop_texture,
+                        .plane_effect = PropActorSlot,
+                        .plane_effect_userdata = &r,
+                        .actor_light = scenario == 2 || scenario == 3 ? PropLight : NULL};
   const float cuts[]={.1f,.25f,.3f};
   const SceneryShadingField exposure={.x=cuts,.y=cuts,.nx=3,.ny=3,.sample=Exposure,.userdata=&r};
   if(s_depth_fixture)scene.scenery_exposure=&exposure;
   r.prop_priority=priority;
   r.prop_lit=scenario==2||scenario==3;
   for(unsigned frame=0;frame<2;++frame) {
-    r.actor_seen=false;r.prop_before_actor=r.prop_after_actor=0;
-    DioramaProjection projection;r.projection=&projection;
-    assert(PresentationOutcome_IsUsable(Diorama_Composite(&device,&capture,&view,&scene,&projection)));
+    r.actor_seen = false;
+    r.prop_before_actor = r.prop_after_actor = 0;
+    DioramaProjection projection;
+    r.projection = &projection;
+    assert(PresentationOutcome_IsUsable(
+        Diorama_Composite(&device, &capture, &view, &scene, &projection)));
     if(r.prop_before_actor!=before || r.prop_after_actor!=after)
       fprintf(stderr,"voxel prop kind=%u scenario=%u before=%u after=%u actor=%u\n",kind,scenario,
           r.prop_before_actor,r.prop_after_actor,r.actor_seen);
@@ -1406,56 +1575,76 @@ static unsigned VoxelSpriteFixture(unsigned scenario) {
     assert(!r.state.target.value && !r.state.viewport_set);
   }
   if(s_depth_fixture) {
-    assert((r.depth_draws>0)==(scenario!=4));if(scenario!=4)assert(r.depth_actor_vertices);
+    assert((r.depth_draws > 0) == (scenario != 4));
+    if (scenario != 4) assert(r.depth_actor_vertices);
   }
   if(s_depth_fixture && scenario==0) {
-    DioramaProjection projection;r.projection=&projection;
+    DioramaProjection projection;
+    r.projection = &projection;
     r.fail_depth=true;
-    assert(Diorama_Composite(&device,&capture,&view,&scene,&projection)==kPresentationOutcome_CoreFailure);
+    assert(Diorama_Composite(&device, &capture, &view, &scene, &projection) ==
+           kPresentationOutcome_CoreFailure);
     assert(!projection.valid && !r.state.target.value && r.bound_effect==-1);
     r.fail_depth=false;
     const DioramaDepthSink missing={0};scene.depth_sink=&missing;
-    assert(Diorama_Composite(&device,&capture,&view,&scene,&projection)==kPresentationOutcome_CoreFailure);
+    assert(Diorama_Composite(&device, &capture, &view, &scene, &projection) ==
+           kPresentationOutcome_CoreFailure);
     assert(!projection.valid && !r.state.target.value && r.bound_effect==-1);
   }
   if(!kind && !scenario) {
-    PropObserved observed={0};options.voxel_observe_face=PropObserve;options.voxel_observer_userdata=&observed;
+    PropObserved observed = {0};
+    options.voxel_observe_face = PropObserve;
+    options.voxel_observer_userdata = &observed;
     scene.depth_sink=s_depth_fixture?&depth_sink:NULL;
     ActionVoxelSprite *p=&props.sprites[0];
     for(unsigned mode=0;mode<2;++mode) {
       p->shape=kActionVoxelSpriteGenericShape;
       p->presentation_mode=mode?kDioramaVoxelObject_Flat:kDioramaVoxelObject_Auto;
-      r.actor_seen=false;r.prop_before_actor=r.prop_after_actor=0;
-      DioramaProjection projection;r.projection=&projection;
-      assert(PresentationOutcome_IsUsable(Diorama_Composite(&device,&capture,&view,&scene,&projection)));
+      r.actor_seen = false;
+      r.prop_before_actor = r.prop_after_actor = 0;
+      DioramaProjection projection;
+      r.projection = &projection;
+      assert(PresentationOutcome_IsUsable(
+          Diorama_Composite(&device, &capture, &view, &scene, &projection)));
       assert(!r.prop_before_actor && !r.prop_after_actor && !observed.count);
     }
-    p->presentation_mode=kDioramaVoxelObject_Extruded;p->presentation_fields=15;
-    p->depth_offset=.12f;p->thickness=.04f;p->width_scale=1;
+    p->presentation_mode = kDioramaVoxelObject_Extruded;
+    p->presentation_fields = 15;
+    p->depth_offset = .12f;
+    p->thickness = .04f;
+    p->width_scale = 1;
     DioramaVoxelPickFace full_face={0};
     for(unsigned narrower=0;narrower<2;++narrower) {
       p->width_scale=narrower?.5f:1;
       observed=(PropObserved){0};r.actor_seen=false;r.prop_before_actor=r.prop_after_actor=0;
-      DioramaProjection projection;r.projection=&projection;
-      assert(PresentationOutcome_IsUsable(Diorama_Composite(&device,&capture,&view,&scene,&projection)));
+      DioramaProjection projection;
+      r.projection = &projection;
+      assert(PresentationOutcome_IsUsable(
+          Diorama_Composite(&device, &capture, &view, &scene, &projection)));
       assert(r.prop_before_actor==24 && !r.prop_after_actor && observed.count==6);
       assert(observed.first.world_xy[0]==104 && observed.first.world_xy[2]==120);
       if(!narrower)full_face=observed.first;
       else assert(fabsf(observed.first.screen_xy[2]-observed.first.screen_xy[0])<
           fabsf(full_face.screen_xy[2]-full_face.screen_xy[0])*.6f);
     }
-    p->depth_offset=-.12f;observed=(PropObserved){0};
-    r.actor_seen=false;r.prop_before_actor=r.prop_after_actor=0;
-    DioramaProjection projection;r.projection=&projection;
-    assert(PresentationOutcome_IsUsable(Diorama_Composite(&device,&capture,&view,&scene,&projection)));
+    p->depth_offset = -.12f;
+    observed = (PropObserved){0};
+    r.actor_seen = false;
+    r.prop_before_actor = r.prop_after_actor = 0;
+    DioramaProjection projection;
+    r.projection = &projection;
+    assert(PresentationOutcome_IsUsable(
+        Diorama_Composite(&device, &capture, &view, &scene, &projection)));
     /* The walking cap remains under actors; all other faces now sit wholly
      * in front of the unchanged native actor plane. */
     assert(r.prop_before_actor==4 && r.prop_after_actor==20 && observed.count==6);
   }
-  ActionVoxel_Release(voxel);Diorama_ResetCompositorResources(&device);
+  ActionVoxel_Release(voxel);
+  Diorama_ResetCompositorResources(&device);
   Destroy(&r,r.prop_texture);
   for(int i=0;i<kDioramaPlane_Count;++i)Destroy(&r,textures[i]);
-  assert(!r.live);return s_count;
+  assert(!r.live);
+  return s_count;
 }
 
 static unsigned VoxelSurfaceFixture(unsigned scenario) {
@@ -1465,17 +1654,23 @@ static unsigned VoxelSurfaceFixture(unsigned scenario) {
   ArRenderDevice device;
   assert(ArRenderDevice_Init(&device,&kOps,&r,(ArRenderCapabilities){.flags=UINT64_MAX}));
   ArRenderTexture textures[kDioramaPlane_Count];
-  const uint8_t *pixels[kDioramaPlane_Count];const uint8_t present=255;
+  const uint8_t *pixels[kDioramaPlane_Count];
+  const uint8_t present = 255;
   for(int i=0;i<kDioramaPlane_Count;++i) {
     assert(Create(&r,&(ArRenderTextureDesc){.width=SR_PPU_SURFACE_MAX_WIDTH,
         .height=SR_PPU_SURFACE_MAX_HEIGHT,.format=kArRenderPixelFormat_Argb8888,
         .usage=kArRenderTextureUsage_Streaming},&textures[i]));
     pixels[i]=&present;
   }
-  ActionVoxelGeometry *voxel=ActionVoxel_Create();assert(voxel);
-  voxel->active_group=3;voxel->active_room=tomb?3:1;
+  ActionVoxelGeometry *voxel = ActionVoxel_Create();
+  assert(voxel);
+  voxel->active_group = 3;
+  voxel->active_room = tomb ? 3 : 1;
   voxel->profile=tomb?kActionVoxelProfile_KassandoraTomb:kActionVoxelProfile_KassandoraDesert;
-  voxel->settings=ActionVoxel_SettingsForRoom(3,voxel->active_room);voxel->width=1024;voxel->height=768;voxel->ready=true;
+  voxel->settings = ActionVoxel_SettingsForRoom(3, voxel->active_room);
+  voxel->width = 1024;
+  voxel->height = 768;
+  voxel->ready = true;
   /* One-pixel slope risers, a flat top, and a tall cliff. Granular shading
    * affects the small risers while retaining the cliff's side-face treatment. */
   const VoxelEdge edges[]={
@@ -1490,37 +1685,59 @@ static unsigned VoxelSurfaceFixture(unsigned scenario) {
   memcpy(voxel->edges,edges,sizeof(edges));
   if(tomb) {
     voxel->mixed_scenery=true;
-    voxel->front_recess=calloc((size_t)voxel->width/8,voxel->height/8);assert(voxel->front_recess);
+    voxel->front_recess = calloc((size_t)voxel->width / 8, voxel->height / 8);
+    assert(voxel->front_recess);
     for(int y=12;y<22;++y)for(int x=16;x<18;++x)voxel->front_recess[y*(voxel->width/8)+x]=1;
-    const VoxelEdge architecture[]={
-      {.x=128,.y=176,.length=16,.side=0,.near_rank=1,.far_rank=2,.colliding=1,.neighbor_rear_mounted=1},
-      {.x=64,.y=176,.length=16,.side=0,.near_rank=1,.far_rank=2,.colliding=1},
-      {.x=128,.y=96,.length=80,.side=3,.far_rank=1,.rear_mounted=1},
-      {.x=144,.y=96,.length=80,.side=1,.far_rank=1,.rear_mounted=1},
-      {.x=64,.y=96,.length=80,.side=3,.far_rank=1},
-      {.x=80,.y=96,.length=80,.side=1,.far_rank=1},
+    const VoxelEdge architecture[] = {
+        {.x = 128,
+         .y = 176,
+         .length = 16,
+         .side = 0,
+         .near_rank = 1,
+         .far_rank = 2,
+         .colliding = 1,
+         .neighbor_rear_mounted = 1},
+        {.x = 64, .y = 176, .length = 16, .side = 0, .near_rank = 1, .far_rank = 2, .colliding = 1},
+        {.x = 128, .y = 96, .length = 80, .side = 3, .far_rank = 1, .rear_mounted = 1},
+        {.x = 144, .y = 96, .length = 80, .side = 1, .far_rank = 1, .rear_mounted = 1},
+        {.x = 64, .y = 96, .length = 80, .side = 3, .far_rank = 1},
+        {.x = 80, .y = 96, .length = 80, .side = 1, .far_rank = 1},
     };
     memcpy(voxel->edges,architecture,sizeof(architecture));
     if(scenario>=6) {
       voxel->gate_count=1;
-      voxel->gates[0]=(VoxelGate){.x=96,.y=96,.height=80,.width=5,.centered=true,.high_priority=scenario>=8};
+      voxel->gates[0] = (VoxelGate){.x = 96,
+                                    .y = 96,
+                                    .height = 80,
+                                    .width = 5,
+                                    .centered = true,
+                                    .high_priority = scenario >= 8};
     }
   }
   for(unsigned i=0;i<voxel->edge_count;++i) {
-    voxel->edges[i].soft_surface=!tomb && scenario>=2;voxel->pass_edges[0][i]=i;
+    voxel->edges[i].soft_surface = !tomb && scenario >= 2;
+    voxel->pass_edges[0][i] = i;
   }
   const DioramaCapture capture={.width=256,.height=224,.textures=textures,.pixels=pixels};
   const DioramaView view={.viewport={0,0,960,600},.visible_width=256,.distance_scale=1,
       .camera={.tilt_x=.15f,.tilt_y=scenario&1?.4f:-.4f}};
-  const DioramaRenderOptions options={.edge_aa=s_depth_fixture,.visible_planes=(1u<<kDioramaPlane_Count)-1};
+  const DioramaRenderOptions options = {.edge_aa = s_depth_fixture,
+                                        .visible_planes = (1u << kDioramaPlane_Count) - 1};
   const DioramaDepthSink depth_sink={.submit=DepthGeometry,.userdata=&r};
-  const DioramaScene scene={.render=&options,.depth_sink=s_depth_fixture?&depth_sink:NULL,.map_group=3,.map_number=voxel->active_room,.voxel_geometry=voxel};
+  const DioramaScene scene = {.render = &options,
+                              .depth_sink = s_depth_fixture ? &depth_sink : NULL,
+                              .map_group = 3,
+                              .map_number = voxel->active_room,
+                              .voxel_geometry = voxel};
   const unsigned resources=r.live;
-  DioramaProjection projection;r.projection=&projection;
-  assert(PresentationOutcome_IsUsable(Diorama_Composite(&device,&capture,&view,&scene,&projection)));
+  DioramaProjection projection;
+  r.projection = &projection;
+  assert(PresentationOutcome_IsUsable(
+      Diorama_Composite(&device, &capture, &view, &scene, &projection)));
   assert(projection.valid && r.draws && r.live<=resources+2);
   if(s_depth_fixture)assert(r.depth_draws && r.depth_actor_vertices);
-  ActionVoxel_Release(voxel);Diorama_ResetCompositorResources(&device);
+  ActionVoxel_Release(voxel);
+  Diorama_ResetCompositorResources(&device);
   return s_count;
 }
 static unsigned VoxelFoldFixture(unsigned scenario) {
@@ -1529,25 +1746,33 @@ static unsigned VoxelFoldFixture(unsigned scenario) {
   ArRenderDevice device;
   assert(ArRenderDevice_Init(&device,&kOps,&r,(ArRenderCapabilities){.flags=UINT64_MAX}));
   ArRenderTexture textures[kDioramaPlane_Count];
-  const uint8_t *pixels[kDioramaPlane_Count];const uint8_t present=255;
+  const uint8_t *pixels[kDioramaPlane_Count];
+  const uint8_t present = 255;
   for(int i=0;i<kDioramaPlane_Count;++i) {
     assert(Create(&r,&(ArRenderTextureDesc){.width=SR_PPU_SURFACE_MAX_WIDTH,
         .height=SR_PPU_SURFACE_MAX_HEIGHT,.format=kArRenderPixelFormat_Argb8888,
         .usage=kArRenderTextureUsage_Streaming},&textures[i]));
     pixels[i]=&present;
   }
-  ActionVoxelGeometry *voxel=ActionVoxel_Create();assert(voxel);
-  voxel->active_group=voxel->active_room=1;voxel->profile=kActionVoxelProfile_FillmoreForest;
+  ActionVoxelGeometry *voxel = ActionVoxel_Create();
+  assert(voxel);
+  voxel->active_group = voxel->active_room = 1;
+  voxel->profile = kActionVoxelProfile_FillmoreForest;
   voxel->settings=ActionVoxel_SettingsForRoom(1,1);
-  voxel->width=1024;voxel->height=768;voxel->ready=true;
-  voxel->edge_count=voxel->pass_counts[0]=1;voxel->pass_edges[0][0]=0;
+  voxel->width = 1024;
+  voxel->height = 768;
+  voxel->ready = true;
+  voxel->edge_count = voxel->pass_counts[0] = 1;
+  voxel->pass_edges[0][0] = 0;
   const bool top=scenario==4,bottom=scenario>=2;
   const VoxelEdge original={.x=96,.y=top?128:bottom?200:0,.length=top?32:56,
       .side=top?0:(scenario&1)?3:1,.far_rank=2,.colliding=1,.rear_fold_top=7};
-  const DioramaCapture capture={.width=256,.height=224,.camera_y=7,.textures=textures,.pixels=pixels};
+  const DioramaCapture capture = {
+      .width = 256, .height = 224, .camera_y = 7, .textures = textures, .pixels = pixels};
   const DioramaView view={.viewport={0,0,960,600},.visible_width=256,.distance_scale=1,
       .camera={.tilt_x=.15f,.tilt_y=scenario&1?-.4f:.4f}};
-  const DioramaRenderOptions options={.edge_aa=s_depth_fixture,.visible_planes=(1u<<kDioramaPlane_Count)-1};
+  const DioramaRenderOptions options = {.edge_aa = s_depth_fixture,
+                                        .visible_planes = (1u << kDioramaPlane_Count) - 1};
   const DioramaDepthSink sink={.submit=DepthGeometry,.userdata=&r};
   const DioramaScene scene={.render=&options,.depth_sink=s_depth_fixture?&sink:NULL,
       .map_group=1,.map_number=1,.voxel_geometry=voxel};
@@ -1565,16 +1790,20 @@ static unsigned VoxelFoldFixture(unsigned scenario) {
       else {voxel->edges[0].y=8;voxel->edges[0].length=48;voxel->edges[0].rear_fold_top=6;}
     }
     if(frame==2)voxel->edges[0].rear_fold_top=0;
-    r.fold_faces=0;r.actor_seen=false;
-    DioramaProjection projection;r.projection=&projection;
-    assert(PresentationOutcome_IsUsable(Diorama_Composite(&device,&capture,&view,&scene,&projection)));
+    r.fold_faces = 0;
+    r.actor_seen = false;
+    DioramaProjection projection;
+    r.projection = &projection;
+    assert(PresentationOutcome_IsUsable(
+        Diorama_Composite(&device, &capture, &view, &scene, &projection)));
     assert(projection.valid && r.fold_faces==2);
     if(r.fold_after_actor[0] || r.fold_after_actor[1])
       fprintf(stderr,"fold scenario %u frame %u: sources %u/%u, after actor %u/%u, actor seen %u\n",
           scenario,frame,(unsigned)r.fold_sources[0].value,(unsigned)r.fold_sources[1].value,
           r.fold_after_actor[0],r.fold_after_actor[1],r.actor_seen);
     assert(!r.fold_after_actor[0] && !r.fold_after_actor[1]);
-    assert(r.fold_sources[0].value==textures[top && frame<2?SR_PPU_OVERLAY_BG1:kDioramaPlane_Bg1Far].value);
+    assert(r.fold_sources[0].value ==
+           textures[top && frame < 2 ? SR_PPU_OVERLAY_BG1 : kDioramaPlane_Bg1Far].value);
     assert(r.fold_sources[1].value==textures[kDioramaPlane_Bg1Far].value);
     if(!frame)memcpy(reference,r.fold_vertices,sizeof(reference));
     else for(unsigned i=0;i<8;++i) {
@@ -1599,9 +1828,11 @@ static unsigned VoxelFoldFixture(unsigned scenario) {
     }
   }
   if(s_depth_fixture)assert(r.depth_draws && r.depth_actor_vertices);
-  ActionVoxel_Release(voxel);Diorama_ResetCompositorResources(&device);
+  ActionVoxel_Release(voxel);
+  Diorama_ResetCompositorResources(&device);
   for(int i=0;i<kDioramaPlane_Count;++i)Destroy(&r,textures[i]);
-  assert(!r.live);return s_count;
+  assert(!r.live);
+  return s_count;
 }
 static bool CapPointEqual(ArRenderPointF a,ArRenderPointF b) {
   return fabsf(a.x-b.x)<.002f && fabsf(a.y-b.y)<.002f;
@@ -1622,7 +1853,8 @@ static void CheckCapTiling(const CapMesh *mesh,const CapMesh *plain,int sx,int s
   assert(plain->count==8 && mesh->count>plain->count);
   const ArRenderPointF outline[]={plain->vertices[4].position,plain->vertices[5].position,
       plain->vertices[2].position,plain->vertices[3].position};
-  float area=0;unsigned joins=0,actor_joins=0,boundaries=0;
+  float area = 0;
+  unsigned joins = 0, actor_joins = 0, boundaries = 0;
   for(unsigned face=0;face<mesh->count/4;++face) {
     assert(!mesh->after_actor[face]);
     const ArRenderVertex2D *v=mesh->vertices+face*4;
@@ -1639,7 +1871,8 @@ static void CheckCapTiling(const CapMesh *mesh,const CapMesh *plain,int sx,int s
         for(unsigned j=0;j<4;++j) {
           const ArRenderVertex2D *w=mesh->vertices+other*4;
           if(!CapPointEqual(a,w[(j+1)%4].position) || !CapPointEqual(b,w[j].position))continue;
-          joined=true;++joins;
+          joined = true;
+          ++joins;
           if(CapPointOnEdge(a,plain->vertices[0].position,plain->vertices[1].position) &&
              CapPointOnEdge(b,plain->vertices[0].position,plain->vertices[1].position)) {
             /* The actor split cuts through a repeat: source phase must agree. */
@@ -1654,7 +1887,8 @@ static void CheckCapTiling(const CapMesh *mesh,const CapMesh *plain,int sx,int s
         for(unsigned j=0;j<4;++j)
           boundary|=CapPointOnEdge(a,outline[j],outline[(j+1)%4]) &&
                     CapPointOnEdge(b,outline[j],outline[(j+1)%4]);
-        assert(boundary);++boundaries;
+        assert(boundary);
+        ++boundaries;
       }
     }
   }
@@ -1668,30 +1902,43 @@ static unsigned AuthoredContourCapFixture(unsigned scenario) {
   AuthoredCapProbe probe={.automatic_art=(1u<<1)|(1u<<4)|(1u<<5)|(1u<<6)};
   if(scenario==1)probe.automatic_art&=~(1u<<1); /* Explicit top alpha. */
   if(scenario==2)probe.automatic_art&=~((1u<<4)|(1u<<5)|(1u<<6)); /* Shared side alpha. */
-  if(scenario==3)probe.automatic_art&=~((1u<<1)|(1u<<4)|(1u<<5)); /* Verified full material patches. */
+  if (scenario == 3)
+    probe.automatic_art &=
+        ~((1u << 1) | (1u << 4) | (1u << 5)); /* Verified full material patches. */
   Recorder r={.width=960,.height=600,.bound_effect=-1,.authored_caps=&probe};
   ArRenderDevice device;
   assert(ArRenderDevice_Init(&device,&kOps,&r,(ArRenderCapabilities){.flags=UINT64_MAX}));
   ArRenderTexture textures[kDioramaPlane_Count];
-  const uint8_t *pixels[kDioramaPlane_Count];const uint8_t present=255;
+  const uint8_t *pixels[kDioramaPlane_Count];
+  const uint8_t present = 255;
   for(int i=0;i<kDioramaPlane_Count;++i) {
     assert(Create(&r,&(ArRenderTextureDesc){.width=SR_PPU_SURFACE_MAX_WIDTH,
         .height=SR_PPU_SURFACE_MAX_HEIGHT,.format=kArRenderPixelFormat_Argb8888,
         .usage=kArRenderTextureUsage_Streaming},&textures[i]));pixels[i]=&present;
   }
-  ActionVoxelGeometry *voxel=ActionVoxel_Create();assert(voxel);
-  voxel->active_group=voxel->active_room=1;voxel->profile=kActionVoxelProfile_FillmoreForest;
-  voxel->settings=ActionVoxel_SettingsForRoom(1,1);voxel->width=256;voxel->height=224;voxel->ready=true;
-  voxel->authored=calloc(1,sizeof(*voxel->authored));assert(voxel->authored);voxel->authored_count=1;
-  voxel->authored_at=calloc(16*14,sizeof(*voxel->authored_at));assert(voxel->authored_at);
+  ActionVoxelGeometry *voxel = ActionVoxel_Create();
+  assert(voxel);
+  voxel->active_group = voxel->active_room = 1;
+  voxel->profile = kActionVoxelProfile_FillmoreForest;
+  voxel->settings = ActionVoxel_SettingsForRoom(1, 1);
+  voxel->width = 256;
+  voxel->height = 224;
+  voxel->ready = true;
+  voxel->authored = calloc(1, sizeof(*voxel->authored));
+  assert(voxel->authored);
+  voxel->authored_count = 1;
+  voxel->authored_at = calloc(16 * 14, sizeof(*voxel->authored_at));
+  assert(voxel->authored_at);
   voxel->authored_at[6*16+5]=1;
-  voxel->authored_art=calloc(2,sizeof(*voxel->authored_art));assert(voxel->authored_art);
+  voxel->authored_art = calloc(2, sizeof(*voxel->authored_art));
+  assert(voxel->authored_art);
   voxel->authored_art_count=voxel->authored_art_capacity=2;
   for(int y=0;y<16;++y)for(int x=0;x<16;++x) {
     voxel->authored_art[0][y*16+x]=x==y?0x83e0:0;
     voxel->authored_art[1][y*16+x]=scenario==3?0x8000|x|(y<<5):((y&1)?0x801f:0);
   }
-  uint16_t original[256];memcpy(original,voxel->authored_art[0],sizeof(original));
+  uint16_t original[256];
+  memcpy(original, voxel->authored_art[0], sizeof(original));
   VoxelAuthoredCell *a=voxel->authored;
   *a=(VoxelAuthoredCell){.x=80,.y=96,.width=16,.surface=true,
       .faces=kDioramaVoxelFaceMask_All,.automatic_art=probe.automatic_art};
@@ -1699,24 +1946,35 @@ static unsigned AuthoredContourCapFixture(unsigned scenario) {
   for(unsigned face=0;face<7;++face) {
     const bool explicit_art=face==1?scenario==1:face>=4&&scenario==2;
     const bool material=scenario==3 && (face==1 || face==4 || face==5);
-    a->art_id[face]=explicit_art||material?1:0;a->pixels[face]=voxel->authored_art[a->art_id[face]];
-    if(material) {a->surface_sample_x[face]=512;a->surface_sample_y[face]=256;a->surface_sample_size[face]=face==1?8:16;}
+    a->art_id[face] = explicit_art || material ? 1 : 0;
+    a->pixels[face] = voxel->authored_art[a->art_id[face]];
+    if (material) {
+      a->surface_sample_x[face] = 512;
+      a->surface_sample_y[face] = 256;
+      a->surface_sample_size[face] = face == 1 ? 8 : 16;
+    }
   }
-  voxel->authored_contours=calloc(64,sizeof(*voxel->authored_contours));assert(voxel->authored_contours);
+  voxel->authored_contours = calloc(64, sizeof(*voxel->authored_contours));
+  assert(voxel->authored_contours);
   voxel->authored_contour_count=voxel->authored_contour_capacity=a->contour_count=64;
   for(unsigned side=0;side<4;++side)for(unsigned pixel=0;pixel<16;++pixel)
     voxel->authored_contours[side*16+pixel]=(VoxelAuthoredContour){pixel,pixel,1,side};
   const DioramaCapture capture={.width=256,.height=224,.textures=textures,.pixels=pixels};
   const DioramaView view={.viewport={0,0,960,600},.visible_width=256,.distance_scale=1,
       .camera={.tilt_x=.15f,.tilt_y=s_depth_fixture?-.35f:.35f}};
-  const DioramaRenderOptions options={.edge_aa=s_depth_fixture,.visible_planes=(1u<<kDioramaPlane_Count)-1,
-      .voxel_observe_face=AuthoredCapObserve,.voxel_observer_userdata=&probe};
+  const DioramaRenderOptions options = {.edge_aa = s_depth_fixture,
+                                        .visible_planes = (1u << kDioramaPlane_Count) - 1,
+                                        .voxel_observe_face = AuthoredCapObserve,
+                                        .voxel_observer_userdata = &probe};
   const DioramaDepthSink sink={.submit=DepthGeometry,.userdata=&r};
   const DioramaScene scene={.render=&options,.depth_sink=s_depth_fixture?&sink:NULL,
       .map_group=1,.map_number=1,.voxel_geometry=voxel};
-  DioramaProjection projection;r.projection=&projection;r.capture=&capture;
+  DioramaProjection projection;
+  r.projection = &projection;
+  r.capture = &capture;
   r.actor_texture=textures[kDioramaPlane_Obj2];
-  assert(PresentationOutcome_IsUsable(Diorama_Composite(&device,&capture,&view,&scene,&projection)));
+  assert(PresentationOutcome_IsUsable(
+      Diorama_Composite(&device, &capture, &view, &scene, &projection)));
   assert(probe.uploaded && probe.automatic_caps && probe.transparent_front);
   assert(probe.priorities[0] && probe.priorities[1]);
   assert((probe.explicit_caps>0)==(scenario!=0));
@@ -1727,9 +1985,11 @@ static unsigned AuthoredContourCapFixture(unsigned scenario) {
   for(unsigned y=0;y<16;++y)for(unsigned x=0;x<16;++x)
     assert(probe.atlas[y*512+x]==ActionVoxel_AuthoredColor(original[y*16+x],NULL));
   if(s_depth_fixture)assert(r.depth_draws && r.depth_actor_vertices);
-  ActionVoxel_Release(voxel);Diorama_ResetCompositorResources(&device);
+  ActionVoxel_Release(voxel);
+  Diorama_ResetCompositorResources(&device);
   for(int i=0;i<kDioramaPlane_Count;++i)Destroy(&r,textures[i]);
-  assert(!r.live);return s_count;
+  assert(!r.live);
+  return s_count;
 }
 static unsigned VoxelCapFixture(unsigned scenario) {
   s_count=0;
@@ -1737,16 +1997,23 @@ static unsigned VoxelCapFixture(unsigned scenario) {
   ArRenderDevice device;
   assert(ArRenderDevice_Init(&device,&kOps,&r,(ArRenderCapabilities){.flags=UINT64_MAX}));
   ArRenderTexture textures[kDioramaPlane_Count];
-  const uint8_t *pixels[kDioramaPlane_Count];const uint8_t present=255;
+  const uint8_t *pixels[kDioramaPlane_Count];
+  const uint8_t present = 255;
   for(int i=0;i<kDioramaPlane_Count;++i) {
     assert(Create(&r,&(ArRenderTextureDesc){.width=SR_PPU_SURFACE_MAX_WIDTH,
         .height=SR_PPU_SURFACE_MAX_HEIGHT,.format=kArRenderPixelFormat_Argb8888,
         .usage=kArRenderTextureUsage_Streaming},&textures[i]));pixels[i]=&present;
   }
-  ActionVoxelGeometry *voxel=ActionVoxel_Create();assert(voxel);
-  voxel->active_group=voxel->active_room=1;voxel->profile=kActionVoxelProfile_FillmoreForest;
-  voxel->settings=ActionVoxel_SettingsForRoom(1,1);voxel->width=1024;voxel->height=768;voxel->ready=true;
-  voxel->edge_count=voxel->pass_counts[0]=1;voxel->pass_edges[0][0]=0;
+  ActionVoxelGeometry *voxel = ActionVoxel_Create();
+  assert(voxel);
+  voxel->active_group = voxel->active_room = 1;
+  voxel->profile = kActionVoxelProfile_FillmoreForest;
+  voxel->settings = ActionVoxel_SettingsForRoom(1, 1);
+  voxel->width = 1024;
+  voxel->height = 768;
+  voxel->ready = true;
+  voxel->edge_count = voxel->pass_counts[0] = 1;
+  voxel->pass_edges[0][0] = 0;
   /* An interior square is independent of the current contour's rounded rim.
    * Last two cases retain a visible cap but crop its source at right/bottom. */
   const int x=scenario==2?240:80,y=scenario==3?220:120;
@@ -1755,22 +2022,31 @@ static unsigned VoxelCapFixture(unsigned scenario) {
   const DioramaCapture capture={.width=256,.height=224,.textures=textures,.pixels=pixels};
   const DioramaView view={.viewport={0,0,960,600},.visible_width=256,.distance_scale=1,
       .camera={.tilt_x=.15f,.tilt_y=scenario&1?-.4f:.4f}};
-  const DioramaRenderOptions options={.edge_aa=s_depth_fixture,.visible_planes=(1u<<kDioramaPlane_Count)-1};
+  const DioramaRenderOptions options = {.edge_aa = s_depth_fixture,
+                                        .visible_planes = (1u << kDioramaPlane_Count) - 1};
   const DioramaDepthSink sink={.submit=DepthGeometry,.userdata=&r};
   const DioramaScene scene={.render=&options,.depth_sink=s_depth_fixture?&sink:NULL,
       .map_group=1,.map_number=1,.voxel_geometry=voxel};
-  r.cap_texture=textures[kDioramaPlane_Bg1Far];r.actor_texture=textures[kDioramaPlane_Obj2];
+  r.cap_texture = textures[kDioramaPlane_Bg1Far];
+  r.actor_texture = textures[kDioramaPlane_Obj2];
   CapMesh mesh={0},plain={0},tiled={0};r.cap_mesh=&mesh;
   for(unsigned frame=0;frame<(scenario<2?3u:2u);++frame) {
-    voxel->edges[0]=edge;voxel->edges[0].top_sample_size=frame?4:0;
+    voxel->edges[0] = edge;
+    voxel->edges[0].top_sample_size = frame ? 4 : 0;
     if(frame==2) {voxel->edges[0].x+=3;voxel->edges[0].length-=3;}
-    mesh.count=0;r.actor_seen=false;
-    DioramaProjection projection;r.projection=&projection;
-    assert(PresentationOutcome_IsUsable(Diorama_Composite(&device,&capture,&view,&scene,&projection)));
+    mesh.count = 0;
+    r.actor_seen = false;
+    DioramaProjection projection;
+    r.projection = &projection;
+    assert(PresentationOutcome_IsUsable(
+        Diorama_Composite(&device, &capture, &view, &scene, &projection)));
     assert(projection.valid && mesh.count && r.actor_seen);
     if(!frame) {
-      if(mesh.count!=8)fprintf(stderr,"cap scenario %u: original vertices=%u\n",scenario,mesh.count);
-      assert(mesh.count==8);plain=mesh;continue;
+      if (mesh.count != 8)
+        fprintf(stderr, "cap scenario %u: original vertices=%u\n", scenario, mesh.count);
+      assert(mesh.count == 8);
+      plain = mesh;
+      continue;
     }
     if(scenario>=2) {
       /* An unavailable complete source must use the untouched original cap. */
@@ -1781,7 +2057,8 @@ static unsigned VoxelCapFixture(unsigned scenario) {
       }
       assert(!mesh.after_actor[0] && !mesh.after_actor[1]);
     } else if(frame==1) {
-      CheckCapTiling(&mesh,&plain,x+14,y+6);tiled=mesh;
+      CheckCapTiling(&mesh, &plain, x + 14, y + 6);
+      tiled = mesh;
     } else {
       /* Shortening a contour by a non-tile amount must not restart its grid
        * or source phase. Surviving interior vertices keep both unchanged. */
@@ -1789,8 +2066,11 @@ static unsigned VoxelCapFixture(unsigned scenario) {
       for(unsigned i=0;i<mesh.count;++i) {
         bool matched=false;
         for(unsigned j=0;j<tiled.count;++j)
-          if(CapPointEqual(mesh.vertices[i].position,tiled.vertices[j].position) &&
-              CapUvEqual(mesh.vertices[i].tex_coord,tiled.vertices[j].tex_coord)) {matched=true;break;}
+          if (CapPointEqual(mesh.vertices[i].position, tiled.vertices[j].position) &&
+              CapUvEqual(mesh.vertices[i].tex_coord, tiled.vertices[j].tex_coord)) {
+            matched = true;
+            break;
+          }
         shared+=matched;
       }
       assert(shared>mesh.count*3/4);
@@ -1800,32 +2080,49 @@ static unsigned VoxelCapFixture(unsigned scenario) {
     /* An authored neighbour can suppress the original shared donor pixels.
      * The remaining automatic cap uses owned native art at exactly the same
      * projected vertices, depth tiling and native actor-priority split. */
-    voxel->authored_art=malloc(sizeof(*voxel->authored_art));assert(voxel->authored_art);
+    voxel->authored_art = malloc(sizeof(*voxel->authored_art));
+    assert(voxel->authored_art);
     voxel->authored_art_count=voxel->authored_art_capacity=1;
     for(unsigned p=0;p<256;++p)voxel->authored_art[0][p]=0x83e0;
-    voxel->authored_cap_art=malloc(sizeof(*voxel->authored_cap_art));assert(voxel->authored_cap_art);
-    voxel->authored_cap_art[0]=0;voxel->authored_cap_art_count=1;
-    voxel->edges[0]=edge;voxel->edges[0].top_sample_size=4;voxel->edges[0].top_owned_art=1;
-    r.owned_cap=true;DioramaCapture owned_capture=capture;ActionRoomSceneFrameState color={.brightness=15};
+    voxel->authored_cap_art = malloc(sizeof(*voxel->authored_cap_art));
+    assert(voxel->authored_cap_art);
+    voxel->authored_cap_art[0] = 0;
+    voxel->authored_cap_art_count = 1;
+    voxel->edges[0] = edge;
+    voxel->edges[0].top_sample_size = 4;
+    voxel->edges[0].top_owned_art = 1;
+    r.owned_cap = true;
+    DioramaCapture owned_capture = capture;
+    ActionRoomSceneFrameState color = {.brightness = 15};
     owned_capture.voxel_frame=&color;
     for(unsigned frame=0;frame<3;++frame) {
       if(frame==2)color.brightness=7;
-      r.owned_cap_pixel=ActionVoxel_AuthoredColor(0x83e0,&color);mesh.count=0;r.actor_seen=false;
-      DioramaProjection projection;r.projection=&projection;
-      assert(PresentationOutcome_IsUsable(Diorama_Composite(&device,&owned_capture,&view,&scene,&projection)));
+      r.owned_cap_pixel = ActionVoxel_AuthoredColor(0x83e0, &color);
+      mesh.count = 0;
+      r.actor_seen = false;
+      DioramaProjection projection;
+      r.projection = &projection;
+      assert(PresentationOutcome_IsUsable(
+          Diorama_Composite(&device, &owned_capture, &view, &scene, &projection)));
       assert(mesh.count==tiled.count && r.uploads==(frame==2?2u:1u));
       for(unsigned i=0;i<mesh.count;++i) {
         assert(CapPointEqual(mesh.vertices[i].position,tiled.vertices[i].position));
-        assert(fabsf(mesh.vertices[i].tex_coord.x*512-(tiled.vertices[i].tex_coord.x*SR_PPU_SURFACE_MAX_WIDTH-(x+14)))<.0001f);
-        assert(fabsf(mesh.vertices[i].tex_coord.y*2048-(tiled.vertices[i].tex_coord.y*SR_PPU_SURFACE_MAX_HEIGHT-(y+6)))<.0001f);
+        assert(fabsf(mesh.vertices[i].tex_coord.x * 512 -
+                     (tiled.vertices[i].tex_coord.x * SR_PPU_SURFACE_MAX_WIDTH - (x + 14))) <
+               .0001f);
+        assert(fabsf(mesh.vertices[i].tex_coord.y * 2048 -
+                     (tiled.vertices[i].tex_coord.y * SR_PPU_SURFACE_MAX_HEIGHT - (y + 6))) <
+               .0001f);
         if(i%4==0)assert(mesh.after_actor[i/4]==tiled.after_actor[i/4]);
       }
     }
   }
   if(s_depth_fixture)assert(r.depth_draws && r.depth_actor_vertices);
-  ActionVoxel_Release(voxel);Diorama_ResetCompositorResources(&device);
+  ActionVoxel_Release(voxel);
+  Diorama_ResetCompositorResources(&device);
   for(int i=0;i<kDioramaPlane_Count;++i)Destroy(&r,textures[i]);
-  assert(!r.live);return s_count;
+  assert(!r.live);
+  return s_count;
 }
 static ArRenderPointF RootExpectedPoint(const DioramaProjection *p,const DioramaCapture *capture,
     float world_x,float world_y,float depth) {
@@ -1835,33 +2132,45 @@ static ArRenderPointF RootExpectedPoint(const DioramaProjection *p,const Diorama
   assert(isfinite(p->camera_distance) && p->camera_distance>=2);
   const float scale=1+depth/p->camera_distance;
   Scene3DPoint point;
-  assert(Scene3D_ProjectWorldPoint(p->matrix,(x/capture->width-.5f)*p->aspect_x*scale,
-      (.5f-y/capture->height)*p->height_scale*scale,-depth,p->output_width,p->output_height,&point));
+  assert(Scene3D_ProjectWorldPoint(p->matrix, (x / capture->width - .5f) * p->aspect_x * scale,
+                                   (.5f - y / capture->height) * p->height_scale * scale, -depth,
+                                   p->output_width, p->output_height, &point));
   return (ArRenderPointF){point.x,point.y};
 }
 /* The base remains attached to the native source plane. A shared domain bends
  * across both cell axes, so editing four cells cannot produce four separate
  * curves. The observer keeps source coordinates for picking and native UVs. */
 static unsigned AuthoredAnchoredBendFixture(unsigned scenario) {
-  const bool affine=scenario>=3;scenario%=3;
+  const bool affine = scenario >= 3;
+  scenario %= 3;
   s_count=0;
   AuthoredCapProbe probe={.automatic_art=(1u<<1)|(1u<<4)|(1u<<5)|(1u<<6)};
   Recorder r={.width=960,.height=600,.bound_effect=-1,.authored_caps=&probe};
   ArRenderDevice device;
   assert(ArRenderDevice_Init(&device,&kOps,&r,(ArRenderCapabilities){.flags=UINT64_MAX}));
   ArRenderTexture textures[kDioramaPlane_Count];
-  const uint8_t *pixels[kDioramaPlane_Count];const uint8_t present=255;
+  const uint8_t *pixels[kDioramaPlane_Count];
+  const uint8_t present = 255;
   for(int i=0;i<kDioramaPlane_Count;++i) {
     assert(Create(&r,&(ArRenderTextureDesc){.width=SR_PPU_SURFACE_MAX_WIDTH,
         .height=SR_PPU_SURFACE_MAX_HEIGHT,.format=kArRenderPixelFormat_Argb8888,
         .usage=kArRenderTextureUsage_Streaming},&textures[i]));pixels[i]=&present;
   }
-  ActionVoxelGeometry *voxel=ActionVoxel_Create();assert(voxel);
-  voxel->active_group=voxel->active_room=1;voxel->profile=kActionVoxelProfile_FillmoreForest;
-  voxel->settings=ActionVoxel_SettingsForRoom(1,1);voxel->width=256;voxel->height=224;voxel->ready=true;
-  voxel->authored=calloc(4,sizeof(*voxel->authored));assert(voxel->authored);voxel->authored_count=4;
-  voxel->authored_at=calloc(16*14,sizeof(*voxel->authored_at));assert(voxel->authored_at);
-  voxel->authored_art=malloc(sizeof(*voxel->authored_art));assert(voxel->authored_art);
+  ActionVoxelGeometry *voxel = ActionVoxel_Create();
+  assert(voxel);
+  voxel->active_group = voxel->active_room = 1;
+  voxel->profile = kActionVoxelProfile_FillmoreForest;
+  voxel->settings = ActionVoxel_SettingsForRoom(1, 1);
+  voxel->width = 256;
+  voxel->height = 224;
+  voxel->ready = true;
+  voxel->authored = calloc(4, sizeof(*voxel->authored));
+  assert(voxel->authored);
+  voxel->authored_count = 4;
+  voxel->authored_at = calloc(16 * 14, sizeof(*voxel->authored_at));
+  assert(voxel->authored_at);
+  voxel->authored_art = malloc(sizeof(*voxel->authored_art));
+  assert(voxel->authored_art);
   voxel->authored_art_count=voxel->authored_art_capacity=1;
   for(unsigned i=0;i<256;++i)voxel->authored_art[0][i]=0x83e0;
   for(unsigned i=0;i<4;++i) {
@@ -1877,10 +2186,12 @@ static unsigned AuthoredAnchoredBendFixture(unsigned scenario) {
     for(unsigned q=0;q<4;++q){a->front[q]=-.2f;a->back[q]=.25f;a->priority[q]=q&1;}
     for(unsigned face=0;face<7;++face)a->pixels[face]=voxel->authored_art[0];
   }
-  voxel->authored_contours=calloc(32,sizeof(*voxel->authored_contours));assert(voxel->authored_contours);
+  voxel->authored_contours = calloc(32, sizeof(*voxel->authored_contours));
+  assert(voxel->authored_contours);
   voxel->authored_contour_capacity=32;
   for(unsigned i=0;i<4;++i) {
-    VoxelAuthoredCell *a=&voxel->authored[i];a->contour_start=voxel->authored_contour_count;
+    VoxelAuthoredCell *a = &voxel->authored[i];
+    a->contour_start = voxel->authored_contour_count;
     for(unsigned side=0;side<4;++side)for(unsigned run=0;run<2;++run) {
       const unsigned x=side==1?15:side==3?0:run*8,y=side==0?0:side==2?15:run*8;
       if(!ActionVoxel_AuthoredContourExposed(voxel,a,x,y,side))continue;
@@ -1894,22 +2205,31 @@ static unsigned AuthoredAnchoredBendFixture(unsigned scenario) {
       .distance_scale=scenario==2?.8f:scenario==1?1.2f:1,
       .camera={.tilt_x=.15f,.tilt_y=s_depth_fixture?-.35f:.35f,
         .distance=scenario==2?1:scenario==1?3.25f:0}};
-  const DioramaRenderOptions options={.edge_aa=s_depth_fixture,.visible_planes=(1u<<kDioramaPlane_Count)-1,
-      .voxel_observe_face=AuthoredCapObserve,.voxel_observer_userdata=&probe};
+  const DioramaRenderOptions options = {.edge_aa = s_depth_fixture,
+                                        .visible_planes = (1u << kDioramaPlane_Count) - 1,
+                                        .voxel_observe_face = AuthoredCapObserve,
+                                        .voxel_observer_userdata = &probe};
   const DioramaDepthSink sink={.submit=DepthGeometry,.userdata=&r};
   const DioramaScene scene={.render=&options,.depth_sink=s_depth_fixture?&sink:NULL,
       .map_group=1,.map_number=1,.voxel_geometry=voxel};
-  DioramaProjection projection;r.projection=&projection;r.capture=&capture;r.actor_texture=textures[kDioramaPlane_Obj2];
-  assert(PresentationOutcome_IsUsable(Diorama_Composite(&device,&capture,&view,&scene,&projection)));
+  DioramaProjection projection;
+  r.projection = &projection;
+  r.capture = &capture;
+  r.actor_texture = textures[kDioramaPlane_Obj2];
+  assert(PresentationOutcome_IsUsable(
+      Diorama_Composite(&device, &capture, &view, &scene, &projection)));
   if(scenario==1)assert(fabsf(projection.camera_distance-3.25f*1.2f)<.00001f);
   if(scenario==2)assert(projection.camera_distance==2); /* Both pre/post-zoom minimum clamps. */
   assert(r.actor_seen);
-  assert(probe.uploaded && probe.automatic_caps && !probe.transparent_front && !probe.transparent_explicit);
+  assert(probe.uploaded && probe.automatic_caps && !probe.transparent_front &&
+         !probe.transparent_explicit);
   const float split=fmaxf(0,ActionVoxel_PlayRecess(voxel)-.01f);
   unsigned anchors=0,tips=0,shared_x=0,shared_y=0,seam_caps=0,near_caps=0,rear_caps=0;
   for(unsigned f=0;f<probe.count;++f) {
-    const DioramaVoxelPickFace *face=&probe.faces[f];assert(probe.submitted[f]);
-    const VoxelAuthoredCell *a=ActionVoxel_AuthoredCellAt(voxel,face->cell_x,face->cell_y);assert(a);
+    const DioramaVoxelPickFace *face = &probe.faces[f];
+    assert(probe.submitted[f]);
+    const VoxelAuthoredCell *a = ActionVoxel_AuthoredCellAt(voxel, face->cell_x, face->cell_y);
+    assert(a);
     if(face->kind!=kDioramaVoxelFace_Front) {
       if((face->kind==kDioramaVoxelFace_Left || face->kind==kDioramaVoxelFace_Right) &&
           fabsf(face->world_xy[0]-96)<.001f)++seam_caps;
@@ -1917,51 +2237,69 @@ static unsigned AuthoredAnchoredBendFixture(unsigned scenario) {
         assert(!probe.after_actor[f]);
         float nearest=INFINITY,farthest=-INFINITY;
         for(unsigned j=0;j<4;++j) {
-          const float plane=PlaneDepth(&projection,-split,(ArRenderPointF){face->screen_xy[j*2],face->screen_xy[j*2+1]});
+          const float plane =
+              PlaneDepth(&projection, -split,
+                         (ArRenderPointF){face->screen_xy[j * 2], face->screen_xy[j * 2 + 1]});
           const float delta=face->depth[j]-plane;
-          nearest=fminf(nearest,delta);farthest=fmaxf(farthest,delta);
+          nearest = fminf(nearest, delta);
+          farthest = fmaxf(farthest, delta);
         }
         assert(nearest>=-.00001f || farthest<=.00001f);
-        near_caps+=nearest<-.00001f;rear_caps+=farthest>.00001f;
+        near_caps += nearest < -.00001f;
+        rear_caps += farthest > .00001f;
       }
       continue;
     }
     for(unsigned j=0;j<4;++j) {
       const float x=face->world_xy[j*2],y=face->world_xy[j*2+1];
       const float source=scenario?y:x;
-      float t=fmaxf(0,fminf(1,(source-a->bend.anchor)/(a->bend.tip-a->bend.anchor)));t=t*t*(3-2*t);
+      float t = fmaxf(0, fminf(1, (source - a->bend.anchor) / (a->bend.tip - a->bend.anchor)));
+      t = t * t * (3 - 2 * t);
       float depth=-.2f+a->bend.dz*t,px=x+a->bend.dx*t,py=y+a->bend.dy*t;
       if(affine){px=96+(px-96)*.5f+18;py=112+(py-112)*1.25f+9;depth=depth*.7f-.07f;}
       const ArRenderPointF expected=RootExpectedPoint(&projection,&capture,px,py,depth);
-      if(fabsf(expected.x-face->screen_xy[j*2])>=.003f || fabsf(expected.y-face->screen_xy[j*2+1])>=.003f)
-        fprintf(stderr,"bend scenario=%u depth=%d face=%u vertex=%u source=(%.6f,%.6f) t=%.6f final-depth=%.6f expected=(%.6f,%.6f) actual=(%.6f,%.6f)\n",
-            scenario,s_depth_fixture,f,j,x,y,t,depth,expected.x,expected.y,face->screen_xy[j*2],face->screen_xy[j*2+1]);
-      assert(fabsf(expected.x-face->screen_xy[j*2])<.003f && fabsf(expected.y-face->screen_xy[j*2+1])<.003f);
+      if (fabsf(expected.x - face->screen_xy[j * 2]) >= .003f ||
+          fabsf(expected.y - face->screen_xy[j * 2 + 1]) >= .003f)
+        fprintf(stderr,
+                "bend scenario=%u depth=%d face=%u vertex=%u source=(%.6f,%.6f) t=%.6f "
+                "final-depth=%.6f expected=(%.6f,%.6f) actual=(%.6f,%.6f)\n",
+                scenario, s_depth_fixture, f, j, x, y, t, depth, expected.x, expected.y,
+                face->screen_xy[j * 2], face->screen_xy[j * 2 + 1]);
+      assert(fabsf(expected.x - face->screen_xy[j * 2]) < .003f &&
+             fabsf(expected.y - face->screen_xy[j * 2 + 1]) < .003f);
       assert(fabsf(face->depth[j]-PlaneDepth(&projection,-depth,expected))<.00001f);
-      assert(fabsf(face->art_uv[j*2]-(x-a->x))<.0001f && fabsf(face->art_uv[j*2+1]-(y-a->y))<.0001f);
+      assert(fabsf(face->art_uv[j * 2] - (x - a->x)) < .0001f &&
+             fabsf(face->art_uv[j * 2 + 1] - (y - a->y)) < .0001f);
       if(fabsf(source-a->bend.anchor)<.001f)++anchors;
       if(fabsf(source-a->bend.tip)<.001f)++tips;
       for(unsigned other=0;other<f;++other) {
         const DioramaVoxelPickFace *b=&probe.faces[other];if(b->kind!=kDioramaVoxelFace_Front ||
             (b->cell_x==face->cell_x && b->cell_y==face->cell_y))continue;
-        const VoxelAuthoredCell *cell=ActionVoxel_AuthoredCellAt(voxel,b->cell_x,b->cell_y);assert(cell);
+        const VoxelAuthoredCell *cell = ActionVoxel_AuthoredCellAt(voxel, b->cell_x, b->cell_y);
+        assert(cell);
         if(cell->bend.dx!=a->bend.dx)continue;
-        for(unsigned k=0;k<4;++k)if(fabsf(b->world_xy[k*2]-x)<.0001f && fabsf(b->world_xy[k*2+1]-y)<.0001f) {
-          assert(fabsf(b->screen_xy[k*2]-face->screen_xy[j*2])<.001f &&
-              fabsf(b->screen_xy[k*2+1]-face->screen_xy[j*2+1])<.001f);
-          assert(fabsf(b->depth[k]-face->depth[j])<.000001f);
-          shared_x+=b->cell_x!=face->cell_x;shared_y+=b->cell_y!=face->cell_y;
-        }
+        for (unsigned k = 0; k < 4; ++k)
+          if (fabsf(b->world_xy[k * 2] - x) < .0001f &&
+              fabsf(b->world_xy[k * 2 + 1] - y) < .0001f) {
+            assert(fabsf(b->screen_xy[k * 2] - face->screen_xy[j * 2]) < .001f &&
+                   fabsf(b->screen_xy[k * 2 + 1] - face->screen_xy[j * 2 + 1]) < .001f);
+            assert(fabsf(b->depth[k] - face->depth[j]) < .000001f);
+            shared_x += b->cell_x != face->cell_x;
+            shared_y += b->cell_y != face->cell_y;
+          }
       }
     }
   }
   assert(anchors && tips && shared_y && (scenario==2 || shared_x));
-  assert((seam_caps>0)==(scenario==2));assert(near_caps && rear_caps);
+  assert((seam_caps > 0) == (scenario == 2));
+  assert(near_caps && rear_caps);
   assert(probe.priorities[0] && probe.priorities[1]);
   if(s_depth_fixture)assert(r.depth_draws && r.depth_actor_vertices);
-  ActionVoxel_Release(voxel);Diorama_ResetCompositorResources(&device);
+  ActionVoxel_Release(voxel);
+  Diorama_ResetCompositorResources(&device);
   for(int i=0;i<kDioramaPlane_Count;++i)Destroy(&r,textures[i]);
-  assert(!r.live);return s_count;
+  assert(!r.live);
+  return s_count;
 }
 static bool RootHasPoint(const RootMesh *mesh,ArRenderPointF point,bool front) {
   for(unsigned i=0;i<mesh->count;++i)
@@ -1973,17 +2311,21 @@ static void CheckRootFaces(const RootMesh *mesh,const DioramaProjection *p,
   const int oy=capture->camera_y+1;
   const float top=fmaxf(64,oy),bottom=128;
   const VoxelTrunkCurve *curve=&voxel->trunk_curves[0];
-  float area=0;unsigned root_faces=0,joins=0;
+  float area = 0;
+  unsigned root_faces = 0, joins = 0;
   for(unsigned f=0;f<mesh->count/4;++f) {
     if(!mesh->front[f])continue;
     const ArRenderVertex2D *v=mesh->vertices+f*4;
     float x[4],y[4],cx=0,cy=0;
     for(unsigned j=0;j<4;++j) {
       x[j]=v[j].tex_coord.x*SR_PPU_SURFACE_MAX_WIDTH+capture->bg1_camera_x;
-      y[j]=v[j].tex_coord.y*SR_PPU_SURFACE_MAX_HEIGHT+oy;cx+=x[j]*.25f;cy+=y[j]*.25f;
+      y[j] = v[j].tex_coord.y * SR_PPU_SURFACE_MAX_HEIGHT + oy;
+      cx += x[j] * .25f;
+      cy += y[j] * .25f;
     }
     if(cx<=96 || cx>=128 || cy<=top || cy>=bottom)continue;
-    ++root_faces;assert(!mesh->after_actor[f]);
+    ++root_faces;
+    assert(!mesh->after_actor[f]);
     assert(x[1]-x[0]<=8.001f && y[3]-y[0]<=8.001f);
     area+=(x[1]-x[0])*(y[3]-y[0]);
     for(unsigned j=0;j<4;++j) {
@@ -2003,7 +2345,9 @@ static void CheckRootFaces(const RootMesh *mesh,const DioramaProjection *p,
               CapUvEqual(v[next].tex_coord,w[k].tex_coord)) {
             assert(CapPointEqual(v[j].position,w[(k+1)%4].position));
             assert(CapPointEqual(v[next].position,w[k].position));
-            joined=true;++joins;break;
+            joined = true;
+            ++joins;
+            break;
           }
         }
       assert(joined);
@@ -2028,7 +2372,8 @@ static void CheckRootFaces(const RootMesh *mesh,const DioramaProjection *p,
       joined|=RootHasPoint(mesh,a,true) && RootHasPoint(mesh,a,false) && RootHasPoint(mesh,b,false);
     }
     if(!joined)fprintf(stderr,"root contour join missing at world y=%g (capture oy=%d)\n",y,oy);
-    assert(joined);++shared_rows;
+    assert(joined);
+    ++shared_rows;
     if(y==curve->base_y)break;
     float next=fminf(curve->base_y,floorf(y/8)*8+8);
     if(y<curve->top_y && next>curve->top_y)next=curve->top_y;
@@ -2045,13 +2390,16 @@ static void CheckRootControls(const RootMesh *before,const RootMesh *after) {
     bool found=false;
     for(unsigned j=0;j<after->count;++j) {
       const ArRenderVertex2D *w=after->vertices+j;
-      if(CapUvEqual(v->tex_coord,w->tex_coord) && CapPointEqual(v->position,w->position) &&
-          !memcmp(&v->color,&w->color,sizeof(v->color)) &&
-          before->after_actor[i/4]==after->after_actor[j/4] && before->front[i/4]==after->front[j/4]) {
-        found=true;break;
+      if (CapUvEqual(v->tex_coord, w->tex_coord) && CapPointEqual(v->position, w->position) &&
+          !memcmp(&v->color, &w->color, sizeof(v->color)) &&
+          before->after_actor[i / 4] == after->after_actor[j / 4] &&
+          before->front[i / 4] == after->front[j / 4]) {
+        found = true;
+        break;
       }
     }
-    assert(found);++unchanged;
+    assert(found);
+    ++unchanged;
   }
   assert(unchanged>32);
 }
@@ -2083,15 +2431,18 @@ static void CheckMapPlacement(const RootMesh *native,const RootMesh *moved,
       const float x=v[j].tex_coord.x*SR_PPU_SURFACE_MAX_WIDTH;
       const float y=v[j].tex_coord.y*SR_PPU_SURFACE_MAX_HEIGHT+capture->camera_y+1;
       const float depth=curve?ActionVoxel_TrunkFrontDepth(voxel,curve,y):recess;
-      const ArRenderPointF expected=RootExpectedPoint(projection,capture,x+offset.x,y+offset.y,depth);
+      const ArRenderPointF expected =
+          RootExpectedPoint(projection, capture, x + offset.x, y + offset.y, depth);
       assert(CapPointEqual(v[j].position,expected));
     }
     ++fronts;
   }
   assert(fronts>20);
-  const DioramaPlaneProjection *planes[]={&projection->bg1_plane,&projection->bg1_high_plane,&projection->bg1_far_plane};
+  const DioramaPlaneProjection *planes[] = {&projection->bg1_plane, &projection->bg1_high_plane,
+                                            &projection->bg1_far_plane};
   for(unsigned i=0;i<3;++i)assert(CapUvEqual(planes[i]->capture_offset,offset));
-  for(unsigned i=0;i<4;++i)assert(CapUvEqual(projection->object_planes[i].capture_offset,(ArRenderPointF){0}));
+  for (unsigned i = 0; i < 4; ++i)
+    assert(CapUvEqual(projection->object_planes[i].capture_offset, (ArRenderPointF){0}));
   /* These are the public contact projectors consumed by scenery lights,
    * shadows and native effect anchors. Their placement must agree with the
    * shifted native mesh at the walking contact and unrecessed front. */
@@ -2108,22 +2459,30 @@ static unsigned VoxelRootFixture(unsigned scenario) {
   Recorder r={.width=960,.height=600,.bound_effect=-1};ArRenderDevice device;
   assert(ArRenderDevice_Init(&device,&kOps,&r,(ArRenderCapabilities){.flags=UINT64_MAX}));
   ArRenderTexture textures[kDioramaPlane_Count];
-  const uint8_t *pixels[kDioramaPlane_Count];const uint8_t present=255;
+  const uint8_t *pixels[kDioramaPlane_Count];
+  const uint8_t present = 255;
   for(int i=0;i<kDioramaPlane_Count;++i) {
     assert(Create(&r,&(ArRenderTextureDesc){.width=SR_PPU_SURFACE_MAX_WIDTH,
         .height=SR_PPU_SURFACE_MAX_HEIGHT,.format=kArRenderPixelFormat_Argb8888,
         .usage=kArRenderTextureUsage_Streaming},&textures[i]));pixels[i]=&present;
   }
-  ActionVoxelGeometry *voxel=ActionVoxel_Create();assert(voxel);
-  voxel->active_group=voxel->active_room=1;voxel->profile=kActionVoxelProfile_FillmoreForest;
-  voxel->settings=ActionVoxel_SettingsForRoom(1,1);voxel->width=1024;voxel->height=768;voxel->ready=true;
+  ActionVoxelGeometry *voxel = ActionVoxel_Create();
+  assert(voxel);
+  voxel->active_group = voxel->active_room = 1;
+  voxel->profile = kActionVoxelProfile_FillmoreForest;
+  voxel->settings = ActionVoxel_SettingsForRoom(1, 1);
+  voxel->width = 1024;
+  voxel->height = 768;
+  voxel->ready = true;
   voxel->front_recess=calloc((size_t)voxel->width/8,voxel->height/8);
   voxel->trunk_cells=calloc((size_t)voxel->width/8,voxel->height/8);
   assert(voxel->front_recess && voxel->trunk_cells);
   const bool non_grid=scenario>=4;
-  voxel->trunk_curves[0]=non_grid?(VoxelTrunkCurve){.top_y=66,.base_y=126}:(VoxelTrunkCurve){.top_y=64,.base_y=128};
+  voxel->trunk_curves[0] = non_grid ? (VoxelTrunkCurve){.top_y = 66, .base_y = 126}
+                                    : (VoxelTrunkCurve){.top_y = 64, .base_y = 128};
   for(int y=8;y<16;++y)for(int x=12;x<16;++x) {
-    voxel->front_recess[y*(voxel->width/8)+x]=2;voxel->trunk_cells[y*(voxel->width/8)+x]=1;
+      voxel->front_recess[y * (voxel->width / 8) + x] = 2;
+      voxel->trunk_cells[y * (voxel->width / 8) + x] = 1;
   }
   /* Only the lower trunk owns a curve. Separate rope, branch and stump
    * profiles use their existing native geometry and texture contracts. */
@@ -2137,9 +2496,17 @@ static unsigned VoxelRootFixture(unsigned scenario) {
     {.x=32,.y=136,.length=32,.side=0,.far_rank=2,.colliding=1,.textured_top=1},
   };
   voxel->edge_count=voxel->pass_counts[0]=sizeof(edges)/sizeof(*edges);
-  memcpy(voxel->edges,edges,sizeof(edges));for(unsigned i=0;i<voxel->edge_count;++i)voxel->pass_edges[0][i]=i;
-  voxel->patch_count=1;voxel->patches[0]=(VoxelPatch){.x=32,.y=136,.width=32,.height=56,.kind=kVoxelPatch_SideProfile};
-  DioramaCapture capture={.width=256,.height=224,.camera_y=scenario>=2 && !non_grid?91:7,.textures=textures,.pixels=pixels};
+  memcpy(voxel->edges, edges, sizeof(edges));
+  for (unsigned i = 0; i < voxel->edge_count; ++i)
+    voxel->pass_edges[0][i] = i;
+  voxel->patch_count = 1;
+  voxel->patches[0] =
+      (VoxelPatch){.x = 32, .y = 136, .width = 32, .height = 56, .kind = kVoxelPatch_SideProfile};
+  DioramaCapture capture = {.width = 256,
+                            .height = 224,
+                            .camera_y = scenario >= 2 && !non_grid ? 91 : 7,
+                            .textures = textures,
+                            .pixels = pixels};
   const DioramaView view={.viewport={0,0,960,600},.visible_width=256,.distance_scale=1,
       .camera={.tilt_x=.15f,.tilt_y=scenario&1?-.4f:.4f,.distance=3.25f}};
   const DioramaRenderOptions options={.visible_planes=(1u<<kDioramaPlane_Count)-1};
@@ -2147,48 +2514,70 @@ static unsigned VoxelRootFixture(unsigned scenario) {
   DioramaScene scene={.render=&options,.depth_sink=s_depth_fixture?&sink:NULL,
       .map_group=1,.map_number=1,.voxel_geometry=voxel};
   RootMesh before={0},after={0};r.root_texture=textures[kDioramaPlane_Bg1Far];
-  r.actor_texture=textures[kDioramaPlane_Obj2];r.capture=&capture;r.root_voxel=voxel;
-  DioramaProjection projection;r.projection=&projection;
+  r.actor_texture = textures[kDioramaPlane_Obj2];
+  r.capture = &capture;
+  r.root_voxel = voxel;
+  DioramaProjection projection;
+  r.projection = &projection;
   for(unsigned frame=0;frame<2;++frame) {
-    voxel->trunk_curve_count=frame;r.root_mesh=frame?&after:&before;r.actor_seen=false;
-    assert(PresentationOutcome_IsUsable(Diorama_Composite(&device,&capture,&view,&scene,&projection)));
+    voxel->trunk_curve_count = frame;
+    r.root_mesh = frame ? &after : &before;
+    r.actor_seen = false;
+    assert(PresentationOutcome_IsUsable(
+        Diorama_Composite(&device, &capture, &view, &scene, &projection)));
     assert(projection.valid && r.root_mesh->count && r.actor_seen);
   }
-  CheckRootFaces(&after,&projection,&capture,voxel);CheckRootControls(&before,&after);
+  CheckRootFaces(&after, &projection, &capture, voxel);
+  CheckRootControls(&before, &after);
   if(s_depth_fixture)assert(r.root_depth_vertices && r.depth_actor_vertices);
   if(scenario==0 || scenario==2) {
     const ArRenderPointF shifts[]={{2,-1},{-1.02f,.51f},{0,0}};
     ArRenderPointF offsets[kDioramaPlane_Count]={0};
-    capture.voxel_map_plane_mask=(1u<<SR_PPU_OVERLAY_BG1)|(1u<<kDioramaPlane_Bg1Hi)|(1u<<kDioramaPlane_Bg1Far);
-    capture.plane_capture_offsets=offsets;r.root_voxel=NULL;
+    capture.voxel_map_plane_mask =
+        (1u << SR_PPU_OVERLAY_BG1) | (1u << kDioramaPlane_Bg1Hi) | (1u << kDioramaPlane_Bg1Far);
+    capture.plane_capture_offsets = offsets;
+    r.root_voxel = NULL;
     for(unsigned step=0;step<sizeof(shifts)/sizeof(*shifts);++step) {
-      offsets[SR_PPU_OVERLAY_BG1]=offsets[kDioramaPlane_Bg1Hi]=offsets[kDioramaPlane_Bg1Far]=shifts[step];
+      offsets[SR_PPU_OVERLAY_BG1] = offsets[kDioramaPlane_Bg1Hi] = offsets[kDioramaPlane_Bg1Far] =
+          shifts[step];
       RootMesh moved={0};r.root_mesh=&moved;r.actor_seen=false;
-      assert(PresentationOutcome_IsUsable(Diorama_Composite(&device,&capture,&view,&scene,&projection)));
+      assert(PresentationOutcome_IsUsable(
+          Diorama_Composite(&device, &capture, &view, &scene, &projection)));
       assert(r.actor_seen);
       CheckMapPlacement(&after,&moved,&projection,&capture,voxel,shifts[step]);
     }
-    capture.voxel_map_plane_mask=0;capture.plane_capture_offsets=NULL;
+    capture.voxel_map_plane_mask = 0;
+    capture.plane_capture_offsets = NULL;
   }
   /* An unpublished/inactive room cannot turn ordinary Diorama into curved
    * Voxel geometry merely because immutable metadata is present. */
-  scene.map_group=2;r.root_mesh=NULL;r.root_voxel=NULL;
-  assert(PresentationOutcome_IsUsable(Diorama_Composite(&device,&capture,&view,&scene,&projection)));
-  const unsigned first=s_count;voxel->trunk_curve_count=0;
-  assert(PresentationOutcome_IsUsable(Diorama_Composite(&device,&capture,&view,&scene,&projection)));
-  const unsigned second=s_count,length=second-first;voxel->trunk_curve_count=1;
-  assert(PresentationOutcome_IsUsable(Diorama_Composite(&device,&capture,&view,&scene,&projection)));
+  scene.map_group = 2;
+  r.root_mesh = NULL;
+  r.root_voxel = NULL;
+  assert(PresentationOutcome_IsUsable(
+      Diorama_Composite(&device, &capture, &view, &scene, &projection)));
+  const unsigned first = s_count;
+  voxel->trunk_curve_count = 0;
+  assert(PresentationOutcome_IsUsable(
+      Diorama_Composite(&device, &capture, &view, &scene, &projection)));
+  const unsigned second = s_count, length = second - first;
+  voxel->trunk_curve_count = 1;
+  assert(PresentationOutcome_IsUsable(
+      Diorama_Composite(&device, &capture, &view, &scene, &projection)));
   assert(s_count-second==length && !memcmp(s_trace+first,s_trace+second,length*sizeof(*s_trace)));
-  ActionVoxel_Release(voxel);Diorama_ResetCompositorResources(&device);
+  ActionVoxel_Release(voxel);
+  Diorama_ResetCompositorResources(&device);
   for(int i=0;i<kDioramaPlane_Count;++i)Destroy(&r,textures[i]);
-  assert(!r.live);return s_count;
+  assert(!r.live);
+  return s_count;
 }
 static bool StumpHasPoint(const CapMesh *mesh,ArRenderPointF point) {
   for(unsigned i=0;i<mesh->count;++i)
     if(CapPointEqual(mesh->vertices[i].position,point))return true;
   return false;
 }
-static float StumpNativeFrontArea(const RootMesh *mesh,const DioramaCapture *capture,int cell_x,int cell_y) {
+static float StumpNativeFrontArea(const RootMesh *mesh, const DioramaCapture *capture, int cell_x,
+                                  int cell_y) {
   float area=0;
   for(unsigned face=0;face<mesh->count/4;++face)if(mesh->front[face]) {
     float left=INFINITY,right=-INFINITY,top=INFINITY,bottom=-INFINITY;
@@ -2196,7 +2585,10 @@ static float StumpNativeFrontArea(const RootMesh *mesh,const DioramaCapture *cap
       const ArRenderPointF uv=mesh->vertices[face*4+j].tex_coord;
       const float x=uv.x*SR_PPU_SURFACE_MAX_WIDTH;
       const float y=uv.y*SR_PPU_SURFACE_MAX_HEIGHT+capture->camera_y-capture->authentic_y0+1;
-      left=fminf(left,x);right=fmaxf(right,x);top=fminf(top,y);bottom=fmaxf(bottom,y);
+      left = fminf(left, x);
+      right = fmaxf(right, x);
+      top = fminf(top, y);
+      bottom = fmaxf(bottom, y);
     }
     const float width=fminf(right,(cell_x+1)*16)-fmaxf(left,cell_x*16);
     const float height=fminf(bottom,(cell_y+1)*16)-fmaxf(top,cell_y*16);
@@ -2209,15 +2601,21 @@ static unsigned VoxelStumpContourFixture(unsigned scenario) {
   Recorder r={.width=960,.height=600,.bound_effect=-1};ArRenderDevice device;
   assert(ArRenderDevice_Init(&device,&kOps,&r,(ArRenderCapabilities){.flags=UINT64_MAX}));
   ArRenderTexture textures[kDioramaPlane_Count];
-  const uint8_t *pixels[kDioramaPlane_Count];const uint8_t present=255;
+  const uint8_t *pixels[kDioramaPlane_Count];
+  const uint8_t present = 255;
   for(int i=0;i<kDioramaPlane_Count;++i) {
     assert(Create(&r,&(ArRenderTextureDesc){.width=SR_PPU_SURFACE_MAX_WIDTH,
         .height=SR_PPU_SURFACE_MAX_HEIGHT,.format=kArRenderPixelFormat_Argb8888,
         .usage=kArRenderTextureUsage_Streaming},&textures[i]));pixels[i]=&present;
   }
-  ActionVoxelGeometry *voxel=ActionVoxel_Create();assert(voxel);
-  voxel->active_group=voxel->active_room=1;voxel->profile=kActionVoxelProfile_FillmoreForest;
-  voxel->settings=ActionVoxel_SettingsForRoom(1,1);voxel->width=1024;voxel->height=768;voxel->ready=true;
+  ActionVoxelGeometry *voxel = ActionVoxel_Create();
+  assert(voxel);
+  voxel->active_group = voxel->active_room = 1;
+  voxel->profile = kActionVoxelProfile_FillmoreForest;
+  voxel->settings = ActionVoxel_SettingsForRoom(1, 1);
+  voxel->width = 1024;
+  voxel->height = 768;
+  voxel->ready = true;
   /* A narrow native cut top widens at a bark ledge. Both oblique views must
    * retain the step instead of bridging it with a whole-profile side panel. */
   const VoxelEdge edges[]={
@@ -2232,22 +2630,33 @@ static unsigned VoxelStumpContourFixture(unsigned scenario) {
     {.x=80,.y=151,.length=32,.side=2,.far_rank=2,.colliding=1},
   };
   voxel->edge_count=voxel->pass_counts[0]=sizeof(edges)/sizeof(*edges);
-  memcpy(voxel->edges,edges,sizeof(edges));for(unsigned i=0;i<voxel->edge_count;++i)voxel->pass_edges[0][i]=i;
+  memcpy(voxel->edges, edges, sizeof(edges));
+  for (unsigned i = 0; i < voxel->edge_count; ++i)
+    voxel->pass_edges[0][i] = i;
   voxel->patches[0]=(VoxelPatch){.x=80,.y=96,.width=32,.height=56,.kind=kVoxelPatch_SideProfile};
   const DioramaCapture capture={.width=256,.height=224,.textures=textures,.pixels=pixels};
   const DioramaView view={.viewport={0,0,960,600},.visible_width=256,.distance_scale=1,
       .camera={.tilt_x=.15f,.tilt_y=scenario&1?-.4f:.4f,.distance=3.25f}};
-  const DioramaRenderOptions options={.edge_aa=s_depth_fixture,.visible_planes=(1u<<kDioramaPlane_Count)-1};
+  const DioramaRenderOptions options = {.edge_aa = s_depth_fixture,
+                                        .visible_planes = (1u << kDioramaPlane_Count) - 1};
   const DioramaDepthSink sink={.submit=DepthGeometry,.userdata=&r};
   const DioramaScene scene={.render=&options,.depth_sink=s_depth_fixture?&sink:NULL,
       .map_group=1,.map_number=1,.voxel_geometry=voxel};
   CapMesh mesh={0},contour={0};r.cap_mesh=&mesh;r.cap_texture=textures[kDioramaPlane_Bg1Far];
   r.actor_texture=textures[kDioramaPlane_Obj2];
-  RootMesh fronts={0};r.root_mesh=&fronts;r.root_texture=textures[kDioramaPlane_Bg1Far];r.capture=&capture;
-  DioramaProjection projection;r.projection=&projection;
+  RootMesh fronts = {0};
+  r.root_mesh = &fronts;
+  r.root_texture = textures[kDioramaPlane_Bg1Far];
+  r.capture = &capture;
+  DioramaProjection projection;
+  r.projection = &projection;
   for(unsigned frame=0;frame<2;++frame) {
-    voxel->patch_count=frame;mesh.count=0;fronts.count=0;r.actor_seen=false;
-    assert(PresentationOutcome_IsUsable(Diorama_Composite(&device,&capture,&view,&scene,&projection)));
+    voxel->patch_count = frame;
+    mesh.count = 0;
+    fronts.count = 0;
+    r.actor_seen = false;
+    assert(PresentationOutcome_IsUsable(
+        Diorama_Composite(&device, &capture, &view, &scene, &projection)));
     assert(projection.valid && mesh.count && r.actor_seen);
     if(!frame) {contour=mesh;continue;}
     /* Semantic profile ownership still excludes folds and trunk curves; it
@@ -2272,7 +2681,8 @@ static unsigned VoxelStumpContourFixture(unsigned scenario) {
     visible_side|=complete;
   }
   for(unsigned i=0;i<mesh.count/4;++i) {
-    before_actor|=!mesh.after_actor[i];after_actor|=mesh.after_actor[i];
+    before_actor |= !mesh.after_actor[i];
+    after_actor |= mesh.after_actor[i];
   }
   assert(visible_side && before_actor && !after_actor);
   if(s_depth_fixture)assert(r.depth_draws && r.depth_actor_vertices);
@@ -2289,8 +2699,10 @@ static unsigned VoxelStumpContourFixture(unsigned scenario) {
   voxel->authored_at[6*(voxel->width/16)+5]=1;
   for(unsigned frame=0;frame<2;++frame) {
     voxel->authored_count=voxel->hidden_native_front_count=frame?0:1;
-    mesh.count=fronts.count=0;r.actor_seen=false;
-    assert(PresentationOutcome_IsUsable(Diorama_Composite(&device,&capture,&view,&scene,&projection)));
+    mesh.count = fronts.count = 0;
+    r.actor_seen = false;
+    assert(PresentationOutcome_IsUsable(
+        Diorama_Composite(&device, &capture, &view, &scene, &projection)));
     assert(mesh.count==contour.count && r.actor_seen);
     for(unsigned i=0;i<mesh.count;++i) {
       assert(CapPointEqual(mesh.vertices[i].position,contour.vertices[i].position));
@@ -2301,9 +2713,11 @@ static unsigned VoxelStumpContourFixture(unsigned scenario) {
     assert(fabsf(StumpNativeFrontArea(&fronts,&capture,5,6)-(frame?256:0))<.01f);
     assert(fabsf(StumpNativeFrontArea(&fronts,&capture,6,6)-256)<.01f);
   }
-  ActionVoxel_Release(voxel);Diorama_ResetCompositorResources(&device);
+  ActionVoxel_Release(voxel);
+  Diorama_ResetCompositorResources(&device);
   for(int i=0;i<kDioramaPlane_Count;++i)Destroy(&r,textures[i]);
-  assert(!r.live);return s_count;
+  assert(!r.live);
+  return s_count;
 }
 /* A fixture edits geometry in place, while a production rebuild gets a new
  * revision from ActionVoxel_Create. Keep fixture revisions unique so the
@@ -2325,10 +2739,12 @@ typedef struct SubscreenNested {
   unsigned calls;
 } SubscreenNested;
 static void SubscreenNestedEffect(void *context,int plane,const DioramaProjection *projection) {
-  SubscreenNested *nested=context;(void)projection;
+  SubscreenNested *nested = context;
+  (void)projection;
   if(plane!=SR_PPU_OVERLAY_BG1)return;
   ArRenderTargetState state;
-  assert(ArRenderDevice_BeginTarget(nested->device,nested->target,&state)==kArRenderTargetBegin_Ready);
+  assert(ArRenderDevice_BeginTarget(nested->device, nested->target, &state) ==
+         kArRenderTargetBegin_Ready);
   assert(state.target.value && state.target.value!=nested->target.value);
   assert(ArRenderDevice_Clear(nested->device,(ArRenderColorF){0,0,0,0}));
   assert(ArRenderDevice_EndTarget(nested->device,&state));
@@ -2343,13 +2759,16 @@ static unsigned VoxelSubscreenFixture(unsigned scenario) {
   assert(ArRenderDevice_Init(&device,&kOps,&r,(ArRenderCapabilities){.flags=UINT64_MAX}));
   ArRenderTexture textures[kDioramaPlane_Count]={0};
   const uint8_t *pixels[kDioramaPlane_Count]={0};const uint8_t present=255;
-  const unsigned planes[]={SR_PPU_OVERLAY_BG2,SR_PPU_OVERLAY_BG1,kDioramaPlane_Bg1Far,kDioramaPlane_Obj2,
-      SR_PPU_OVERLAY_OBJ,kDioramaPlane_Obj1,kDioramaPlane_Bg2Hi,kDioramaPlane_Bg1Hi,
-      kDioramaPlane_Obj3,SR_PPU_OVERLAY_BG3};
+  const unsigned planes[] = {SR_PPU_OVERLAY_BG2,  SR_PPU_OVERLAY_BG1,  kDioramaPlane_Bg1Far,
+                             kDioramaPlane_Obj2,  SR_PPU_OVERLAY_OBJ,  kDioramaPlane_Obj1,
+                             kDioramaPlane_Bg2Hi, kDioramaPlane_Bg1Hi, kDioramaPlane_Obj3,
+                             SR_PPU_OVERLAY_BG3};
   const unsigned plane_count=complete_sources?10:4;
-  const uint32_t additive=(1u<<SR_PPU_OVERLAY_BG1)|(1u<<kDioramaPlane_Bg1Far)|(1u<<kDioramaPlane_Obj2)|
-      (complete_sources?((1u<<SR_PPU_OVERLAY_OBJ)|(1u<<kDioramaPlane_Obj1)|
-          (1u<<kDioramaPlane_Bg1Hi)|(1u<<kDioramaPlane_Obj3)):0);
+  const uint32_t additive =
+      (1u << SR_PPU_OVERLAY_BG1) | (1u << kDioramaPlane_Bg1Far) | (1u << kDioramaPlane_Obj2) |
+      (complete_sources ? ((1u << SR_PPU_OVERLAY_OBJ) | (1u << kDioramaPlane_Obj1) |
+                           (1u << kDioramaPlane_Bg1Hi) | (1u << kDioramaPlane_Obj3))
+                        : 0);
   for(unsigned i=0;i<plane_count;++i) {
     assert(Create(&r,&(ArRenderTextureDesc){.width=SR_PPU_SURFACE_MAX_WIDTH,
         .height=SR_PPU_SURFACE_MAX_HEIGHT,.format=kArRenderPixelFormat_Argb8888,
@@ -2360,9 +2779,15 @@ static unsigned VoxelSubscreenFixture(unsigned scenario) {
   SubscreenNested nested={.device=&device};
   if(scenario==1)assert(Create(&r,&(ArRenderTextureDesc){.width=32,.height=32,
       .format=kArRenderPixelFormat_Argb8888,.usage=kArRenderTextureUsage_Target},&nested.target));
-  ActionVoxelGeometry *voxel=ActionVoxel_Create();assert(voxel);
-  voxel->active_group=5;voxel->active_room=1;voxel->profile=kActionVoxelProfile_MarahnaJungle;
-  voxel->settings=ActionVoxel_SettingsForRoom(5,1);voxel->width=1024;voxel->height=512;voxel->ready=true;
+  ActionVoxelGeometry *voxel = ActionVoxel_Create();
+  assert(voxel);
+  voxel->active_group = 5;
+  voxel->active_room = 1;
+  voxel->profile = kActionVoxelProfile_MarahnaJungle;
+  voxel->settings = ActionVoxel_SettingsForRoom(5, 1);
+  voxel->width = 1024;
+  voxel->height = 512;
+  voxel->ready = true;
   const DioramaCapture capture={.width=256,.height=224,.textures=textures,.pixels=pixels};
   const DioramaView view={.viewport={8,10,944,580},.visible_width=256,.distance_scale=1,
       .camera={.tilt_x=.18f,.tilt_y=scenario&1?.4f:-.4f}};
@@ -2389,13 +2814,15 @@ static unsigned VoxelSubscreenFixture(unsigned scenario) {
       assert(Diorama_PlaneCaptureBounds(&projection,&projection.bg1_plane,&x0,&y0,&x1,&y1));
       assert(fabsf(x0)<.001f && fabsf(y0)<.001f &&
           fabsf(x1-capture.width)<.001f && fabsf(y1-capture.height)<.001f);
-      assert(!projection.bg2_plane.source_bounds_valid && !projection.object_planes[2].source_bounds_valid);
+      assert(!projection.bg2_plane.source_bounds_valid &&
+             !projection.object_planes[2].source_bounds_valid);
     }
     if(failure)assert(r.subscreen_adds==adds);
     else if(r.check_subscreen) {
       const unsigned minimum_sources=complete_sources?7:3;
       if(r.subscreen_adds!=adds+1 || r.subscreen_draws<draws+minimum_sources)
-        fprintf(stderr,"subscreen case=%u adds=%u sources=%u\n",scenario,r.subscreen_adds-adds,r.subscreen_draws-draws);
+        fprintf(stderr, "subscreen case=%u adds=%u sources=%u\n", scenario, r.subscreen_adds - adds,
+                r.subscreen_draws - draws);
       assert(r.subscreen_adds==adds+1 && r.subscreen_draws>=draws+minimum_sources);
     }
     if(frame)assert(r.creates==creates);
@@ -2403,16 +2830,22 @@ static unsigned VoxelSubscreenFixture(unsigned scenario) {
   }
   if(scenario==1)assert(nested.calls==2);
   if(scenario==4)assert(r.draws==r.draws_at_failed_restore);
-  r.fail_restore=false;r.state.target=ArRenderTexture_Invalid();
-  ActionVoxel_Release(voxel);Diorama_ResetCompositorResources(&device);
+  r.fail_restore = false;
+  r.state.target = ArRenderTexture_Invalid();
+  ActionVoxel_Release(voxel);
+  Diorama_ResetCompositorResources(&device);
   if(nested.target.value)Destroy(&r,nested.target);
   for(unsigned i=0;i<plane_count;++i)Destroy(&r,textures[planes[i]]);
-  assert(!r.live);return s_count;
+  assert(!r.live);
+  return s_count;
 }
 static unsigned TrunkDepthFixture(unsigned scenario) {
   s_count=0;
-  static ActionTrunkAssets trunk;memset(&trunk,0,sizeof(trunk));
-  trunk.room=6;trunk.height=512;trunk.revision=100+scenario;
+  static ActionTrunkAssets trunk;
+  memset(&trunk, 0, sizeof(trunk));
+  trunk.room = 6;
+  trunk.height = 512;
+  trunk.revision = 100 + scenario;
   for(unsigned y=80;y<160;++y)trunk.masks[0][y*48+10]=255;
   for(unsigned y=140;y<144;++y)for(unsigned x=14;x<22;++x)trunk.masks[1][y*48+x]=255;
   for(unsigned i=0;i<32*32;++i)trunk.bark[i]=0xff304050;
@@ -2421,12 +2854,20 @@ static unsigned TrunkDepthFixture(unsigned scenario) {
   assert(ArRenderDevice_Init(&device,&kOps,&r,(ArRenderCapabilities){.flags=UINT64_MAX,
       .maximum_texture_width=8192,.maximum_texture_height=8192,
       .maximum_render_target_width=8192,.maximum_render_target_height=8192}));
-  ArRenderTexture textures[kDioramaPlane_Count];const uint8_t *pixels[kDioramaPlane_Count];const uint8_t present=255;
+  ArRenderTexture textures[kDioramaPlane_Count];
+  const uint8_t *pixels[kDioramaPlane_Count];
+  const uint8_t present = 255;
   for(int i=0;i<kDioramaPlane_Count;++i) {
-    assert(Create(&r,&(ArRenderTextureDesc){.width=640,.height=352,.format=kArRenderPixelFormat_Argb8888,
-        .usage=kArRenderTextureUsage_Streaming},&textures[i]));pixels[i]=&present;
+    assert(Create(&r,
+                  &(ArRenderTextureDesc){.width = 640,
+                                         .height = 352,
+                                         .format = kArRenderPixelFormat_Argb8888,
+                                         .usage = kArRenderTextureUsage_Streaming},
+                  &textures[i]));
+    pixels[i] = &present;
   }
-  const DioramaCapture capture={.width=256,.height=224,.bg1_camera_x=384,.textures=textures,.pixels=pixels};
+  const DioramaCapture capture = {
+      .width = 256, .height = 224, .bg1_camera_x = 384, .textures = textures, .pixels = pixels};
   const DioramaView view={.viewport={8,10,944,580},.visible_width=256,.distance_scale=1,
       .camera={.tilt_x=.18f,.tilt_y=scenario&1?.4f:-.4f}};
   const DioramaRenderOptions options={.visible_planes=(1u<<kDioramaPlane_Count)-1,
@@ -2434,24 +2875,33 @@ static unsigned TrunkDepthFixture(unsigned scenario) {
   const DioramaDepthSink sink={.submit=DepthGeometry,.userdata=&r};
   const DioramaScene scene={.render=&options,.map_group=6,.map_number=6,
       .trunk=&trunk,.trunk_settings=DioramaTrunk_Default(),.depth_sink=scenario<2?&sink:NULL};
-  DioramaProjection projection;r.projection=&projection;r.capture=&capture;
+  DioramaProjection projection;
+  r.projection = &projection;
+  r.capture = &capture;
   for(unsigned frame=0;frame<2;++frame) {
     const unsigned creates=r.creates;
-    assert(PresentationOutcome_IsUsable(Diorama_Composite(&device,&capture,&view,&scene,&projection)));
+    assert(PresentationOutcome_IsUsable(
+        Diorama_Composite(&device, &capture, &view, &scene, &projection)));
     if(frame)assert(r.creates==creates);
   }
   if(scenario<2)assert(r.depth_draws && r.depth_actor_vertices && r.depth_trunk_vertices);
   else assert(!r.depth_draws);
   Diorama_ResetCompositorResources(&device);
   for(int i=0;i<kDioramaPlane_Count;++i)Destroy(&r,textures[i]);
-  assert(!r.live);return s_count;
+  assert(!r.live);
+  return s_count;
 }
 static unsigned TrunkSideFixture(unsigned variant) {
-  const bool voxel=variant>=8;const unsigned scenario=variant%8;
+  const bool voxel = variant >= 8;
+  const unsigned scenario = variant % 8;
   s_count=0;
   const bool right=!!(scenario&1),positive_yaw=!!(scenario&2),shared_depth=scenario<4;
-  static ActionTrunkAssets trunk;memset(&trunk,0,sizeof(trunk));
-  trunk.room=6;trunk.height=512;trunk.revision=1000+scenario*2;trunk.side_width=1024;
+  static ActionTrunkAssets trunk;
+  memset(&trunk, 0, sizeof(trunk));
+  trunk.room = 6;
+  trunk.height = 512;
+  trunk.revision = 1000 + scenario * 2;
+  trunk.side_width = 1024;
   const int start=right?706:270,end=right?754:318;
   for(unsigned high=0;high<2;++high)for(unsigned y=110+high*40;y<118+high*40;++y)
     for(int x=start;x<end;++x) {
@@ -2477,15 +2927,28 @@ static unsigned TrunkSideFixture(unsigned variant) {
   for(unsigned y=0;y<16;++y)for(unsigned x=0;x<16;++x)
     trunk.side_snow[y*16+x]=0xffa00000u|(y<<8)|x;
   TrunkSideProbe probe={.snow_start=start};
-  Recorder r={.width=960,.height=600,.bound_effect=-1,.shaders=true,.trunk=&trunk,.trunk_side=&probe,.trunk_voxel=voxel};
+  Recorder r = {.width = 960,
+                .height = 600,
+                .bound_effect = -1,
+                .shaders = true,
+                .trunk = &trunk,
+                .trunk_side = &probe,
+                .trunk_voxel = voxel};
   ArRenderDevice device;
   assert(ArRenderDevice_Init(&device,&kOps,&r,(ArRenderCapabilities){.flags=UINT64_MAX,
       .maximum_texture_width=8192,.maximum_texture_height=8192,
       .maximum_render_target_width=8192,.maximum_render_target_height=8192}));
-  ArRenderTexture textures[kDioramaPlane_Count];const uint8_t *pixels[kDioramaPlane_Count];const uint8_t present=255;
+  ArRenderTexture textures[kDioramaPlane_Count];
+  const uint8_t *pixels[kDioramaPlane_Count];
+  const uint8_t present = 255;
   for(int i=0;i<kDioramaPlane_Count;++i) {
-    assert(Create(&r,&(ArRenderTextureDesc){.width=640,.height=352,.format=kArRenderPixelFormat_Argb8888,
-        .usage=kArRenderTextureUsage_Streaming},&textures[i]));pixels[i]=&present;
+    assert(Create(&r,
+                  &(ArRenderTextureDesc){.width = 640,
+                                         .height = 352,
+                                         .format = kArRenderPixelFormat_Argb8888,
+                                         .usage = kArRenderTextureUsage_Streaming},
+                  &textures[i]));
+    pixels[i] = &present;
   }
   r.actor_texture=textures[kDioramaPlane_Obj2];
   DioramaCapture capture={.width=256,.height=224,.bg1_camera_x=right?608:160,
@@ -2494,9 +2957,16 @@ static unsigned TrunkSideFixture(unsigned variant) {
       .camera={.tilt_x=.18f,.tilt_y=positive_yaw?.4f:-.4f}};
   const DioramaRenderOptions options={.visible_planes=(1u<<kDioramaPlane_Count)-1};
   const DioramaDepthSink sink={.submit=DepthGeometry,.userdata=&r};
-  const DioramaScene scene={.render=&options,.map_group=6,.map_number=6,
-      .trunk=&trunk,.trunk_settings=DioramaTrunk_Default(),.voxel_mode=voxel,.depth_sink=shared_depth?&sink:NULL};
-  DioramaProjection projection;r.projection=&projection;r.capture=&capture;
+  const DioramaScene scene = {.render = &options,
+                              .map_group = 6,
+                              .map_number = 6,
+                              .trunk = &trunk,
+                              .trunk_settings = DioramaTrunk_Default(),
+                              .voxel_mode = voxel,
+                              .depth_sink = shared_depth ? &sink : NULL};
+  DioramaProjection projection;
+  r.projection = &projection;
+  r.capture = &capture;
   for(unsigned frame=0;frame<5;++frame) {
     if(frame==2) {capture.bg1_camera_x+=7;capture.camera_y+=11;view.camera.tilt_y*=.8f;}
     if(frame==3)view.camera.tilt_x=-.18f;
@@ -2504,21 +2974,27 @@ static unsigned TrunkSideFixture(unsigned variant) {
     const unsigned creates=r.creates,uploads=r.uploads,atlas_uploads=probe.atlas_uploads;
     probe.caps[0]=probe.caps[1]=probe.snow_caps=probe.bark_caps=0;
     probe.taper_vertices=probe.full_vertices=probe.far_vertices=probe.high_vertices=0;
-    probe.one_pixel_risers=probe.two_pixel_risers=probe.white_walls=probe.blue_walls=probe.undersides=0;
+    probe.one_pixel_risers = probe.two_pixel_risers = probe.white_walls = probe.blue_walls =
+        probe.undersides = 0;
     r.actor_seen=false;
-    assert(PresentationOutcome_IsUsable(Diorama_Composite(&device,&capture,&view,&scene,&projection)));
+    assert(PresentationOutcome_IsUsable(
+        Diorama_Composite(&device, &capture, &view, &scene, &projection)));
     assert(projection.valid && r.actor_seen && probe.caps[0] && probe.caps[1]);
     assert(probe.snow_caps && probe.bark_caps && probe.taper_vertices && probe.full_vertices);
-    assert(probe.one_pixel_risers && probe.two_pixel_risers>=2 && probe.white_walls && probe.blue_walls);
+    assert(probe.one_pixel_risers && probe.two_pixel_risers >= 2 && probe.white_walls &&
+           probe.blue_walls);
     if(frame>=3)assert(probe.undersides);
     if(shared_depth)assert(probe.far_vertices && probe.high_vertices && r.depth_actor_vertices);
     else assert(!r.depth_draws);
     if(frame>0 && frame<4)assert(r.creates==creates && r.uploads==uploads);
-    if(frame==4)assert(r.creates==creates+2 && r.uploads==uploads+2 && probe.atlas_uploads==atlas_uploads+1);
+    if (frame == 4)
+      assert(r.creates == creates + 2 && r.uploads == uploads + 2 &&
+             probe.atlas_uploads == atlas_uploads + 1);
   }
   Diorama_ResetCompositorResources(&device);
   for(int i=0;i<kDioramaPlane_Count;++i)Destroy(&r,textures[i]);
-  assert(!r.live);return s_count;
+  assert(!r.live);
+  return s_count;
 }
 /* This is an actual published forest deck contour, not a synthetic arbitrary
  * trapezoid. Rotate the fixed native capture while following one physical
@@ -2529,18 +3005,25 @@ static unsigned PerspectiveVoxelDeck(unsigned scenario) {
   ArRenderDevice device;
   assert(ArRenderDevice_Init(&device,&kOps,&r,(ArRenderCapabilities){.flags=UINT64_MAX}));
   ArRenderTexture textures[kDioramaPlane_Count];
-  const uint8_t *pixels[kDioramaPlane_Count];const uint8_t present=255;
+  const uint8_t *pixels[kDioramaPlane_Count];
+  const uint8_t present = 255;
   for(int i=0;i<kDioramaPlane_Count;++i) {
     assert(Create(&r,&(ArRenderTextureDesc){.width=SR_PPU_SURFACE_MAX_WIDTH,
         .height=SR_PPU_SURFACE_MAX_HEIGHT,.format=kArRenderPixelFormat_Argb8888,
         .usage=kArRenderTextureUsage_Streaming},&textures[i]));pixels[i]=&present;
   }
-  ActionVoxelGeometry *voxel=ActionVoxel_Create();assert(voxel);
-  voxel->active_group=voxel->active_room=1;voxel->profile=kActionVoxelProfile_FillmoreForest;
-  voxel->settings=ActionVoxel_SettingsForRoom(1,1);voxel->width=4096;voxel->height=768;voxel->ready=true;
+  ActionVoxelGeometry *voxel = ActionVoxel_Create();
+  assert(voxel);
+  voxel->active_group = voxel->active_room = 1;
+  voxel->profile = kActionVoxelProfile_FillmoreForest;
+  voxel->settings = ActionVoxel_SettingsForRoom(1, 1);
+  voxel->width = 4096;
+  voxel->height = 768;
+  voxel->ready = true;
   voxel->edges[0]=(VoxelEdge){.x=912,.y=640,.length=128,.side=0,.far_rank=2,
       .colliding=1,.textured_top=1,.rear_fold_top=7};
-  voxel->edge_count=voxel->pass_counts[0]=1;voxel->pass_edges[0][0]=0;
+  voxel->edge_count = voxel->pass_counts[0] = 1;
+  voxel->pass_edges[0][0] = 0;
   const DioramaCapture capture={.width=624,.height=352,.authentic_y0=64,
       .bg1_camera_x=897,.camera_y=488,.textures=textures,.pixels=pixels};
   const DioramaView view={.viewport={0,0,1280,800},.visible_width=496,.distance_scale=1,
@@ -2549,8 +3032,11 @@ static unsigned PerspectiveVoxelDeck(unsigned scenario) {
   const DioramaDepthSink sink={.submit=DepthGeometry,.userdata=&r};
   const DioramaScene scene={.render=&options,.depth_sink=&sink,
       .map_group=1,.map_number=1,.voxel_geometry=voxel};
-  DioramaProjection projection;r.projection=&projection;r.actor_texture=textures[kDioramaPlane_Obj2];
-  assert(PresentationOutcome_IsUsable(Diorama_Composite(&device,&capture,&view,&scene,&projection)));
+  DioramaProjection projection;
+  r.projection = &projection;
+  r.actor_texture = textures[kDioramaPlane_Obj2];
+  assert(PresentationOutcome_IsUsable(
+      Diorama_Composite(&device, &capture, &view, &scene, &projection)));
   assert(projection.valid && r.perspective_count==8 && r.depth_actor_vertices);
   assert(!r.perspective_after_actor[0] && !r.perspective_after_actor[1]);
   /* The first quad is behind native actor contact. Derive its clip coordinates
@@ -2578,10 +3064,13 @@ static unsigned PerspectiveVoxelDeck(unsigned scenario) {
   /* Rotating the camera reverses the legacy drift; the corrected midpoint
    * stays at source pixel263, with unchanged native split ordering. */
   assert(fabs(fixed_u-263)<.00002 && (scenario?affine<fixed_u:affine>fixed_u));
-  Record((float)corrected);Record((float)(affine-fixed_u));
-  ActionVoxel_Release(voxel);Diorama_ResetCompositorResources(&device);
+  Record((float)corrected);
+  Record((float)(affine - fixed_u));
+  ActionVoxel_Release(voxel);
+  Diorama_ResetCompositorResources(&device);
   for(int i=0;i<kDioramaPlane_Count;++i)Destroy(&r,textures[i]);
-  assert(!r.live);return s_count;
+  assert(!r.live);
+  return s_count;
 }
 /* Native semantic tests establish which Aitos cloud pixels enter each
  * texture. This fixture checks the real compositor contract they depend on:
@@ -2592,17 +3081,23 @@ static unsigned VoxelCloudPriorityFixture(unsigned scenario) {
   ArRenderDevice device;
   assert(ArRenderDevice_Init(&device,&kOps,&r,(ArRenderCapabilities){.flags=UINT64_MAX}));
   ArRenderTexture textures[kDioramaPlane_Count];
-  const uint8_t *pixels[kDioramaPlane_Count];const uint8_t present=255;
+  const uint8_t *pixels[kDioramaPlane_Count];
+  const uint8_t present = 255;
   for(int i=0;i<kDioramaPlane_Count;++i) {
     assert(Create(&r,&(ArRenderTextureDesc){.width=SR_PPU_SURFACE_MAX_WIDTH,
         .height=SR_PPU_SURFACE_MAX_HEIGHT,.format=kArRenderPixelFormat_Argb8888,
         .usage=kArRenderTextureUsage_Streaming},&textures[i]));
     pixels[i]=&present;
   }
-  ActionVoxelGeometry *voxel=ActionVoxel_Create();assert(voxel);
-  voxel->active_group=4;voxel->active_room=1;voxel->profile=kActionVoxelProfile_AitosMountains;
+  ActionVoxelGeometry *voxel = ActionVoxel_Create();
+  assert(voxel);
+  voxel->active_group = 4;
+  voxel->active_room = 1;
+  voxel->profile = kActionVoxelProfile_AitosMountains;
   voxel->settings=ActionVoxel_SettingsForRoom(4,1);
-  voxel->width=1024;voxel->height=768;voxel->ready=true;
+  voxel->width = 1024;
+  voxel->height = 768;
+  voxel->ready = true;
   /* Face-only cloud artwork introduces no solid edges or contact caps. */
   const DioramaCapture capture={.width=256,.height=224,.textures=textures,.pixels=pixels,
       .bg1_camera_x=48,.camera_y=32};
@@ -2617,9 +3112,12 @@ static unsigned VoxelCloudPriorityFixture(unsigned scenario) {
       .map_group=4,.map_number=1,.voxel_geometry=voxel};
   r.cloud_textures[0]=textures[kDioramaPlane_Bg1Far];
   r.cloud_textures[1]=textures[kDioramaPlane_Bg1Hi];
-  r.actor_texture=textures[kDioramaPlane_Obj2];r.capture=&capture;
-  DioramaProjection projection;r.projection=&projection;
-  assert(PresentationOutcome_IsUsable(Diorama_Composite(&device,&capture,&view,&scene,&projection)));
+  r.actor_texture = textures[kDioramaPlane_Obj2];
+  r.capture = &capture;
+  DioramaProjection projection;
+  r.projection = &projection;
+  assert(PresentationOutcome_IsUsable(
+      Diorama_Composite(&device, &capture, &view, &scene, &projection)));
   assert(projection.valid && projection.voxel_scenery && r.actor_seen);
   assert(r.cloud_vertices[0] && r.cloud_vertices[1]);
   assert(projection.bg1_far_plane.valid && projection.bg1_high_plane.valid);
@@ -2627,17 +3125,21 @@ static unsigned VoxelCloudPriorityFixture(unsigned scenario) {
   assert(fabsf(projection.bg1_high_plane.z_world)<.000001f);
   assert(projection.object_planes[2].valid);
   assert(fabsf(projection.object_planes[2].z_world-(.01f-ActionVoxel_PlayRecess(voxel)))<.000001f);
-  if(s_depth_fixture)assert(r.cloud_depth_vertices[0] && r.cloud_depth_vertices[1] && r.depth_actor_vertices);
-  ActionVoxel_Release(voxel);Diorama_ResetCompositorResources(&device);
+  if (s_depth_fixture)
+    assert(r.cloud_depth_vertices[0] && r.cloud_depth_vertices[1] && r.depth_actor_vertices);
+  ActionVoxel_Release(voxel);
+  Diorama_ResetCompositorResources(&device);
   for(int i=0;i<kDioramaPlane_Count;++i)Destroy(&r,textures[i]);
-  assert(!r.live);return s_count;
+  assert(!r.live);
+  return s_count;
 }
 
 /* Resident sky draws and later attached effects each own one ordered scope.
  * The two scopes must not span intervening target or ordinary renderer work. */
 enum { kSkyBatchBands = 10 };
 static bool SkyBandBatch(ArRenderDevice *device,bool begin) {
-  Recorder *r=device->context;SkyBatchProbe *p=&r->sky_batch;
+  Recorder *r = device->context;
+  SkyBatchProbe *p = &r->sky_batch;
   if(begin) {
     assert(!r->batch_open);
     ++p->attempts;
@@ -2649,41 +3151,48 @@ static bool SkyBandBatch(ArRenderDevice *device,bool begin) {
 }
 static bool SkyBandDraw(ArRenderDevice *device,ArRenderTexture texture,
     const DioramaSkyboxSourceDraw *draw) {
-  Recorder *r=device->context;SkyBatchProbe *p=&r->sky_batch;
+  Recorder *r = device->context;
+  SkyBatchProbe *p = &r->sky_batch;
   assert(texture.value && r->batch_open==p->grouped);
   assert(!r->state.target.value && !p->effect_calls);
   assert(draw->mapping.meta[0]==kSkyBatchBands && draw->band==p->sky_calls);
   /* Keep the raw empty span in both ordered callback sequences. */
   if(draw->band==4)assert(draw->mapping.bands[4][0]==draw->mapping.bands[4][1]);
-  Record(24);Record(draw->band);
+  Record(24);
+  Record(draw->band);
   ++p->sky_calls;
   if(p->fail_draw==1 && draw->band==3)p->failed=true;
   return !p->failed;
 }
 static void SkyBandEffect(void *context,int plane,const DioramaProjection *projection) {
-  Recorder *r=context;SkyBatchProbe *p=&r->sky_batch;
+  Recorder *r = context;
+  SkyBatchProbe *p = &r->sky_batch;
   assert(r->batch_open==p->grouped && !r->state.target.value && !r->state.viewport_set);
   assert(projection->valid);
   if(plane!=SR_PPU_OVERLAY_BG2) {
     assert(plane==kDioramaPlane_Obj2);
     assert(!p->grouped || p->attempts==3); /* Separate native actor slot scope. */
     assert(p->effect_calls==kSkyBatchBands && projection->bg2_skybox.active_band==-1);
-    ++p->actor_calls;return;
+    ++p->actor_calls;
+    return;
   }
   assert(projection->bg2_skybox.count==kSkyBatchBands && p->sky_calls==kSkyBatchBands);
   assert(projection->bg2_skybox.active_band==(int)p->effect_calls);
   assert(!r->actor_seen); /* Native foreground/actor work follows EndBatch. */
-  Record(25);Record(projection->bg2_skybox.active_band);
+  Record(25);
+  Record(projection->bg2_skybox.active_band);
   ++p->effect_calls;
   if(p->fail_draw==2 && projection->bg2_skybox.active_band==3)p->failed=true;
 }
 static unsigned SkyBatchFixture(unsigned scenario) {
-  s_count=0;DioramaLayerOrder_ClearTable(&s_layers);
+  s_count = 0;
+  DioramaLayerOrder_ClearTable(&s_layers);
   Recorder r={.width=976,.height=620,.bound_effect=-1};
   ArRenderDevice device;
   assert(ArRenderDevice_Init(&device,&kOps,&r,(ArRenderCapabilities){.flags=UINT64_MAX}));
   ArRenderTexture textures[kDioramaPlane_Count];
-  const uint8_t *pixels[kDioramaPlane_Count];const uint8_t present=255;
+  const uint8_t *pixels[kDioramaPlane_Count];
+  const uint8_t present = 255;
   for(int i=0;i<kDioramaPlane_Count;++i) {
     assert(Create(&r,&(ArRenderTextureDesc){.width=SR_PPU_SURFACE_MAX_WIDTH,
         .height=SR_PPU_SURFACE_MAX_HEIGHT,.format=kArRenderPixelFormat_Argb8888,
@@ -2698,16 +3207,23 @@ static unsigned SkyBatchFixture(unsigned scenario) {
       .bg2_valid_spans=&spans};
   const DioramaView view={.viewport={8,10,960,600},.visible_width=256,.distance_scale=1,
       .camera={.tilt_y=.2f}};
-  const DioramaRenderOptions options={.visible_planes=(1u<<SR_PPU_OVERLAY_BG2)|(1u<<kDioramaPlane_Obj2),
-      .skybox=kDioramaSky_Only,.margin_fix=true,.layers=&s_layers,
-      .draw_resident_skybox=SkyBandDraw,.source_effect_batch=scenario==1?NULL:SkyBandBatch};
+  const DioramaRenderOptions options = {.visible_planes =
+                                            (1u << SR_PPU_OVERLAY_BG2) | (1u << kDioramaPlane_Obj2),
+                                        .skybox = kDioramaSky_Only,
+                                        .margin_fix = true,
+                                        .layers = &s_layers,
+                                        .draw_resident_skybox = SkyBandDraw,
+                                        .source_effect_batch = scenario == 1 ? NULL : SkyBandBatch};
   const DioramaScene scene={.render=&options,.map_group=2,.map_number=1,
       .effect_bg_plane_mask=1u<<SR_PPU_OVERLAY_BG2,
       .plane_effect=SkyBandEffect,.plane_effect_userdata=&r};
   r.actor_texture=textures[kDioramaPlane_Obj2];
-  DioramaProjection projection;r.capture=&capture;r.projection=&projection;
+  DioramaProjection projection;
+  r.capture = &capture;
+  r.projection = &projection;
   for(unsigned frame=0;frame<2;++frame) {
-    r.batch_begins=r.batch_ends=0;r.actor_seen=false;
+    r.batch_begins = r.batch_ends = 0;
+    r.actor_seen = false;
     r.sky_batch=(SkyBatchProbe){.grouped=scenario!=1};
     const bool failing=!frame && scenario>=2;
     if(failing) {
@@ -2734,11 +3250,14 @@ static unsigned SkyBatchFixture(unsigned scenario) {
       assert(r.sky_batch.actor_calls==1);
       assert(r.batch_begins==(scenario==1?0u:3u));
     }
-    Record(outcome);Record(r.batch_begins);Record(r.batch_ends);
+    Record(outcome);
+    Record(r.batch_begins);
+    Record(r.batch_ends);
   }
   Diorama_ResetCompositorResources(&device);
   for(int i=0;i<kDioramaPlane_Count;++i)Destroy(&r,textures[i]);
-  assert(!r.live);return s_count;
+  assert(!r.live);
+  return s_count;
 }
 #include "diorama_voxel_cull.inc"
 #include "diorama_voxel_endpoint.inc"
@@ -2773,13 +3292,21 @@ unsigned DioramaFixture_Count(void) { return 700+kActionVoxelProfile_DeathHeim; 
 const float *DioramaFixture_Trace(void) { return s_trace; }
 unsigned DioramaFixture_Run(unsigned scenario) {
   assert(scenario < DioramaFixture_Count());
-  if(scenario>=698+kActionVoxelProfile_DeathHeim)return TrunkClearanceFixture(scenario-698-kActionVoxelProfile_DeathHeim);
-  if(scenario>=690+kActionVoxelProfile_DeathHeim)return TrunkSideFixture(8+scenario-690-kActionVoxelProfile_DeathHeim);
-  if(scenario>=686+kActionVoxelProfile_DeathHeim)return TrunkColumnFixture(scenario-686-kActionVoxelProfile_DeathHeim);
-  if(scenario>=682+kActionVoxelProfile_DeathHeim)return RoundedTrunkFixture(scenario-682-kActionVoxelProfile_DeathHeim);
-  if(scenario>=680+kActionVoxelProfile_DeathHeim)return IceFinishFixture(scenario-680-kActionVoxelProfile_DeathHeim);
+  if (scenario >= 698 + kActionVoxelProfile_DeathHeim)
+    return TrunkClearanceFixture(scenario - 698 - kActionVoxelProfile_DeathHeim);
+  if (scenario >= 690 + kActionVoxelProfile_DeathHeim)
+    return TrunkSideFixture(8 + scenario - 690 - kActionVoxelProfile_DeathHeim);
+  if (scenario >= 686 + kActionVoxelProfile_DeathHeim)
+    return TrunkColumnFixture(scenario - 686 - kActionVoxelProfile_DeathHeim);
+  if (scenario >= 682 + kActionVoxelProfile_DeathHeim)
+    return RoundedTrunkFixture(scenario - 682 - kActionVoxelProfile_DeathHeim);
+  if (scenario >= 680 + kActionVoxelProfile_DeathHeim)
+    return IceFinishFixture(scenario - 680 - kActionVoxelProfile_DeathHeim);
   if(scenario>=680)return PlayfieldEffectFixture(scenario-679);
-  if(scenario>=672){s_depth_fixture=scenario>=676;return NativeProfileTransformFixture((scenario-672)%4);}
+  if (scenario >= 672) {
+    s_depth_fixture = scenario >= 676;
+    return NativeProfileTransformFixture((scenario - 672) % 4);
+  }
   if(scenario>=670)return MaskedColumnFixture(scenario-670);
   if(scenario>=662)return GroundFogFixture(scenario-662);
   if(scenario>=654)return RampTaperFixture(scenario-654);
@@ -2980,14 +3507,20 @@ unsigned DioramaFixture_Run(unsigned scenario) {
       capture.skybox->periodic && sky != kDioramaSky_Off && scenario % 9 != 0;
   if (periodic_lighting) r.shaders = true;
   DioramaScene scene = {.render = &options,
-    .map_group = death_heim ? 7 : 1, .map_number = death_heim ? 1 : 2,
-    .layer_section = completion ? kDioramaLayerSection_DeathHeimCompletion : kDioramaLayerSection_Room,
-    .bg1_dimming = 0.23f, .bg1_dimming_ramp = {0.1f,0.2f,0.2f,0.1f},
-    .scenery_exposure = scenario==0?&exposure:NULL,
-    .effect_obj_priority_mask = 15, .effect_bg_plane_mask = 3,
-    .plane_effect = PlaneEffect, .plane_effect_userdata = &r,
-    .scenery_light = r.shaders ? SceneryLight : NULL,
-    .backdrop = completion ? Backdrop : NULL, .backdrop_userdata = &r};
+                        .map_group = death_heim ? 7 : 1,
+                        .map_number = death_heim ? 1 : 2,
+                        .layer_section = completion ? kDioramaLayerSection_DeathHeimCompletion
+                                                    : kDioramaLayerSection_Room,
+                        .bg1_dimming = 0.23f,
+                        .bg1_dimming_ramp = {0.1f, 0.2f, 0.2f, 0.1f},
+                        .scenery_exposure = scenario == 0 ? &exposure : NULL,
+                        .effect_obj_priority_mask = 15,
+                        .effect_bg_plane_mask = 3,
+                        .plane_effect = PlaneEffect,
+                        .plane_effect_userdata = &r,
+                        .scenery_light = r.shaders ? SceneryLight : NULL,
+                        .backdrop = completion ? Backdrop : NULL,
+                        .backdrop_userdata = &r};
   DioramaProjection projection;
   if (periodic_lighting) {
     scene.cloud_light = (DioramaCloudLight){.source = {64,96,640,352}, .meta = {1},
@@ -3009,7 +3542,8 @@ unsigned DioramaFixture_Run(unsigned scenario) {
     if (projection.bg1_plane.valid) {
       const unsigned before = r.draws;
       ArRenderRectF footprint;
-      assert(Diorama_ResolveCaptureFootprint(&capture, &view, &scene, SR_PPU_OVERLAY_BG1, &footprint));
+      assert(
+          Diorama_ResolveCaptureFootprint(&capture, &view, &scene, SR_PPU_OVERLAY_BG1, &footprint));
       assert(r.draws == before); /* A map guide cannot cause a render pass. */
       for (int y = 0; y <= capture.height; y += 16)
         for (int x = -capture.obj_apron; x <= capture.width + capture.obj_apron; x += 16) {
@@ -3028,7 +3562,8 @@ unsigned DioramaFixture_Run(unsigned scenario) {
       &projection.object_planes[0],&projection.object_planes[1],
       &projection.object_planes[2],&projection.object_planes[3]};
     for(unsigned i=0;i<sizeof(planes)/sizeof(*planes);++i) {
-      const DioramaPlaneProjection *p=planes[i];if(!p->valid)continue;
+      const DioramaPlaneProjection *p = planes[i];
+      if (!p->valid) continue;
       const bool guard=i>=5 || ((capture.bg_apron_mask>>(i<3?0:1))&1);
       assert(p->capture_apron==(guard?capture.obj_apron:0));
       float x0,y0,x1,y1;
@@ -3102,11 +3637,13 @@ unsigned DioramaFixture_Run(unsigned scenario) {
     /* Failure inside a callback still closes its scope before the compositor
      * restores the target. Submission failure must also reject the frame. */
     r.fail_light = true;
-    assert(Diorama_Composite(&device,&capture,&view,&scene,&projection) == kPresentationOutcome_CoreFailure);
+    assert(Diorama_Composite(&device, &capture, &view, &scene, &projection) ==
+           kPresentationOutcome_CoreFailure);
     assert(!r.batch_open && r.batch_begins == r.batch_ends);
     r.fail_light = false;
     r.fail_submit = true;
-    assert(Diorama_Composite(&device,&capture,&view,&scene,&projection) == kPresentationOutcome_CoreFailure);
+    assert(Diorama_Composite(&device, &capture, &view, &scene, &projection) ==
+           kPresentationOutcome_CoreFailure);
     assert(!r.batch_open && r.batch_begins == r.batch_ends);
     r.fail_submit = false;
   }
@@ -3212,7 +3749,10 @@ int main(int argc, char **argv) {
     }
   }
   if (stream) assert(fclose(stream) == 0);
-  else printf("Diorama compositor: %u scenarios passed, including Voxel water and vegetation ordering\n",DioramaFixture_Count());
+  else
+    printf(
+        "Diorama compositor: %u scenarios passed, including Voxel water and vegetation ordering\n",
+        DioramaFixture_Count());
   return 0;
 }
 #endif

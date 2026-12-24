@@ -77,7 +77,10 @@ static inline unsigned DioramaVoxelSource_ClipLimit(
     if(ai!=bi) {
       if(n==8)return 0;
       out[n]=DioramaVoxelSource_Lerp(a,b,(limit-av)/(bv-av),perspective);
-      if(axis)out[n].vertex.tex_coord.y=limit;else out[n].vertex.tex_coord.x=limit;
+      if (axis)
+        out[n].vertex.tex_coord.y = limit;
+      else
+        out[n].vertex.tex_coord.x = limit;
       ++n;
     }
   }

@@ -198,7 +198,8 @@ static void TestExactRevisionAndRowHints(void) {
       kWidth, kHeight, kPitch, 1, 2, &changes, &scanned);
   assert(r.changed && r.uploaded_bytes == kWidth * kHeight * 4 && !scanned);
   changes.previous_revision = 1;
-  r = UploadChecked(&backend, &mirror, 1, source, kWidth, kHeight, kPitch, 1, 2, &changes, &scanned);
+  r = UploadChecked(&backend, &mirror, 1, source, kWidth, kHeight, kPitch, 1, 2, &changes,
+                    &scanned);
   assert(!r.changed && !scanned);
 
   /* Two sparse rows produce the same exact rectangle and bytes as full
@@ -213,41 +214,63 @@ static void TestExactRevisionAndRowHints(void) {
       kWidth * 4, kWidth, kHeight, &full));
   PerformanceMetrics_PresentCompleted(1);
   PerformanceMetrics_PresentCompleted(UINT64_C(1000000001));
-  PerformanceSnapshot sample; PerformanceMetrics_Snapshot(&sample);
-  const uint64_t full_scan = (uint64_t)(sample.counts[kPerformanceCount_ScanBytes] * sample.presents);
+  PerformanceSnapshot sample;
+  PerformanceMetrics_Snapshot(&sample);
+  const uint64_t full_scan =
+      (uint64_t)(sample.counts[kPerformanceCount_ScanBytes] * sample.presents);
   PerformanceMetrics_Configure(false, false);
-  r = UploadChecked(&backend, &mirror, 1, source, kWidth, kHeight, kPitch, 1, 2, &changes, &scanned);
+  r = UploadChecked(&backend, &mirror, 1, source, kWidth, kHeight, kPitch, 1, 2, &changes,
+                    &scanned);
   assert(r.destination.x == full.x + 1 && r.destination.y == full.y + 2 &&
       r.destination.w == full.w && r.destination.h == full.h);
-  assert(r.destination.x == 4 && r.destination.y == 4 && r.destination.w == 8 && r.destination.h == 4);
+  assert(r.destination.x == 4 && r.destination.y == 4 && r.destination.w == 8 &&
+         r.destination.h == 4);
   const uint64_t outer_rows = 4 * kWidth * 4 * 2;
   const uint64_t interior_edges = 2 * (kWidth - full.w) * 4 * 2;
   assert(scanned > 0 && full_scan - scanned == outer_rows + interior_edges);
 
   /* Exercise the wide-bounds reverse scan with holes in the row mask. */
-  memset(rows, 0, sizeof(rows)); rows[0] = rows[7] = 1;
-  source[0] ^= 1; source[kWidth * 4 - 1] ^= 1; source[7 * kPitch + 17] ^= 1;
-  changes.previous_revision = 2; changes.revision = 3;
-  r = UploadChecked(&backend, &mirror, 1, source, kWidth, kHeight, kPitch, 1, 2, &changes, &scanned);
-  assert(r.destination.x == 1 && r.destination.y == 2 && r.destination.w == kWidth && r.destination.h == kHeight);
-  memset(rows, 0, sizeof(rows)); rows[1] = rows[6] = 1;
-  changes.previous_revision = 3; changes.revision = 4;
-  r = UploadChecked(&backend, &mirror, 1, source, kWidth, kHeight, kPitch, 1, 2, &changes, &scanned);
+  memset(rows, 0, sizeof(rows));
+  rows[0] = rows[7] = 1;
+  source[0] ^= 1;
+  source[kWidth * 4 - 1] ^= 1;
+  source[7 * kPitch + 17] ^= 1;
+  changes.previous_revision = 2;
+  changes.revision = 3;
+  r = UploadChecked(&backend, &mirror, 1, source, kWidth, kHeight, kPitch, 1, 2, &changes,
+                    &scanned);
+  assert(r.destination.x == 1 && r.destination.y == 2 && r.destination.w == kWidth &&
+         r.destination.h == kHeight);
+  memset(rows, 0, sizeof(rows));
+  rows[1] = rows[6] = 1;
+  changes.previous_revision = 3;
+  changes.revision = 4;
+  r = UploadChecked(&backend, &mirror, 1, source, kWidth, kHeight, kPitch, 1, 2, &changes,
+                    &scanned);
   assert(!r.changed && scanned == 2 * kWidth * 4 * 2);
-  memset(rows, 0, sizeof(rows)); changes.previous_revision = 4; changes.revision = 5;
-  r = UploadChecked(&backend, &mirror, 1, source, kWidth, kHeight, kPitch, 1, 2, &changes, &scanned);
+  memset(rows, 0, sizeof(rows));
+  changes.previous_revision = 4;
+  changes.revision = 5;
+  r = UploadChecked(&backend, &mirror, 1, source, kWidth, kHeight, kPitch, 1, 2, &changes,
+                    &scanned);
   assert(!r.changed && !scanned);
 
   /* Revision 6 was never synchronized: its changed row is absent from the
    * 6->7 hint, so only a full comparison can recover both changed rows. */
-  source[3 * kPitch + 9] ^= 1; source[4 * kPitch + 13] ^= 1;
-  rows[4] = 1; changes.previous_revision = 6; changes.revision = 7;
-  r = UploadChecked(&backend, &mirror, 1, source, kWidth, kHeight, kPitch, 1, 2, &changes, &scanned);
-  assert(r.changed && r.destination.y == 5 && r.destination.h == 2 && scanned >= kWidth * kHeight * 4 * 2);
+  source[3 * kPitch + 9] ^= 1;
+  source[4 * kPitch + 13] ^= 1;
+  rows[4] = 1;
+  changes.previous_revision = 6;
+  changes.revision = 7;
+  r = UploadChecked(&backend, &mirror, 1, source, kWidth, kHeight, kPitch, 1, 2, &changes,
+                    &scanned);
+  assert(r.changed && r.destination.y == 5 && r.destination.h == 2 &&
+         scanned >= kWidth * kHeight * 4 * 2);
   r = UploadChecked(&backend, &mirror, 1, source, kWidth, kHeight, kPitch, 1, 2, NULL, &scanned);
   assert(!r.changed && scanned == kWidth * kHeight * 4 * 2 && !mirror.source_revision);
   changes.previous_revision = changes.revision = 7;
-  r = UploadChecked(&backend, &mirror, 1, source, kWidth, kHeight, kPitch, 1, 2, &changes, &scanned);
+  r = UploadChecked(&backend, &mirror, 1, source, kWidth, kHeight, kPitch, 1, 2, &changes,
+                    &scanned);
   assert(!r.changed && scanned == kWidth * kHeight * 4 * 2);
 
   /* Zero revisions and malformed row counts cannot authorize row skipping. */
@@ -257,11 +280,15 @@ static void TestExactRevisionAndRowHints(void) {
     changes.previous_revision = mirror.source_revision;
     changes.revision = pass ? 8 + pass : 0;
     changes.row_count = pass < 2 ? kHeight : pass == 2 ? 0 : pass == 3 ? kHeight - 1 : kHeight + 1;
-    r = UploadChecked(&backend, &mirror, 1, source, kWidth, kHeight, kPitch, 1, 2, &changes, &scanned);
+    r = UploadChecked(&backend, &mirror, 1, source, kWidth, kHeight, kPitch, 1, 2, &changes,
+                      &scanned);
     assert(r.changed && scanned >= kWidth * kHeight * 4 * 2);
   }
-  changes.previous_revision = changes.revision; ++changes.revision; changes.changed_rows = NULL;
-  r = UploadChecked(&backend, &mirror, 1, source, kWidth, kHeight, kPitch, 1, 2, &changes, &scanned);
+  changes.previous_revision = changes.revision;
+  ++changes.revision;
+  changes.changed_rows = NULL;
+  r = UploadChecked(&backend, &mirror, 1, source, kWidth, kHeight, kPitch, 1, 2, &changes,
+                    &scanned);
   assert(!r.changed && scanned == kWidth * kHeight * 4 * 2);
   for (unsigned i = 0; i < 3; ++i) assert(storage[i] == 0xa5);
   for (unsigned i = 3 + kPitch * kHeight; i < sizeof(storage); ++i) assert(storage[i] == 0xa5);
@@ -275,7 +302,8 @@ static void TestHintIdentityAndFailureRecovery(void) {
   FillSource(source);
   PresentationUploadChanges changes = {30, 30, rows, kHeight};
   uint64_t scanned;
-  unsigned texture = 1; int width = kWidth, height = kHeight, x = 1, y = 2;
+  unsigned texture = 1;
+  int width = kWidth, height = kHeight, x = 1, y = 2;
   for (unsigned pass = 0; pass < 6; ++pass) {
     if (pass == 1) texture = 2;
     if (pass == 2) --width;
@@ -295,18 +323,24 @@ static void TestHintIdentityAndFailureRecovery(void) {
       width, height, width * 4, x, y, &changes, &scanned);
   assert(!r.changed && !scanned);
 
-  source[3 * kPitch + 9] ^= 1; rows[3] = 1;
-  changes.previous_revision = 30; changes.revision = 31; changes.row_count = height;
+  source[3 * kPitch + 9] ^= 1;
+  rows[3] = 1;
+  changes.previous_revision = 30;
+  changes.revision = 31;
+  changes.row_count = height;
   backend.fail = true;
-  r = UploadChecked(&backend, &mirror, texture, source, width, height, kPitch, x, y, &changes, &scanned);
+  r = UploadChecked(&backend, &mirror, texture, source, width, height, kPitch, x, y, &changes,
+                    &scanned);
   assert(r.changed && !mirror.valid);
   backend.fail = false;
-  r = UploadChecked(&backend, &mirror, texture, source, width, height, kPitch, x, y, &changes, &scanned);
+  r = UploadChecked(&backend, &mirror, texture, source, width, height, kPitch, x, y, &changes,
+                    &scanned);
   assert(r.changed && !scanned && r.destination.w == width && r.destination.h == height);
   PresentationUploadMirror_Reset(&mirror);
   assert(!mirror.valid && !mirror.pixels && !mirror.source_revision);
   changes.previous_revision = changes.revision;
-  r = UploadChecked(&backend, &mirror, texture, source, width, height, kPitch, x, y, &changes, &scanned);
+  r = UploadChecked(&backend, &mirror, texture, source, width, height, kPitch, x, y, &changes,
+                    &scanned);
   assert(r.changed && !scanned && r.destination.w == width && r.destination.h == height);
   PresentationUploadMirror_Reset(&mirror);
 }

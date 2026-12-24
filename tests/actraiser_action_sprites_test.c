@@ -385,7 +385,8 @@ static void TestReceiverOwnership(void) {
 }
 static void TestVoxelCompositionOrigin(void) {
   Reset(64);
-  g_ram[kActRaiserWram_MapGroup]=5;g_ram[kActRaiserWram_CurrentMap]=4;
+  g_ram[kActRaiserWram_MapGroup] = 5;
+  g_ram[kActRaiserWram_CurrentMap] = 4;
   Write(kActRaiserWram_Bg1CameraX,256);
   const unsigned obj=Object(9,40,2,0x230c);
   memcpy(g_ram+0x49f4,g_ram+0x8800,19);
@@ -413,14 +414,17 @@ static void TestWallTorchGuardOwnership(void) {
   const int positions[]={-160,-124,100};
   for(unsigned scene=0;scene<2;++scene)for(unsigned i=0;i<3;++i) {
     Reset(64);
-    g_ram[kActRaiserWram_MapGroup]=2;g_ram[kActRaiserWram_CurrentMap]=3;
-    s_ppu.margin_left=s_ppu.margin_right=120;s_apron=(ActionApronGeometry){120,64};
+    g_ram[kActRaiserWram_MapGroup] = 2;
+    g_ram[kActRaiserWram_CurrentMap] = 3;
+    s_ppu.margin_left = s_ppu.margin_right = 120;
+    s_apron = (ActionApronGeometry){120, 64};
     const unsigned obj=Object(9,40,1,0x230c);
     Write(obj+kActRaiserActionObject_WorldX,(uint16_t)positions[i]);
     Write(obj+kActRaiserActionObject_AnimationAddress,0x4000);
     Write(obj+kActRaiserActionObject_SourceDescriptor,scene?0xba12:0xba01);
     g_ram[0x8805]=1; /* Native16x16 flame picture. */
-    Scan();ActRaiserSpriteOwnership_Upload(2,3,g_ram+kActRaiserOamShadow);
+    Scan();
+    ActRaiserSpriteOwnership_Upload(2, 3, g_ram + kActRaiserOamShadow);
     const ActRaiserSpriteOwnership o=ActRaiserSpriteOwnership_Presented(2,3);
     assert(o.valid && s_position_count==(i?1u:0u));
     assert(ActionApron_Count()==(i<2?1:0));
@@ -439,28 +443,31 @@ static void TestCaptureGuardParts(void) {
    * edge, wholly outside parts, left-edge straddlers and finite guard limits. */
   const int positions[] = {
       -200,-199,-192,-184,-144,-136,-124,-104,100,360,362,370,376,384,432,440};
-  for (unsigned large=0;large<2;++large) for (unsigned i=0;i<sizeof(positions)/sizeof(*positions);++i) {
-    Reset(64);
-    s_ppu.margin_left = s_ppu.margin_right = 120;
-    s_apron = (ActionApronGeometry){120,64};
-    const int x = positions[i], size = large ? 16 : 8;
-    const unsigned obj = Object(0,40,1,0x230c);
-    Write(obj + kActRaiserActionObject_WorldX,(uint16_t)x);
-    Write(obj + kActRaiserActionObject_RightExtent,(uint16_t)size);
-    g_ram[0x4005] = large;
-    Scan();
-    const bool emitted = x >= -136 && x < 376;
-    const bool guard = (x < -120 && x+size > -184) || (x < 440 && x+size > 376);
-    assert(s_position_count == (unsigned)emitted);
-    assert(ActionApron_Count() == (int)guard);
-    if (guard) {
-      const SrPpuObjPart *part = ActionApron_Parts();
-      assert(part[0].x == x && part[0].y == 39 && part[0].size == size);
-      assert(part[0].tile_attr == 0x230c);
+  for (unsigned large = 0; large < 2; ++large)
+    for (unsigned i = 0; i < sizeof(positions) / sizeof(*positions); ++i) {
+      Reset(64);
+      s_ppu.margin_left = s_ppu.margin_right = 120;
+      s_apron = (ActionApronGeometry){120, 64};
+      const int x = positions[i], size = large ? 16 : 8;
+      const unsigned obj = Object(0, 40, 1, 0x230c);
+      Write(obj + kActRaiserActionObject_WorldX, (uint16_t)x);
+      Write(obj + kActRaiserActionObject_RightExtent, (uint16_t)size);
+      g_ram[0x4005] = large;
+      Scan();
+      const bool emitted = x >= -136 && x < 376;
+      const bool guard = (x < -120 && x + size > -184) || (x < 440 && x + size > 376);
+      assert(s_position_count == (unsigned)emitted);
+      assert(ActionApron_Count() == (int)guard);
+      if (guard) {
+        const SrPpuObjPart *part = ActionApron_Parts();
+        assert(part[0].x == x && part[0].y == 39 && part[0].size == size);
+        assert(part[0].tile_attr == 0x230c);
+      }
+      if (emitted)
+        assert(s_positions[0].x == x && Read(kActRaiserOamShadow + 2) == 0x230c);
+      else
+        assert(Read(kActRaiserOamShadow) == 0xe080);
     }
-    if (emitted) assert(s_positions[0].x == x && Read(kActRaiserOamShadow+2) == 0x230c);
-    else assert(Read(kActRaiserOamShadow) == 0xe080);
-  }
   /* Completing the last real OAM slot must still record its outer pixels. */
   Reset(0);
   s_ppu.margin_left = s_ppu.margin_right = 120;
@@ -615,7 +622,8 @@ static void TestActivationUsesDisplayedMargins(void) {
       for (unsigned j = 0; j < sizeof(cases) / sizeof(cases[0]); ++j) {
         Reset(0);
         g_settings.extended_aspect = cases[j].aspect;
-        g_settings.display_mode = cases[j].authentic_profile ? kDisplayMode_43 : kDisplayMode_WideFull;
+        g_settings.display_mode =
+            cases[j].authentic_profile ? kDisplayMode_43 : kDisplayMode_WideFull;
         g_settings.pixel_aspect = par;
         g_settings.diorama_mode = modes[i];
         DisplayGeometry_SetOutputSize(3840, 1440, cases[j].portrait_split);

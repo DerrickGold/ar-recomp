@@ -152,10 +152,14 @@ static bool ActRaiser_ResolveActionBgPlan(
           g_ram, kActRaiserWramSize,
           g_settings.ws_bg2_padding, plan, presentation)) return false;
   const DioramaRoomOverride *room = ActRaiser_CurrentVirtualLayerRoom();
-  ActRaiserActionBg_PrepareVoxel(Diorama_ModeIsOn() && g_settings.diorama_mode == kAction3D_Voxel, room);
+  ActRaiserActionBg_PrepareVoxel(Diorama_ModeIsOn() && g_settings.diorama_mode == kAction3D_Voxel,
+                                 room);
   const bool castle = ActRaiserActionBg_VoxelGeometry(map_group, map_number) != NULL;
-  const bool trunk=Diorama_ModeIsOn()&&DioramaTrunk_ResolveForMode(g_settings.diorama_mode,map_group,map_number,room).enabled;
-  if(trunk)DioramaTrunk_ApplyBgPolicyForMode(g_settings.diorama_mode,map_group,map_number,room,plan);
+  const bool trunk =
+      Diorama_ModeIsOn() &&
+      DioramaTrunk_ResolveForMode(g_settings.diorama_mode, map_group, map_number, room).enabled;
+  if (trunk)
+    DioramaTrunk_ApplyBgPolicyForMode(g_settings.diorama_mode, map_group, map_number, room, plan);
   else if(room && !castle)DioramaBgPolicy_Apply(room->bg_policy,plan);
   if (!ActionBgTuner_ObservePlan(
           map_group, map_number, plan,

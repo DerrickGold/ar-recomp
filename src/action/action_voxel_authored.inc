@@ -10,7 +10,8 @@ static unsigned AuthoredPixel(const ActionRoomScene *s,unsigned word,int x,int y
 }
 static uint16_t AuthoredArtPixel(const ActionRoomScene *s,const uint16_t palette[128],
     const DioramaVoxelArt *art,int x,int y) {
-  x=art->x+x%art->size;y=art->y+y%art->size;
+  x = art->x + x % art->size;
+  y = art->y + y % art->size;
   const unsigned word=art->words[(y/8)*2+x/8];
   const unsigned pixel=AuthoredPixel(s,word,x&7,y&7);
   return pixel?0x8000|palette[((word>>10)&7)*16+pixel]:0;
@@ -37,14 +38,17 @@ static bool InternAuthoredArt(ActionVoxelGeometry *c,uint32_t *slots,
     if(capacity>kVoxelAuthoredArtMax)capacity=kVoxelAuthoredArtMax;
     void *next=realloc(c->authored_art,(size_t)capacity*sizeof(*c->authored_art));
     if(!next){c->build_error=3;return false;}
-    c->authored_art=next;c->authored_art_capacity=capacity;
+    c->authored_art = next;
+    c->authored_art_capacity = capacity;
   }
   *id=c->authored_art_count++;slots[slot]=*id+1;
-  memcpy(c->authored_art[*id],pixels,256*sizeof(*pixels));return true;
+  memcpy(c->authored_art[*id], pixels, 256 * sizeof(*pixels));
+  return true;
 }
 static bool BuildAuthoredContours(ActionVoxelGeometry *c) {
   for(unsigned i=0;i<c->authored_count;++i) {
-    VoxelAuthoredCell *a=&c->authored[i];a->contour_start=c->authored_contour_count;
+    VoxelAuthoredCell *a = &c->authored[i];
+    a->contour_start = c->authored_contour_count;
     if(!a->surface)continue;
     for(unsigned side=0;side<4;++side)for(int row=0;row<16;++row)for(int col=0;col<16;) {
       const int x=side&1?row:col,y=side&1?col:row;
@@ -58,10 +62,12 @@ static bool BuildAuthoredContours(ActionVoxelGeometry *c) {
         if(capacity>kVoxelAuthoredContourMax)capacity=kVoxelAuthoredContourMax;
         void *next=realloc(c->authored_contours,(size_t)capacity*sizeof(*c->authored_contours));
         if(!next){c->build_error=3;return false;}
-        c->authored_contours=next;c->authored_contour_capacity=capacity;
+        c->authored_contours = next;
+        c->authored_contour_capacity = capacity;
       }
       c->authored_contours[c->authored_contour_count++]=(VoxelAuthoredContour){x,y,end-col,side};
-      ++a->contour_count;col=end;
+      ++a->contour_count;
+      col = end;
     }
   }
   return true;
@@ -72,7 +78,9 @@ static bool KeepOwnedArt(ActionVoxelGeometry *c,bool used[kVoxelAuthoredArtMax],
     c->authored_cap_art=malloc(kVoxelAuthoredArtMax*sizeof(*c->authored_cap_art));
     if(!c->authored_cap_art){c->build_error=3;return false;}
   }
-  c->authored_cap_art[c->authored_cap_art_count++]=id;used[id]=true;return true;
+  c->authored_cap_art[c->authored_cap_art_count++] = id;
+  used[id] = true;
+  return true;
 }
 static const VoxelAuthoredCell *AuthoredPixelOwner(const ActionVoxelGeometry *c,int x,int y) {
   return ActionVoxel_AuthoredCellAt(c,(int)floorf(x/16.f),(int)floorf(y/16.f));
@@ -129,54 +137,71 @@ static bool NativeSourcePatch(ActionVoxelGeometry *c,const ActionRoomScene *s,
     const DioramaRoomOverride *terrain,const DioramaStampLayerOverride *stamps,
     const CastleMaterial native[256],const uint16_t palette[128],const uint16_t *tiles,
     size_t pitch,int ox,int oy,bool high,bool rear_source,uint16_t pixels[256]) {
-  uint32_t source[256],front[256],rear[256];uint16_t original[256];bool priority[256];
+  uint32_t source[256], front[256], rear[256];
+  uint16_t original[256];
+  bool priority[256];
   SampleNativeArtPatch(s, terrain, stamps, native, palette, tiles, pitch, ox, oy, 16,
       false, original, priority);
   for (unsigned i = 0; i < 256; ++i)
     source[i] = priority[i] ? 0 : ActionVoxel_AuthoredColor(original[i], NULL);
   /* This private build has not published pixel pointers yet. Request only
    * its native split, never a partially compiled authored replacement. */
-  const unsigned authored_count=c->authored_count;c->authored_count=0;
+  const unsigned authored_count = c->authored_count;
+  c->authored_count = 0;
   const ActionRoomSceneFrameState frame={.brightness=15};
   const bool ok=ActionVoxel_Split(c,ox,oy,16,16,16,&frame,source,16,rear,front);
-  c->authored_count=authored_count;if(!ok)return false;
+  c->authored_count = authored_count;
+  if (!ok) return false;
   for(unsigned i=0;i<256;++i)pixels[i]=rear_source?AuthoredRgb555(rear[i]):
       high?(priority[i]?original[i]:0):AuthoredRgb555(front[i]);
   return true;
 }
 static bool PartitionAuthoredEdges(ActionVoxelGeometry *c) {
-  VoxelEdge *edges=malloc(sizeof(c->edges));if(!edges){c->build_error=3;return false;}
+  VoxelEdge *edges = malloc(sizeof(c->edges));
+  if (!edges) {
+    c->build_error = 3;
+    return false;
+  }
   unsigned n=0;
   for(unsigned i=0;i<c->edge_count;++i) {
     const VoxelEdge e=c->edges[i];
     for(int start=0;start<e.length;) {
-      const VoxelAuthoredCell *a=AuthoredPixelOwner(c,e.x+((e.side&1)?0:start),e.y+((e.side&1)?start:0));
+      const VoxelAuthoredCell *a =
+          AuthoredPixelOwner(c, e.x + ((e.side & 1) ? 0 : start), e.y + ((e.side & 1) ? start : 0));
       const bool owned=a && a->surface,transformed=a && a->native_transform;
       int end=start+1;
       while(end<e.length) {
-        const VoxelAuthoredCell *b=AuthoredPixelOwner(c,e.x+((e.side&1)?0:end),e.y+((e.side&1)?end:0));
+        const VoxelAuthoredCell *b =
+            AuthoredPixelOwner(c, e.x + ((e.side & 1) ? 0 : end), e.y + ((e.side & 1) ? end : 0));
         if((b && b->surface)!=owned || (b && b->native_transform)!=transformed ||
             (transformed && (b!=a || end-start==8)))break;
         ++end;
       }
       if(!owned) {
         if(n==kVoxelMaxEdges){free(edges);c->build_error=5;return false;}
-        edges[n]=e;edges[n].x+=(e.side&1)?0:start;edges[n].y+=(e.side&1)?start:0;
+        edges[n] = e;
+        edges[n].x += (e.side & 1) ? 0 : start;
+        edges[n].y += (e.side & 1) ? start : 0;
         if(transformed && (e.side&1) && (start || end<e.length)) {
-          edges[n].fold_origin_y=e.y;edges[n].fold_length=e.length;
+          edges[n].fold_origin_y = e.y;
+          edges[n].fold_length = e.length;
         }
         edges[n++].length=end-start;
       }
       start=end;
     }
   }
-  memcpy(c->edges,edges,n*sizeof(*edges));free(edges);c->edge_count=n;
+  memcpy(c->edges, edges, n * sizeof(*edges));
+  free(edges);
+  c->edge_count = n;
   memset(c->pass_counts,0,sizeof(c->pass_counts));
   for(unsigned i=0;i<n;++i) {
-    const VoxelEdge *e=&c->edges[i];const unsigned list=e->high_priority?1:0;
+    const VoxelEdge *e = &c->edges[i];
+    const unsigned list = e->high_priority ? 1 : 0;
     c->pass_edges[list][c->pass_counts[list]++]=i;
     if(e->rear_trim)c->pass_edges[2][c->pass_counts[2]++]=i;
-    if(e->high_priority && e->colliding && e->side==0 && e->far_rank>=2)c->pass_edges[3][c->pass_counts[3]++]=i;
+    if (e->high_priority && e->colliding && e->side == 0 && e->far_rank >= 2)
+      c->pass_edges[3][c->pass_counts[3]++] = i;
   }
   return true;
 }
@@ -190,7 +215,8 @@ static bool SameGroupTransform(const DioramaVoxelTransform *a,const DioramaVoxel
  * face still participates and record order cannot conceal a missing member. */
 static bool ValidateNativeTransformGroups(ActionVoxelGeometry *c) {
   bool requested=false;
-  for(unsigned i=0;i<c->authored_count && !requested;++i)requested=c->authored[i].native_transform_requested;
+  for (unsigned i = 0; i < c->authored_count && !requested; ++i)
+    requested = c->authored[i].native_transform_requested;
   if(!requested)return true;
   const int columns=c->width/16,rows=c->height/16,ox=c->origin_x/16,oy=c->origin_y/16;
   unsigned char *checked=calloc((size_t)columns*rows,1);
@@ -198,12 +224,16 @@ static bool ValidateNativeTransformGroups(ActionVoxelGeometry *c) {
   if(!checked || !members){free(checked);free(members);c->build_error=3;return false;}
   bool ok=true;
   for(unsigned i=0;ok && i<c->authored_count;++i) {
-    const VoxelAuthoredCell *a=&c->authored[i];if(!a->native_transform_requested)continue;
+    const VoxelAuthoredCell *a = &c->authored[i];
+    if (!a->native_transform_requested) continue;
     const int x=a->x/16,y=a->y/16;
     if(checked[(size_t)(y-oy)*columns+x-ox])continue;
     VoxelSemanticGroup group;
-    if(ActionVoxel_SemanticGroup(c,x,y,&group,members,kVoxelSemanticGroupMaxCells)!=kActionVoxelGroup_Complete) {
-      c->build_error=9;ok=false;break;
+    if (ActionVoxel_SemanticGroup(c, x, y, &group, members, kVoxelSemanticGroupMaxCells) !=
+        kActionVoxelGroup_Complete) {
+      c->build_error = 9;
+      ok = false;
+      break;
     }
     for(unsigned j=0;j<group.count;++j) {
       const VoxelGroupCell cell=members[j];
@@ -212,11 +242,15 @@ static bool ValidateNativeTransformGroups(ActionVoxelGeometry *c) {
       if(!b || !(b->native_transform_requested || b->surface) ||
           !SameGroupTransform(&a->transform,&b->transform)) {c->build_error=9;ok=false;break;}
       if(b->native_transform_requested && ActionVoxel_TransformUnsupportedReason(c,cell.x,cell.y)) {
-        c->build_error=11;ok=false;break;
+        c->build_error = 11;
+        ok = false;
+        break;
       }
     }
   }
-  free(checked);free(members);return ok;
+  free(checked);
+  free(members);
+  return ok;
 }
 /* A semantic cap can sample another tile's native artwork (the two halves
  * of a stump share one clean grain square). Keep that donor alive when its
@@ -228,14 +262,16 @@ static bool BuildOwnedCapArt(ActionVoxelGeometry *c,const ActionRoomScene *s,
     const uint16_t *tiles,size_t pitch,uint32_t *slots) {
   bool used[kVoxelAuthoredArtMax]={0};
   for(unsigned i=0;i<c->edge_count;++i) {
-    VoxelEdge *e=&c->edges[i];const int size=e->top_sample_size;
+    VoxelEdge *e = &c->edges[i];
+    const int size = e->top_sample_size;
     const VoxelAuthoredCell *owner=AuthoredPixelOwner(c,e->x,e->y);
     const bool transformed=owner && owner->native_transform;
     if(transformed)for(unsigned rear=0;rear<2;++rear) {
       e->source_x[rear]=e->x-(e->side==1?4:0);
       e->source_y[rear]=e->y-(e->side==2?4:0);
       if(rear && !e->side && e->rear_fold_top)e->source_y[rear]=e->y-8;
-      uint16_t pixels[256];uint32_t id;
+      uint16_t pixels[256];
+      uint32_t id;
       if(!NativeSourcePatch(c,s,terrain,stamps,native,palette,tiles,pitch,
           e->source_x[rear],e->source_y[rear],e->high_priority,rear,pixels) ||
           !InternAuthoredArt(c,slots,pixels,&id) || !KeepOwnedArt(c,used,id))return false;
@@ -257,7 +293,8 @@ static bool BuildOwnedCapArt(ActionVoxelGeometry *c,const ActionRoomScene *s,
     }
     if (size < 16) for (int y = 0; y < 16; ++y) for (int x = 0; x < 16; ++x)
       pixels[y * 16 + x] = pixels[(y % size) * 16 + x % size];
-    uint32_t id;if(!InternAuthoredArt(c,slots,pixels,&id))return false;
+    uint32_t id;
+    if (!InternAuthoredArt(c, slots, pixels, &id)) return false;
     e->top_owned_art=id+1;
     if(!KeepOwnedArt(c,used,id))return false;
   }
@@ -274,7 +311,8 @@ static bool BuildAuthoredCells(ActionVoxelGeometry *c,const ActionRoomScene *s,
   c->authored=calloc(layout->count,sizeof(*c->authored));
   uint32_t *slots=calloc(kAuthoredHashSlots,sizeof(*slots));
   /* One resolved donor image per record/face. UINT32_MAX means automatic. */
-  uint32_t (*donors)[kDioramaVoxelArtSlotCount]=malloc((size_t)terrain->voxel.cell_count*sizeof(*donors));
+  uint32_t (*donors)[kDioramaVoxelArtSlotCount] =
+      malloc((size_t)terrain->voxel.cell_count * sizeof(*donors));
   if(!c->authored || !slots || !donors){free(slots);free(donors);c->build_error=3;return false;}
   bool ok=true;
   for(unsigned i=0;ok && i<terrain->voxel.cell_count;++i) {
@@ -298,17 +336,27 @@ static bool BuildAuthoredCells(ActionVoxelGeometry *c,const ActionRoomScene *s,
     const VoxelAuthoredRecord *resolved = &layout->records[record - 1];
     const unsigned fields = resolved->fields;
     if(!fields)continue;
-    if((fields&kDioramaVoxelCell_Transform) && (fields&(kDioramaVoxelCell_Backing|kDioramaVoxelCell_BackArt)) &&
-        !(fields&~(kDioramaVoxelCell_Transform|kDioramaVoxelCell_Faces|kDioramaVoxelCell_Backing|kDioramaVoxelCell_BackArt))) {
-      c->build_error=10;ok=false;break;
+    if ((fields & kDioramaVoxelCell_Transform) &&
+        (fields & (kDioramaVoxelCell_Backing | kDioramaVoxelCell_BackArt)) &&
+        !(fields & ~(kDioramaVoxelCell_Transform | kDioramaVoxelCell_Faces |
+                     kDioramaVoxelCell_Backing | kDioramaVoxelCell_BackArt))) {
+      c->build_error = 10;
+      ok = false;
+      break;
     }
     const int cx = layout->x + col, cy = layout->y + row;
-    VoxelCellGeometry shape;CastleMaterial m;uint8_t metatile;
+    VoxelCellGeometry shape;
+    CastleMaterial m;
+    uint8_t metatile;
     if(!ActionVoxel_CellGeometry(c,cx,cy,&shape) ||
         !LookupMaterial(s,stamps,native,cx,cy,&m,&metatile,tiles,pitch)) {
-      c->build_error=4;ok=false;break;
+      c->build_error = 4;
+      ok = false;
+      break;
     }
-    VoxelAuthoredCell *a=&c->authored[count];a->x=cx*16;a->y=cy*16;
+    VoxelAuthoredCell *a = &c->authored[count];
+    a->x = cx * 16;
+    a->y = cy * 16;
     a->width=edit->fields&kDioramaVoxelCell_Width?edit->width:shape.width;
     a->offset_x=edit->fields&kDioramaVoxelCell_Offset?edit->offset_x:shape.offset_x;
     a->surface=!!(fields&~(kDioramaVoxelCell_Backing|kDioramaVoxelCell_BackArt));
@@ -321,7 +369,11 @@ static bool BuildAuthoredCells(ActionVoxelGeometry *c,const ActionRoomScene *s,
     a->native_transform_requested = resolved->native_transform;
     a->native_transform = resolved->native_transform && !resolved->native_identity;
     if(a->native_transform_requested)a->surface=false;
-    if(a->native_transform){a->surface=false;a->native_front_hidden=true;++c->native_transform_count;}
+    if (a->native_transform) {
+      a->surface = false;
+      a->native_front_hidden = true;
+      ++c->native_transform_count;
+    }
     if(a->native_front_hidden){a->surface=false;++c->hidden_native_front_count;}
     a->shape=edit->fields&kDioramaVoxelCell_Shape?edit->shape:kDioramaVoxelShape_Box;
     a->shape_y=edit->shape_h?edit->shape_y:edit->y*16;
@@ -333,7 +385,9 @@ static bool BuildAuthoredCells(ActionVoxelGeometry *c,const ActionRoomScene *s,
           a->bend.tip < -8192 || a->bend.tip > 8192 ||
           !isfinite(a->bend.dx) || !isfinite(a->bend.dy) || !isfinite(a->bend.dz) ||
           fabsf(a->bend.dx)>256 || fabsf(a->bend.dy)>256 || fabsf(a->bend.dz)>1.2f) {
-        c->build_error=4;ok=false;break;
+        c->build_error = 4;
+        ok = false;
+        break;
       }
     }
     if(edit->fields&kDioramaVoxelCell_Transform) {
@@ -348,15 +402,20 @@ static bool BuildAuthoredCells(ActionVoxelGeometry *c,const ActionRoomScene *s,
       a->priority[q]=!!(m.words[q]&0x2000);
       a->native_actor_priority[q]=c->native_priority_decks &&
           (c->native_priority_decks[row*columns+col]&(1u<<q));
-      if(!isfinite(a->front[q]) || !isfinite(a->back[q]) || !isfinite(a->front_end[q]) ||
-          !isfinite(a->back_end[q]) || a->shape>kDioramaVoxelShape_Curve ||
-          !(a->width>=1 && a->width<=64) || !isfinite(a->offset_x)) {ok=false;c->build_error=4;break;}
+      if (!isfinite(a->front[q]) || !isfinite(a->back[q]) || !isfinite(a->front_end[q]) ||
+          !isfinite(a->back_end[q]) || a->shape > kDioramaVoxelShape_Curve ||
+          !(a->width >= 1 && a->width <= 64) || !isfinite(a->offset_x)) {
+        ok = false;
+        c->build_error = 4;
+        break;
+      }
       a->back[q]=fmaxf(a->front[q],a->back[q]);
       a->back_end[q]=fmaxf(a->front_end[q],a->back_end[q]);
     }
     if(!ok)break;
     const DioramaPixelEdit *pixel_edit=DioramaLayerOrder_PixelEditAt(terrain,0,cx,cy,metatile);
-    uint16_t face_pixels[256],back_pixels[256];uint32_t source[256],rear[256],front[256];
+    uint16_t face_pixels[256], back_pixels[256];
+    uint32_t source[256], rear[256], front[256];
     const uint32_t front_donor = donors[record - 1][0];
     for(int y=0;y<16;++y)for(int x=0;x<16;++x) {
       const unsigned at=y*16+x,q=(y/8)*2+x/8;
@@ -394,7 +453,8 @@ static bool BuildAuthoredCells(ActionVoxelGeometry *c,const ActionRoomScene *s,
       /* Auto and an omitted directional donor both inherit shared sides. */
       if(a->art_id[face]==UINT32_MAX && face>=4)a->art_id[face]=donors[record-1][2];
       if(a->art_id[face]==UINT32_MAX) {
-        a->art_id[face]=a->art_id[0];a->automatic_art|=1u<<face;
+        a->art_id[face] = a->art_id[0];
+        a->automatic_art |= 1u << face;
       }
     }
     for(int y=0;y<16;++y)for(int x=0;x<16;++x) {
@@ -406,22 +466,33 @@ static bool BuildAuthoredCells(ActionVoxelGeometry *c,const ActionRoomScene *s,
         const size_t world_at=(size_t)my*c->width+mx;
         const unsigned material=c->front[world_at],kind=material&kVoxelKindMask;
         const bool branch=c->branch_pixels && (c->branch_pixels[world_at>>3]&(1u<<(world_at&7)));
-        const bool curved_bark=kind==kVoxelForeground && (material&kVoxelRearCopy) && c->trunk_cells &&
-            c->trunk_cells[(size_t)(my/8)*(c->width/8)+mx/8];
-        const bool modeled=kind==kVoxelSolid || kind==kVoxelThin || kind==kVoxelFoliage || kind==kVoxelForeground;
+        const bool curved_bark = kind == kVoxelForeground && (material & kVoxelRearCopy) &&
+                                 c->trunk_cells &&
+                                 c->trunk_cells[(size_t)(my / 8) * (c->width / 8) + mx / 8];
+        const bool modeled = kind == kVoxelSolid || kind == kVoxelThin || kind == kVoxelFoliage ||
+                             kind == kVoxelForeground;
         owned_rear=c->profile!=kActionVoxelProfile_Castle && !a->priority[q] && modeled &&
             !branch && !curved_bark && (kind==kVoxelSolid || (material&kVoxelRearCopy));
         if(owned_rear)a->native_rear_rows[y]|=1u<<(15-x);
       }
-      uint16_t backing=owned_rear?AuthoredRgb555(source[at]):a->native_transform?0:AuthoredRgb555(rear[at]);
-      const unsigned mode=edit->fields&kDioramaVoxelCell_Backing?edit->backing:kDioramaVoxelBacking_Auto;
-      const uint16_t replacement=donors[record-1][3]!=UINT32_MAX?c->authored_art[donors[record-1][3]][at]:
-          0x8000|c->backing_color[((a->y+y)&31)*16+((a->x+x)&15)];
+      uint16_t backing = owned_rear            ? AuthoredRgb555(source[at])
+                         : a->native_transform ? 0
+                                               : AuthoredRgb555(rear[at]);
+      const unsigned mode =
+          edit->fields & kDioramaVoxelCell_Backing ? edit->backing : kDioramaVoxelBacking_Auto;
+      const uint16_t replacement =
+          donors[record - 1][3] != UINT32_MAX
+              ? c->authored_art[donors[record - 1][3]][at]
+              : 0x8000 | c->backing_color[((a->y + y) & 31) * 16 + ((a->x + x) & 15)];
       if(mode==kDioramaVoxelBacking_None || !(a->faces&kDioramaVoxelFaceMask_Back))backing=0;
-      else if(mode==kDioramaVoxelBacking_Replace || (mode==kDioramaVoxelBacking_Fill && !(backing&0x8000)))backing=replacement;
-      float depth,back;ActionVoxel_AuthoredDepths(a,q,a->y+y+.5f,&depth,&back);
-      if(a->surface && (a->faces&kDioramaVoxelFaceMask_Front) && fabsf(depth-ActionVoxel_Depth(c))<.00001f &&
-          (face_pixels[at]&0x8000))backing=0;
+      else if (mode == kDioramaVoxelBacking_Replace ||
+               (mode == kDioramaVoxelBacking_Fill && !(backing & 0x8000)))
+        backing = replacement;
+      float depth, back;
+      ActionVoxel_AuthoredDepths(a, q, a->y + y + .5f, &depth, &back);
+      if (a->surface && (a->faces & kDioramaVoxelFaceMask_Front) &&
+          fabsf(depth - ActionVoxel_Depth(c)) < .00001f && (face_pixels[at] & 0x8000))
+        backing = 0;
       back_pixels[at]=backing;
     }
     for(unsigned y=0;y<16;++y)if(a->native_rear_rows[y]){++c->transformed_rear_count;break;}
@@ -432,12 +503,16 @@ static bool BuildAuthoredCells(ActionVoxelGeometry *c,const ActionRoomScene *s,
   if(ok)ok=ValidateNativeTransformGroups(c);
   if(ok)ok=PartitionAuthoredEdges(c);
   if(ok)ok=BuildOwnedCapArt(c,s,terrain,stamps,native,palette,tiles,pitch,slots);
-  free(slots);free(donors);if(!ok)return false;
+  free(slots);
+  free(donors);
+  if (!ok) return false;
   /* Pool reallocations have finished; publish stable borrowed pixel pointers. */
   for(unsigned i=0;i<count;++i)for(unsigned face=0;face<7;++face)
     c->authored[i].pixels[face]=c->authored_art[c->authored[i].art_id[face]];
   if(!BuildAuthoredContours(c))return false;
-  bool surfaces=false;for(unsigned i=0;i<count;++i)surfaces|=c->authored[i].surface;
+  bool surfaces = false;
+  for (unsigned i = 0; i < count; ++i)
+    surfaces |= c->authored[i].surface;
   if(surfaces && !c->cutouts) {
     c->cutouts=calloc((size_t)c->width/8,c->height);
     if(!c->cutouts){c->build_error=3;return false;}

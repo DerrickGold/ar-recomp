@@ -60,15 +60,17 @@ typedef struct HollowFrontSource {
 } HollowFrontSource;
 static bool FlushHollowFront(HollowFrontSource *source,DioramaLayerMesh *mesh) {
   if(!mesh->vertex_count)return true;
-  const DioramaCapture *capture=source->capture;const DioramaLayerDraw *layer=source->layer;
+  const DioramaCapture *capture = source->capture;
+  const DioramaLayerDraw *layer = source->layer;
   if(source->guard) {
     if(!SubmitHollowGuardMesh(source->device,source->texture,layer,source->guard,mesh))
       source->outcome=kPresentationOutcome_CoreFailure;
   } else {
     ShadeDioramaVertices(layer,mesh->vertices,mesh->vertex_count);
     DioramaAttachedMesh attached={0};
-    source->outcome=PresentationOutcome_Combine(source->outcome,
-        DrawDioramaLayerFace(source->device,capture,source->geometry,layer,mesh,&attached,source->primary));
+    source->outcome = PresentationOutcome_Combine(
+        source->outcome, DrawDioramaLayerFace(source->device, capture, source->geometry, layer,
+                                              mesh, &attached, source->primary));
   }
   mesh->vertex_count=mesh->index_count=0;
   return PresentationOutcome_IsUsable(source->outcome);
@@ -77,34 +79,43 @@ static bool AppendHollowFrontQuad(HollowFrontSource *source,DioramaLayerMesh *me
     float x0,float y0,float x1,float y1,int kind,int owner_x,int owner_y) {
   if(mesh->vertex_count+4>DIORAMA_VERTS_PER_LAYER||mesh->index_count+6>DIORAMA_INDICES_PER_LAYER)
     if(!FlushHollowFront(source,mesh))return false;
-  const DioramaCapture *capture=source->capture;const DioramaViewGeometry *g=source->geometry;
+  const DioramaCapture *capture = source->capture;
+  const DioramaViewGeometry *g = source->geometry;
   const DioramaLayerDraw *layer=source->layer;
   const float ox=capture->bg1_camera_x-(capture->width-256)*.5f-capture->obj_apron;
   const float oy=capture->camera_y-capture->authentic_y0+1;
   const unsigned base=(unsigned)mesh->vertex_count;
   for(unsigned j=0;j<4;++j) {
     const float x=j==1||j==2?x1:x0,y=j>=2?y1:y0;
-    const float fraction=kind<0?ActionTrunk_SideFrontFraction(s_trunk_assets,owner_x,owner_y,x,y):kind*.75f;
-    const float z=-layer->hollow_recess-DioramaTrunk_SideDepth(layer->hollow_recess,x,true)*fraction;
+    const float fraction =
+        kind < 0 ? ActionTrunk_SideFrontFraction(s_trunk_assets, owner_x, owner_y, x, y)
+                 : kind * .75f;
+    const float z =
+        -layer->hollow_recess - DioramaTrunk_SideDepth(layer->hollow_recess, x, true) * fraction;
     const float u=(x-ox)/SR_PPU_SURFACE_MAX_WIDTH,v=(y-oy)/SR_PPU_SURFACE_MAX_HEIGHT;
-    const unsigned at=(unsigned)mesh->vertex_count++;ArRenderVertex2D *vertex=&mesh->vertices[at];
+    const unsigned at = (unsigned)mesh->vertex_count++;
+    ArRenderVertex2D *vertex = &mesh->vertices[at];
     if(!ProjectHollowPoint(g,mesh,at,((u-g->u0)/(g->u1-g->u0)-.5f)*g->aspect_x,
         (.5f-(v-g->v0)/(g->v1-g->v0))*g->height_scale,z))return false;
     vertex->tex_coord=(ArRenderPointF){u,v};vertex->color=layer->shade;
   }
   const int indices[]={base,base+1,base+2,base,base+2,base+3};
-  memcpy(mesh->indices+mesh->index_count,indices,sizeof(indices));mesh->index_count+=6;
+  memcpy(mesh->indices + mesh->index_count, indices, sizeof(indices));
+  mesh->index_count += 6;
   return true;
 }
-static bool DrawHollowCarvedFront(HollowFrontSource *source,float left,float right,float top,float bottom) {
+static bool DrawHollowCarvedFront(HollowFrontSource *source, float left, float right, float top,
+                                  float bottom) {
   if(right<=left||bottom<=top)return true;
   DioramaLayerMesh mesh={.constrained=true,.has_depth=source->layer->depth_sink!=NULL};
   for(float y=top;y<bottom;) {
     const float y1=fminf(bottom,(floorf(y/8)+1)*8);
     for(float x=left;x<right;) {
-      float x1=fminf(right,(floorf(x/8)+1)*8);const int kind=ActionTrunk_SideFrontCell(s_trunk_assets,(int)floorf(x),(int)floorf(y));
+      float x1 = fminf(right, (floorf(x / 8) + 1) * 8);
+      const int kind = ActionTrunk_SideFrontCell(s_trunk_assets, (int)floorf(x), (int)floorf(y));
       if(kind>=0) {
-        while(x1<right&&x1!=288&&x1!=736&&ActionTrunk_SideFrontCell(s_trunk_assets,(int)x1,(int)floorf(y))==kind)
+        while (x1 < right && x1 != 288 && x1 != 736 &&
+               ActionTrunk_SideFrontCell(s_trunk_assets, (int)x1, (int)floorf(y)) == kind)
           x1=fminf(right,x1+8);
         if(!AppendHollowFrontQuad(source,&mesh,x,y,x1,y1,kind,0,0))return false;
       } else {
@@ -112,7 +123,9 @@ static bool DrawHollowCarvedFront(HollowFrontSource *source,float left,float rig
           const float py1=fminf(y1,floorf(py)+1);
           for(float px=x;px<x1;) {
             const float px1=fminf(x1,floorf(px)+1);
-            if(!AppendHollowFrontQuad(source,&mesh,px,py,px1,py1,-1,(int)floorf(px),(int)floorf(py)))return false;
+            if (!AppendHollowFrontQuad(source, &mesh, px, py, px1, py1, -1, (int)floorf(px),
+                                       (int)floorf(py)))
+              return false;
             px=px1;
           }
           py=py1;

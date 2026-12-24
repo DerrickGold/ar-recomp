@@ -21,7 +21,8 @@ typedef struct VoxelSide {
   uint16_t crisp_page; /* One-based native-front filtered source, zero unchanged. */
   uint16_t ground_cover; /* One-based painter-only staged snow triangle. */
 } VoxelSide;
-static bool PrepareVoxelAuthoredAtlas(ArRenderDevice *,const DioramaCapture *,const DioramaViewGeometry *,const ActionVoxelGeometry *);
+static bool PrepareVoxelAuthoredAtlas(ArRenderDevice *, const DioramaCapture *,
+                                      const DioramaViewGeometry *, const ActionVoxelGeometry *);
 static ArRenderTexture VoxelAuthoredAtlas(void);
 static DioramaHeatOwned VoxelOwnedHeat(unsigned,bool);
 static ArRenderPointF VoxelOwnedArtUv(unsigned,float,float);
@@ -89,10 +90,12 @@ static const int32_t *VoxelQuadIndices(void) {
  * Front faces and contours must include both knots before interpolation. */
 static unsigned VoxelTrunkCuts(const VoxelTrunkCurve *curve,float top,float bottom,
     float world_y,bool include_rows,float *cuts) {
-  unsigned count=0;cuts[count++]=top;
+  unsigned count = 0;
+  cuts[count++] = top;
   if(curve->native_lip) {
     for(float y=(floorf((top+world_y)/4)+1)*4-world_y;y<bottom;y+=4)cuts[count++]=y;
-    cuts[count++]=bottom;return count;
+    cuts[count++] = bottom;
+    return count;
   }
   if(include_rows)
     for(float y=(floorf((top+world_y)/8)+1)*8-world_y;y<bottom;y+=8)
@@ -102,10 +105,13 @@ static unsigned VoxelTrunkCuts(const VoxelTrunkCurve *curve,float top,float bott
   for(unsigned k=0;k<2;++k) {
     const float y=knots[k];
     if(y<=top || y>=bottom)continue;
-    unsigned at=0;while(at<count && cuts[at]<y)++at;
+    unsigned at = 0;
+    while (at < count && cuts[at] < y)
+      ++at;
     if(at<count && cuts[at]==y)continue;
     for(unsigned i=count;i>at;--i)cuts[i]=cuts[i-1];
-    cuts[at]=y;++count;
+    cuts[at] = y;
+    ++count;
   }
   return count;
 }
@@ -133,8 +139,10 @@ static VoxelScreenBounds VoxelSideScreenBounds(const VoxelSide *side) {
   VoxelScreenBounds bounds={first.x,first.y,first.x,first.y};
   for(unsigned i=1;i<4;++i) {
     const ArRenderPointF p=side->v[i].position;
-    bounds.left=fminf(bounds.left,p.x);bounds.right=fmaxf(bounds.right,p.x);
-    bounds.top=fminf(bounds.top,p.y);bounds.bottom=fmaxf(bounds.bottom,p.y);
+    bounds.left = fminf(bounds.left, p.x);
+    bounds.right = fmaxf(bounds.right, p.x);
+    bounds.top = fminf(bounds.top, p.y);
+    bounds.bottom = fmaxf(bounds.bottom, p.y);
   }
   return bounds;
 }
@@ -147,7 +155,8 @@ static unsigned VoxelTextureSlot(const VoxelSide *face) {
   return face->owned_source?2:face->rear_source?1:0;
 }
 
-static bool VoxelTerrainBinaryAlpha(const DioramaVoxelTerrainCapture *terrain,ArRenderTexture texture) {
+static bool VoxelTerrainBinaryAlpha(const DioramaVoxelTerrainCapture *terrain,
+                                    ArRenderTexture texture) {
   for(unsigned i=0;i<3;++i)
     if((terrain->binary_alpha_mask&(1u<<i)) && ArRenderTexture_Equals(texture,terrain->textures[i]))
       return true;
@@ -180,8 +189,10 @@ static void JoinDisjointVoxelRuns(unsigned count) {
           memmove(s_voxel_order+end+1,s_voxel_order+end,(probe-end)*sizeof(*s_voxel_order));
           s_voxel_order[end++]=index;
         } else {
-          blocked.left=fminf(blocked.left,bounds.left);blocked.top=fminf(blocked.top,bounds.top);
-          blocked.right=fmaxf(blocked.right,bounds.right);blocked.bottom=fmaxf(blocked.bottom,bounds.bottom);
+          blocked.left = fminf(blocked.left, bounds.left);
+          blocked.top = fminf(blocked.top, bounds.top);
+          blocked.right = fmaxf(blocked.right, bounds.right);
+          blocked.bottom = fmaxf(blocked.bottom, bounds.bottom);
         }
       }
     }
@@ -241,13 +252,17 @@ static void ObserveVoxelFace(const DioramaViewGeometry *g,const DioramaLayerDraw
   DioramaVoxelPickFace pick={.kind=kind,.priority=layer->description->plane==kDioramaPlane_Bg1Hi,
       .plane=layer->description->plane,.cell_x=-1,.cell_y=-1};
   if(source && !source->surface_derived) {
-    pick.art_source_x=source->top_sample_x;pick.art_source_y=source->top_sample_y;
+    pick.art_source_x = source->top_sample_x;
+    pick.art_source_y = source->top_sample_y;
     pick.art_source_size=source->top_sample_size;
   }
   for(unsigned i=0;i<4;++i) {
-    pick.screen_xy[i*2]=face->v[i].position.x;pick.screen_xy[i*2+1]=face->v[i].position.y;
-    pick.world_xy[i*2]=world_xy[i*2];pick.world_xy[i*2+1]=world_xy[i*2+1];
-    pick.depth[i]=face->depths[i];pick.clip_w[i]=face->clip_w[i];
+    pick.screen_xy[i * 2] = face->v[i].position.x;
+    pick.screen_xy[i * 2 + 1] = face->v[i].position.y;
+    pick.world_xy[i * 2] = world_xy[i * 2];
+    pick.world_xy[i * 2 + 1] = world_xy[i * 2 + 1];
+    pick.depth[i] = face->depths[i];
+    pick.clip_w[i] = face->clip_w[i];
   }
   g->options->voxel_observe_face(g->options->voxel_observer_userdata,&pick);
 }
@@ -274,26 +289,40 @@ static void PrepareVoxelRearMesh(const DioramaCapture *capture,const DioramaView
   float xs[DIORAMA_VERTS_PER_LAYER],ys[DIORAMA_VERTS_PER_LAYER];
   float observed_w[DIORAMA_VERTS_PER_LAYER];
   const bool observe=g->options->voxel_observe_face!=NULL;
-  int nx=0,ny=0;xs[nx++]=x0;ys[ny++]=y0;
+  int nx = 0, ny = 0;
+  xs[nx++] = x0;
+  ys[ny++] = y0;
   for(float x=floorf(x0/step)*step+step;x<x1;x+=step)xs[nx++]=x;
   for(float y=floorf(y0/step)*step+step;y<y1;y+=step)ys[ny++]=y;
-  xs[nx++]=x1;ys[ny++]=y1;
+  xs[nx++] = x1;
+  ys[ny++] = y1;
   for(int row=0;row<ny;++row)for(int col=0;col<nx;++col) {
-    const float depth=layer->voxel_depth+ActionVoxel_RearRelief(layer->voxel_geometry,xs[col],ys[row]);
-    const float scale=1+depth/fmaxf(1,g->camera.distance);
-    const float s=limited?((xs[col]-ox)/SR_PPU_SURFACE_MAX_WIDTH-g->u0)/(g->u1-g->u0):(xs[col]-x0)/(x1-x0);
-    const float t=limited?((ys[row]-oy)/SR_PPU_SURFACE_MAX_HEIGHT-g->v0)/(g->v1-g->v0):(ys[row]-y0)/(y1-y0);
-    const int index=mesh->vertex_count++;
-    ArRenderVertex2D *v=&mesh->vertices[index];
-    if(!ProjectWorldPointDepth(g->matrix,(s-.5f)*g->aspect_x*scale,(.5f-t)*g->height_scale*scale,
-        -depth,g->width,g->height,&v->position,(mesh->has_depth||observe)?mesh->depths+index:NULL)) {mesh->vertex_count=0;return;}
+      const float depth =
+          layer->voxel_depth + ActionVoxel_RearRelief(layer->voxel_geometry, xs[col], ys[row]);
+      const float scale = 1 + depth / fmaxf(1, g->camera.distance);
+      const float s = limited
+                          ? ((xs[col] - ox) / SR_PPU_SURFACE_MAX_WIDTH - g->u0) / (g->u1 - g->u0)
+                          : (xs[col] - x0) / (x1 - x0);
+      const float t = limited
+                          ? ((ys[row] - oy) / SR_PPU_SURFACE_MAX_HEIGHT - g->v0) / (g->v1 - g->v0)
+                          : (ys[row] - y0) / (y1 - y0);
+      const int index = mesh->vertex_count++;
+      ArRenderVertex2D *v = &mesh->vertices[index];
+      if (!ProjectWorldPointDepth(g->matrix, (s - .5f) * g->aspect_x * scale,
+                                  (.5f - t) * g->height_scale * scale, -depth, g->width, g->height,
+                                  &v->position,
+                                  (mesh->has_depth || observe) ? mesh->depths + index : NULL)) {
+        mesh->vertex_count = 0;
+        return;
+      }
     if(observe) {
       Scene3DClipPoint clip;
       if(!Scene3D_TransformToClip(g->matrix,(s-.5f)*g->aspect_x*scale,
           (.5f-t)*g->height_scale*scale,-depth,&clip)){mesh->vertex_count=0;return;}
       observed_w[index]=clip.w;
     }
-    v->tex_coord=(ArRenderPointF){(xs[col]-ox)/SR_PPU_SURFACE_MAX_WIDTH,(ys[row]-oy)/SR_PPU_SURFACE_MAX_HEIGHT};
+    v->tex_coord = (ArRenderPointF){(xs[col] - ox) / SR_PPU_SURFACE_MAX_WIDTH,
+                                    (ys[row] - oy) / SR_PPU_SURFACE_MAX_HEIGHT};
     v->color=layer->shade;
   }
   TriangulateGrid(nx-1,ny-1,mesh->indices,&mesh->index_count);
@@ -301,8 +330,10 @@ static void PrepareVoxelRearMesh(const DioramaCapture *capture,const DioramaView
   if(observe)for(int i=0;i<mesh->index_count;i+=3) {
     VoxelSide face={0};float world_xy[8];
     for(unsigned j=0;j<4;++j) {
-      const int at=mesh->indices[i+(j<3?j:2)];face.v[j]=mesh->vertices[at];
-      face.depths[j]=mesh->depths[at];face.clip_w[j]=observed_w[at];
+      const int at = mesh->indices[i + (j < 3 ? j : 2)];
+      face.v[j] = mesh->vertices[at];
+      face.depths[j] = mesh->depths[at];
+      face.clip_w[j] = observed_w[at];
       world_xy[j*2]=face.v[j].tex_coord.x*SR_PPU_SURFACE_MAX_WIDTH+ox;
       world_xy[j*2+1]=face.v[j].tex_coord.y*SR_PPU_SURFACE_MAX_HEIGHT+oy;
     }
@@ -317,7 +348,8 @@ static bool VoxelSnowGroundReceiver(const void *geometry,int x,int y,int *bottom
 static bool GatherVoxelGroundCover(const DioramaCapture *capture,const DioramaViewGeometry *g,
     const DioramaLayerDraw *layer,const DioramaGroundCoverCap *cap,unsigned kind,int *count) {
   unsigned first,added;
-  const DioramaGroundCoverOwner owner={layer->voxel_geometry,ActionVoxel_Revision(layer->voxel_geometry),kind};
+  const DioramaGroundCoverOwner owner = {layer->voxel_geometry,
+                                         ActionVoxel_Revision(layer->voxel_geometry), kind};
   if(!GroundCoverGather(capture,g,layer,owner,cap,false,&first,&added))return false;
   if(g->depth_sink)return true;
   if(added>(unsigned)(kVoxelMaxVisibleFaces-*count))return false;
@@ -338,8 +370,10 @@ static bool ReserveVoxelSide(ArRenderDevice *device, const DioramaViewGeometry *
   *count = 0;
   return true;
 }
-static const VoxelAuthoredCell *NativeTransformCell(const ActionVoxelGeometry *geometry,int x,int y) {
-  const VoxelAuthoredCell *a=ActionVoxel_AuthoredCellAt(geometry,(int)floorf(x/16.f),(int)floorf(y/16.f));
+static const VoxelAuthoredCell *NativeTransformCell(const ActionVoxelGeometry *geometry, int x,
+                                                    int y) {
+  const VoxelAuthoredCell *a =
+      ActionVoxel_AuthoredCellAt(geometry, (int)floorf(x / 16.f), (int)floorf(y / 16.f));
   return a && a->native_transform?a:NULL;
 }
 /* Clip in final physical depth, then return the original material parameter
@@ -347,9 +381,14 @@ static const VoxelAuthoredCell *NativeTransformCell(const ActionVoxelGeometry *g
 static bool TransformedNativeEdgeSpan(const ActionVoxelGeometry *geometry,const VoxelEdge *edge,
     const VoxelAuthoredCell *a,VoxelEdgePass pass,float far_depth,
     float y,VoxelEdgeSpan *span) {
-  VoxelEdge raw=*edge;raw.high_priority=false;raw.colliding=false;
-  if(!ActionVoxel_ResolveEdgeSpanAtY(geometry,&raw,kVoxelEdgeNative,-INFINITY,INFINITY,y,span))return false;
-  const float depth=ActionVoxel_Depth(geometry),split=fmaxf(0,ActionVoxel_PlayRecess(geometry)-.01f);
+  VoxelEdge raw = *edge;
+  raw.high_priority = false;
+  raw.colliding = false;
+  if (!ActionVoxel_ResolveEdgeSpanAtY(geometry, &raw, kVoxelEdgeNative, -INFINITY, INFINITY, y,
+                                      span))
+    return false;
+  const float depth = ActionVoxel_Depth(geometry),
+              split = fmaxf(0, ActionVoxel_PlayRecess(geometry) - .01f);
   const bool deck=edge->high_priority&&edge->colliding&&edge->side==0&&edge->far_rank>=2;
   const bool behind=!edge->high_priority&&
       (!edge->colliding||edge->far_rank==1||edge->native_actor_priority);
@@ -359,14 +398,20 @@ static bool TransformedNativeEdgeSpan(const ActionVoxelGeometry *geometry,const 
   if(deck) {if(pass==kVoxelEdgeHighDeckBehind)lo=split;else hi=split;}
   else if(!edge->high_priority && !behind) {if(front_phase)hi=split;else lo=split;}
   const DioramaVoxelTransform *t=&a->transform;
-  lo=t->pz+(lo-t->pz-t->dz)/t->sz;hi=t->pz+(hi-t->pz-t->dz)/t->sz;
+  lo = t->pz + (lo - t->pz - t->dz) / t->sz;
+  hi = t->pz + (hi - t->pz - t->dz) / t->sz;
   const VoxelTrunkCurve *curve=ActionVoxel_TrunkCurveForEdge(geometry,edge);
   if(curve) {
-    const float front=ActionVoxel_TrunkFrontDepth(geometry,curve,y),back=ActionVoxel_TrunkBackDepth(geometry,curve,y);
+    const float front = ActionVoxel_TrunkFrontDepth(geometry, curve, y),
+                back = ActionVoxel_TrunkBackDepth(geometry, curve, y);
     const float trim=ActionVoxel_TrimDepth(geometry),recess=ActionVoxel_SceneryRecess(geometry);
-    if(back>front+.000001f){lo=recess+(lo-front)*trim/(back-front);hi=recess+(hi-front)*trim/(back-front);}
+    if (back > front + .000001f) {
+      lo = recess + (lo - front) * trim / (back - front);
+      hi = recess + (hi - front) * trim / (back - front);
+    }
   }
-  span->near_depth=fmaxf(span->near_depth,lo);span->far_depth=fminf(span->far_depth,hi);
+  span->near_depth = fmaxf(span->near_depth, lo);
+  span->far_depth = fminf(span->far_depth, hi);
   return span->far_depth>span->near_depth;
 }
 static bool NativePatchHasTransform(const ActionVoxelGeometry *geometry,const VoxelPatch *p) {
@@ -386,9 +431,12 @@ static bool DrawTransformedNativeProfile(ArRenderDevice *device,const DioramaCap
   const float depth=ActionVoxel_Depth(geometry);
   if(p->width<2 || p->height<2 || !(depth>0))return true;
   unsigned art_count=0;
-  const VoxelProfileSurface *art=p->surface_compiled?ActionVoxel_ProfileSurfaces(geometry,&art_count):NULL;
+  const VoxelProfileSurface *art =
+      p->surface_compiled ? ActionVoxel_ProfileSurfaces(geometry, &art_count) : NULL;
   if(p->surface_compiled && !p->surface_count)return true;
-  if(p->surface_compiled && (!art || p->surface_first>art_count || p->surface_count>art_count-p->surface_first))return false;
+  if (p->surface_compiled &&
+      (!art || p->surface_first > art_count || p->surface_count > art_count - p->surface_first))
+    return false;
   /* Compiled wet-rock panels exclude face-only foam. Uncompiled ornamental
    * panels use the legacy half-texel mapping of their complete front image. */
   const float inset=p->surface_compiled?0:.5f;
@@ -407,9 +455,11 @@ static bool DrawTransformedNativeProfile(ArRenderDevice *device,const DioramaCap
       unsigned art_id=a->art_id[0];
       if(p->surface_compiled) {
         unsigned i=0;
-        for(;i<p->surface_count;++i)if(art[p->surface_first+i].x==a->x && art[p->surface_first+i].y==a->y) {
-          art_id=art[p->surface_first+i].art_id;break;
-        }
+        for (; i < p->surface_count; ++i)
+          if (art[p->surface_first + i].x == a->x && art[p->surface_first + i].y == a->y) {
+            art_id = art[p->surface_first + i].art_id;
+            break;
+          }
         if(i==p->surface_count)continue;
       }
       const bool art_ready=VoxelOwnedArtReady(art_id);
@@ -439,7 +489,8 @@ static bool DrawTransformedNativeProfile(ArRenderDevice *device,const DioramaCap
           const float source_x=p->x+inset+image_width*(side==1?raw_z/depth:1-raw_z/depth);
           const float source_y=p->y+inset+image_height*(raw_y-p->y)/p->height;
           float x=side==1?p->x:p->x+p->width,y=raw_y,z=raw_z;
-          pick.world_xy[j*2]=x;pick.world_xy[j*2+1]=y;
+          pick.world_xy[j * 2] = x;
+          pick.world_xy[j * 2 + 1] = y;
           ActionVoxel_TransformPoint(t,x,y,z,&x,&y,&z);
           face.heat_world_xy[j]=(ArRenderPointF){x,y};
           const float u=(x-ox)/SR_PPU_SURFACE_MAX_WIDTH,v=(y-oy)/SR_PPU_SURFACE_MAX_HEIGHT;
@@ -450,14 +501,20 @@ static bool DrawTransformedNativeProfile(ArRenderDevice *device,const DioramaCap
           if(art_ready)
             face.v[j].tex_coord=VoxelOwnedArtUv(art_id,
                 fmaxf(.5f,fminf(15.5f,source_x-a->x)),fmaxf(.5f,fminf(15.5f,source_y-a->y)));
-          const float su=(source_x-ox)/SR_PPU_SURFACE_MAX_WIDTH,sv=(source_y-oy)/SR_PPU_SURFACE_MAX_HEIGHT;
-          float shade=.86f*(1-.12f*raw_z/depth)*(1-SceneryDimming_Amount(layer->dimming,layer->dimming_ramp,su,sv));
+          const float su = (source_x - ox) / SR_PPU_SURFACE_MAX_WIDTH,
+                      sv = (source_y - oy) / SR_PPU_SURFACE_MAX_HEIGHT;
+          float shade = .86f * (1 - .12f * raw_z / depth) *
+                        (1 - SceneryDimming_Amount(layer->dimming, layer->dimming_ramp, su, sv));
           if(layer->exposure && layer->exposure->sample)
             shade*=layer->exposure->sample(layer->exposure->userdata,su,sv,su,sv);
-          face.v[j].color=(ArRenderColorF){layer->shade.r*shade,layer->shade.g*shade,layer->shade.b*shade,1};
-          pick.screen_xy[j*2]=face.v[j].position.x;pick.screen_xy[j*2+1]=face.v[j].position.y;
-          pick.depth[j]=face.depths[j];pick.clip_w[j]=face.clip_w[j];
-          pick.art_uv[j*2]=source_x-a->x;pick.art_uv[j*2+1]=source_y-a->y;
+          face.v[j].color = (ArRenderColorF){layer->shade.r * shade, layer->shade.g * shade,
+                                             layer->shade.b * shade, 1};
+          pick.screen_xy[j * 2] = face.v[j].position.x;
+          pick.screen_xy[j * 2 + 1] = face.v[j].position.y;
+          pick.depth[j] = face.depths[j];
+          pick.clip_w[j] = face.clip_w[j];
+          pick.art_uv[j * 2] = source_x - a->x;
+          pick.art_uv[j * 2 + 1] = source_y - a->y;
         }
         if(!valid)continue;
         if(!art_ready) {
@@ -483,8 +540,9 @@ static bool DrawTransformedNativeProfile(ArRenderDevice *device,const DioramaCap
     }
   return true;
 }
-static bool DrawTransformedNativeBranch(ArRenderDevice *device,const DioramaCapture *capture,
-    const DioramaViewGeometry *g,const DioramaLayerDraw *layer,const VoxelPatch *p,int *count,float blur) {
+static bool DrawTransformedNativeBranch(ArRenderDevice *device, const DioramaCapture *capture,
+                                        const DioramaViewGeometry *g, const DioramaLayerDraw *layer,
+                                        const VoxelPatch *p, int *count, float blur) {
   const int ox=capture->bg1_camera_x-(capture->width-256)/2-capture->obj_apron;
   const int oy=capture->camera_y-capture->authentic_y0+1;
   const float depth=ActionVoxel_BranchBackDepth(layer->voxel_geometry);
@@ -494,7 +552,12 @@ static bool DrawTransformedNativeBranch(ArRenderDevice *device,const DioramaCapt
       if(a && (!(a->faces&kDioramaVoxelFaceMask_Back)||!VoxelOwnedArtReady(a->art_id[0])))continue;
       float left=fmaxf(p->x,cx*16),right=fminf(p->x+p->width,(cx+1)*16);
       float top=fmaxf(p->y,cy*16),bottom=fminf(p->y+p->height,(cy+1)*16);
-      if(!a){left=fmaxf(left,ox);right=fminf(right,ox+capture->width);top=fmaxf(top,oy);bottom=fminf(bottom,oy+capture->height);}
+      if (!a) {
+        left = fmaxf(left, ox);
+        right = fminf(right, ox + capture->width);
+        top = fmaxf(top, oy);
+        bottom = fminf(bottom, oy + capture->height);
+      }
       if(right<=left||bottom<=top)continue;
       const float xs[]={left,right,right,left},ys[]={top,top,bottom,bottom};
       VoxelSide face={.owned_source=a!=NULL,.heat_finite=true};float observer_xy[8];bool valid=true;
@@ -510,25 +573,38 @@ static bool DrawTransformedNativeBranch(ArRenderDevice *device,const DioramaCapt
         const float su=(xs[j]-ox)/SR_PPU_SURFACE_MAX_WIDTH,sv=(ys[j]-oy)/SR_PPU_SURFACE_MAX_HEIGHT;
         face.v[j].tex_coord=a?VoxelOwnedArtUv(a->art_id[0],fmaxf(.0001f,fminf(15.9999f,xs[j]-a->x)),
             fmaxf(.0001f,fminf(15.9999f,ys[j]-a->y))):(ArRenderPointF){su,sv};
-        float shade=.90f*(1-.12f*depth/layer->voxel_depth)*(1-SceneryDimming_Amount(layer->dimming,layer->dimming_ramp,su,sv));
-        if(layer->exposure&&layer->exposure->sample)shade*=layer->exposure->sample(layer->exposure->userdata,su,sv,su,sv);
-        face.v[j].color=(ArRenderColorF){layer->shade.r*shade,layer->shade.g*shade,layer->shade.b*shade,1};
-        observer_xy[j*2]=xs[j];observer_xy[j*2+1]=ys[j];
+        float shade = .90f * (1 - .12f * depth / layer->voxel_depth) *
+                      (1 - SceneryDimming_Amount(layer->dimming, layer->dimming_ramp, su, sv));
+        if (layer->exposure && layer->exposure->sample)
+          shade *= layer->exposure->sample(layer->exposure->userdata, su, sv, su, sv);
+        face.v[j].color = (ArRenderColorF){layer->shade.r * shade, layer->shade.g * shade,
+                                           layer->shade.b * shade, 1};
+        observer_xy[j * 2] = xs[j];
+        observer_xy[j * 2 + 1] = ys[j];
       }
       if(!valid)continue;
       if(a && g->options->voxel_observe_face) {
-        DioramaVoxelPickFace pick={.authored=true,.kind=kDioramaVoxelFace_Backing,
-            .priority=layer->description->plane==kDioramaPlane_Bg1Hi,.plane=layer->description->plane,
-            .cell_x=a->x/16,.cell_y=a->y/16,.art_index=0};
+        DioramaVoxelPickFace pick = {.authored = true,
+                                     .kind = kDioramaVoxelFace_Backing,
+                                     .priority = layer->description->plane == kDioramaPlane_Bg1Hi,
+                                     .plane = layer->description->plane,
+                                     .cell_x = a->x / 16,
+                                     .cell_y = a->y / 16,
+                                     .art_index = 0};
         for(unsigned j=0;j<4;++j) {
-          pick.screen_xy[j*2]=face.v[j].position.x;pick.screen_xy[j*2+1]=face.v[j].position.y;
-          pick.world_xy[j*2]=observer_xy[j*2];pick.world_xy[j*2+1]=observer_xy[j*2+1];
-          pick.art_uv[j*2]=xs[j]-a->x;pick.art_uv[j*2+1]=ys[j]-a->y;
-          pick.depth[j]=face.depths[j];pick.clip_w[j]=face.clip_w[j];
+          pick.screen_xy[j * 2] = face.v[j].position.x;
+          pick.screen_xy[j * 2 + 1] = face.v[j].position.y;
+          pick.world_xy[j * 2] = observer_xy[j * 2];
+          pick.world_xy[j * 2 + 1] = observer_xy[j * 2 + 1];
+          pick.art_uv[j * 2] = xs[j] - a->x;
+          pick.art_uv[j * 2 + 1] = ys[j] - a->y;
+          pick.depth[j] = face.depths[j];
+          pick.clip_w[j] = face.clip_w[j];
         }
         g->options->voxel_observe_face(g->options->voxel_observer_userdata,&pick);
       } else ObserveVoxelFace(g,layer,&face,observer_xy,kDioramaVoxelFace_Backing,NULL);
-      if(!ReserveVoxelSide(device,g,layer,count,blur))return false;s_voxel_sides[(*count)++]=face;
+      if (!ReserveVoxelSide(device, g, layer, count, blur)) return false;
+      s_voxel_sides[(*count)++] = face;
     }
   return true;
 }
@@ -536,7 +612,8 @@ static bool DrawOwnedProfileSides(ArRenderDevice *device,const DioramaCapture *c
     const DioramaViewGeometry *g,const DioramaLayerDraw *layer,const VoxelPatch *p,
     float near_depth,float far_depth,int *count,float blur) {
   if(!p->surface_count)return true;
-  unsigned total;const VoxelProfileSurface *art=ActionVoxel_ProfileSurfaces(layer->voxel_geometry,&total);
+  unsigned total;
+  const VoxelProfileSurface *art = ActionVoxel_ProfileSurfaces(layer->voxel_geometry, &total);
   if(!art || p->surface_first>total || p->surface_count>total-p->surface_first)return false;
   const float depth=ActionVoxel_Depth(layer->voxel_geometry);
   const float ox=capture->bg1_camera_x-(capture->width-256)*.5f-capture->obj_apron;
@@ -546,7 +623,8 @@ static bool DrawOwnedProfileSides(ArRenderDevice *device,const DioramaCapture *c
     const VoxelProfileSurface a=art[p->surface_first+i];
     if(!VoxelOwnedArtReady(a.art_id))return false;
     const float sx0=fmaxf(p->x,a.x),sx1=fminf(p->x+p->width,a.x+16);
-    const float y0=fmaxf(fmaxf(p->y,a.y),oy),y1=fminf(fminf(p->y+p->height,a.y+16),oy+capture->height);
+    const float y0 = fmaxf(fmaxf(p->y, a.y), oy),
+                y1 = fminf(fminf(p->y + p->height, a.y + 16), oy + capture->height);
     if(sx1<=sx0 || y1<=y0)continue;
     for(unsigned side=1;side<=2;++side) {
       const float t0=(sx0-p->x)/p->width,t1=(sx1-p->x)/p->width;
@@ -569,11 +647,14 @@ static bool DrawOwnedProfileSides(ArRenderDevice *device,const DioramaCapture *c
         const float su=(source_x-ox)/SR_PPU_SURFACE_MAX_WIDTH,sv=(y-oy)/SR_PPU_SURFACE_MAX_HEIGHT;
         face.v[j].tex_coord=VoxelOwnedArtUv(a.art_id,
             fmaxf(.5f,fminf(15.5f,source_x-a.x)),fmaxf(.5f,fminf(15.5f,y-a.y)));
-        float shade=.86f*(1-.12f*z/depth)*(1-SceneryDimming_Amount(layer->dimming,layer->dimming_ramp,su,sv));
+        float shade = .86f * (1 - .12f * z / depth) *
+                      (1 - SceneryDimming_Amount(layer->dimming, layer->dimming_ramp, su, sv));
         if(layer->exposure && layer->exposure->sample)
           shade*=layer->exposure->sample(layer->exposure->userdata,su,sv,su,sv);
-        face.v[j].color=(ArRenderColorF){layer->shade.r*shade,layer->shade.g*shade,layer->shade.b*shade,1};
-        observer_xy[j*2]=x;observer_xy[j*2+1]=y;
+        face.v[j].color = (ArRenderColorF){layer->shade.r * shade, layer->shade.g * shade,
+                                           layer->shade.b * shade, 1};
+        observer_xy[j * 2] = x;
+        observer_xy[j * 2 + 1] = y;
       }
       if(!valid)continue;
       const VoxelEdge source={.top_sample_x=a.x,.top_sample_y=a.y,.top_sample_size=16};
@@ -684,15 +765,18 @@ static bool DrawVoxelGeometry(ArRenderDevice *device, const DioramaCapture *capt
   const bool native_transforms=ActionVoxel_HasNativeTransforms(castle);
   unsigned edge_count;
   const VoxelEdge *edges = ActionVoxel_Edges(castle, &edge_count);
-  unsigned owned_caps;ActionVoxel_AuthoredCapArt(castle,&owned_caps);
-  if((owned_caps||native_transforms) && !PrepareVoxelAuthoredAtlas(device,capture,g,castle))return false;
+  unsigned owned_caps;
+  ActionVoxel_AuthoredCapArt(castle, &owned_caps);
+  if ((owned_caps || native_transforms) && !PrepareVoxelAuthoredAtlas(device, capture, g, castle))
+    return false;
   const int ox = capture->bg1_camera_x - (capture->width - 256) / 2 - capture->obj_apron;
   const int oy = capture->camera_y - capture->authentic_y0 + 1;
   const float du = g->u1 - g->u0, dv = g->v1 - g->v0, depth = layer->voxel_depth;
   const bool rear = pass == kVoxelEdgeRearTrim;
   const bool rear_grass = layer->description->plane == SR_PPU_OVERLAY_BG1;
-  if (pass==kVoxelEdgeNative && layer->description->plane==kDioramaPlane_Bg1Far &&
-      far_depth==depth && !DrawVoxelDoorInteriors(device,g,layer,ox,oy,capture->width,capture->height))
+  if (pass == kVoxelEdgeNative && layer->description->plane == kDioramaPlane_Bg1Far &&
+      far_depth == depth &&
+      !DrawVoxelDoorInteriors(device, g, layer, ox, oy, capture->width, capture->height))
     return false;
   const bool high_priority =
       pass != kVoxelEdgeNative || layer->description->plane == kDioramaPlane_Bg1Hi;
@@ -712,7 +796,8 @@ static bool DrawVoxelGeometry(ArRenderDevice *device, const DioramaCapture *capt
     for (unsigned i = 0; i < n; ++i) {
       const VoxelGate p = gates[i];
       const int width=p.width?p.width:8;
-      if (p.high_priority != high_priority || p.x < ox || p.x + width > ox + capture->width) continue;
+      if (p.high_priority != high_priority || p.x < ox || p.x + width > ox + capture->width)
+        continue;
       const float y0 = fmaxf(0, p.y - oy), y1 = fminf(capture->height, p.y + p.height - oy);
       if (y1 <= y0) continue;
       const float front_x = p.x - ox + (p.centered?width*.5f:(p.to_right ? 0 : width)),
@@ -731,7 +816,8 @@ static bool DrawVoxelGeometry(ArRenderDevice *device, const DioramaCapture *capt
           const float scale = 1 + z / fmaxf(1, g->camera.distance);
           const float wx = ((u - g->u0) / du - .5f) * g->aspect_x * scale;
           const float wy = (.5f - (v - g->v0) / dv) * g->height_scale * scale;
-          ok = ok && VoxelProjectWithW(g, wx, wy, -z, &face.v[j].position, &face.distance, &face.depths[j],&face.clip_w[j]);
+          ok = ok && VoxelProjectWithW(g, wx, wy, -z, &face.v[j].position, &face.distance,
+                                       &face.depths[j], &face.clip_w[j]);
           if (!ok) break;
           /* Half-texel insets keep adjacent marble/floor out of filtered bars. */
           const float inset=p.solid_face ? 0 : .5f;
@@ -777,45 +863,59 @@ static bool DrawVoxelGeometry(ArRenderDevice *device, const DioramaCapture *capt
           const float width = fminf(repeat,p.width-column), x0 = p.x+column-ox;
           if (x0 < 0 || x0+width > capture->width) continue;
           const float half_x = width * (thorns || rear_grass ? .5f : .35355339f);
-          const float half_z = thorns || rear_grass ? row_depth*.5f : fminf(depth/6,half_x*pixel_depth);
-          for (unsigned row = 0; row < rows; ++row) for (unsigned diagonal = 0; diagonal < 2; ++diagonal) {
-            VoxelSide face = {0};bool ok = true;
-            for (unsigned j = 0; j < 4; ++j) {
-              const bool end = j == 1 || j == 2, bottom = j >= 2;
-              const float z = (rear_grass ? front+row_depth*(row+.5f) : depth*(row+.5f)/3) +
-                  (end != (diagonal != 0) ? half_z : -half_z);
-              const float x = x0+width*.5f+(end?half_x:-half_x), y = bottom?y1:y0;
-              const float u = x/SR_PPU_SURFACE_MAX_WIDTH, v = y/SR_PPU_SURFACE_MAX_HEIGHT;
-              const float scale = 1+z/fmaxf(1,g->camera.distance);
-              ok = VoxelProjectWithW(g,((u-g->u0)/du-.5f)*g->aspect_x*scale,
-                  (.5f-(v-g->v0)/dv)*g->height_scale*scale,-z,&face.v[j].position, &face.distance, &face.depths[j],&face.clip_w[j]);
-              if (!ok) break;
-              const float su = (x0+(end?width-.5f:.5f))/SR_PPU_SURFACE_MAX_WIDTH;
-              const float sv = (bottom?y1-.5f:y0+.5f)/SR_PPU_SURFACE_MAX_HEIGHT;
-              face.v[j].tex_coord=(ArRenderPointF){su,sv};
-              float shade=(1-.12f*z/depth)*(1-SceneryDimming_Amount(layer->dimming,layer->dimming_ramp,su,sv));
-              if(layer->exposure && layer->exposure->sample)
-                shade*=layer->exposure->sample(layer->exposure->userdata,su,sv,su,sv);
-              face.v[j].color=(ArRenderColorF){layer->shade.r*shade,layer->shade.g*shade,layer->shade.b*shade,1};
+          const float half_z =
+              thorns || rear_grass ? row_depth * .5f : fminf(depth / 6, half_x * pixel_depth);
+          for (unsigned row = 0; row < rows; ++row)
+            for (unsigned diagonal = 0; diagonal < 2; ++diagonal) {
+              VoxelSide face = {0};
+              bool ok = true;
+              for (unsigned j = 0; j < 4; ++j) {
+                const bool end = j == 1 || j == 2, bottom = j >= 2;
+                const float z =
+                    (rear_grass ? front + row_depth * (row + .5f) : depth * (row + .5f) / 3) +
+                    (end != (diagonal != 0) ? half_z : -half_z);
+                const float x = x0 + width * .5f + (end ? half_x : -half_x), y = bottom ? y1 : y0;
+                const float u = x / SR_PPU_SURFACE_MAX_WIDTH, v = y / SR_PPU_SURFACE_MAX_HEIGHT;
+                const float scale = 1 + z / fmaxf(1, g->camera.distance);
+                ok = VoxelProjectWithW(g, ((u - g->u0) / du - .5f) * g->aspect_x * scale,
+                                       (.5f - (v - g->v0) / dv) * g->height_scale * scale, -z,
+                                       &face.v[j].position, &face.distance, &face.depths[j],
+                                       &face.clip_w[j]);
+                if (!ok) break;
+                const float su = (x0 + (end ? width - .5f : .5f)) / SR_PPU_SURFACE_MAX_WIDTH;
+                const float sv = (bottom ? y1 - .5f : y0 + .5f) / SR_PPU_SURFACE_MAX_HEIGHT;
+                face.v[j].tex_coord = (ArRenderPointF){su, sv};
+                float shade =
+                    (1 - .12f * z / depth) *
+                    (1 - SceneryDimming_Amount(layer->dimming, layer->dimming_ramp, su, sv));
+                if (layer->exposure && layer->exposure->sample)
+                  shade *= layer->exposure->sample(layer->exposure->userdata, su, sv, su, sv);
+                face.v[j].color = (ArRenderColorF){layer->shade.r * shade, layer->shade.g * shade,
+                                                   layer->shade.b * shade, 1};
+              }
+              if (!ok) continue;
+              if (!ReserveVoxelSide(device, g, layer, &count, blur)) return false;
+              s_voxel_sides[count++] = face;
             }
-            if (!ok) continue;
-            if (!ReserveVoxelSide(device, g, layer, &count, blur)) return false;
-            s_voxel_sides[count++]=face;
-          }
         }
         continue;
       }
       const bool branch = p.kind == kVoxelPatch_BranchRear;
       const bool walls = p.kind == kVoxelPatch_SideProfile;
-      if (walls && ActionVoxel_Profile(layer->voxel_geometry) == kActionVoxelProfile_FillmoreForest) continue;
+      if (walls && ActionVoxel_Profile(layer->voxel_geometry) == kActionVoxelProfile_FillmoreForest)
+        continue;
       if (pass == kVoxelEdgeHighDeckBehind ? !branch : branch && high_priority) continue;
       if (!walls && far_depth != depth) continue;
       if(walls && NativePatchHasTransform(castle,&p)) {
-        if(!DrawTransformedNativeProfile(device,capture,g,layer,&p,near_depth,far_depth,&count,blur))return false;
+        if (!DrawTransformedNativeProfile(device, capture, g, layer, &p, near_depth, far_depth,
+                                          &count, blur))
+          return false;
         continue;
       }
       if(walls && p.surface_compiled) {
-        if(!DrawOwnedProfileSides(device,capture,g,layer,&p,near_depth,far_depth,&count,blur))return false;
+        if (!DrawOwnedProfileSides(device, capture, g, layer, &p, near_depth, far_depth, &count,
+                                   blur))
+          return false;
         continue;
       }
       if(branch && NativePatchHasTransform(castle,&p)) {
@@ -838,7 +938,8 @@ static bool DrawVoxelGeometry(ArRenderDevice *device, const DioramaCapture *capt
           const float scale = 1 + z / fmaxf(1,g->camera.distance);
           const float wx = ((u-g->u0)/du-.5f)*g->aspect_x*scale;
           const float wy = (.5f-(v-g->v0)/dv)*g->height_scale*scale;
-          ok = ok && VoxelProjectWithW(g,wx,wy,-z,&face.v[j].position, &face.distance, &face.depths[j],&face.clip_w[j]);
+          ok = ok && VoxelProjectWithW(g, wx, wy, -z, &face.v[j].position, &face.distance,
+                                       &face.depths[j], &face.clip_w[j]);
           if (!ok) break;
           const float t = walls ? z/depth : end ? 1.f : 0.f;
           const float su = (x0+.5f+(p.width-1)*(side == 2 ? 1-t : t)) / SR_PPU_SURFACE_MAX_WIDTH;
@@ -875,7 +976,8 @@ static bool DrawVoxelGeometry(ArRenderDevice *device, const DioramaCapture *capt
         const float scale = 1 + rear_offset / fmaxf(1, g->camera.distance);
         const float wx = ((u - g->u0) / du - .5f) * g->aspect_x * scale;
         const float wy = (.5f - (v - g->v0) / dv) * g->height_scale * scale;
-        ok = ok && VoxelProjectWithW(g, wx, wy, -rear_offset, &face.v[j].position, &face.distance, &face.depths[j],&face.clip_w[j]);
+        ok = ok && VoxelProjectWithW(g, wx, wy, -rear_offset, &face.v[j].position, &face.distance,
+                                     &face.depths[j], &face.clip_w[j]);
         if (!ok) break;
         face.v[j].tex_coord = (ArRenderPointF){u, v};
         float shade = .88f * (1 - SceneryDimming_Amount(layer->dimming, layer->dimming_ramp, u, v));
@@ -921,14 +1023,16 @@ static bool DrawVoxelGeometry(ArRenderDevice *device, const DioramaCapture *capt
         const float shade = .48f * (1 - SceneryDimming_Amount(layer->dimming, layer->dimming_ramp,
             (lip->sample_x-ox+.5f)/SR_PPU_SURFACE_MAX_WIDTH,
             (lip->sample_y-oy+.5f)/SR_PPU_SURFACE_MAX_HEIGHT));
-        face.v[j].color = (ArRenderColorF){layer->shade.r*shade, layer->shade.g*shade, layer->shade.b*shade, 1};
+        face.v[j].color = (ArRenderColorF){layer->shade.r * shade, layer->shade.g * shade,
+                                           layer->shade.b * shade, 1};
       }
       if (!valid) continue;
       if (!ReserveVoxelSide(device, g, layer, &count, blur)) return false;
       s_voxel_sides[count++] = face;
     }
   }
-  VoxelContourCache *contour_cache=total?GetVoxelContourCache(castle,edge_count,pass,near_depth,far_depth):NULL;
+  VoxelContourCache *contour_cache =
+      total ? GetVoxelContourCache(castle, edge_count, pass, near_depth, far_depth) : NULL;
   const VoxelEdgeChunk *chunk=NULL;
   bool native_chunk_outside=false;
   const float transform_guard_pixels=2*fmaxf(du*SR_PPU_SURFACE_MAX_WIDTH/fmaxf(.01f,g->aspect_x),
@@ -937,8 +1041,9 @@ static bool DrawVoxelGeometry(ArRenderDevice *device, const DioramaCapture *capt
     const unsigned offset=i%kVoxelEdgeChunkSize;
     if(chunks && offset==0) {
       chunk=&chunks[i/kVoxelEdgeChunkSize];
-      native_chunk_outside=layer->voxel_terrain&&(chunk->right<ox || chunk->left>ox+capture->width ||
-          chunk->bottom<oy || chunk->top>oy+capture->height);
+      native_chunk_outside =
+          layer->voxel_terrain && (chunk->right < ox || chunk->left > ox + capture->width ||
+                                   chunk->bottom < oy || chunk->top > oy + capture->height);
       if(native_chunk_outside&&!chunk->transformed_edges) {
         i+=kVoxelEdgeChunkSize-1;
         continue;
@@ -951,7 +1056,8 @@ static bool DrawVoxelGeometry(ArRenderDevice *device, const DioramaCapture *capt
     const float rear_offset=rear?ActionVoxel_RearTrimRecess(castle,e.thin_trim!=0):0;
     if (e.high_priority != high_priority) continue;
     const VoxelAuthoredCell *transformed=moved?NativeTransformCell(castle,e.x,e.y):NULL;
-    const unsigned face_mask[]={kDioramaVoxelFaceMask_Top,kDioramaVoxelFaceMask_Right,kDioramaVoxelFaceMask_Bottom,kDioramaVoxelFaceMask_Left};
+    const unsigned face_mask[] = {kDioramaVoxelFaceMask_Top, kDioramaVoxelFaceMask_Right,
+                                  kDioramaVoxelFaceMask_Bottom, kDioramaVoxelFaceMask_Left};
     if(transformed && !(transformed->faces&face_mask[e.side]))continue;
     VoxelContour native = {0};
     VoxelContour *contour=contour_cache&&!transformed?&contour_cache->contours[edge_index]:&native;
@@ -968,29 +1074,45 @@ static bool DrawVoxelGeometry(ArRenderDevice *device, const DioramaCapture *capt
       ActionVoxel_TransformPoint(&transformed->transform,fmaxf(x0,x1)+ox,fmaxf(y0,y1)+oy,
           depth+ActionVoxel_TrimDepth(castle),&bx,&by,&bz);
       const float guard=fmaxf(fabsf(az),fabsf(bz))*transform_guard_pixels+16;
-      if(bx+guard<ox || ax-guard>ox+capture->width || by+guard<oy || ay-guard>oy+capture->height)continue;
+      if (bx + guard < ox || ax - guard > ox + capture->width || by + guard < oy ||
+          ay - guard > oy + capture->height)
+        continue;
     }
     const VoxelTrunkCurve *column_curve=ActionVoxel_ColumnCurveForEdge(castle,&e);
-    VoxelEdge neighbor=e;neighbor.column_curve=e.neighbor_column_curve;
+    VoxelEdge neighbor = e;
+    neighbor.column_curve = e.neighbor_column_curve;
     const VoxelTrunkCurve *neighbor_curve=ActionVoxel_ColumnCurveForEdge(castle,&neighbor);
-    const bool ramp_join=!transformed && (e.side&1) && e.near_rank==2 && e.far_rank==2 &&
-        e.x-ox>=0 && e.x-ox<capture->width &&
-        column_curve && neighbor_curve && column_curve->contact_count==8 && neighbor_curve->contact_count==8;
+    const bool ramp_join = !transformed && (e.side & 1) && e.near_rank == 2 && e.far_rank == 2 &&
+                           e.x - ox >= 0 && e.x - ox < capture->width && column_curve &&
+                           neighbor_curve && column_curve->contact_count == 8 &&
+                           neighbor_curve->contact_count == 8;
     if(ramp_join) {
       /* Continue native ink through internal two-pixel ramp joins. */
-      e.top_owned_art=0;e.top_sample_size=0;e.surface_texture=0;
+      e.top_owned_art = 0;
+      e.top_sample_size = 0;
+      e.surface_texture = 0;
     }
     VoxelEdgeSpan span;
     if(transformed) {
       bool any=false;
-      const unsigned samples=column_curve && column_curve->native_lip && !(e.side&1)?(e.length+1)/2+1:3;
+      const unsigned samples =
+          column_curve && column_curve->native_lip && !(e.side & 1) ? (e.length + 1) / 2 + 1 : 3;
       for(unsigned sample=0;sample<samples;++sample) {
         const float fraction=samples>1?(float)sample/(samples-1):0;
         VoxelEdge point=e;
-        if(column_curve && (column_curve->round_width || column_curve->native_lip) && !(e.side&1))point.x+=(short)lroundf(e.length*fraction);
-        VoxelEdgeSpan part;const float y=e.y+(e.side==2)+((e.side&1)?e.length*fraction:0);
+        if (column_curve && (column_curve->round_width || column_curve->native_lip) &&
+            !(e.side & 1))
+          point.x += (short)lroundf(e.length * fraction);
+        VoxelEdgeSpan part;
+        const float y = e.y + (e.side == 2) + ((e.side & 1) ? e.length * fraction : 0);
         if(!TransformedNativeEdgeSpan(castle,&point,transformed,pass,far_depth,y,&part))continue;
-        if(!any)span=part;else {span.near_depth=fminf(span.near_depth,part.near_depth);span.far_depth=fmaxf(span.far_depth,part.far_depth);}any=true;
+        if (!any)
+          span = part;
+        else {
+          span.near_depth = fminf(span.near_depth, part.near_depth);
+          span.far_depth = fmaxf(span.far_depth, part.far_depth);
+        }
+        any = true;
       }
       if(!any)continue;
     } else {
@@ -1037,13 +1159,16 @@ static bool DrawVoxelGeometry(ArRenderDevice *device, const DioramaCapture *capt
     const bool room_cap=e.room_edge_color!=0;
     const bool live_contract=!room_cap && e.surface_texture==kVoxelSurfaceTextureLiveInward &&
         !e.top_owned_art && e.top_sample_size>=1 && e.top_sample_size<=16;
-    float guard_bounds[4];const float *guard_source=NULL;
-    const int primary_height=layer->voxel_guard?layer->voxel_guard->layout.primary_height:capture->height;
+    float guard_bounds[4];
+    const float *guard_source = NULL;
+    const int primary_height =
+        layer->voxel_guard ? layer->voxel_guard->layout.primary_height : capture->height;
     if(layer->voxel_guard) {
       const DioramaTrunkGuardStrip *strip=&layer->voxel_guard->layout.lower;
       guard_bounds[0]=strip->valid.x;
       guard_bounds[1]=primary_height+strip->valid.y;
-      guard_bounds[2]=strip->valid.width;guard_bounds[3]=strip->valid.height;
+      guard_bounds[2] = strip->valid.width;
+      guard_bounds[3] = strip->valid.height;
       guard_source=guard_bounds;
     }
     /* Unavailable extra sample rows only disable this optional material path.
@@ -1054,10 +1179,11 @@ static bool DrawVoxelGeometry(ArRenderDevice *device, const DioramaCapture *capt
     const bool inward_surface = e.surface_texture == kVoxelSurfaceTextureNativeInward;
     const bool sampled_surface = !room_cap && e.surface_texture && (e.far_rank == 2 ||
         (inward_surface && e.far_rank == 1)) && e.top_sample_size > 1 && e.top_owned_art;
-    const bool sampled_top = !room_cap && !live_contract && !sampled_surface && e.side == 0 && e.top_sample_size > 1 && (e.top_owned_art ||
-        (sample_x >= 0 && sample_y >= 0 &&
-        sample_x + e.top_sample_size <= capture->width &&
-        sample_y + e.top_sample_size <= capture->height));
+    const bool sampled_top = !room_cap && !live_contract && !sampled_surface && e.side == 0 &&
+                             e.top_sample_size > 1 &&
+                             (e.top_owned_art || (sample_x >= 0 && sample_y >= 0 &&
+                                                  sample_x + e.top_sample_size <= capture->width &&
+                                                  sample_y + e.top_sample_size <= capture->height));
     const float tile_width = sampled_top ? e.top_sample_size : 1;
     const float tile_depth = sampled_top ? tile_width * g->aspect_x /
         (du * SR_PPU_SURFACE_MAX_WIDTH) : 1;
@@ -1069,11 +1195,19 @@ static bool DrawVoxelGeometry(ArRenderDevice *device, const DioramaCapture *capt
       column_curve=&column_section;
     }
     if(neighbor_curve) {
-      ActionVoxel_ColumnSection(neighbor_curve,e.x+(e.side==1?1:e.side==3?-1:0)+.5f,&neighbor_section);
+      ActionVoxel_ColumnSection(neighbor_curve,
+                                e.x +
+                                    (e.side == 1   ? 1
+                                     : e.side == 3 ? -1
+                                                   : 0) +
+                                    .5f,
+                                &neighbor_section);
       neighbor_curve=&neighbor_section;
     }
     const bool column_side = column_curve || neighbor_curve;
-    const VoxelTrunkCurve *cut_curve=trunk_curve?trunk_curve:column_curve?column_curve:neighbor_curve;
+    const VoxelTrunkCurve *cut_curve = trunk_curve    ? trunk_curve
+                                       : column_curve ? column_curve
+                                                      : neighbor_curve;
     const bool curved_side = cut_curve && (e.side & 1);
     const float clipped_y0 = y0, clipped_y1 = y1;
     float ycuts[kDioramaVoxelTerrainMaximum/8+12];
@@ -1086,10 +1220,13 @@ static bool DrawVoxelGeometry(ArRenderDevice *device, const DioramaCapture *capt
       for(unsigned k=0;k<2;++k) {
         const float y=knots[k];
         if(y<=fminf(y0,y1) || y>=fmaxf(y0,y1))continue;
-        unsigned at=0;while(at<ycount && ycuts[at]<y)++at;
+        unsigned at = 0;
+        while (at < ycount && ycuts[at] < y)
+          ++at;
         if(at<ycount && ycuts[at]==y)continue;
         for(unsigned i=ycount;i>at;--i)ycuts[i]=ycuts[i-1];
-        ycuts[at]=y;++ycount;
+        ycuts[at] = y;
+        ++ycount;
       }
     }
     if(curved_side && column_side) {
@@ -1101,15 +1238,21 @@ static bool DrawVoxelGeometry(ArRenderDevice *device, const DioramaCapture *capt
       for(unsigned section=0;section<2;++section)if(sections[section] && sections[section]->linear)
         for(unsigned limit=0;limit<3;++limit) {
           if(!(limits[limit]>0 && limits[limit]<depth))continue;
-          const float y=sections[section]->top_y+(sections[section]->base_y-sections[section]->top_y)*limits[limit]/depth-oy;
+          const float y =
+              sections[section]->top_y +
+              (sections[section]->base_y - sections[section]->top_y) * limits[limit] / depth - oy;
           if(y<=fminf(y0,y1) || y>=fmaxf(y0,y1))continue;
-          unsigned at=0;while(at<ycount && ycuts[at]<y)++at;
+          unsigned at = 0;
+          while (at < ycount && ycuts[at] < y)
+            ++at;
           if(at<ycount && ycuts[at]==y)continue;
           for(unsigned i=ycount;i>at;--i)ycuts[i]=ycuts[i-1];
-          ycuts[at]=y;++ycount;
+          ycuts[at] = y;
+          ++ycount;
         }
     }
-    const bool rounded_top=column_curve && (column_curve->round_width || column_curve->native_lip) && !(e.side&1);
+    const bool rounded_top =
+        column_curve && (column_curve->round_width || column_curve->native_lip) && !(e.side & 1);
     const bool split_x=sampled_top || rounded_top;
     const float split_width=rounded_top?(column_curve->native_lip?2:4):tile_width;
     const int first_x = split_x ? (int)floorf((x0 + ox) / split_width) : 0;
@@ -1130,14 +1273,17 @@ static bool DrawVoxelGeometry(ArRenderDevice *device, const DioramaCapture *capt
     y0 = curved_side ? (clipped_y0<clipped_y1?band_top:band_bottom) : clipped_y0;
     y1 = curved_side ? (clipped_y0<clipped_y1?band_bottom:band_top) : clipped_y1;
     const float face_near = sampled_top ? fmaxf(span.near_depth, tile_z0) : span.near_depth;
-    const float face_far = sampled_top ? fminf(span.far_depth, tile_z0 + tile_depth) : span.far_depth;
+    const float face_far =
+        sampled_top ? fminf(span.far_depth, tile_z0 + tile_depth) : span.far_depth;
     if (face_far <= face_near || (split_x && x1 <= x0)) continue;
     const bool owned_top=sampled_top && e.top_owned_art;
-    VoxelSide next = {.owned_source=owned_top || sampled_surface || transformed,
-        .solid_color=room_cap ? kVoxelRoomCap_Flat : 0};float observer_xy[8];
+    VoxelSide next = {.owned_source = owned_top || sampled_surface || transformed,
+                      .solid_color = room_cap ? kVoxelRoomCap_Flat : 0};
+    float observer_xy[8];
     ArRenderColorF tint=layer->shade;
     if(room_cap) {
-      if (!cap_palette_checked && g->depth_sink && ArRenderTexture_IsValid(layer->lighting.illumination)) {
+      if (!cap_palette_checked && g->depth_sink &&
+          ArRenderTexture_IsValid(layer->lighting.illumination)) {
         cap_palette_ready = PrepareVoxelCapPalette(device, capture->voxel_frame);
         cap_palette_checked = true;
       }
@@ -1155,9 +1301,13 @@ static bool DrawVoxelGeometry(ArRenderDevice *device, const DioramaCapture *capt
         WetSurfaceMayTouch(x0+ox,x1+ox,y0+oy,y1+oy,false);
     const bool ice_top=e.side==0 && e.surface_finish==kVoxelSurfaceFinishIce &&
         (s_ice_surface.sheen || s_ice_surface.glints);
-    DioramaGroundCoverCap cover={.from={x0+ox,y0+oy},.to={x1+ox,y1+oy},
-        .actor_z=ActionVoxel_PlayRecess(castle),.contact_radius=6*g->aspect_x/(du*SR_PPU_SURFACE_MAX_WIDTH)};
-    if(e.soft_surface&&e.far_rank==2&&ActionVoxel_Profile(castle)==kActionVoxelProfile_NorthwallSnow)
+    DioramaGroundCoverCap cover = {.from = {x0 + ox, y0 + oy},
+                                   .to = {x1 + ox, y1 + oy},
+                                   .actor_z = ActionVoxel_PlayRecess(castle),
+                                   .contact_radius =
+                                       6 * g->aspect_x / (du * SR_PPU_SURFACE_MAX_WIDTH)};
+    if (e.soft_surface && e.far_rank == 2 &&
+        ActionVoxel_Profile(castle) == kActionVoxelProfile_NorthwallSnow)
       cover.receiver=VoxelSnowGroundReceiver;
     if(cover_top&&!transformed&&!e.rear_fold_top&&!e.trunk_curve&&
         !e.column_curve&&!e.neighbor_column_curve) {
@@ -1166,7 +1316,8 @@ static bool DrawVoxelGeometry(ArRenderDevice *device, const DioramaCapture *capt
       if(fabsf(x1+ox-e.x-e.length)<.000001f)cover.closing_riser[1]=e.snow_closing_riser[1];
     }
     const bool folded_top = e.side == 0 && e.rear_fold_top && face_far > contact;
-    next.rear_source = !room_cap && folded_top && !e.flat_rear_join && !e.textured_top && face_near >= contact - .00001f;
+    next.rear_source = !room_cap && folded_top && !e.flat_rear_join && !e.textured_top &&
+                       face_near >= contact - .00001f;
     bool ok = true;
     for (unsigned j = 0; j < 4; ++j) {
       const bool end = j == 1 || j == 2, back = j >= 2;
@@ -1180,9 +1331,14 @@ static bool DrawVoxelGeometry(ArRenderDevice *device, const DioramaCapture *capt
          * still close an emerging side at the cap or a neighbouring shaft. */
         VoxelEdgeSpan actual={face_near,face_near};
         VoxelEdge point_edge=e;
-        if(column_curve && (column_curve->round_width || column_curve->native_lip) && !(e.side&1))point_edge.x=(short)lroundf(x+ox);
-        const bool exists=transformed?TransformedNativeEdgeSpan(castle,&point_edge,transformed,pass,far_depth,native_y+oy,&actual):
-            ActionVoxel_ResolveEdgeSpanAtY(castle,&point_edge,pass,near_depth,far_depth,native_y+oy,&actual);
+        if (column_curve && (column_curve->round_width || column_curve->native_lip) &&
+            !(e.side & 1))
+          point_edge.x = (short)lroundf(x + ox);
+        const bool exists =
+            transformed ? TransformedNativeEdgeSpan(castle, &point_edge, transformed, pass,
+                                                    far_depth, native_y + oy, &actual)
+                        : ActionVoxel_ResolveEdgeSpanAtY(castle, &point_edge, pass, near_depth,
+                                                         far_depth, native_y + oy, &actual);
         if(!exists)
           actual.near_depth=actual.far_depth=fminf(face_far,fmaxf(face_near,actual.near_depth));
         else if(transformed) {
@@ -1208,7 +1364,9 @@ static bool DrawVoxelGeometry(ArRenderDevice *device, const DioramaCapture *capt
       if ((e.side & 1) && !e.flat_rear_join) {
         /* Capture clipping can create a vertex midway along a native side.
          * Interpolate its original endpoint offsets to keep the side planar. */
-        const float t = fmaxf(0,fminf(1,(native_y-((e.fold_length?e.fold_origin_y:e.y)-oy))/(e.fold_length?e.fold_length:e.length)));
+        const float t =
+            fmaxf(0, fminf(1, (native_y - ((e.fold_length ? e.fold_origin_y : e.y) - oy)) /
+                                  (e.fold_length ? e.fold_length : e.length)));
         const float top = ActionVoxel_RearFoldOffset(e.rear_fold_top,local_z,contact,depth);
         const float bottom = ActionVoxel_RearFoldOffset(e.rear_fold_bottom,local_z,contact,depth);
         fold_offset = top + (bottom-top)*t;
@@ -1219,9 +1377,16 @@ static bool DrawVoxelGeometry(ArRenderDevice *device, const DioramaCapture *capt
       next.heat_world_xy[j]=(ArRenderPointF){px,py};
       next.heat_finite=transformed && !sampled_surface && !owned_top;
       if(cover_top || fog_top || wet_top || ice_top) {
-        VoxelEdge raw=e;raw.high_priority=false;raw.colliding=false;VoxelEdgeSpan full;
-        if(column_curve && (column_curve->round_width || column_curve->native_lip) && !(e.side&1))raw.x=(short)lroundf(x+ox);
-        if(!ActionVoxel_ResolveEdgeSpanAtY(castle,&raw,kVoxelEdgeNative,-INFINITY,INFINITY,native_y+oy,&full))return false;
+        VoxelEdge raw = e;
+        raw.high_priority = false;
+        raw.colliding = false;
+        VoxelEdgeSpan full;
+        if (column_curve && (column_curve->round_width || column_curve->native_lip) &&
+            !(e.side & 1))
+          raw.x = (short)lroundf(x + ox);
+        if (!ActionVoxel_ResolveEdgeSpanAtY(castle, &raw, kVoxelEdgeNative, -INFINITY, INFINITY,
+                                            native_y + oy, &full))
+          return false;
         const float full_local_z=back?full.far_depth:full.near_depth;
         float full_z=rear_offset+full_local_z;
         if(trunk_curve) {
@@ -1234,17 +1399,29 @@ static bool DrawVoxelGeometry(ArRenderDevice *device, const DioramaCapture *capt
         const float full_fold=e.flat_rear_join?0:
             ActionVoxel_RearFoldOffset(e.rear_fold_top,full_local_z,contact,depth);
         float full_x=x+ox,full_y=native_y-full_fold+oy;
-        if(transformed)ActionVoxel_TransformPoint(&transformed->transform,full_x,full_y,full_z,&full_x,&full_y,&full_z);
+        if (transformed)
+          ActionVoxel_TransformPoint(&transformed->transform, full_x, full_y, full_z, &full_x,
+                                     &full_y, &full_z);
         cover.pressure_quad=true;
-        cover.pressure_xyz[j*3]=full_x;cover.pressure_xyz[j*3+1]=full_y;cover.pressure_xyz[j*3+2]=full_z;
+        cover.pressure_xyz[j * 3] = full_x;
+        cover.pressure_xyz[j * 3 + 1] = full_y;
+        cover.pressure_xyz[j * 3 + 2] = full_z;
         DioramaGroundCoverCorner *corner=&cover.corners[j];
-        corner->position[0]=px;corner->position[1]=py;corner->position[2]=z;
+        corner->position[0] = px;
+        corner->position[1] = py;
+        corner->position[2] = z;
         corner->lift[1]=-1;
         if(transformed) {
-          float tx,ty,tz;ActionVoxel_TransformPoint(&transformed->transform,lift_x,lift_y,lift_z,&tx,&ty,&tz);
-          corner->lift[0]=tx-px;corner->lift[1]=ty-py;corner->lift[2]=tz-z;
+          float tx, ty, tz;
+          ActionVoxel_TransformPoint(&transformed->transform, lift_x, lift_y, lift_z, &tx, &ty,
+                                     &tz);
+          corner->lift[0] = tx - px;
+          corner->lift[1] = ty - py;
+          corner->lift[2] = tz - z;
         }
-        corner->depth_fraction=fmaxf(0,fminf(1,(local_z-full.near_depth)/fmaxf(.000001f,full.far_depth-full.near_depth)));
+        corner->depth_fraction =
+            fmaxf(0, fminf(1, (local_z - full.near_depth) /
+                                  fmaxf(.000001f, full.far_depth - full.near_depth)));
       }
       const float scale = 1 + z / fmaxf(1, g->camera.distance);
       const float u = (px-ox) / SR_PPU_SURFACE_MAX_WIDTH, v = (py-oy) / SR_PPU_SURFACE_MAX_HEIGHT;
@@ -1252,7 +1429,8 @@ static bool DrawVoxelGeometry(ArRenderDevice *device, const DioramaCapture *capt
             wy = (.5f - (v - g->v0) / dv) * g->height_scale;
       wx *= scale;
       wy *= scale;
-      ok = ok && VoxelProjectWithW(g, wx, wy, -z, &next.v[j].position, &next.distance, &next.depths[j],&next.clip_w[j]);
+      ok = ok && VoxelProjectWithW(g, wx, wy, -z, &next.v[j].position, &next.distance,
+                                   &next.depths[j], &next.clip_w[j]);
       if (!ok) break;
       /* Extend the stone's top rim all the way to the rear wall. Sampling
        * farther down its front face stretches the shadow beneath that rim
@@ -1267,10 +1445,13 @@ static bool DrawVoxelGeometry(ArRenderDevice *device, const DioramaCapture *capt
        * avoiding alternating dark stair faces on granular material. */
       const int original_length=e.fold_length?e.fold_length:e.length;
       const bool soft = e.soft_surface && (e.side==0 || ((e.side&1) && original_length<=2));
-      const float inset = e.side == 0 && e.textured_top ? .5f + 6 * material_z / depth
-          : e.side == 0 && e.far_rank >= 2 ? 1 - material_z / material_depth : 1 + 2 * material_z / depth;
-      const float sx = (e.side & 1) ? e.x - ox + .5f + (e.side == 1 ? -(soft?.5f:inset) : (soft?.5f:inset))
-                                    : x + (x1 > x0 ? (end ? -.5f : .5f) : (end ? .5f : -.5f));
+      const float inset = e.side == 0 && e.textured_top    ? .5f + 6 * material_z / depth
+                          : e.side == 0 && e.far_rank >= 2 ? 1 - material_z / material_depth
+                                                           : 1 + 2 * material_z / depth;
+      const float sx =
+          (e.side & 1)
+              ? e.x - ox + .5f + (e.side == 1 ? -(soft ? .5f : inset) : (soft ? .5f : inset))
+              : x + (x1 > x0 ? (end ? -.5f : .5f) : (end ? .5f : -.5f));
       const float original_sy = (e.side & 1) ? native_y + (soft ? .5f+6*material_z/depth :
                                         (y1 > y0 ? (end ? -.5f : .5f) : (end ? .5f : -.5f)))
                                     : e.y - oy + .5f + (e.side == 0 ? inset : -inset);
@@ -1301,7 +1482,9 @@ static bool DrawVoxelGeometry(ArRenderDevice *device, const DioramaCapture *capt
            * of level depth. Query that original span, independently of the
            * current actor-band cut, exactly as ground-cover pressure does.
            * Keep neighbour/recession/curve fields and world Y unchanged. */
-          VoxelEdge raw=e;raw.high_priority=false;raw.colliding=false;
+          VoxelEdge raw = e;
+          raw.high_priority = false;
+          raw.colliding = false;
           VoxelEdgeSpan full;
           if(ActionVoxel_ResolveEdgeSpanAtY(castle,&raw,kVoxelEdgeNative,
               -INFINITY,INFINITY,native_y+oy,&full))
@@ -1354,18 +1537,22 @@ static bool DrawVoxelGeometry(ArRenderDevice *device, const DioramaCapture *capt
       next.v[j].color = (ArRenderColorF){tint.r * shade, tint.g * shade,
                                          tint.b * shade, ramp_join?tint.a:1};
       if(live_surface) {
-        VoxelEdge raw=e;raw.high_priority=false;raw.colliding=false;
-        VoxelEdgeSpan full;float near=0,far=0;
+        VoxelEdge raw = e;
+        raw.high_priority = false;
+        raw.colliding = false;
+        VoxelEdgeSpan full;
+        float near = 0, far = 0;
         if(ActionVoxel_ResolveEdgeSpanAtY(castle,&raw,kVoxelEdgeNative,
             -INFINITY,INFINITY,native_y+oy,&full)) {near=full.near_depth;far=full.far_depth;}
         /* Tiny risers retain their verified upper contour's source column,
          * rather than creating a separate horizontal texture footprint. */
         const float source_x=(e.side&1)?sample_x+.5f:sx;
-        const float source_y=DioramaSandSurface_SourceY(sample_y,local_z,near,far,e.top_sample_size);
+        const float source_y =
+            DioramaSandSurface_SourceY(sample_y, local_z, near, far, e.top_sample_size);
         next.v[j].tex_coord=(ArRenderPointF){source_x/SR_PPU_SURFACE_MAX_WIDTH,
             source_y/SR_PPU_SURFACE_MAX_HEIGHT};
-      }
-      else if(sampled_surface)next.v[j].tex_coord=VoxelOwnedArtUv(e.top_owned_art-1,surface_u,surface_v);
+      } else if (sampled_surface)
+        next.v[j].tex_coord = VoxelOwnedArtUv(e.top_owned_art - 1, surface_u, surface_v);
       else if(owned_top)next.v[j].tex_coord=VoxelOwnedArtUv(e.top_owned_art-1,
           top_u-sample_x,top_v-sample_y);
       else if(transformed) {
@@ -1416,7 +1603,8 @@ static bool SubmitVoxelSides(ArRenderDevice *device, const DioramaViewGeometry *
   count = (int)SortVoxelSides(g, (unsigned)count);
   if(!count) {
     const bool ok=!g->depth_sink||GroundCoverSubmitDepth(device,g,layer);
-    GroundCoverBeginBatch();return ok;
+    GroundCoverBeginBatch();
+    return ok;
   }
   const int32_t *quad_indices = VoxelQuadIndices();
   DioramaSceneryLightEffectParams light = layer->lighting;
@@ -1426,12 +1614,15 @@ static bool SubmitVoxelSides(ArRenderDevice *device, const DioramaViewGeometry *
   };
   const bool far_terrain=g->depth_sink && layer->voxel_terrain &&
       layer->description->plane==kDioramaPlane_Bg1Far && !DioramaHeat_Active(&light.heat);
-  const bool banked=far_terrain && g->depth_sink->texture_banks && !layer->voxel_guard &&
-      layer->blend==kArRenderBlendMode_Alpha && ArRenderTexture_IsValid(layer->texture) &&
-      ArRenderTexture_IsValid(layer->voxel_rear_texture) && ArRenderTexture_IsValid(VoxelAuthoredAtlas());
+  const bool banked = far_terrain && g->depth_sink->texture_banks && !layer->voxel_guard &&
+                      layer->blend == kArRenderBlendMode_Alpha &&
+                      ArRenderTexture_IsValid(layer->texture) &&
+                      ArRenderTexture_IsValid(layer->voxel_rear_texture) &&
+                      ArRenderTexture_IsValid(VoxelAuthoredAtlas());
   const bool binary_slots[]={banked && VoxelTerrainBinaryAlpha(layer->voxel_terrain,layer->texture),
       banked && VoxelTerrainBinaryAlpha(layer->voxel_terrain,layer->voxel_rear_texture),true};
-  const DioramaDepthTextureBank bank={{layer->voxel_rear_texture,VoxelAuthoredAtlas()},s_voxel_texture_slots};
+  const DioramaDepthTextureBank bank = {{layer->voxel_rear_texture, VoxelAuthoredAtlas()},
+                                        s_voxel_texture_slots};
   if(far_terrain && !banked)
     JoinDisjointVoxelRuns((unsigned)count);
   light.mode = blur > 0 ? 1 : 0;
@@ -1475,7 +1666,8 @@ static bool SubmitVoxelSides(ArRenderDevice *device, const DioramaViewGeometry *
     bool use_bank=banked && terrain_art;
     const bool bank_binary=use_bank && binary_slots[VoxelTextureSlot(head)];
     unsigned used_slots=1u<<VoxelTextureSlot(head);
-    const bool heat_owned=g->depth_sink && owned_source && !cover && DioramaHeat_Active(&light.heat);
+    const bool heat_owned =
+        g->depth_sink && owned_source && !cover && DioramaHeat_Active(&light.heat);
     const bool heat_finite=s_voxel_sides[s_voxel_order[first]].heat_finite;
     int end = first + 1;
     while(end<count) {
@@ -1490,14 +1682,20 @@ static bool SubmitVoxelSides(ArRenderDevice *device, const DioramaViewGeometry *
     use_bank&=(used_slots&(used_slots-1))!=0;
     if(!terrain_art&&dof_active){ok=DioramaEffectBackend_Unbind(device);dof_active=false;}
     if(terrain_art&&bind_dof&&!dof_active) {
-      const DioramaDofEdgeEffectParams params={.texel_width=light.texel_width,.texel_height=light.texel_height,
-          .blur_radius=blur,.u_max=1,.v_max=1};
-      ok=ok&&DioramaEffectBackend_BindDofEdge(device,&params);dof_active=ok;
+      const DioramaDofEdgeEffectParams params = {.texel_width = light.texel_width,
+                                                 .texel_height = light.texel_height,
+                                                 .blur_radius = blur,
+                                                 .u_max = 1,
+                                                 .v_max = 1};
+      ok = ok && DioramaEffectBackend_BindDofEdge(device, &params);
+      dof_active = ok;
     }
     const int packed = end - first;
     for (int i = 0; i < packed; ++i) {
       const VoxelSide *face = &s_voxel_sides[s_voxel_order[first+i]];
-      if(cover)GroundCoverCopyFace(face->ground_cover-1,s_voxel_vertices+i*4,s_voxel_depths+i*4,s_voxel_clip_w+i*4);
+      if (cover)
+        GroundCoverCopyFace(face->ground_cover - 1, s_voxel_vertices + i * 4,
+                            s_voxel_depths + i * 4, s_voxel_clip_w + i * 4);
       else memcpy(s_voxel_vertices+i*4,face->v,sizeof(face->v));
       if(use_bank) memset(s_voxel_texture_slots+i*4,VoxelTextureSlot(face),4);
       if (layer->voxel_terrain && terrain_art && !face->owned_source)
@@ -1509,14 +1707,17 @@ static bool SubmitVoxelSides(ArRenderDevice *device, const DioramaViewGeometry *
       if(g->depth_sink&&!cover) {
         memcpy(s_voxel_depths+i*4,face->depths,sizeof(face->depths));
         memcpy(s_voxel_clip_w+i*4,face->clip_w,sizeof(face->clip_w));
-        if(heat_owned)memcpy(s_voxel_heat_world_xy+i*4,face->heat_world_xy,sizeof(face->heat_world_xy));
+        if (heat_owned)
+          memcpy(s_voxel_heat_world_xy + i * 4, face->heat_world_xy, sizeof(face->heat_world_xy));
       }
     }
     light.heat_owned=heat_owned?VoxelOwnedHeat(0,heat_finite):(DioramaHeatOwned){0};
     if(terrain_art&&!owned_source&&layer->voxel_guard) {
-      ok=ok&&RenderVoxelNativeSources(device,layer,rear_source?layer->voxel_rear_texture:layer->texture,
-          s_voxel_vertices,s_voxel_depths,g->depth_sink?s_voxel_clip_w:NULL,packed*4,quad_indices,packed*6,
-          layer->blend,NULL,(ArRenderRectF){0,0,1,1},&light,g->depth_sink,false,rear_source,false);
+      ok = ok && RenderVoxelNativeSources(
+                     device, layer, rear_source ? layer->voxel_rear_texture : layer->texture,
+                     s_voxel_vertices, s_voxel_depths, g->depth_sink ? s_voxel_clip_w : NULL,
+                     packed * 4, quad_indices, packed * 6, layer->blend, NULL,
+                     (ArRenderRectF){0, 0, 1, 1}, &light, g->depth_sink, false, rear_source, false);
     } else {
       ArRenderTexture art = ArRenderTexture_Invalid();
       const DioramaSceneryLightEffectParams *material = NULL;
@@ -1533,16 +1734,20 @@ static bool SubmitVoxelSides(ArRenderDevice *device, const DioramaViewGeometry *
         binary_alpha = use_bank ? bank_binary : layer->voxel_terrain &&
             (owned_source || VoxelTerrainBinaryAlpha(layer->voxel_terrain, art));
       }
-      ok = ok&&RenderShadedDioramaDepthGeometryWithReceiver(device,art,
-          s_voxel_vertices,s_voxel_depths,g->depth_sink?s_voxel_clip_w:NULL,heat_owned?s_voxel_heat_world_xy:NULL,packed*4,quad_indices,packed*6,
-          terrain_art?layer->blend:kArRenderBlendMode_Alpha,NULL,(ArRenderRectF){0,0,1,1},
-          material,g->depth_sink,layer->description->plane,false,binary_alpha,use_bank?&bank:NULL);
+      ok = ok &&
+           RenderShadedDioramaDepthGeometryWithReceiver(
+               device, art, s_voxel_vertices, s_voxel_depths, g->depth_sink ? s_voxel_clip_w : NULL,
+               heat_owned ? s_voxel_heat_world_xy : NULL, packed * 4, quad_indices, packed * 6,
+               terrain_art ? layer->blend : kArRenderBlendMode_Alpha, NULL,
+               (ArRenderRectF){0, 0, 1, 1}, material, g->depth_sink, layer->description->plane,
+               false, binary_alpha, use_bank ? &bank : NULL);
     }
     first = end;
   }
   if(dof_active)ok=DioramaEffectBackend_Unbind(device)&&ok;
   if(g->depth_sink&&ok)ok=GroundCoverSubmitDepth(device,g,layer);
-  GroundCoverBeginBatch();return ok;
+  GroundCoverBeginBatch();
+  return ok;
 }
 static bool DrawVoxelEdges(ArRenderDevice *device, const DioramaCapture *capture,
                             const DioramaViewGeometry *g, const DioramaLayerDraw *layer,
@@ -1583,10 +1788,12 @@ static uint32_t s_voxel_water_color[2];
 static void ResetVoxelWaterColors(ArRenderDevice *device) {
   for (unsigned i=0;i<2;++i) {
     ArRenderDevice_DestroyTexture(device,s_voxel_water_color_texture[i]);
-    s_voxel_water_color_texture[i]=ArRenderTexture_Invalid();s_voxel_water_color[i]=0;
+    s_voxel_water_color_texture[i] = ArRenderTexture_Invalid();
+    s_voxel_water_color[i] = 0;
   }
 }
-static ArRenderTexture VoxelWaterColorTexture(ArRenderDevice *device,unsigned background,uint32_t color) {
+static ArRenderTexture VoxelWaterColorTexture(ArRenderDevice *device, unsigned background,
+                                              uint32_t color) {
   if (background>1 || !color) return ArRenderTexture_Invalid();
   ArRenderTexture *texture=&s_voxel_water_color_texture[background];
   if (!ArRenderTexture_IsValid(*texture)) {
@@ -1598,8 +1805,10 @@ static ArRenderTexture VoxelWaterColorTexture(ArRenderDevice *device,unsigned ba
   if (s_voxel_water_color[background]!=color) {
     /* Existing backend texture mutation drains pending consumers before reuse. */
     if (!ArRenderDevice_UpdateTexture(device,*texture,NULL,&color,sizeof(color))) {
-      ArRenderDevice_DestroyTexture(device,*texture);*texture=ArRenderTexture_Invalid();
-      s_voxel_water_color[background]=0;return *texture;
+      ArRenderDevice_DestroyTexture(device, *texture);
+      *texture = ArRenderTexture_Invalid();
+      s_voxel_water_color[background] = 0;
+      return *texture;
     }
     s_voxel_water_color[background]=color;
   }
@@ -1607,9 +1816,11 @@ static ArRenderTexture VoxelWaterColorTexture(ArRenderDevice *device,unsigned ba
 }
 static bool SubmitVoxelWaterSurfaces(ArRenderDevice *device,const DioramaViewGeometry *g,
     const DioramaLayerDraw *layer,ArRenderTexture texture,int count) {
-  return !count || RenderShadedDioramaDepthGeometry(device,texture,s_voxel_vertices,s_voxel_depths,count*4,
-      VoxelQuadIndices(),count*6,layer->blend,NULL,(ArRenderRectF){0,0,1,1},&layer->lighting,
-      g->depth_sink,layer->description->plane,false);
+  return !count ||
+         RenderShadedDioramaDepthGeometry(device, texture, s_voxel_vertices, s_voxel_depths,
+                                          count * 4, VoxelQuadIndices(), count * 6, layer->blend,
+                                          NULL, (ArRenderRectF){0, 0, 1, 1}, &layer->lighting,
+                                          g->depth_sink, layer->description->plane, false);
 }
 /* One continuous native-water surface per pool, replacing stacked sheets.
  * Reviewed Jungle pools may use their native solid-water colors on this added
@@ -1637,7 +1848,8 @@ static bool DrawVoxelWaterSurfaces(ArRenderDevice *device, const DioramaCapture 
     g=&water_geometry;
   }
   const bool source_bg2=bg2 && !main_water;
-  const int ox = (source_bg2?capture->bg2_camera_x:capture->bg1_camera_x)-(capture->width-256)/2-capture->obj_apron;
+  const int ox = (source_bg2 ? capture->bg2_camera_x : capture->bg1_camera_x) -
+                 (capture->width - 256) / 2 - capture->obj_apron;
   const int oy = (source_bg2?capture->bg2_camera_y:capture->camera_y)-capture->authentic_y0+1;
   const float du = g->u1-g->u0, dv = g->v1-g->v0;
   int count = 0;
@@ -1651,7 +1863,8 @@ static bool DrawVoxelWaterSurfaces(ArRenderDevice *device, const DioramaCapture 
      * An upward offset exposes the backdrop between the two quads. */
     const bool full_lava=p.opaque && p.sample_y==0 && p.sample_height==16;
     const float shore_offset=jungle?8:full_lava?.5f:3;
-    const float x0 = fmaxf(0,p.x-ox), x1 = fminf(capture->width,p.x+p.width-ox), y = p.y-oy+shore_offset;
+    const float x0 = fmaxf(0, p.x - ox), x1 = fminf(capture->width, p.x + p.width - ox),
+                y = p.y - oy + shore_offset;
     /* Both terms of native full-add water sample the same submerged band.
      * Pulling BG2 from a different 16px interval introduces a pale straight
      * strip which is absent from the native shore, and crosses into the next
@@ -1666,13 +1879,15 @@ static bool DrawVoxelWaterSurfaces(ArRenderDevice *device, const DioramaCapture 
       if (!SubmitVoxelWaterSurfaces(device,g,layer,draw_texture,count)) return false;
       count=0;
     }
-    const ArRenderTexture texture=color?VoxelWaterColorTexture(device,color_term,color):layer->texture;
+    const ArRenderTexture texture =
+        color ? VoxelWaterColorTexture(device, color_term, color) : layer->texture;
     if (color && !ArRenderTexture_IsValid(texture)) return false;
     VoxelSide face = {0}; bool ok = true;
     for (unsigned j = 0; j < 4; ++j) {
       const bool end = j == 1 || j == 2, back = j >= 2;
       const float z = back ? layer->voxel_depth : 0;
-      const float x = end ? x1 : x0, u = x/SR_PPU_SURFACE_MAX_WIDTH, v = y/SR_PPU_SURFACE_MAX_HEIGHT;
+      const float x = end ? x1 : x0, u = x / SR_PPU_SURFACE_MAX_WIDTH,
+                  v = y / SR_PPU_SURFACE_MAX_HEIGHT;
       const float scale = 1+z/fmaxf(1,g->camera.distance);
       const float wx = ((u-g->u0)/du-.5f)*g->aspect_x*scale;
       const float wy = (.5f-(v-g->v0)/dv)*g->height_scale*scale;
@@ -1719,7 +1934,10 @@ static bool DrawVoxelWaterSurfaces(ArRenderDevice *device, const DioramaCapture 
  * original pixels move to the walking plane; two transverse sides span the
  * entire path. Their rear portions draw before actors; the original curtain
  * and near portions keep native priority. All faces share the live texture. */
-_Static_assert((2*kVoxelMaxWaterfalls+DIORAMA_SUBDIV_X)*(2*kVoxelMaxWaterfalls+DIORAMA_SUBDIV_Y)+4*kVoxelMaxWaterfalls<=kVoxelMaxVisibleFaces,
+_Static_assert((2 * kVoxelMaxWaterfalls + DIORAMA_SUBDIV_X) *
+                           (2 * kVoxelMaxWaterfalls + DIORAMA_SUBDIV_Y) +
+                       4 * kVoxelMaxWaterfalls <=
+                   kVoxelMaxVisibleFaces,
                "water curtain partitions fit the shared face scratch");
 static int VoxelCutCompare(const void *a,const void *b) {
   const float x=*(const float *)a,y=*(const float *)b;
@@ -1727,7 +1945,9 @@ static int VoxelCutCompare(const void *a,const void *b) {
 }
 static unsigned VoxelUniqueCuts(float *cuts,unsigned count) {
   qsort(cuts,count,sizeof(*cuts),VoxelCutCompare);
-  unsigned n=0;for(unsigned i=0;i<count;++i)if(!n || cuts[i]!=cuts[n-1])cuts[n++]=cuts[i];
+  unsigned n = 0;
+  for (unsigned i = 0; i < count; ++i)
+    if (!n || cuts[i] != cuts[n - 1]) cuts[n++] = cuts[i];
   return n;
 }
 static bool VoxelSourceQuad(const DioramaViewGeometry *g,const DioramaLayerDraw *layer,
@@ -1745,7 +1965,8 @@ static bool VoxelSourceQuad(const DioramaViewGeometry *g,const DioramaLayerDraw 
     face->v[j].tex_coord=(ArRenderPointF){side?
         ((end!=reverse?source_x1-.5f:source_x0+.5f)/SR_PPU_SURFACE_MAX_WIDTH):u,
         side?(y+(bottom?-.5f:.5f))/SR_PPU_SURFACE_MAX_HEIGHT:v};
-    face->v[j].color=layer->shade;face->v[j].color.a*=alpha;
+    face->v[j].color = layer->shade;
+    face->v[j].color.a *= alpha;
   }
   return true;
 }
@@ -1755,10 +1976,15 @@ static bool VoxelCurveQuad(const DioramaViewGeometry *g,const DioramaLayerDraw *
   *face=(VoxelSide){0};
   for(unsigned j=0;j<4;++j) {
     const float x=j==1||j==2?x1:x0,y=j>=2?y1:y0;
-    VoxelTrunkCurve section;const VoxelTrunkCurve *vertex_curve=curve;
-    if(column && (curve->round_width || curve->native_lip)){ActionVoxel_ColumnSection(curve,x+world_x0,&section);vertex_curve=&section;}
-    const float z=column?ActionVoxel_ColumnFrontDepth(layer->voxel_geometry,vertex_curve,y+world_y0):
-        ActionVoxel_TrunkFrontDepth(layer->voxel_geometry,curve,y+world_y0);
+    VoxelTrunkCurve section;
+    const VoxelTrunkCurve *vertex_curve = curve;
+    if (column && (curve->round_width || curve->native_lip)) {
+      ActionVoxel_ColumnSection(curve, x + world_x0, &section);
+      vertex_curve = &section;
+    }
+    const float z =
+        column ? ActionVoxel_ColumnFrontDepth(layer->voxel_geometry, vertex_curve, y + world_y0)
+               : ActionVoxel_TrunkFrontDepth(layer->voxel_geometry, curve, y + world_y0);
     const float u=x/SR_PPU_SURFACE_MAX_WIDTH,v=y/SR_PPU_SURFACE_MAX_HEIGHT;
     const float scale=1+z/fmaxf(1,g->camera.distance);
     if(!VoxelProjectWithW(g,((u-g->u0)/(g->u1-g->u0)-.5f)*g->aspect_x*scale,
@@ -1771,13 +1997,15 @@ static bool VoxelCurveQuad(const DioramaViewGeometry *g,const DioramaLayerDraw *
 }
 static unsigned BuildVoxelWaterfallFaces(const DioramaCapture *capture,const DioramaViewGeometry *g,
     const DioramaLayerDraw *layer,bool rear) {
-  unsigned total;const VoxelWaterfall *falls=ActionVoxel_Waterfalls(layer->voxel_geometry,&total);
+  unsigned total;
+  const VoxelWaterfall *falls = ActionVoxel_Waterfalls(layer->voxel_geometry, &total);
   const bool high=layer->description->plane==kDioramaPlane_Bg2Hi;
   const float ox=capture->bg2_camera_x-(capture->width-256)*.5f-capture->obj_apron;
   const float oy=capture->bg2_camera_y-capture->authentic_y0+1;
   const float left=g->u0*SR_PPU_SURFACE_MAX_WIDTH,right=g->u1*SR_PPU_SURFACE_MAX_WIDTH;
   const float top=g->v0*SR_PPU_SURFACE_MAX_HEIGHT,bottom=g->v1*SR_PPU_SURFACE_MAX_HEIGHT;
-  ArRenderRectF visible[kVoxelMaxWaterfalls];unsigned n=0;
+  ArRenderRectF visible[kVoxelMaxWaterfalls];
+  unsigned n = 0;
   float xs[1+DIORAMA_SUBDIV_X+2*kVoxelMaxWaterfalls]={left,right};
   float ys[1+DIORAMA_SUBDIV_Y+2*kVoxelMaxWaterfalls]={top,bottom};
   unsigned nx=2,ny=2,count=0;
@@ -1792,7 +2020,10 @@ static unsigned BuildVoxelWaterfallFaces(const DioramaCapture *capture,const Dio
     if(x1<=x0 || y1<=y0)continue;
     if(!rear) {
       visible[n++]=(ArRenderRectF){x0,y0,x1-x0,y1-y0};
-      xs[nx++]=x0;xs[nx++]=x1;ys[ny++]=y0;ys[ny++]=y1;
+      xs[nx++] = x0;
+      xs[nx++] = x1;
+      ys[ny++] = y0;
+      ys[ny++] = y1;
     }
     /* The transverse profile needs the complete captured native strip. */
     if(p.x-ox<left || p.x+p.width-ox>right)continue;
@@ -1815,7 +2046,8 @@ static unsigned BuildVoxelWaterfallFaces(const DioramaCapture *capture,const Dio
   if(rear) {
     return count;
   }
-  nx=VoxelUniqueCuts(xs,nx);ny=VoxelUniqueCuts(ys,ny);
+  nx = VoxelUniqueCuts(xs, nx);
+  ny = VoxelUniqueCuts(ys, ny);
   for(unsigned y=0;y+1<ny;++y)for(unsigned x=0;x+1<nx;++x) {
     const float cx=(xs[x]+xs[x+1])*.5f,cy=(ys[y]+ys[y+1])*.5f;
     float depth=0;
@@ -1849,8 +2081,10 @@ static uint64_t s_voxel_front_mesh_use;
 
 static bool ProjectVoxelFrontQuad(const DioramaViewGeometry *g,const DioramaLayerDraw *layer,
     const VoxelFrontQuad *quad,int ox,int oy,VoxelSide *face) {
-  return quad->curved?VoxelCurveQuad(g,layer,&quad->curve,quad->x0,quad->y0,quad->x1,quad->y1,oy,ox,quad->column,face):
-      VoxelSourceQuad(g,layer,quad->x0,quad->y0,quad->x1,quad->y1,quad->depth,quad->depth,false,false,0,0,1,face);
+  return quad->curved ? VoxelCurveQuad(g, layer, &quad->curve, quad->x0, quad->y0, quad->x1,
+                                       quad->y1, oy, ox, quad->column, face)
+                      : VoxelSourceQuad(g, layer, quad->x0, quad->y0, quad->x1, quad->y1,
+                                        quad->depth, quad->depth, false, false, 0, 0, 1, face);
 }
 
 static bool CacheVoxelFrontQuad(VoxelFrontMesh *mesh,const DioramaViewGeometry *g,
@@ -1910,7 +2144,10 @@ static unsigned BuildVoxelFrontFaces(const DioramaCapture *capture,const Diorama
         candidate->last_use=++s_voxel_front_mesh_use;
         for(unsigned q=0;q<candidate->count;++q) {
           VoxelFrontQuad quad=candidate->quads[q];
-          quad.x0-=ox;quad.x1-=ox;quad.y0-=oy;quad.y1-=oy;
+          quad.x0 -= ox;
+          quad.x1 -= ox;
+          quad.y0 -= oy;
+          quad.y1 -= oy;
           if(ProjectVoxelFrontQuad(g,layer,&quad,ox,oy,&s_voxel_sides[count]))++count;
         }
         return count;
@@ -1919,9 +2156,14 @@ static unsigned BuildVoxelFrontFaces(const DioramaCapture *capture,const Diorama
     }
     mesh->revision=0; /* Publish only after the complete topology was built. */
     mesh->last_use=++s_voxel_front_mesh_use;
-    mesh->left=left+ox;mesh->top=top+oy;mesh->right=right+ox;mesh->bottom=bottom+oy;
-    mesh->high=high;mesh->desert_columns_only=layer->desert_columns_only;
-    mesh->count=0;mesh->complete=true;
+    mesh->left = left + ox;
+    mesh->top = top + oy;
+    mesh->right = right + ox;
+    mesh->bottom = bottom + oy;
+    mesh->high = high;
+    mesh->desert_columns_only = layer->desert_columns_only;
+    mesh->count = 0;
+    mesh->complete = true;
   }
   enum { columns=SR_PPU_SURFACE_MAX_WIDTH/8+1,rows=SR_PPU_SURFACE_MAX_HEIGHT/8+1 };
   uint8_t cells[columns*rows];
@@ -1959,10 +2201,12 @@ static unsigned BuildVoxelFrontFaces(const DioramaCapture *capture,const Diorama
       /* Move only the reviewed ink. All pixels retain their native UVs. */
       const ActionVoxelGeometry *voxel=layer->voxel_geometry;
       uint8_t rear[8]={0},gate[8]={0};
-      if(tag&kVoxelFrontPixelRecess)memcpy(rear,ActionVoxel_PixelRecessRows(voxel,tx0+x,ty0+y),sizeof(rear));
+      if (tag & kVoxelFrontPixelRecess)
+        memcpy(rear, ActionVoxel_PixelRecessRows(voxel, tx0 + x, ty0 + y), sizeof(rear));
       if(tag&kFrontGateInk)ActionVoxel_GateInkRows(voxel,tx0+x,ty0+y,high,gate);
-      const float depths[3]={tag&kVoxelFrontPixelRecess?0:ActionVoxel_FrontRecess(voxel,tx0+x,ty0+y),
-          ActionVoxel_SceneryRecess(voxel),ActionVoxel_ClosureInset(voxel)};
+      const float depths[3] = {
+          tag & kVoxelFrontPixelRecess ? 0 : ActionVoxel_FrontRecess(voxel, tx0 + x, ty0 + y),
+          ActionVoxel_SceneryRecess(voxel), ActionVoxel_ClosureInset(voxel)};
       uint8_t visited[8]={0};
       const int sx=(tx0+x)*8-ox,sy=(ty0+y)*8-oy;
       for(unsigned py=0;py<8;++py)for(unsigned px=0;px<8;++px) {
@@ -1985,7 +2229,8 @@ static unsigned BuildVoxelFrontFaces(const DioramaCapture *capture,const Diorama
         if(count==kVoxelMaxVisibleFaces)return 0;
         if(plane==1 && (tag&kVoxelFrontColumn)) {
           const VoxelTrunkCurve *curve=ActionVoxel_ColumnCurveForCell(voxel,tx0+x,ty0+y);
-          float cuts[4];const unsigned n=VoxelTrunkCuts(curve,y0,y1,oy,false,cuts);
+          float cuts[4];
+          const unsigned n = VoxelTrunkCuts(curve, y0, y1, oy, false, cuts);
           for(unsigned i=0;i+1<n;++i) {
             if(count==kVoxelMaxVisibleFaces)return 0;
             const VoxelFrontQuad quad={.x0=x0,.y0=cuts[i],.x1=x1,.y1=cuts[i+1],
@@ -2032,7 +2277,8 @@ static unsigned BuildVoxelFrontFaces(const DioramaCapture *capture,const Diorama
         VoxelTrunkCurve section;
         if(curve->round_width || curve->native_lip)section=*curve;
         else ActionVoxel_ColumnSection(curve,(sx0+sx1)*.5f+ox,&section);
-        float cuts[4];const unsigned n=VoxelTrunkCuts(&section,y0,y1,oy,false,cuts);
+        float cuts[4];
+        const unsigned n = VoxelTrunkCuts(&section, y0, y1, oy, false, cuts);
         for(unsigned i=0;i+1<n;++i) {
           if(count==kVoxelMaxVisibleFaces)return 0;
           const VoxelFrontQuad quad={.x0=sx0,.y0=cuts[i],.x1=sx1,.y1=cuts[i+1],

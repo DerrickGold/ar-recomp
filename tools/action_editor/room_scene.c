@@ -134,7 +134,8 @@ static bool PrepareVoxelAnimation(EditorRoomScene *r) {
       scene->characters + animation->offset + phase * animation->bytes);
   const int slot = ActionVoxelAnimationCache_Select(&r->voxel_animation_cache, matched,
       &build_source, scene);
-  const ActionVoxelGeometry *next = ActionVoxelAnimationCache_Acquire(&r->voxel_animation_cache, slot);
+  const ActionVoxelGeometry *next =
+      ActionVoxelAnimationCache_Acquire(&r->voxel_animation_cache, slot);
   if (!next || next != r->voxel_geometry) {
     if (!next) {
       ActionRoomScene *source = malloc(sizeof(*source));
@@ -164,21 +165,28 @@ static bool PrepareVoxelAnimation(EditorRoomScene *r) {
 const ActionSurfaceField *EditorRoomScene_SurfaceField(const EditorRoomScene *r,unsigned index){
   if(!r||index>=kActionSurfaceFieldKinds)return NULL;
   for(unsigned i=0;i<r->recipes.count;++i){const ActionEffectRecipe *e=&r->recipes.records[i];
-    if(e->surface_field&&ActionSurfaceField_Index(e->kind)==(int)index&&e->group==r->assets.scene.group&&e->room==r->assets.scene.map&&e->terrain==r->assets.terrain_profile)
+    if (e->surface_field && ActionSurfaceField_Index(e->kind) == (int)index &&
+        e->group == r->assets.scene.group && e->room == r->assets.scene.map &&
+        e->terrain == r->assets.terrain_profile)
       return &r->recipes.surface_fields[e->surface_field-1];}
   return ActionSurfaceField_Bundled((unsigned)index);
 }
-const ActionProjectileField *EditorRoomScene_ProjectileField(const EditorRoomScene *r,unsigned index){
+const ActionProjectileField *EditorRoomScene_ProjectileField(const EditorRoomScene *r,
+                                                             unsigned index) {
   if(!r||index>=kActionProjectileFieldKinds)return NULL;
   for(unsigned i=0;i<r->recipes.count;++i){const ActionEffectRecipe *e=&r->recipes.records[i];
-    if(e->projectile_field&&ActionProjectileField_Index(e->kind)==(int)index&&e->group==r->assets.scene.group&&e->room==r->assets.scene.map&&e->terrain==r->assets.terrain_profile)
+    if (e->projectile_field && ActionProjectileField_Index(e->kind) == (int)index &&
+        e->group == r->assets.scene.group && e->room == r->assets.scene.map &&
+        e->terrain == r->assets.terrain_profile)
       return &r->recipes.projectile_fields[e->projectile_field-1];}
   return ActionProjectileField_Bundled((unsigned)index);
 }
 const ActionArcField *EditorRoomScene_ArcField(const EditorRoomScene *r,unsigned index){
   if(!r||index>=kActionArcFieldKinds)return NULL;
   for(unsigned i=0;i<r->recipes.count;++i){const ActionEffectRecipe *e=&r->recipes.records[i];
-    if(e->arc_field&&ActionArcField_Index(e->kind)==(int)index&&e->group==r->assets.scene.group&&e->room==r->assets.scene.map&&e->terrain==r->assets.terrain_profile)
+    if (e->arc_field && ActionArcField_Index(e->kind) == (int)index &&
+        e->group == r->assets.scene.group && e->room == r->assets.scene.map &&
+        e->terrain == r->assets.terrain_profile)
       return &r->recipes.arc_fields[e->arc_field-1];}
   return ActionArcField_Bundled((unsigned)index);
 }
@@ -199,7 +207,8 @@ const ActionCastleField *EditorRoomScene_CastleField(const EditorRoomScene *r) {
     if(e->castle_field&&e->group==r->assets.scene.group&&e->room==r->assets.scene.map&&
        e->terrain==r->assets.terrain_profile)return &r->recipes.castle_fields[e->castle_field-1];
   }
-  return ActionCastleField_Bundled(r->assets.scene.group==2&&r->assets.scene.map>=2?r->assets.scene.map:3);
+  return ActionCastleField_Bundled(
+      r->assets.scene.group == 2 && r->assets.scene.map >= 2 ? r->assets.scene.map : 3);
 }
 const ActionMarshField *EditorRoomScene_MarshField(const EditorRoomScene *r) {
   if(!r)return NULL;
@@ -232,14 +241,19 @@ const ActionAtmosphereField *EditorRoomScene_AtmosphereField(const EditorRoomSce
   if(!r)return NULL;
   for(unsigned i=0;i<r->recipes.count;++i) {
     const ActionEffectRecipe *e=&r->recipes.records[i];
-    if(e->atmosphere_field&&e->group==r->assets.scene.group&&e->room==r->assets.scene.map&&
-       e->terrain==r->assets.terrain_profile)return &r->recipes.atmosphere_fields[e->atmosphere_field-1];
+    if (e->atmosphere_field && e->group == r->assets.scene.group &&
+        e->room == r->assets.scene.map && e->terrain == r->assets.terrain_profile)
+      return &r->recipes.atmosphere_fields[e->atmosphere_field - 1];
   }
-  return ActionAtmosphereField_Bundled(r&&r->assets.scene.group==1&&r->assets.scene.map>=2&&r->assets.scene.map<=4?r->assets.scene.map:2);
+  return ActionAtmosphereField_Bundled(r && r->assets.scene.group == 1 &&
+                                               r->assets.scene.map >= 2 && r->assets.scene.map <= 4
+                                           ? r->assets.scene.map
+                                           : 2);
 }
 double EditorRoomScene_WaterFieldMapScale(const EditorRoomScene *r,unsigned axis) {
   if(!r||axis>1)return 1;
-  ActionRoomSceneFrameRequest probe=r->assets.frame;probe.camera_x=probe.camera_y=256;
+  ActionRoomSceneFrameRequest probe = r->assets.frame;
+  probe.camera_x = probe.camera_y = 256;
   ActionRoomSceneFrameState frame;
   if(!ActionRoomScene_BuildFrameState(&r->assets.scene,&probe,&frame))return 1;
   const int32_t *camera=axis?frame.layer_camera_y:frame.layer_camera_x;
@@ -274,11 +288,11 @@ static int CompareTimberGuides(const void *a, const void *b) {
 /* Refresh bounded region sources on recipe edits, without rescanning the room
  * or touching the live render frame. Disabled fields keep editable guides. */
 static bool RegionSource(unsigned kind) {
-  return kind==kActionEffect_TempleGroundMist || kind==kActionEffect_TempleDust ||
-      kind==kActionEffect_CaveAmbientLight || kind==kActionEffect_TempleGrit ||
-      kind==kActionEffect_TowerWindowLight || kind==kActionEffect_CastleLight ||
-      kind==kActionEffect_CastleMist || kind==kActionEffect_CastleSky || kind==kActionEffect_CastleWater ||
-      ActionEffectMembers_WaterLimit(kind)!=0;
+  return kind == kActionEffect_TempleGroundMist || kind == kActionEffect_TempleDust ||
+         kind == kActionEffect_CaveAmbientLight || kind == kActionEffect_TempleGrit ||
+         kind == kActionEffect_TowerWindowLight || kind == kActionEffect_CastleLight ||
+         kind == kActionEffect_CastleMist || kind == kActionEffect_CastleSky ||
+         kind == kActionEffect_CastleWater || ActionEffectMembers_WaterLimit(kind) != 0;
 }
 static void RefreshRegionSources(EditorRoomScene *r) {
   const unsigned group=r->assets.scene.group, room=r->assets.scene.map;
@@ -289,13 +303,17 @@ static void RefreshRegionSources(EditorRoomScene *r) {
   for(unsigned i=0;i<r->recipes.count;++i) {
     const ActionEffectRecipe *e=&r->recipes.records[i];
     if(e->group!=group||e->room!=room||e->terrain!=r->assets.terrain_profile)continue;
-    if(e->atmosphere_field){atmosphere=&r->recipes.atmosphere_fields[e->atmosphere_field-1];atmosphere_id=e->source;}
+    if (e->atmosphere_field) {
+      atmosphere = &r->recipes.atmosphere_fields[e->atmosphere_field - 1];
+      atmosphere_id = e->source;
+    }
     if(e->castle_field){castle=&r->recipes.castle_fields[e->castle_field-1];castle_id=e->source;}
     if(e->water_field){water=&r->recipes.water_fields[e->water_field-1];water_id=e->source;}
   }
   unsigned count=0;
   for(unsigned i=0;i<r->default_source_count;++i)
-    if(!RegionSource(r->default_sources[i].effect.kind))r->default_sources[count++]=r->default_sources[i];
+    if (!RegionSource(r->default_sources[i].effect.kind))
+      r->default_sources[count++] = r->default_sources[i];
   r->default_source_count=count;
   if(!atmosphere&&!castle&&!water)return;
   ActionRoomSceneFrameRequest request=r->assets.frame;
@@ -335,7 +353,8 @@ unsigned EditorRoomScene_DefaultSourceCount(EditorRoomScene *r) {
     }
   ActionSceneEffectFrame sample = {0};
   const ActionSurfaceField *surfaces[kActionSurfaceFieldKinds];
-  ActionEffectRecipes_SurfaceFields(&r->recipes,r->assets.scene.group,r->assets.scene.map,r->assets.terrain_profile,surfaces);
+  ActionEffectRecipes_SurfaceFields(&r->recipes, r->assets.scene.group, r->assets.scene.map,
+                                    r->assets.terrain_profile, surfaces);
   for (unsigned y = 0; y < height; y += 224)
     for (unsigned x = 0; x < width; x += 256) {
       ActionRoomSceneFrameRequest request = r->assets.frame;
@@ -419,9 +438,11 @@ unsigned EditorRoomScene_DefaultGuideCount(EditorRoomScene *r, unsigned index) {
   case kActionEffect_TempleGroundMist: return 1;
   case kActionEffect_ForestLeaves: return 1;
   case kActionEffect_TempleDust: return (unsigned)EditorRoomScene_AtmosphereField(r)->Counts[1];
-  case kActionEffect_CaveAmbientLight: return (unsigned)EditorRoomScene_AtmosphereField(r)->Counts[0];
+  case kActionEffect_CaveAmbientLight:
+    return (unsigned)EditorRoomScene_AtmosphereField(r)->Counts[0];
   case kActionEffect_TempleGrit: return (unsigned)EditorRoomScene_AtmosphereField(r)->Counts[2];
-  case kActionEffect_TowerWindowLight: return (unsigned)EditorRoomScene_AtmosphereField(r)->Counts[3];
+  case kActionEffect_TowerWindowLight:
+    return (unsigned)EditorRoomScene_AtmosphereField(r)->Counts[3];
   case kActionEffect_CastleMist: case kActionEffect_CastleSky: return 1;
   case kActionEffect_CastleWater: return (unsigned)EditorRoomScene_CastleField(r)->WaterSurface[3];
   case kActionEffect_AitosLavaPit: case kActionEffect_AitosLavaReservoir: return 1;
@@ -441,16 +462,21 @@ bool EditorRoomScene_DefaultGuide(EditorRoomScene *r, unsigned index, unsigned g
     if(kind==kActionEffect_AitosLavaReservoir) {
       const ActionSurfaceField *f=EditorRoomScene_SurfaceField(r,1);
       if(f&&f->UpLight[0]>0) {
-        bounds->x-=f->UpLight[2];bounds->w+=2*f->UpLight[2];
-        bounds->y=e->world_y-f->UpLight[1];bounds->h=f->UpLight[1]+16;
+        bounds->x -= f->UpLight[2];
+        bounds->w += 2 * f->UpLight[2];
+        bounds->y = e->world_y - f->UpLight[1];
+        bounds->h = f->UpLight[1] + 16;
       }
     }
     return true;
   }
   if (kind == kActionEffect_ForestLeaves) {
     const ActionRayField *f = EditorRoomScene_RayField(r);
-    const float top = fmaxf(f->bounds[1], f->values[kActionRay_OriginY]+f->values[kActionRay_LeafOriginY]);
-    const float bottom = fminf(f->bounds[3], f->values[kActionRay_OriginY]+f->values[kActionRay_LeafOriginY]+f->values[kActionRay_LeafTravelY]);
+    const float top =
+        fmaxf(f->bounds[1], f->values[kActionRay_OriginY] + f->values[kActionRay_LeafOriginY]);
+    const float bottom =
+        fminf(f->bounds[3], f->values[kActionRay_OriginY] + f->values[kActionRay_LeafOriginY] +
+                                f->values[kActionRay_LeafTravelY]);
     *bounds = (ArRenderRectF){f->bounds[0], top, f->bounds[2]-f->bounds[0], fmaxf(0,bottom-top)};
     return bounds->w > 0 && bounds->h > 0;
   }
@@ -474,22 +500,28 @@ bool EditorRoomScene_DefaultGuide(EditorRoomScene *r, unsigned index, unsigned g
       float left=INFINITY,right=-INFINITY,top=INFINITY,bottom=-INFINITY;
       for(unsigned row=0;row<5;++row) {
         const float y=f->TowerRows[row],x=a[0]+(y-a[1])*a[2],radius=f->TowerWidths[row];
-        left=fminf(left,x-radius);right=fmaxf(right,x+radius);top=fminf(top,y);bottom=fmaxf(bottom,y);
+        left = fminf(left, x - radius);
+        right = fmaxf(right, x + radius);
+        top = fminf(top, y);
+        bottom = fmaxf(bottom, y);
       }
       *bounds=(ArRenderRectF){left,top,right-left,bottom-top};
     }
     return bounds->w > 0 && bounds->h > 0;
   }
-  if (kind == kActionEffect_CastleMist || kind == kActionEffect_CastleWater || kind == kActionEffect_CastleSky) {
+  if (kind == kActionEffect_CastleMist || kind == kActionEffect_CastleWater ||
+      kind == kActionEffect_CastleSky) {
     const ActionCastleField *f=EditorRoomScene_CastleField(r);
     if(kind==kActionEffect_CastleMist)
       *bounds=(ArRenderRectF){f->Floor[0],f->Floor[2]-(2*(f->MistShape[0]+f->MistShape[1])+2),
           f->Floor[1]-f->Floor[0],2*(f->MistShape[0]+f->MistShape[1])+2};
     else if(kind==kActionEffect_CastleSky)
-      *bounds=(ArRenderRectF){f->SkyAnchor[0]-f->SkyShape[0],f->SkyAnchor[1]-f->SkyShape[1],f->SkyShape[0]*2,f->SkyShape[1]*2};
+      *bounds = (ArRenderRectF){f->SkyAnchor[0] - f->SkyShape[0], f->SkyAnchor[1] - f->SkyShape[1],
+                                f->SkyShape[0] * 2, f->SkyShape[1] * 2};
     else {
       if(!(r->default_sources[index].effect.source_mask & (1u<<guide)))return false;
-      *bounds=(ArRenderRectF){f->WaterSurface[0]+guide*f->WaterSurface[2],f->WaterSurface[1],f->WaterSurface[2],16};
+      *bounds = (ArRenderRectF){f->WaterSurface[0] + guide * f->WaterSurface[2], f->WaterSurface[1],
+                                f->WaterSurface[2], 16};
     }
     return bounds->w > 0 && bounds->h > 0;
   }
@@ -502,17 +534,21 @@ bool EditorRoomScene_DefaultGuide(EditorRoomScene *r, unsigned index, unsigned g
     const float rx = m->InsectMotion[2] + m->InsectMotion[4], ry = m->InsectMotion[6];
     *bounds = (ArRenderRectF){bank-rx, m->InsectRegion[1]-ry, rx*2, m->InsectRegion[2]+ry*2};
   } else if (kind == kActionEffect_BloodpoolWater || kind == kActionEffect_BloodpoolMist) {
-    const float top = kind == kActionEffect_BloodpoolMist ? m->Surface[0]+m->MistWindow[0] : m->Surface[1];
-    const float bottom = kind == kActionEffect_BloodpoolMist ? m->Surface[0]+m->MistWindow[1] : m->Surface[2];
-    *bounds = (ArRenderRectF){m->spans[guide][0], top, m->spans[guide][1]-m->spans[guide][0], bottom-top};
+    const float top =
+        kind == kActionEffect_BloodpoolMist ? m->Surface[0] + m->MistWindow[0] : m->Surface[1];
+    const float bottom =
+        kind == kActionEffect_BloodpoolMist ? m->Surface[0] + m->MistWindow[1] : m->Surface[2];
+    *bounds = (ArRenderRectF){m->spans[guide][0], top, m->spans[guide][1] - m->spans[guide][0],
+                              bottom - top};
   } else if (kind == kActionEffect_BloodpoolMoonlight) {
     *bounds = (ArRenderRectF){f->Anchor[0]-8, f->Anchor[1]-8, 16, 16};
   } else if (kind == kActionEffect_BloodpoolCloud) {
     *bounds = (ArRenderRectF){f->Anchor[0]+f->CloudMotion[2]-f->CloudShape[0],
         f->Anchor[1]+f->CloudMotion[5]-f->CloudShape[1], f->CloudShape[0]*2, f->CloudShape[1]*2};
   } else {
-    *bounds = (ArRenderRectF){f->Anchor[0]+f->ReflectionGlow[0]-f->ReflectionGlow[2],
-        f->Anchor[1]+f->ReflectionGlow[1]-f->ReflectionGlow[3], f->ReflectionGlow[2]*2, f->ReflectionGlow[3]*2};
+    *bounds = (ArRenderRectF){f->Anchor[0] + f->ReflectionGlow[0] - f->ReflectionGlow[2],
+                              f->Anchor[1] + f->ReflectionGlow[1] - f->ReflectionGlow[3],
+                              f->ReflectionGlow[2] * 2, f->ReflectionGlow[3] * 2};
   }
   return true;
 }
@@ -573,10 +609,12 @@ static uint32_t Edit(void *context, int32_t x, int32_t y, SrPpuCaptureTile *tile
   int metatile = -1;
   *tile = (SrPpuCaptureTile){0};
   if (stamp) {
-    cx = stamp->x; cy = stamp->y;
+    cx = stamp->x;
+    cy = stamp->y;
     unsigned q = (y & 1) * 2 + (x & 1);
     tile->entry = stamp->words[q];
-    tile->band = l->native_priority ? ((tile->entry & 0x2000) ? 2 : 1) : (stamp->bands >> (q * 2)) & 3;
+    tile->band =
+        l->native_priority ? ((tile->entry & 0x2000) ? 2 : 1) : (stamp->bands >> (q * 2)) & 3;
     tile->flags = SR_PPU_CAPTURE_TILE_REPLACE | (stamp->blank ? SR_PPU_CAPTURE_TILE_BLANK : 0);
     if (!stamp->blank) metatile = stamp->metatile;
   } else {
@@ -585,13 +623,17 @@ static uint32_t Edit(void *context, int32_t x, int32_t y, SrPpuCaptureTile *tile
     if ((!r->pixel_layers[l->bg].count && !l->bubbles.characters && !l->cutouts) ||
         ActionBgWorld_Lookup(l->world, x, y, &tile->entry) != kActionBgLookup_Tile ||
         !ActionBgWorld_LookupMetatile(l->world, x, y, &id)) return 0;
-    cx = x / 2; cy = y / 2; metatile = id;
+    cx = x / 2;
+    cy = y / 2;
+    metatile = id;
     tile->band = (tile->entry & 0x2000) ? 2 : 1;
     if (!l->native_priority) Band(l, x, y, tile->entry, &tile->band);
   }
   const bool bubble=!stamp && ActionLavaBubbles_Character(&l->bubbles,
       (unsigned)metatile,tile->entry,x,y,tile->character);
-  if (bubble) tile->flags|=SR_PPU_CAPTURE_TILE_REPLACE|SR_PPU_CAPTURE_TILE_FOLLOW_POLICY|SR_PPU_CAPTURE_TILE_CHARACTER;
+  if (bubble)
+    tile->flags |= SR_PPU_CAPTURE_TILE_REPLACE | SR_PPU_CAPTURE_TILE_FOLLOW_POLICY |
+                   SR_PPU_CAPTURE_TILE_CHARACTER;
   const DioramaPixelEdit *edit = DioramaLayerOrder_PixelEditAt(r, l->bg, cx, cy, metatile);
   if (edit) for (unsigned row = 0; row < 8; ++row) {
     unsigned at = (y & 1) * 8 + row, shift = (x & 1) ? 0 : 8;
@@ -650,7 +692,8 @@ EditorRoomScene *EditorRoomScene_CreateConfigured(const ActionSceneSnapshot *ass
       .metatile_words_big_endian = true,
     };
     if (!r->layers[bg].world || !ActionBgWorld_UpdateImmutable(r->layers[bg].world, &input)) {
-      EditorRoomScene_Destroy(r); return NULL;
+      EditorRoomScene_Destroy(r);
+      return NULL;
     }
   }
   r->options = (DioramaRenderOptions){.visible_planes = UINT32_MAX,
@@ -662,27 +705,38 @@ EditorRoomScene *EditorRoomScene_CreateConfigured(const ActionSceneSnapshot *ass
   const ActionRoomSceneFrameRequest request=assets->frame;
   if (!ActionRoomScene_BuildFrameState(&r->assets.scene,&request,&r->frame) ||
       !ActionEnvironmentScene_FromRoom(&r->environment,&r->assets.scene,&r->frame)) {
-    EditorRoomScene_Destroy(r); return NULL;
+    EditorRoomScene_Destroy(r);
+    return NULL;
   }
   r->mode=mode;
   r->scene.voxel_mode=mode==kAction3D_Voxel;
   if(scenery) {
     if(EditorRoomScene_Configure(r,scenery))return r;
     if(error&&error_size)snprintf(error,error_size,"%s",r->scenery_error);
-    EditorRoomScene_Destroy(r);return NULL;
+    EditorRoomScene_Destroy(r);
+    return NULL;
   }
   r->voxel_geometry=ActionVoxel_Create();
-  if(!r->voxel_geometry || (RoomVoxelAllowed(r) &&
-      !ActionVoxel_Build(r->voxel_geometry,&assets->scene,NULL,ActionVoxel_SettingsForRoom(assets->scene.group,assets->scene.map)))){
-    EditorRoomScene_Destroy(r);return NULL;
+  if (!r->voxel_geometry ||
+      (RoomVoxelAllowed(r) &&
+       !ActionVoxel_Build(r->voxel_geometry, &assets->scene, NULL,
+                          ActionVoxel_SettingsForRoom(assets->scene.group, assets->scene.map)))) {
+    EditorRoomScene_Destroy(r);
+    return NULL;
   }
-  r->scene.voxel_geometry=RoomVoxelAllowed(r) &&
-      ActionVoxel_Active(r->voxel_geometry,assets->scene.group,assets->scene.map)?r->voxel_geometry:NULL;
+  r->scene.voxel_geometry =
+      RoomVoxelAllowed(r) &&
+              ActionVoxel_Active(r->voxel_geometry, assets->scene.group, assets->scene.map)
+          ? r->voxel_geometry
+          : NULL;
   ResetVoxelAnimation(r);
   r->scene.trunk_settings=DioramaTrunk_Resolve(assets->scene.group,assets->scene.map,NULL);
   if(r->scene.trunk_settings.enabled) {
     r->trunk=malloc(sizeof(*r->trunk));
-    if(!r->trunk||!ActionTrunk_Build(r->trunk,&r->assets.scene,NULL)){EditorRoomScene_Destroy(r);return NULL;}
+    if (!r->trunk || !ActionTrunk_Build(r->trunk, &r->assets.scene, NULL)) {
+      EditorRoomScene_Destroy(r);
+      return NULL;
+    }
     r->scene.trunk=r->trunk;
   }
   return r;
@@ -697,9 +751,13 @@ void EditorRoomScene_Set3DMode(EditorRoomScene *r, Action3DMode mode) {
   if (!r || mode < kAction3D_Off || mode > kAction3D_Voxel || r->mode == mode) return;
   r->mode = mode;
   r->scene.voxel_mode = mode == kAction3D_Voxel;
-  r->scene.voxel_geometry = mode == kAction3D_Voxel && RoomVoxelAllowed(r) &&
-      ActionVoxel_Active(r->voxel_geometry,r->assets.scene.group,r->assets.scene.map) ? r->voxel_geometry : NULL;
-  r->scene.trunk_settings = DioramaTrunk_ResolveForMode(mode,r->assets.scene.group,r->assets.scene.map,&r->terrain);
+  r->scene.voxel_geometry =
+      mode == kAction3D_Voxel && RoomVoxelAllowed(r) &&
+              ActionVoxel_Active(r->voxel_geometry, r->assets.scene.group, r->assets.scene.map)
+          ? r->voxel_geometry
+          : NULL;
+  r->scene.trunk_settings =
+      DioramaTrunk_ResolveForMode(mode, r->assets.scene.group, r->assets.scene.map, &r->terrain);
   r->raster_valid = false;
   r->trunk_guard = (DioramaTrunkGuardSource){0};
   r->voxel_guard = (DioramaVoxelGuardSource){0};
@@ -710,7 +768,8 @@ void EditorRoomScene_Destroy(EditorRoomScene *r) {
   ActionVoxelAnimationCache_Clear(&r->voxel_animation_cache);
   ActionVoxel_Release(r->voxel_geometry);
   for (unsigned bg = 0; bg < 2; ++bg) {
-    ActionBgWorld_Destroy(r->layers[bg].world); free(r->layers[bg].bands);
+    ActionBgWorld_Destroy(r->layers[bg].world);
+    free(r->layers[bg].bands);
   }
   for(unsigned i=0;i<3;++i) {
     free(r->trunk_pixels[i]);
@@ -751,7 +810,9 @@ bool EditorRoomScene_BgPolicy(const EditorRoomScene *r, int x, int y,
       !BuildBgPlan(r, &frame, out)) return false;
   if (camera_x)
     for (unsigned bg = 0; bg < 2; bg++) camera_x[bg] = frame.layer_camera_x[bg];
-  return defaults || r->scene.voxel_geometry || DioramaTrunk_ApplyBgPolicyForMode(r->mode,r->assets.scene.group,r->assets.scene.map,&r->terrain,out);
+  return defaults || r->scene.voxel_geometry ||
+         DioramaTrunk_ApplyBgPolicyForMode(r->mode, r->assets.scene.group, r->assets.scene.map,
+                                           &r->terrain, out);
 }
 
 bool EditorRoomScene_Configure(EditorRoomScene *r, const char *text) {
@@ -760,8 +821,11 @@ bool EditorRoomScene_Configure(EditorRoomScene *r, const char *text) {
   DioramaLayerOrderTable *table = calloc(1, sizeof(*table));
   DioramaRoomOverride *terrain = calloc(1, sizeof(*terrain));
   if (!table || !terrain) {
-    snprintf(r->scenery_error,sizeof(r->scenery_error),"Not enough memory to preview these scenery edits. Previous scene retained.");
-    free(table); free(terrain); return false;
+    snprintf(r->scenery_error, sizeof(r->scenery_error),
+             "Not enough memory to preview these scenery edits. Previous scene retained.");
+    free(table);
+    free(terrain);
+    return false;
   }
   DioramaRoomOverride *current = NULL;
   bool ok = true;
@@ -771,9 +835,14 @@ bool EditorRoomScene_Configure(EditorRoomScene *r, const char *text) {
     ++line_number;
     size_t n = strcspn(at, "\n");
     if (n >= sizeof(line)) { ok = false; break; }
-    memcpy(line, at, n); line[n] = 0; at += n; if (*at) ++at;
+    memcpy(line, at, n);
+    line[n] = 0;
+    at += n;
+    if (*at) ++at;
     line[strcspn(line, ";#")] = 0;
-    char *s = line; while (*s == ' ' || *s == '\t' || *s == '\r') ++s;
+    char *s = line;
+    while (*s == ' ' || *s == '\t' || *s == '\r')
+      ++s;
     if (!*s) continue;
     if (*s == '[') {
       char *end = strchr(s, ']');
@@ -799,15 +868,24 @@ bool EditorRoomScene_Configure(EditorRoomScene *r, const char *text) {
       r->scene.map_group, r->scene.map_number, section);
   if (ok && base) {
     ok = DioramaLayerOrder_ForTerrain(base, r->assets.terrain_profile, terrain);
-    if(!ok)snprintf(r->scenery_error,sizeof(r->scenery_error),"Scenery edits exceed this terrain's record capacity. Previous scene retained.");
+    if (!ok)
+      snprintf(r->scenery_error, sizeof(r->scenery_error),
+               "Scenery edits exceed this terrain's record capacity. Previous scene retained.");
   }
   ActionBgPlan policy;
   if (ok) {
-    const bool generic_voxel=r->scene.voxel_geometry || (!r->voxel_geometry && r->mode==kAction3D_Voxel &&
-        RoomVoxelAllowed(r) && ActionVoxel_Room(r->assets.scene.group,r->assets.scene.map));
-    ok = EditorRoomScene_BgPolicy(r, 0, 0, 0, true, &policy, NULL) &&
-      (generic_voxel || DioramaTrunk_ApplyBgPolicyForMode(r->mode,r->assets.scene.group,r->assets.scene.map,terrain,&policy));
-    if(!ok)snprintf(r->scenery_error,sizeof(r->scenery_error),"Row bands must stay ordered and separate throughout camera travel, within screen or background height. Previous scene retained.");
+    const bool generic_voxel =
+        r->scene.voxel_geometry ||
+        (!r->voxel_geometry && r->mode == kAction3D_Voxel && RoomVoxelAllowed(r) &&
+         ActionVoxel_Room(r->assets.scene.group, r->assets.scene.map));
+    ok =
+        EditorRoomScene_BgPolicy(r, 0, 0, 0, true, &policy, NULL) &&
+        (generic_voxel || DioramaTrunk_ApplyBgPolicyForMode(r->mode, r->assets.scene.group,
+                                                            r->assets.scene.map, terrain, &policy));
+    if (!ok)
+      snprintf(r->scenery_error, sizeof(r->scenery_error),
+               "Row bands must stay ordered and separate throughout camera travel, within screen "
+               "or background height. Previous scene retained.");
   }
   uint8_t *bands[2] = {0};
   for (unsigned bg = 0; ok && bg < 2; ++bg) {
@@ -817,16 +895,20 @@ bool EditorRoomScene_Configure(EditorRoomScene *r, const char *text) {
     bands[bg] = malloc((size_t)w * h);
     if (!bands[bg]) { ok = false; break; }
     for (unsigned y = 0; y < h; ++y) for (unsigned x = 0; x < w; ++x) {
-      uint16_t word = 0; uint8_t id = 0;
-      ActionBgWorld_Lookup(world, x, y, &word);
-      ActionBgWorld_LookupMetatile(world, x, y, &id);
-      bands[bg][(size_t)y * w + x] = (uint8_t)DioramaLayerOrder_VirtualBand(terrain, bg, x / 2, y / 2, id, word);
+        uint16_t word = 0;
+        uint8_t id = 0;
+        ActionBgWorld_Lookup(world, x, y, &word);
+        ActionBgWorld_LookupMetatile(world, x, y, &id);
+        bands[bg][(size_t)y * w + x] =
+            (uint8_t)DioramaLayerOrder_VirtualBand(terrain, bg, x / 2, y / 2, id, word);
     }
   }
   ActionTrunkAssets *trunk=NULL;
-  const DioramaTrunkSettings settings=DioramaTrunk_Resolve(r->assets.scene.group,r->assets.scene.map,terrain);
+  const DioramaTrunkSettings settings =
+      DioramaTrunk_Resolve(r->assets.scene.group, r->assets.scene.map, terrain);
   if(ok&&settings.enabled) {
-    trunk=malloc(sizeof(*trunk));ok=trunk&&ActionTrunk_Build(trunk,&r->assets.scene,terrain);
+    trunk = malloc(sizeof(*trunk));
+    ok = trunk && ActionTrunk_Build(trunk, &r->assets.scene, terrain);
   }
   /* Keep the current frame and its cached phases valid until the edit builds. */
   const ActionRoomScene *scene = &r->assets.scene;
@@ -856,20 +938,31 @@ bool EditorRoomScene_Configure(EditorRoomScene *r, const char *text) {
       ActionVoxel_Release(r->voxel_geometry);
       r->voxel_geometry=new_geometry;
     }
-    free(r->trunk);r->trunk=trunk;r->scene.trunk=trunk;r->scene.trunk_settings=settings;
+    free(r->trunk);
+    r->trunk = trunk;
+    r->scene.trunk = trunk;
+    r->scene.trunk_settings = settings;
     memset(&r->trunk_observer,0,sizeof(r->trunk_observer));
     memset(&r->woodland_observer,0,sizeof(r->woodland_observer));
-    for (unsigned bg = 0; bg < 2; ++bg) { free(r->layers[bg].bands); r->layers[bg].bands = bands[bg]; }
+    for (unsigned bg = 0; bg < 2; ++bg) {
+      free(r->layers[bg].bands);
+      r->layers[bg].bands = bands[bg];
+    }
     if (r->table) { DioramaLayerOrder_ClearTable(r->table); free(r->table); }
     DioramaLayerOrder_ClearRoom(&r->terrain);
-    r->table = table; r->terrain = *terrain; r->options.layers = table;
+    r->table = table;
+    r->terrain = *terrain;
+    r->options.layers = table;
     if (rebuild_voxel) {
       ActionVoxelAuthoredLayout_Clear(&r->voxel_authored_layout);
       r->voxel_authored_layout = authored_layout;
       ResetVoxelAnimation(r);
     }
-    r->scene.voxel_geometry = r->mode == kAction3D_Voxel && RoomVoxelAllowed(r) &&
-        ActionVoxel_Active(r->voxel_geometry,r->assets.scene.group,r->assets.scene.map) ? r->voxel_geometry : NULL;
+    r->scene.voxel_geometry =
+        r->mode == kAction3D_Voxel && RoomVoxelAllowed(r) &&
+                ActionVoxel_Active(r->voxel_geometry, r->assets.scene.group, r->assets.scene.map)
+            ? r->voxel_geometry
+            : NULL;
     r->scene.trunk_settings.enabled &= r->mode == kAction3D_Voxel;
     r->raster_valid = false;
     r->trunk_guard = (DioramaTrunkGuardSource){0};
@@ -879,8 +972,11 @@ bool EditorRoomScene_Configure(EditorRoomScene *r, const char *text) {
         "Unable to prepare these scenery edits. Previous scene retained.");
     ActionVoxelAuthoredLayout_Clear(&authored_layout);
     ActionVoxel_Release(new_geometry);
-    free(trunk);free(bands[0]); free(bands[1]);
-    DioramaLayerOrder_ClearTable(table); free(table);
+    free(trunk);
+    free(bands[0]);
+    free(bands[1]);
+    DioramaLayerOrder_ClearTable(table);
+    free(table);
     DioramaLayerOrder_ClearRoom(terrain);
   }
   free(terrain);
@@ -889,18 +985,26 @@ bool EditorRoomScene_Configure(EditorRoomScene *r, const char *text) {
 const char *EditorRoomScene_SceneryError(const EditorRoomScene *r) {
   return r?r->scenery_error:"No room is loaded.";
 }
-bool EditorRoomScene_PreviewBinding(EditorRoomScene *r,bool enabled,uint32_t source,int x,int y,unsigned start) {
+bool EditorRoomScene_PreviewBinding(EditorRoomScene *r, bool enabled, uint32_t source, int x, int y,
+                                    unsigned start) {
   if(!r||x<-2048||x>16384||y<-2048||y>16384||start>65535)return false;
-  r->actor_preview_enabled=enabled;r->actor_preview_source=source;
-  r->actor_preview_x=x;r->actor_preview_y=y;r->actor_preview_start=start;return true;
+  r->actor_preview_enabled = enabled;
+  r->actor_preview_source = source;
+  r->actor_preview_x = x;
+  r->actor_preview_y = y;
+  r->actor_preview_start = start;
+  return true;
 }
 unsigned EditorRoomScene_TerrainProfile(const EditorRoomScene *r) {
   return r?r->assets.terrain_profile:0;
 }
-bool EditorRoomScene_NativeSection(const EditorRoomScene *r,int x,int y,uint32_t frame,unsigned *section) {
+bool EditorRoomScene_NativeSection(const EditorRoomScene *r, int x, int y, uint32_t frame,
+                                   unsigned *section) {
   if(!r || !section || x<0 || y<0 || x>65535 || y>65535)return false;
   ActionRoomSceneFrameRequest request=r->assets.frame;
-  request.camera_x=x;request.camera_y=y;request.game_frame=frame;
+  request.camera_x = x;
+  request.camera_y = y;
+  request.game_frame = frame;
   ActionRoomSceneFrameState state;
   ActionEnvironmentScene environment;
   if(!ActionRoomScene_BuildFrameState(&r->assets.scene,&request,&state) ||
@@ -921,7 +1025,8 @@ bool EditorRoomScene_NativeSection(const EditorRoomScene *r,int x,int y,uint32_t
     if(effects->decorations[i].kind==kActionEffect_AitosWaterfall) {
       *section=kDioramaLayerSection_AitosWaterfall;break;
     }
-  free(effects);return true;
+  free(effects);
+  return true;
 }
 void EditorRoomScene_SetNativeCapture(EditorRoomScene *r,const DioramaObjectSnapshotView *capture) {
   r->native_capture=capture;
@@ -929,25 +1034,30 @@ void EditorRoomScene_SetNativeCapture(EditorRoomScene *r,const DioramaObjectSnap
   memset(&r->woodland_observer,0,sizeof(r->woodland_observer));
 }
 
-static void ApplyNativeAccents(ActionSceneEffectFrame *effects,const DioramaActorAccentSnapshot *accents) {
+static void ApplyNativeAccents(ActionSceneEffectFrame *effects,
+                               const DioramaActorAccentSnapshot *accents) {
   effects->effect_count=accents->effect_count;
   memcpy(effects->effects,accents->effects,accents->effect_count*sizeof(*effects->effects));
   for(unsigned i=0;i<effects->effect_count;++i)
     if(effects->effects[i].flags&kActionEffectFlag_Visible)++effects->visible_count;
   effects->fireball_smoke=accents->smoke;
-  for(unsigned i=0;i<accents->dust_count && effects->decoration_count<kActionSceneDecorationMaxInstances;++i) {
+  for (unsigned i = 0;
+       i < accents->dust_count && effects->decoration_count < kActionSceneDecorationMaxInstances;
+       ++i) {
     effects->decorations[effects->decoration_count++]=accents->dust[i];
     if(accents->dust[i].flags&kActionEffectFlag_Visible)++effects->decoration_visible_count;
   }
 }
-void EditorRoomScene_AdvanceReceivers(EditorRoomScene *r,unsigned mask,const int x[2],const int feet_y[2],uint32_t clock) {
+void EditorRoomScene_AdvanceReceivers(EditorRoomScene *r, unsigned mask, const int x[2],
+                                      const int feet_y[2], uint32_t clock) {
   if(!r)return;
   const unsigned ticks=(uint16_t)(clock-r->receiver_clock);
   for(unsigned i=0;i<2;++i) {
     ActionEffectActor actor={.generation=i+1,.x=x[i],.y=feet_y[i]-24,.feet_y=feet_y[i],
       .body_radius=8,.visible=(mask>>i)&1,.player=i==0,.priority=2};
     actor.vy=ticks&&ticks<=4?(int16_t)((actor.y-r->receiver_actors[i].y)/(int)ticks):0;
-    ActionEffectActor_UpdateWake(&actor,r->receiver_actors[i].visible?&r->receiver_actors[i]:NULL,ticks);
+    ActionEffectActor_UpdateWake(
+        &actor, r->receiver_actors[i].visible ? &r->receiver_actors[i] : NULL, ticks);
     r->receiver_actors[i]=actor;
   }
   r->receiver_clock=(uint16_t)clock;
@@ -955,17 +1065,35 @@ void EditorRoomScene_AdvanceReceivers(EditorRoomScene *r,unsigned mask,const int
 static void CaptureBindingPreview(EditorRoomScene *r) {
   if(!r->actor_preview_enabled)return;
   for(unsigned i=0;i<r->recipes.count;++i){const ActionEffectRecipe *e=&r->recipes.records[i];
-    if(!e->emitter||!e->actor.target||e->source!=r->actor_preview_source||e->group!=r->environment.group||
-        e->room!=r->environment.room||e->terrain!=r->assets.terrain_profile)continue;
+    if (!e->emitter || !e->actor.target || e->source != r->actor_preview_source ||
+        e->group != r->environment.group || e->room != r->environment.room ||
+        e->terrain != r->assets.terrain_profile)
+      continue;
     const ActionEffectActorSelector *a=&e->actor;
     const uint16_t age=(uint16_t)(r->environment.clock-r->actor_preview_start);
-    r->effects.actors[0]=(ActionEffectActor){.generation=1,.source=a->source,.parent_source=a->parent,.animation=a->animation,
-      .state=a->state_first,.visual=a->visual_first,.handler=a->handler,.resume=a->resume,.age=age,.phase_ticks=age,
-      .x=r->actor_preview_x,.y=r->actor_preview_y,.bank=0x7e,.priority=2,.visible=1,.player=a->target==2};
-    r->effects.actor_count=1;return;
+    r->effects.actors[0] = (ActionEffectActor){.generation = 1,
+                                               .source = a->source,
+                                               .parent_source = a->parent,
+                                               .animation = a->animation,
+                                               .state = a->state_first,
+                                               .visual = a->visual_first,
+                                               .handler = a->handler,
+                                               .resume = a->resume,
+                                               .age = age,
+                                               .phase_ticks = age,
+                                               .x = r->actor_preview_x,
+                                               .y = r->actor_preview_y,
+                                               .bank = 0x7e,
+                                               .priority = 2,
+                                               .visible = 1,
+                                               .player = a->target == 2};
+    r->effects.actor_count = 1;
+    return;
   }
 }
-void EditorRoomScene_SetEvent(EditorRoomScene *r,const ActionEffectPreviewEvent *event) {if(r)r->event=event?*event:(ActionEffectPreviewEvent){0};}
+void EditorRoomScene_SetEvent(EditorRoomScene *r, const ActionEffectPreviewEvent *event) {
+  if (r) r->event = event ? *event : (ActionEffectPreviewEvent){0};
+}
 static int Min(int a, int b) { return a < b ? a : b; }
 static int Max(int a, int b) { return a > b ? a : b; }
 static uint16_t Extent(ActionBgExtentMode mode, uint16_t value) {
@@ -989,7 +1117,8 @@ bool EditorRoomScene_ResolveCamera(const EditorRoomScene *r, int x, int y,
   const bool voxel_mode = r->mode == kAction3D_Voxel;
   const bool voxel_ready = voxel_mode && (r->scene.voxel_geometry ||
       (r->trunk && r->scene.trunk_settings.enabled));
-  const ActionVoxelProfile profile = ActionVoxel_ProfileForRoom(r->assets.scene.group, r->assets.scene.map);
+  const ActionVoxelProfile profile =
+      ActionVoxel_ProfileForRoom(r->assets.scene.group, r->assets.scene.map);
   for (unsigned bg = 0; bg < 2; ++bg) {
     const bool edits = DioramaCameraPolicy_HasEdits(&r->terrain, bg);
     const bool world_apron = DioramaCameraPolicy_WorldApron(&plan.layer[bg]);
@@ -1037,7 +1166,8 @@ bool EditorRoomScene_MeasureView(const EditorRoomScene *r, uint32_t frame,
   ActionBgPlan plan;
   int camera_x[2];
   if(r->scene.trunk_settings.enabled)skybox=kDioramaSky_Only;
-  if (!EditorRoomScene_BgPolicy(r, camera->x, camera->y, frame, false, &plan, camera_x)) return false;
+  if (!EditorRoomScene_BgPolicy(r, camera->x, camera->y, frame, false, &plan, camera_x))
+    return false;
   const ActionBgLayerPlan *layer = &plan.layer[bg];
   *fill = bg == 1 && skybox == kDioramaSky_Only ? 2 :
       !DioramaCameraPolicy_FiniteLayer(layer) ? 1 : 0;
@@ -1105,9 +1235,11 @@ static SrSceneBackground RasterBackground(EditorRoomScene *r, unsigned bg,
   for (unsigned row = 0; row < 224; ++row) {
     ActionBgRowPolicy policy;
     ActionBgLayerPlan_ResolveValidatedRow(plan, row, &policy);
-    r->policies[bg][row] = (SrSceneRowPolicy){.fill = policy.edge + 1,
-      .motion = policy.motion, .left = Extent(policy.horizontal_extent.mode, policy.horizontal_extent.left),
-      .right = Extent(policy.horizontal_extent.mode, policy.horizontal_extent.right)};
+    r->policies[bg][row] = (SrSceneRowPolicy){
+        .fill = policy.edge + 1,
+        .motion = policy.motion,
+        .left = Extent(policy.horizontal_extent.mode, policy.horizontal_extent.left),
+        .right = Extent(policy.horizontal_extent.mode, policy.horizontal_extent.right)};
   }
   return (SrSceneBackground){
     .tiles = {.lookup = Lookup, .lookup_span = Span, .user_data = l,
@@ -1131,7 +1263,9 @@ bool EditorRoomScene_RenderFlat(EditorRoomScene *r, int x, int y, uint32_t clock
     .maximum_y = Max(0, height - 225)};
   camera.y = Min(y, camera.maximum_y);
   ActionRoomSceneFrameRequest request = r->assets.frame;
-  request.camera_x = camera.x; request.camera_y = camera.y; request.game_frame = clock;
+  request.camera_x = camera.x;
+  request.camera_y = camera.y;
+  request.game_frame = clock;
   ActionBgPlan plan;
   if (!ActionRoomScene_BuildFrameState(&r->assets.scene, &request, &r->frame) ||
       !BuildBgPlan(r, &r->frame, &plan)) return false;
@@ -1169,15 +1303,19 @@ static bool TrunkSplit(EditorRoomScene *r,int ox,int oy,bool fresh) {
     if(r->voxel_pixel_capacity<capacity){
       uint32_t *rear=malloc(capacity*sizeof(*rear)),*front=malloc(capacity*sizeof(*front));
       if(!rear||!front){free(rear);free(front);return false;}
-      free(r->trunk_pixels[0]);free(r->trunk_pixels[1]);
-      r->trunk_pixels[0]=rear;r->trunk_pixels[1]=front;
-      r->voxel_pixel_capacity=capacity;fresh=true;
+      free(r->trunk_pixels[0]);
+      free(r->trunk_pixels[1]);
+      r->trunk_pixels[0] = rear;
+      r->trunk_pixels[1] = front;
+      r->voxel_pixel_capacity = capacity;
+      fresh = true;
     }
     if(fresh)ActionVoxel_Split(r->voxel_geometry,ox,oy,pitch,height,pitch,&r->frame,
         r->surfaces.bands[0][0],pitch,r->trunk_pixels[0],r->trunk_pixels[1]);
     r->pixels[SR_PPU_OVERLAY_BG1]=(const uint8_t *)r->trunk_pixels[0];
     r->pixels[kDioramaPlane_Bg1Far]=(const uint8_t *)r->trunk_pixels[1];
-    r->pixels[kDioramaPlane_Bg1Hi]=(r->surfaces.content[0]&2)?(const uint8_t *)r->surfaces.bands[0][1]:NULL;
+    r->pixels[kDioramaPlane_Bg1Hi] =
+        (r->surfaces.content[0] & 2) ? (const uint8_t *)r->surfaces.bands[0][1] : NULL;
     return true;
   }
   if(!r->trunk||!r->scene.trunk_settings.enabled)return true;
@@ -1189,7 +1327,8 @@ static bool TrunkSplit(EditorRoomScene *r,int ox,int oy,bool fresh) {
   if(fresh) {
     const uint32_t *input[3]={0};
     for(unsigned i=0;i<3;++i)if(r->surfaces.content[0]&(1u<<i))input[i]=r->surfaces.bands[0][i];
-    const size_t pitch[3]={r->surfaces.pitch_pixels,r->surfaces.pitch_pixels,r->surfaces.pitch_pixels};
+    const size_t pitch[3] = {r->surfaces.pitch_pixels, r->surfaces.pitch_pixels,
+                             r->surfaces.pitch_pixels};
     ActionTrunk_Split(r->trunk,ox,oy,r->surfaces.pitch_pixels,r->surfaces.height,
         r->surfaces.pitch_pixels,input,pitch,r->trunk_pixels,15);
   }
@@ -1287,7 +1426,8 @@ bool EditorRoomScene_Render(EditorRoomScene *r, int x, int y, uint32_t frame,
   r->voxel_guard = (DioramaVoxelGuardSource){0};
   EditorRoomCamera fallback;
   if (!camera) {
-    if (!EditorRoomScene_ResolveCamera(r, x, y, frame, extra_x, budget, NULL, r->options.skybox, &fallback))
+    if (!EditorRoomScene_ResolveCamera(r, x, y, frame, extra_x, budget, NULL, r->options.skybox,
+                                       &fallback))
       return false;
     camera = &fallback;
   } else {
@@ -1295,19 +1435,25 @@ bool EditorRoomScene_Render(EditorRoomScene *r, int x, int y, uint32_t frame,
     y = camera->y;
   }
   ActionRoomSceneFrameRequest request = r->assets.frame;
-  request.camera_x = x; request.camera_y = y; request.game_frame = frame;
+  request.camera_x = x;
+  request.camera_y = y;
+  request.game_frame = frame;
   const ActionRoomScene *s = &r->assets.scene;
   ActionRoomSceneFrameState *f = &r->frame;
   if (!ActionRoomScene_BuildFrameState(s, &request, f)) return false;
   memset(&r->effects,0,sizeof(r->effects));
   if (!ActionEnvironmentScene_FromRoom(&r->environment,s,f)) return false;
   const DioramaObjectSnapshotView *native=r->native_capture;
-  const DioramaActorAccentSnapshot *accents=native && native->accents.captured?&native->accents:NULL;
+  const DioramaActorAccentSnapshot *accents =
+      native && native->accents.captured ? &native->accents : NULL;
   if(accents)r->environment.clock=accents->clock;
   if (!LoadFrameGraphics(r) || !PrepareVoxelAnimation(r)) return false;
-  ActionLavaBubbles_Prepare(&r->layers[0].bubbles,s,r->environmental_effects_enabled
-      ? ActionEffectRecipes_NativeBubbleField(&r->recipes,s->group,s->map,r->assets.terrain_profile) : NULL,
-      r->environment.clock);
+  ActionLavaBubbles_Prepare(&r->layers[0].bubbles, s,
+                            r->environmental_effects_enabled
+                                ? ActionEffectRecipes_NativeBubbleField(
+                                      &r->recipes, s->group, s->map, r->assets.terrain_profile)
+                                : NULL,
+                            r->environment.clock);
   r->environment.vram = r->vram;
   r->environment.tile_base[0] = 0;
   r->environment.tile_base[1] = 0;
@@ -1322,7 +1468,8 @@ bool EditorRoomScene_Render(EditorRoomScene *r, int x, int y, uint32_t frame,
   r->effects.game_frame = r->environment.clock;
   r->environment.suppress_default_glow_field=ActionEffectRecipes_ReplacesGlowField(&r->recipes,
       r->environment.group,r->environment.room,r->assets.terrain_profile);
-  ActionEffectRecipes_SurfaceFields(&r->recipes,r->environment.group,r->environment.room,r->assets.terrain_profile,r->environment.surface_fields);
+  ActionEffectRecipes_SurfaceFields(&r->recipes, r->environment.group, r->environment.room,
+                                    r->assets.terrain_profile, r->environment.surface_fields);
   ActionMapEnvironmentScene_Capture(&r->environment,&r->effects,NULL);
   r->environment.suppress_default_castle_field=ActionEffectRecipes_ReplacesCastleField(&r->recipes,
       r->environment.group,r->environment.room,r->assets.terrain_profile);
@@ -1332,13 +1479,15 @@ bool EditorRoomScene_Render(EditorRoomScene *r, int x, int y, uint32_t frame,
       r->environment.group,r->environment.room,r->assets.terrain_profile);
   r->environment.suppress_default_water_field=ActionEffectRecipes_ReplacesWaterField(&r->recipes,
       r->environment.group,r->environment.room,r->assets.terrain_profile);
-  r->environment.suppress_default_atmosphere_field=ActionEffectRecipes_ReplacesAtmosphereField(&r->recipes,
-      r->environment.group,r->environment.room,r->assets.terrain_profile);
+  r->environment.suppress_default_atmosphere_field = ActionEffectRecipes_ReplacesAtmosphereField(
+      &r->recipes, r->environment.group, r->environment.room, r->assets.terrain_profile);
   r->environment.suppress_default_ray_field=ActionEffectRecipes_ReplacesRayField(&r->recipes,
       r->environment.group,r->environment.room,r->assets.terrain_profile);
   ActionEnvironmentScene_Capture(&r->environment,&r->effects);
-  r->scene.layer_section = ActRaiser_IsDeathHeimCompletionScene(s->group, s->map,
-      7, f->bgsc[0], f->bgsc[1]) ? kDioramaLayerSection_DeathHeimCompletion : kDioramaLayerSection_Room;
+  r->scene.layer_section =
+      ActRaiser_IsDeathHeimCompletionScene(s->group, s->map, 7, f->bgsc[0], f->bgsc[1])
+          ? kDioramaLayerSection_DeathHeimCompletion
+          : kDioramaLayerSection_Room;
   if (r->scene.layer_section == kDioramaLayerSection_Room && !r->effects.decoration_overflow)
     for (unsigned i = 0; i < r->effects.decoration_count; ++i)
       if (r->effects.decorations[i].kind == kActionEffect_AitosWaterfall)
@@ -1347,13 +1496,16 @@ bool EditorRoomScene_Render(EditorRoomScene *r, int x, int y, uint32_t frame,
   if(accents) {
     ApplyNativeAccents(&r->effects,accents);
   } else if(ActionEffectPreview_Build(&r->event,r->environment.clock,&event)) {
-    if(event.render_layer==kActionEffectRenderLayer_WorldDust && r->effects.decoration_count<kActionSceneDecorationMaxInstances)
+    if (event.render_layer == kActionEffectRenderLayer_WorldDust &&
+        r->effects.decoration_count < kActionSceneDecorationMaxInstances)
       r->effects.decorations[r->effects.decoration_count++]=event;
     else {r->effects.effects[0]=event;r->effects.effect_count=r->effects.visible_count=1;}
   }
   ActionBgPlan plan;
   if (!BuildBgPlan(r, f, &plan) ||
-      (!r->scene.voxel_geometry && !DioramaTrunk_ApplyBgPolicyForMode(r->mode,s->group,s->map,&r->terrain,&plan))) return false;
+      (!r->scene.voxel_geometry &&
+       !DioramaTrunk_ApplyBgPolicyForMode(r->mode, s->group, s->map, &r->terrain, &plan)))
+    return false;
   const DioramaCapture geometry = DioramaCameraPolicy_Capture(&plan, &r->terrain,
       x, y, extra_x, budget, camera->bg_apron_mask);
   const int top = geometry.authentic_y0, bottom = geometry.height - 224 - top;
@@ -1370,8 +1522,11 @@ bool EditorRoomScene_Render(EditorRoomScene *r, int x, int y, uint32_t frame,
   for (unsigned bg = 0; bg < 2; ++bg) {
     SrSceneBackground *b = &input.backgrounds[bg];
     *b = RasterBackground(r, bg, &plan.layer[bg]);
-    b->tiles.band_lookup = !r->layers[bg].native_priority && !r->scene.trunk_settings.enabled && DioramaLayerOrder_VirtualLayerHasClassification(
-        &r->terrain.virtual_layers[bg]) ? Band : NULL;
+    b->tiles.band_lookup =
+        !r->layers[bg].native_priority && !r->scene.trunk_settings.enabled &&
+                DioramaLayerOrder_VirtualLayerHasClassification(&r->terrain.virtual_layers[bg])
+            ? Band
+            : NULL;
     b->edits = (SrPpuCaptureTileBinding){
       .lookup = r->terrain.stamp_layers[bg].count || r->terrain.pixel_layers[bg].count ||
           r->layers[bg].bubbles.characters || r->layers[bg].cutouts ? Edit : NULL,
@@ -1380,7 +1535,8 @@ bool EditorRoomScene_Render(EditorRoomScene *r, int x, int y, uint32_t frame,
     b->capture_flags = SR_PPU_OVERLAY_REMOVE_FROM_GAME;
     b->clip_vertical = top || bottom;
     b->clip_top = Min(Max(0, f->layer_camera_y[bg] + 1), Max(top, bottom));
-    b->clip_bottom = Min(Max(0, plan.layer[bg].world_height - 225 - f->layer_camera_y[bg]), Max(top, bottom));
+    b->clip_bottom =
+        Min(Max(0, plan.layer[bg].world_height - 225 - f->layer_camera_y[bg]), Max(top, bottom));
     if (DioramaCaptureBlend_LayerIsHalfAdded(f->cgwsel, f->cgadsub, input.sub_screen, 1u << bg))
       b->capture_flags |= SR_PPU_OVERLAY_MARK_BG_HALF_ADD;
     if (DioramaCaptureBlend_LayerUsesFixedColorSubtract(
@@ -1388,21 +1544,26 @@ bool EditorRoomScene_Render(EditorRoomScene *r, int x, int y, uint32_t frame,
       b->capture_flags |= SR_PPU_OVERLAY_APPLY_BG_FIXED_COLOR_SUBTRACT;
     if (additive & (1u << bg)) {
       if(!(independent&(1u<<bg)))b->capture_flags |= SR_PPU_OVERLAY_MARK_FULL_ADD_SUBSCREEN;
-      r->scene.additive_plane_mask |= (1u << bg) | (1u << (bg ? kDioramaPlane_Bg2Hi : kDioramaPlane_Bg1Hi)) |
-          (1u << (bg ? kDioramaPlane_Bg2Far : kDioramaPlane_Bg1Far));
+      r->scene.additive_plane_mask |= (1u << bg) |
+                                      (1u << (bg ? kDioramaPlane_Bg2Hi : kDioramaPlane_Bg1Hi)) |
+                                      (1u << (bg ? kDioramaPlane_Bg2Far : kDioramaPlane_Bg1Far));
     }
     DioramaTransparentFill fill = kDioramaTransparentFill_None;
-    b->fill_configured = !r->scene.voxel_geometry && !r->scene.trunk_settings.enabled && DioramaLayerOrder_ResolveTransparentFill(r->table, s->group, s->map,
-        r->scene.layer_section, bg, &fill, &b->fill_cgram);
-    b->fill_mode = (uint8_t)fill; r->fill_configured[bg] = b->fill_configured;
+    b->fill_configured =
+        !r->scene.voxel_geometry && !r->scene.trunk_settings.enabled &&
+        DioramaLayerOrder_ResolveTransparentFill(r->table, s->group, s->map, r->scene.layer_section,
+                                                 bg, &fill, &b->fill_cgram);
+    b->fill_mode = (uint8_t)fill;
+    r->fill_configured[bg] = b->fill_configured;
   }
   if(native) {
     r->effects.actor_count=native->actor_count;
     memcpy(r->effects.actors,native->actors,native->actor_count*sizeof(*r->effects.actors));
   } else {
     CaptureBindingPreview(r);
-    for(unsigned i=0;i<2;++i)if(r->receiver_actors[i].visible&&r->effects.actor_count<kActionEffectActorMax)
-      r->effects.actors[r->effects.actor_count++]=r->receiver_actors[i];
+    for (unsigned i = 0; i < 2; ++i)
+      if (r->receiver_actors[i].visible && r->effects.actor_count < kActionEffectActorMax)
+        r->effects.actors[r->effects.actor_count++] = r->receiver_actors[i];
   }
   r->environment.scenery_cache = &r->scenery_cache;
   r->environment.voxel = r->scene.voxel_mode;
@@ -1412,7 +1573,8 @@ bool EditorRoomScene_Render(EditorRoomScene *r, int x, int y, uint32_t frame,
       r->assets.terrain_profile,r->environment.clock,r->environmental_effects_enabled);
   DioramaTrunkSettings effects_settings=r->scene.trunk_settings;
   effects_settings.enabled &= r->environmental_effects_enabled;
-  ActionTrunk_Capture(&r->trunk_observer,&r->effects,r->trunk,effects_settings,r->environment.clock,true);
+  ActionTrunk_Capture(&r->trunk_observer, &r->effects, r->trunk, effects_settings,
+                      r->environment.clock, true);
   r->scene.environment_effects=r->environmental_effects_enabled?&r->effects:NULL;
   r->scene.ground_cover_light=ActionGroundCover_LightSamples;
   r->scene.environment_lighting=r->scene.environment_particles=r->environmental_effects_enabled;
@@ -1457,7 +1619,8 @@ bool EditorRoomScene_Render(EditorRoomScene *r, int x, int y, uint32_t frame,
     if (!sr_scene_renderer_render(r->renderer, &input, &r->surfaces)) return false;
     memcpy(&r->raster_frame, &raster_frame, sizeof(raster_frame));
     r->raster_camera = *camera;
-    r->raster_extra = extra_x; r->raster_budget = budget;
+    r->raster_extra = extra_x;
+    r->raster_budget = budget;
     r->raster_section = r->scene.layer_section;
     r->raster_valid = true;
     ++r->raster_count;
@@ -1497,7 +1660,8 @@ bool EditorRoomScene_Render(EditorRoomScene *r, int x, int y, uint32_t frame,
   r->skybox = (DioramaSkyboxView){0};
   if (r->surfaces.background_view) {
     const SrPpuBackgroundViewRequest v = {.width = input.background_view.width,
-      .world_width = input.background_view.world_width, .screen_x0 = input.background_view.screen_x0};
+                                          .world_width = input.background_view.world_width,
+                                          .screen_x0 = input.background_view.screen_x0};
     r->skybox.width = r->surfaces.view_width;
     r->skybox.capture_offset.x = f->layer_camera_x[1] - extra_x -
         SrPpuBackgroundView_WorldLeft(&v, f->layer_camera_x[1]);
@@ -1555,7 +1719,9 @@ bool EditorRoomScene_CaptureVoxelTerrain(EditorRoomScene *r, ArRenderRectI bound
           bounds.w, &r->frame, native_low, bounds.w, bands[0], bands[2]);
 }
 const DioramaScene *EditorRoomScene_Scene(const EditorRoomScene *r) { return &r->scene; }
-const DioramaRoomOverride *EditorRoomScene_Terrain(const EditorRoomScene *r) { return r ? &r->terrain : NULL; }
+const DioramaRoomOverride *EditorRoomScene_Terrain(const EditorRoomScene *r) {
+  return r ? &r->terrain : NULL;
+}
 const SrSceneSurfaces *EditorRoomScene_Surfaces(const EditorRoomScene *r) { return &r->surfaces; }
 const DioramaTrunkGuardSource *EditorRoomScene_TrunkGuard(const EditorRoomScene *r) {
   return r && r->trunk_guard.capture_generation ? &r->trunk_guard : NULL;
@@ -1563,7 +1729,8 @@ const DioramaTrunkGuardSource *EditorRoomScene_TrunkGuard(const EditorRoomScene 
 const DioramaVoxelGuardSource *EditorRoomScene_VoxelGuard(const EditorRoomScene *r) {
   return r && r->voxel_guard.capture_generation ? &r->voxel_guard : NULL;
 }
-bool EditorRoomScene_ConfigureEffects(EditorRoomScene *r, const char *text, size_t size, unsigned *line) {
+bool EditorRoomScene_ConfigureEffects(EditorRoomScene *r, const char *text, size_t size,
+                                      unsigned *line) {
   if (!r) return false;
   float bubble_before[6]={0};
   const ActionSurfaceField *bubble=ActionEffectRecipes_NativeBubbleField(&r->recipes,
@@ -1571,7 +1738,8 @@ bool EditorRoomScene_ConfigureEffects(EditorRoomScene *r, const char *text, size
   if(bubble)memcpy(bubble_before,bubble->NativeBubbles,sizeof(bubble_before));
   const ActionSurfaceField *surfaces[kActionSurfaceFieldKinds];
   uint32_t before[kActionSurfaceFieldKinds];
-  ActionEffectRecipes_SurfaceFields(&r->recipes,r->assets.scene.group,r->assets.scene.map,r->assets.terrain_profile,surfaces);
+  ActionEffectRecipes_SurfaceFields(&r->recipes, r->assets.scene.group, r->assets.scene.map,
+                                    r->assets.terrain_profile, surfaces);
   for(unsigned i=0;i<kActionSurfaceFieldKinds;++i)before[i]=surfaces[i]?surfaces[i]->hash:0;
   const bool valid=ActionEffectRecipes_ParseWithError(&r->recipes,text,size,&r->recipe_error);
   if(line)*line=r->recipe_error.line;
@@ -1582,24 +1750,38 @@ bool EditorRoomScene_ConfigureEffects(EditorRoomScene *r, const char *text, size
       r->assets.scene.group,r->assets.scene.map,r->assets.terrain_profile);
   if(bubble)memcpy(bubble_after,bubble->NativeBubbles,sizeof(bubble_after));
   if(memcmp(bubble_before,bubble_after,sizeof(bubble_before)))r->raster_valid=false;
-  ActionEffectRecipes_SurfaceFields(&r->recipes,r->assets.scene.group,r->assets.scene.map,r->assets.terrain_profile,surfaces);
+  ActionEffectRecipes_SurfaceFields(&r->recipes, r->assets.scene.group, r->assets.scene.map,
+                                    r->assets.terrain_profile, surfaces);
   for(unsigned i=0;i<kActionSurfaceFieldKinds;++i)if(before[i]!=(surfaces[i]?surfaces[i]->hash:0)) {
-    r->default_sources_ready=false;r->default_source_count=0;r->timber_guide_count=0;break;
+      r->default_sources_ready = false;
+      r->default_source_count = 0;
+      r->timber_guide_count = 0;
+      break;
   }
   if (r->default_sources_ready) RefreshRegionSources(r);
   return true;
 }
-const ActionSceneEffectFrame *EditorRoomScene_Effects(const EditorRoomScene *r) { return &r->effects; }
+const ActionSceneEffectFrame *EditorRoomScene_Effects(const EditorRoomScene *r) {
+  return &r->effects;
+}
 void EditorRoomScene_EnableEffects(EditorRoomScene *r,bool enabled) {
   if(r && r->environmental_effects_enabled!=enabled) {
     r->environmental_effects_enabled=enabled;
     r->raster_valid=false;
   }
 }
-const char *EditorRoomScene_RecipeError(const EditorRoomScene *r) { return r?r->recipe_error.message:""; }
-const ActionEnvironmentScene *EditorRoomScene_Environment(const EditorRoomScene *r) { return &r->environment; }
-unsigned EditorRoomScene_Width(const EditorRoomScene *r) { return r->assets.scene.bg[0].pages_wide * 256u; }
-unsigned EditorRoomScene_Height(const EditorRoomScene *r) { return r->assets.scene.bg[0].pages_high * 256u; }
+const char *EditorRoomScene_RecipeError(const EditorRoomScene *r) {
+  return r ? r->recipe_error.message : "";
+}
+const ActionEnvironmentScene *EditorRoomScene_Environment(const EditorRoomScene *r) {
+  return &r->environment;
+}
+unsigned EditorRoomScene_Width(const EditorRoomScene *r) {
+  return r->assets.scene.bg[0].pages_wide * 256u;
+}
+unsigned EditorRoomScene_Height(const EditorRoomScene *r) {
+  return r->assets.scene.bg[0].pages_high * 256u;
+}
 
 uint32_t EditorRoomScene_Hash(const EditorRoomScene *r) {
   if (!r || !r->capture.pixels) return 0;
@@ -1629,21 +1811,27 @@ uint32_t EditorRoomScene_EffectHash(const EditorRoomScene *r) {
   h=DeterministicHash_Fnv1a32Word(h,frame->native_bubble_count);
   for(unsigned i=0;i<frame->native_bubble_count;++i) {
     const ActionNativeBubbleEvent *b=&frame->native_bubbles[i];
-    const uint32_t words[]={b->owner,b->seed,(uint32_t)(int32_t)b->x,(uint32_t)(int32_t)b->y,b->age,b->cadence};
+    const uint32_t words[] = {b->owner, b->seed,   (uint32_t)(int32_t)b->x, (uint32_t)(int32_t)b->y,
+                              b->age,   b->cadence};
     for(unsigned j=0;j<sizeof(words)/sizeof(*words);++j)h=DeterministicHash_Fnv1a32Word(h,words[j]);
   }
   for(unsigned i=0;i<kActionSurfaceFieldKinds;++i){
-    const ActionSurfaceField *field=(frame->surface_fields_valid&(1u<<i))?&frame->surface_fields[i]:ActionSurfaceField_Bundled(i);
+    const ActionSurfaceField *field = (frame->surface_fields_valid & (1u << i))
+                                          ? &frame->surface_fields[i]
+                                          : ActionSurfaceField_Bundled(i);
     h=DeterministicHash_Fnv1a32Word(h,field->hash);
     h=DeterministicHash_Fnv1a32Word(h,(unsigned)field->Components[0]);
   }
   for(unsigned i=0;i<kActionProjectileFieldKinds;++i){
-    const ActionProjectileField *field=(frame->projectile_fields_valid&(1u<<i))?&frame->projectile_fields[i]:ActionProjectileField_Bundled(i);
+    const ActionProjectileField *field = (frame->projectile_fields_valid & (1u << i))
+                                             ? &frame->projectile_fields[i]
+                                             : ActionProjectileField_Bundled(i);
     h=DeterministicHash_Fnv1a32Word(h,field->hash);
     h=DeterministicHash_Fnv1a32Word(h,(unsigned)field->Components[0]);
   }
   for(unsigned i=0;i<kActionArcFieldKinds;++i){
-    const ActionArcField *field=(frame->arc_fields_valid&(1u<<i))?&frame->arc_fields[i]:ActionArcField_Bundled(i);
+    const ActionArcField *field =
+        (frame->arc_fields_valid & (1u << i)) ? &frame->arc_fields[i] : ActionArcField_Bundled(i);
     h=DeterministicHash_Fnv1a32Word(h,field->hash);
     h=DeterministicHash_Fnv1a32Word(h,(unsigned)field->Components[0]);
   }
@@ -1680,7 +1868,8 @@ uint32_t EditorRoomScene_EffectHash(const EditorRoomScene *r) {
   h=DeterministicHash_Fnv1a32Word(h,frame->atmosphere_field_valid);
   if(frame->atmosphere_field_valid) {
     char definition[16384];
-    const size_t size=ActionAtmosphereField_Write(&frame->atmosphere_field,definition,sizeof(definition));
+    const size_t size =
+        ActionAtmosphereField_Write(&frame->atmosphere_field, definition, sizeof(definition));
     for(size_t i=0;i<size;++i)h=(h^(unsigned char)definition[i])*16777619u;
   }
   h = DeterministicHash_Fnv1a32Word(h, frame->ray_field_valid);
@@ -1695,34 +1884,92 @@ uint32_t EditorRoomScene_EffectHash(const EditorRoomScene *r) {
     }
   }
   for (unsigned list=0;list<3;++list) {
-    const unsigned count=list==2?frame->effect_count:list?frame->authored_count:frame->decoration_count;
-    const ActionEffectInstance *instances=list==2?frame->effects:list?frame->authored:frame->decorations;
+    const unsigned count = list == 2 ? frame->effect_count
+                           : list    ? frame->authored_count
+                                     : frame->decoration_count;
+    const ActionEffectInstance *instances = list == 2 ? frame->effects
+                                            : list    ? frame->authored
+                                                      : frame->decorations;
     h=DeterministicHash_Fnv1a32Word(h,count);
     for (unsigned i=0;i<count;++i) {
       const ActionEffectInstance *e=&instances[i];
-      const uint32_t words[]={e->generation,e->pulse_generation,(uint32_t)(int32_t)e->world_x,
-        (uint32_t)(int32_t)e->world_y,e->kind,e->phase,e->flags,e->render_layer,e->projection_plane,
-        e->age_ticks,e->phase_ticks,e->pulse_ticks,e->source_mask,e->tuning.active,e->tuning.color,
-        e->tuning.light_receivers,e->tuning.dim_receivers,e->tuning.light_receivers_set,e->tuning.dim_receivers_set,
-        e->particle_count,e->particle_lifetime,e->particle_style.active,e->particle_style.seed,e->particle_style.color_end,e->field_style.strands,e->field_style.pattern,e->field_style.placement,e->field_style.point_count,
-        e->field_style.plume,e->field_style.debris,e->field_style.landing};
-      for (unsigned j=0;j<sizeof(words)/sizeof(words[0]);++j) h=DeterministicHash_Fnv1a32Word(h,words[j]);
+      const uint32_t words[] = {e->generation,
+                                e->pulse_generation,
+                                (uint32_t)(int32_t)e->world_x,
+                                (uint32_t)(int32_t)e->world_y,
+                                e->kind,
+                                e->phase,
+                                e->flags,
+                                e->render_layer,
+                                e->projection_plane,
+                                e->age_ticks,
+                                e->phase_ticks,
+                                e->pulse_ticks,
+                                e->source_mask,
+                                e->tuning.active,
+                                e->tuning.color,
+                                e->tuning.light_receivers,
+                                e->tuning.dim_receivers,
+                                e->tuning.light_receivers_set,
+                                e->tuning.dim_receivers_set,
+                                e->particle_count,
+                                e->particle_lifetime,
+                                e->particle_style.active,
+                                e->particle_style.seed,
+                                e->particle_style.color_end,
+                                e->field_style.strands,
+                                e->field_style.pattern,
+                                e->field_style.placement,
+                                e->field_style.point_count,
+                                e->field_style.plume,
+                                e->field_style.debris,
+                                e->field_style.landing};
+      for (unsigned j = 0; j < sizeof(words) / sizeof(words[0]); ++j)
+        h = DeterministicHash_Fnv1a32Word(h, words[j]);
       for(unsigned j=0;j<e->field_style.point_count && j<kActionContourMaxPoints;++j) {
-        uint32_t bits;memcpy(&bits,&e->field_style.points[j].x,4);h=DeterministicHash_Fnv1a32Word(h,bits);
-        memcpy(&bits,&e->field_style.points[j].y,4);h=DeterministicHash_Fnv1a32Word(h,bits);
+        uint32_t bits;
+        memcpy(&bits, &e->field_style.points[j].x, 4);
+        h = DeterministicHash_Fnv1a32Word(h, bits);
+        memcpy(&bits, &e->field_style.points[j].y, 4);
+        h = DeterministicHash_Fnv1a32Word(h, bits);
       }
-      const float values[]={e->geometry.data.rect.x0,e->geometry.data.rect.y0,
-        e->geometry.data.rect.x1,e->geometry.data.rect.y1,e->tuning.source_width_scale,e->tuning.source_height_scale,e->clip_rect.x0,e->clip_rect.y0,
-        e->clip_rect.x1,e->clip_rect.y1,e->tuning.intensity,e->tuning.reach,
-        e->particle_style.size_min,e->particle_style.size_max,e->particle_style.travel_x,
-        e->particle_style.travel_y,e->particle_style.wander,e->particle_style.spread,e->field_style.angle,e->field_style.fan,
-        e->field_style.softness,e->field_style.drift,e->field_style.amplitude,e->field_style.fade_in,e->field_style.twinkle,e->field_style.activity,e->field_style.ground_depth,e->field_style.ground_width,
+      const float values[] = {
+          e->geometry.data.rect.x0,
+          e->geometry.data.rect.y0,
+          e->geometry.data.rect.x1,
+          e->geometry.data.rect.y1,
+          e->tuning.source_width_scale,
+          e->tuning.source_height_scale,
+          e->clip_rect.x0,
+          e->clip_rect.y0,
+          e->clip_rect.x1,
+          e->clip_rect.y1,
+          e->tuning.intensity,
+          e->tuning.reach,
+          e->particle_style.size_min,
+          e->particle_style.size_max,
+          e->particle_style.travel_x,
+          e->particle_style.travel_y,
+          e->particle_style.wander,
+          e->particle_style.spread,
+          e->field_style.angle,
+          e->field_style.fan,
+          e->field_style.softness,
+          e->field_style.drift,
+          e->field_style.amplitude,
+          e->field_style.fade_in,
+          e->field_style.twinkle,
+          e->field_style.activity,
+          e->field_style.ground_depth,
+          e->field_style.ground_width,
 #define CLOUD_PROPERTY(member,key,value,low,high) e->field_style.cloud.member,
 #include "action/action_cloud_light_properties.inc"
 #undef CLOUD_PROPERTY
-        };
+      };
       for (unsigned j=0;j<sizeof(values)/sizeof(values[0]);++j) {
-        uint32_t bits;memcpy(&bits,&values[j],sizeof(bits));h=DeterministicHash_Fnv1a32Word(h,bits);
+        uint32_t bits;
+        memcpy(&bits, &values[j], sizeof(bits));
+        h = DeterministicHash_Fnv1a32Word(h, bits);
       }
     }
   }
@@ -1733,7 +1980,9 @@ uint32_t EditorRoomScene_EffectHash(const EditorRoomScene *r) {
       const ActionEffectFloorSpan *s=&floor->spans[j];
       const float values[]={s->x0,s->x1,s->y,s->height};
       for (unsigned k=0;k<4;++k) {
-        uint32_t bits;memcpy(&bits,&values[k],sizeof(bits));h=DeterministicHash_Fnv1a32Word(h,bits);
+        uint32_t bits;
+        memcpy(&bits, &values[k], sizeof(bits));
+        h = DeterministicHash_Fnv1a32Word(h, bits);
       }
     }
   }

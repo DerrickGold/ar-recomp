@@ -24,15 +24,18 @@ static void SameGeometry(const ActionVoxelGeometry *a, const ActionVoxelGeometry
   }
   if(ActionVoxel_Profile(a)!=kActionVoxelProfile_FillmoreForest &&
      ActionVoxel_Profile(a)!=kActionVoxelProfile_BloodpoolMarsh)
-    for(unsigned i=0;i<na;++i)assert(!ea[i].rear_fold_top && !ea[i].rear_fold_bottom &&
-        (ea[i].surface_texture || (!ea[i].top_sample_size && !ea[i].top_sample_x && !ea[i].top_sample_y)));
+    for(unsigned i=0;i<na;++i)
+      assert(!ea[i].rear_fold_top && !ea[i].rear_fold_bottom &&
+             (ea[i].surface_texture ||
+              (!ea[i].top_sample_size && !ea[i].top_sample_x && !ea[i].top_sample_y)));
   const VoxelGate *ga=ActionVoxel_Gates(a,&na), *gb=ActionVoxel_Gates(b,&nb);
   assert(na==nb && !memcmp(ga,gb,na*sizeof(*ga)));
   const VoxelRearTrim *ra=ActionVoxel_RearTrims(a,&na), *rb=ActionVoxel_RearTrims(b,&nb);
   assert(na==nb && !memcmp(ra,rb,na*sizeof(*ra)));
   const VoxelPatch *pa=ActionVoxel_Patches(a,&na), *pb=ActionVoxel_Patches(b,&nb);
   assert(na==nb && !memcmp(pa,pb,na*sizeof(*pa)));
-  const VoxelWaterSurface *wa=ActionVoxel_WaterSurfaces(a,&na), *wb=ActionVoxel_WaterSurfaces(b,&nb);
+  const VoxelWaterSurface *wa = ActionVoxel_WaterSurfaces(a, &na),
+                          *wb = ActionVoxel_WaterSurfaces(b, &nb);
   assert(na==nb);
   for(unsigned i=0;i<na;++i)assert(wa[i].x==wb[i].x && wa[i].y==wb[i].y &&
       wa[i].width==wb[i].width && wa[i].high_priority==wb[i].high_priority &&
@@ -40,8 +43,9 @@ static void SameGeometry(const ActionVoxelGeometry *a, const ActionVoxelGeometry
       wa[i].sample_height==wb[i].sample_height && wa[i].opaque==wb[i].opaque);
   const VoxelWaterfall *fa=ActionVoxel_Waterfalls(a,&na),*fb=ActionVoxel_Waterfalls(b,&nb);
   assert(na==nb);
-  for(unsigned i=0;i<na;++i)assert(fa[i].x==fb[i].x && fa[i].y==fb[i].y && fa[i].width==fb[i].width &&
-      fa[i].height==fb[i].height && fa[i].high_priority==fb[i].high_priority);
+  for (unsigned i = 0; i < na; ++i)
+    assert(fa[i].x == fb[i].x && fa[i].y == fb[i].y && fa[i].width == fb[i].width &&
+           fa[i].height == fb[i].height && fa[i].high_priority == fb[i].high_priority);
   assert(ActionVoxel_HasRearRelief(a)==ActionVoxel_HasRearRelief(b));
   assert(ActionVoxel_HasCutouts(a)==ActionVoxel_HasCutouts(b));
   if(ActionVoxel_HasCutouts(a))
@@ -100,7 +104,8 @@ static void Lifecycle(void) {
   assert(!ActionVoxel_ValidBounds(-32769,0,0,16));
   assert(!ActionVoxel_ValidBounds(0,0,32768,16));
   assert(!ActionVoxel_ValidBounds(0,0,0,16));
-  ActionVoxelGeometry *a=ActionVoxel_Create(); assert(a);
+  ActionVoxelGeometry *a = ActionVoxel_Create();
+  assert(a);
   assert(ActionVoxel_Revision(a) && !ActionVoxel_Revision(NULL));
   static ActionRoomScene scene;
   assert(ActionVoxel_Build(a,&scene,NULL,ActionVoxel_DefaultSettings()));
@@ -112,9 +117,11 @@ static void Lifecycle(void) {
   assert(ActionVoxel_Revision(retained)==old_revision);
   ActionVoxel_Release(a);
   assert(ActionVoxel_Depth(retained)==.24f);
-  assert(ActionVoxel_Build((ActionVoxelGeometry *)retained,&scene,NULL,(ActionVoxelSettings){.3f,.1f}));
+  assert(ActionVoxel_Build((ActionVoxelGeometry *)retained, &scene, NULL,
+                           (ActionVoxelSettings){.3f, .1f}));
   assert(ActionVoxel_Revision(retained)!=old_revision);
-  assert(!ActionVoxel_Build((ActionVoxelGeometry *)retained,&scene,NULL,(ActionVoxelSettings){NAN,.1f}));
+  assert(!ActionVoxel_Build((ActionVoxelGeometry *)retained, &scene, NULL,
+                            (ActionVoxelSettings){NAN, .1f}));
   assert(ActionVoxel_Depth(retained)==.3f);
   ActionVoxel_Release(retained);
   ActionVoxel_Release(NULL);
@@ -125,32 +132,47 @@ static unsigned Fixtures(const char *directory) {
   static uint8_t encoded[kActionSceneSnapshotMaxBytes];
   unsigned checked=0;
   for (unsigned room=2;room<=8;++room) for (unsigned region=0;region<3;++region) {
-    char path[1024];snprintf(path,sizeof(path),"%s/02%02u-%u.arscene",directory,room,region);
-    FILE *f=fopen(path,"rb");assert(f);
-    const size_t n=fread(encoded,1,sizeof(encoded),f);assert(!ferror(f));fclose(f);
-    assert(ActionSceneSnapshot_Decode(encoded,n,&fixture));
-    ActionRoomScene *source=&fixture.scene;
-    ActionVoxelGeometry *a=ActionVoxel_Create(), *b=ActionVoxel_Create();assert(a&&b);
-    assert(ActionVoxel_Build(a,source,NULL,ActionVoxel_DefaultSettings()));
-    assert(ActionVoxel_Active(a,2,room) && !ActionVoxel_Active(a,2,room+1));
-    remapped=*source;Renumber(&remapped);
-    assert(ActionVoxel_Build(b,&remapped,NULL,ActionVoxel_DefaultSettings()));SameGeometry(a,b);
-    const unsigned width=ActionRoomScene_TileWidth(source,1), height=ActionRoomScene_TileHeight(source,1);
-    uint16_t *tiles=malloc((size_t)width*height*sizeof(*tiles));assert(tiles);
-    for (unsigned y=0;y<height;++y) for (unsigned x=0;x<width;++x)
-      assert(ActionRoomScene_LookupTile(source,1,x,y,&tiles[y*width+x],NULL));
-    assert(ActionVoxel_BuildWithTiles(b,source,NULL,ActionVoxel_DefaultSettings(),tiles,width));SameGeometry(a,b);
-    unsigned count;const VoxelEdge *edges=ActionVoxel_Edges(a,&count);assert(count);
-    const float actor=ActionVoxel_PlayRecess(a)-.01f, depth=ActionVoxel_Depth(a);
-    for (unsigned i=0;i<count;++i) {
-      const VoxelEdge *e=&edges[i];VoxelEdgeSpan rear,front;
-      if (e->high_priority && e->colliding && !e->side && e->far_rank==2) {
-        assert(ActionVoxel_ResolveEdgeSpan(a,e,kVoxelEdgeHighDeckBehind,0,depth,&rear));
-        assert(ActionVoxel_ResolveEdgeSpan(a,e,kVoxelEdgeNative,0,depth,&front));
-        assert(front.far_depth==actor && rear.near_depth==actor && rear.far_depth==depth);
+      char path[1024];
+      snprintf(path, sizeof(path), "%s/02%02u-%u.arscene", directory, room, region);
+      FILE *f = fopen(path, "rb");
+      assert(f);
+      const size_t n = fread(encoded, 1, sizeof(encoded), f);
+      assert(!ferror(f));
+      fclose(f);
+      assert(ActionSceneSnapshot_Decode(encoded, n, &fixture));
+      ActionRoomScene *source = &fixture.scene;
+      ActionVoxelGeometry *a = ActionVoxel_Create(), *b = ActionVoxel_Create();
+      assert(a && b);
+      assert(ActionVoxel_Build(a, source, NULL, ActionVoxel_DefaultSettings()));
+      assert(ActionVoxel_Active(a, 2, room) && !ActionVoxel_Active(a, 2, room + 1));
+      remapped = *source;
+      Renumber(&remapped);
+      assert(ActionVoxel_Build(b, &remapped, NULL, ActionVoxel_DefaultSettings()));
+      SameGeometry(a, b);
+      const unsigned width = ActionRoomScene_TileWidth(source, 1),
+                     height = ActionRoomScene_TileHeight(source, 1);
+      uint16_t *tiles = malloc((size_t)width * height * sizeof(*tiles));
+      assert(tiles);
+      for (unsigned y = 0; y < height; ++y)
+        for (unsigned x = 0; x < width; ++x)
+          assert(ActionRoomScene_LookupTile(source, 1, x, y, &tiles[y * width + x], NULL));
+      assert(
+          ActionVoxel_BuildWithTiles(b, source, NULL, ActionVoxel_DefaultSettings(), tiles, width));
+      SameGeometry(a, b);
+      unsigned count;
+      const VoxelEdge *edges = ActionVoxel_Edges(a, &count);
+      assert(count);
+      const float actor = ActionVoxel_PlayRecess(a) - .01f, depth = ActionVoxel_Depth(a);
+      for (unsigned i = 0; i < count; ++i) {
+        const VoxelEdge *e = &edges[i];
+        VoxelEdgeSpan rear, front;
+        if (e->high_priority && e->colliding && !e->side && e->far_rank == 2) {
+          assert(ActionVoxel_ResolveEdgeSpan(a, e, kVoxelEdgeHighDeckBehind, 0, depth, &rear));
+          assert(ActionVoxel_ResolveEdgeSpan(a, e, kVoxelEdgeNative, 0, depth, &front));
+          assert(front.far_depth == actor && rear.near_depth == actor && rear.far_depth == depth);
+        }
+        if (e->high_priority && !e->colliding) assert(e->far_rank == 1);
       }
-      if (e->high_priority && !e->colliding) assert(e->far_rank==1);
-    }
     /* Padded input/output pitches must not touch their guards; split is const
      * and must remain stable after another context publishes changed doors. */
     enum {w=37,h=19,ip=41,op=43};
@@ -164,21 +186,36 @@ static unsigned Fixtures(const char *directory) {
       assert(rear[y*op+x]==0xdeadbeef && front[y*op+x]==0xdeadbeef);
     const ActionVoxelGeometry *retained=ActionVoxel_Retain(a);
     assert(!ActionVoxel_Build(a,source,NULL,ActionVoxel_DefaultSettings()));
-    unsigned gates;const VoxelGate *gate=ActionVoxel_Gates(a,&gates);
+    unsigned gates;
+    const VoxelGate *gate = ActionVoxel_Gates(a, &gates);
     if (gates) {
       unsigned blank=256;
-      for(unsigned ch=0;ch<256;++ch){unsigned bits=0;for(unsigned byte=0;byte<32;++byte)bits|=source->characters[ch*32+byte];if(!bits){blank=ch;break;}}
+      for (unsigned ch = 0; ch < 256; ++ch) {
+        unsigned bits = 0;
+        for (unsigned byte = 0; byte < 32; ++byte)
+          bits |= source->characters[ch * 32 + byte];
+        if (!bits) {
+          blank = ch;
+          break;
+        }
+      }
       assert(blank<256);
       for(unsigned i=0;i<gates;++i)for(int y=gate[i].y/8;y<(gate[i].y+gate[i].height)/8;++y)
         tiles[y*width+gate[i].x/8]=(tiles[y*width+gate[i].x/8]&0xfc00u)|blank;
       assert(ActionVoxel_BuildWithTiles(b,source,NULL,ActionVoxel_DefaultSettings(),tiles,width));
-      unsigned after;ActionVoxel_Gates(b,&after);assert(after==0);
-      ActionVoxel_Gates(retained,&after);assert(after==gates);
+      unsigned after;
+      ActionVoxel_Gates(b, &after);
+      assert(after == 0);
+      ActionVoxel_Gates(retained, &after);
+      assert(after == gates);
     }
     ActionVoxel_Release(a);
     assert(ActionVoxel_Split(retained,24,room==2?464:192,w,h,op,&colors,low,ip,rear,front));
     assert(!memcmp(saved,front,sizeof(saved)));
-    ActionVoxel_Release(retained);ActionVoxel_Release(b);free(tiles);++checked;
+    ActionVoxel_Release(retained);
+    ActionVoxel_Release(b);
+    free(tiles);
+    ++checked;
   }
   return checked;
 }
@@ -208,11 +245,13 @@ static void ForestProfiles(const ActionRoomScene *source, const ActionVoxelGeome
     }
   assert(recessed>0);
   const VoxelPatch *patch=ActionVoxel_Patches(a,&count);
-  unsigned edge_count;const VoxelEdge *edges=ActionVoxel_Edges(a,&edge_count);
+  unsigned edge_count;
+  const VoxelEdge *edges = ActionVoxel_Edges(a, &edge_count);
   assert(ActionVoxel_PlayRecess(a)<ActionVoxel_BranchDepth(a));
   assert(ActionVoxel_BranchDepth(a)<ActionVoxel_Depth(a)*.5f);
   for(unsigned i=0;i<count;++i) {
-    const VoxelPatch *p=&patch[i];types|=1u<<p->kind;
+    const VoxelPatch *p = &patch[i];
+    types |= 1u << p->kind;
     if(p->kind==kVoxelPatch_RearGrass) {
       /* A reviewed standalone tuft has no dirt/root rows or collision.
        * Its native silhouette remains entirely on the rear texture. */
@@ -258,7 +297,8 @@ static void ForestProfiles(const ActionRoomScene *source, const ActionVoxelGeome
   for(unsigned i=0;i<edge_count;++i)if(edges[i].far_rank==3) {
     VoxelEdgeSpan span;
     assert(ActionVoxel_ResolveEdgeSpan(a,&edges[i],kVoxelEdgeNative,0,ActionVoxel_Depth(a),&span));
-    assert(span.far_depth==ActionVoxel_BranchBackDepth(a));++branches;
+    assert(span.far_depth == ActionVoxel_BranchBackDepth(a));
+    ++branches;
   }
   assert(branches>0);
   for(unsigned i=0;i<edge_count;++i)if(edges[i].far_rank==1 && !edges[i].near_rank) {
@@ -303,20 +343,25 @@ static void ForestProfiles(const ActionRoomScene *source, const ActionVoxelGeome
   layer->count=1;
   layer->edits[0]=(DioramaPixelEdit){.by_cell=true,.x=x/16-1,.y=y/16};
   for(unsigned row=0;row<16;++row)layer->edits[0].black[row]=0xffff;
-  ActionVoxelGeometry *edited=ActionVoxel_Create();assert(edited);
+  ActionVoxelGeometry *edited = ActionVoxel_Create();
+  assert(edited);
   assert(ActionVoxel_Build(edited,source,&terrain,settings));
   assert(ActionVoxel_Split(edited,x,y,16,16,pitch,&frame,NULL,0,rear,front));
   for(unsigned yy=0;yy<16;++yy)for(unsigned xx=0;xx<16;++xx)assert(rear[yy*pitch+xx]==0xff000000u);
-  memset(&terrain,0,sizeof(terrain));layer->count=1;
+  memset(&terrain, 0, sizeof(terrain));
+  layer->count = 1;
   layer->edits[0]=(DioramaPixelEdit){.by_cell=true,.x=x/16,.y=y/16};
   for(unsigned row=0;row<16;++row)layer->edits[0].transparent[row]=0xffff;
   assert(ActionVoxel_Build(edited,source,&terrain,settings));
   assert(ActionVoxel_Split(edited,x,y,16,16,pitch,&frame,NULL,0,rear,front));
-  for(unsigned yy=0;yy<16;++yy)for(unsigned xx=0;xx<16;++xx)assert(rear[yy*pitch+xx]==0 && front[yy*pitch+xx]==0);
+  for (unsigned yy = 0; yy < 16; ++yy)
+    for (unsigned xx = 0; xx < 16; ++xx)
+      assert(rear[yy * pitch + xx] == 0 && front[yy * pitch + xx] == 0);
   ActionVoxel_Release(edited);
 }
-static void ForestStumpCapSamples(const ActionRoomScene *source,const ActionRoomScene *remapped,
-                                 const ActionVoxelGeometry *a,const ActionVoxelGeometry *renumbered) {
+static void ForestStumpCapSamples(const ActionRoomScene *source, const ActionRoomScene *remapped,
+                                  const ActionVoxelGeometry *a,
+                                  const ActionVoxelGeometry *renumbered) {
   /* This reviewed four-pixel square is inside the native top grain, without
    * the elliptical rim/bark outline. The two native moss pixels stay intact.
    * Fixture indices describe the artwork, never runtime material identity. */
@@ -331,7 +376,9 @@ static void ForestStumpCapSamples(const ActionRoomScene *source,const ActionRoom
     for(unsigned i=0;i<np;++i) {
       const VoxelPatch *p=&patches[i];
       if(p->kind!=kVoxelPatch_SideProfile)continue;
-      assert(p->width==32 && p->height==56);++stumps;target=*p;
+      assert(p->width == 32 && p->height == 56);
+      ++stumps;
+      target = *p;
       unsigned local_caps=0;
       for(unsigned j=0;j<ne;++j) {
         const VoxelEdge *e=&edges[j];
@@ -340,21 +387,26 @@ static void ForestStumpCapSamples(const ActionRoomScene *source,const ActionRoom
         if(!StumpOuterTop(scene,e,p)) {assert(e->surface_texture || !e->top_sample_size);continue;}
         assert(e->top_sample_x==p->x+9 && e->top_sample_y==p->y+7 && e->top_sample_size==4);
         assert(e->far_rank==2 && e->high_priority==p->high_priority);
-        uint16_t word;uint8_t material;
+        uint16_t word;
+        uint8_t material;
         assert(ActionRoomScene_LookupTile(scene,1,e->x/8,e->y/8,&word,&material));
         const unsigned q=((e->y&8)>>2)|((e->x&8)>>3);
         assert(e->colliding==!!(scene->bg[0].metatiles[material*8+q*2]&2));
         /* Source metadata must not change the edge's physical depth or
          * priority partition, including the behind-actor deck pass. */
-        VoxelEdge ordinary=*e;ordinary.top_sample_x=ordinary.top_sample_y=ordinary.top_sample_size=0;
+        VoxelEdge ordinary = *e;
+        ordinary.top_sample_x = ordinary.top_sample_y = ordinary.top_sample_size = 0;
         for(unsigned pass=0;pass<=kVoxelEdgeHighDeckBehind;++pass) {
           VoxelEdgeSpan sampled={0},original={0};
-          assert(ActionVoxel_ResolveEdgeSpan(geometry,e,pass,0,ActionVoxel_Depth(geometry),&sampled)==
-                 ActionVoxel_ResolveEdgeSpan(geometry,&ordinary,pass,0,ActionVoxel_Depth(geometry),&original));
+          assert(ActionVoxel_ResolveEdgeSpan(geometry, e, pass, 0, ActionVoxel_Depth(geometry),
+                                             &sampled) ==
+                 ActionVoxel_ResolveEdgeSpan(geometry, &ordinary, pass, 0,
+                                             ActionVoxel_Depth(geometry), &original));
           assert(sampled.near_depth==original.near_depth && sampled.far_depth==original.far_depth);
         }
         assert(ActionVoxel_EdgeRecess(geometry,e)==ActionVoxel_EdgeRecess(geometry,&ordinary));
-        ++local_caps;++caps;
+        ++local_caps;
+        ++caps;
       }
       assert(local_caps);
       for(int y=0;y<4;++y)for(int x=0;x<4;++x) {
@@ -381,32 +433,40 @@ static void ForestStumpCapSamples(const ActionRoomScene *source,const ActionRoom
       assert(!edges[j].side && owners==1);
     }
     assert(stumps && caps);
-    printf("forest stump samples%s: %u profiles, %u outer top edges\n",variant?" renumbered":"",stumps,caps);
+    printf("forest stump samples%s: %u profiles, %u outer top edges\n",
+           variant ? " renumbered" : "", stumps, caps);
   }
   /* Authored transparency inside the sample, or a shortened profile, must
    * fall back without borrowing a nearby stump's art or changing its sides. */
   for(unsigned variant=0;variant<2;++variant)for(unsigned cut=0;cut<2;++cut) {
-    static DioramaRoomOverride terrain;memset(&terrain,0,sizeof(terrain));
-    DioramaPixelLayerOverride *layer=&terrain.pixel_layers[0];
-    if(!cut) {
-      const int x=target.x+9,y=target.y+7;
-      layer->count=1;layer->edits[0]=(DioramaPixelEdit){.by_cell=true,.x=x/16,.y=y/16};
-      layer->edits[0].transparent[y&15]=1u<<(15-(x&15));
-    } else {
-      layer->count=2;
-      for(unsigned i=0;i<2;++i) {
-        layer->edits[i]=(DioramaPixelEdit){.by_cell=true,.x=target.x/16+i,.y=(target.y+48)/16};
-        for(unsigned y=8;y<16;++y)layer->edits[i].transparent[y]=0xffff;
-      }
+      static DioramaRoomOverride terrain;
+      memset(&terrain, 0, sizeof(terrain));
+      DioramaPixelLayerOverride *layer = &terrain.pixel_layers[0];
+      if (!cut) {
+        const int x = target.x + 9, y = target.y + 7;
+        layer->count = 1;
+        layer->edits[0] = (DioramaPixelEdit){.by_cell = true, .x = x / 16, .y = y / 16};
+        layer->edits[0].transparent[y & 15] = 1u << (15 - (x & 15));
+      } else {
+        layer->count = 2;
+        for (unsigned i = 0; i < 2; ++i) {
+          layer->edits[i] = (DioramaPixelEdit){
+              .by_cell = true, .x = target.x / 16 + i, .y = (target.y + 48) / 16};
+          for (unsigned y = 8; y < 16; ++y)
+            layer->edits[i].transparent[y] = 0xffff;
+        }
     }
-    ActionVoxelGeometry *edited=ActionVoxel_Create();assert(edited);
-    assert(ActionVoxel_Build(edited,variant?remapped:source,&terrain,ActionVoxel_SettingsForRoom(1,1)));
+    ActionVoxelGeometry *edited = ActionVoxel_Create();
+    assert(edited);
+    assert(ActionVoxel_Build(edited, variant ? remapped : source, &terrain,
+                             ActionVoxel_SettingsForRoom(1, 1)));
     unsigned np,ne,local_caps=0,other_samples=0,profiles=0;
     const VoxelPatch *patches=ActionVoxel_Patches(edited,&np);
     const VoxelEdge *edges=ActionVoxel_Edges(edited,&ne);
     for(unsigned i=0;i<np;++i)if(patches[i].kind==kVoxelPatch_SideProfile &&
         patches[i].x==target.x && patches[i].y==target.y) {
-      assert(patches[i].width==32 && patches[i].height==(cut?48:56));++profiles;
+        assert(patches[i].width == 32 && patches[i].height == (cut ? 48 : 56));
+        ++profiles;
     }
     for(unsigned i=0;i<ne;++i) {
       const VoxelEdge *e=&edges[i];
@@ -415,25 +475,33 @@ static void ForestStumpCapSamples(const ActionRoomScene *source,const ActionRoom
         local_caps+=e->side==0;
       } else other_samples+=e->top_sample_size!=0;
     }
-    assert(profiles==1 && local_caps && other_samples);ActionVoxel_Release(edited);
+    assert(profiles == 1 && local_caps && other_samples);
+    ActionVoxel_Release(edited);
   }
   puts("forest stump samples: transparent source and shortened profile keep ordinary cap sampling");
 }
-static uint32_t ForestNativeColor(const ActionRoomScene *s,int x,int y,const ActionRoomSceneFrameState *frame) {
-  uint16_t word;assert(ActionRoomScene_LookupTile(s,1,x/8,y/8,&word,NULL));
-  const unsigned pixel=FixturePixel(s,x,y);if(!pixel)return 0;
+static uint32_t ForestNativeColor(const ActionRoomScene *s, int x, int y,
+                                  const ActionRoomSceneFrameState *frame) {
+  uint16_t word;
+  assert(ActionRoomScene_LookupTile(s, 1, x / 8, y / 8, &word, NULL));
+  const unsigned pixel = FixturePixel(s, x, y);
+  if (!pixel) return 0;
   const unsigned index=(((word>>10)&7)*16+pixel)*2;
   const unsigned color=s->palette[index]|((unsigned)s->palette[index+1]<<8);
-  const unsigned subtract=frame->fixed_color && !frame->cgwsel && (frame->cgadsub&0xc1)==0x81?frame->fixed_color:0;
+  const unsigned subtract = frame->fixed_color && !frame->cgwsel && (frame->cgadsub & 0xc1) == 0x81
+                                ? frame->fixed_color
+                                : 0;
   uint32_t rgb=0xff000000u;
   for(unsigned ch=0;ch<3;++ch) {
-    int value=((color>>(ch*5))&31)-((subtract>>(ch*5))&31);if(value<0)value=0;
+    int value = ((color >> (ch * 5)) & 31) - ((subtract >> (ch * 5)) & 31);
+    if (value < 0) value = 0;
     rgb|=(uint32_t)((value*8+(value>>2))*frame->brightness/15)<<(16-ch*8);
   }
   return rgb;
 }
 static void ForestJoinColumns(const ActionVoxelGeometry *g,int x,int y,int joins[16]) {
-  unsigned count;const VoxelEdge *edges=ActionVoxel_Edges(g,&count);
+  unsigned count;
+  const VoxelEdge *edges = ActionVoxel_Edges(g, &count);
   memset(joins,0,16*sizeof(*joins));
   for(unsigned i=0;i<count;++i) {
     const VoxelEdge *e=&edges[i];
@@ -460,7 +528,8 @@ static void ForestRearGrassTransitions(const ActionRoomScene *source,
   unsigned corners=0,controls=0,opaque=0,transparent=0;
   for(unsigned ty=0;ty<ActionRoomScene_TileHeight(source,1);ty+=2)
     for(unsigned tx=0;tx<ActionRoomScene_TileWidth(source,1);tx+=2) {
-      uint16_t word;uint8_t material;
+      uint16_t word;
+      uint8_t material;
       assert(ActionRoomScene_LookupTile(source,1,tx,ty,&word,&material));
       const bool corner=material==0x41;
       if(!corner && material!=0x08 && material!=0x39)continue;
@@ -476,7 +545,8 @@ static void ForestRearGrassTransitions(const ActionRoomScene *source,
       for(unsigned variant=0;variant<2;++variant) {
         const ActionVoxelGeometry *geometry=variant?renumbered:original;
         for(unsigned i=0;i<pitch*height;++i)rear[i]=front[i]=0xdeadbeef;
-        assert(ActionVoxel_Split(geometry,tx*8,ty*8,width,height,pitch,&frame,low,pitch,rear,front));
+        assert(ActionVoxel_Split(geometry, tx * 8, ty * 8, width, height, pitch, &frame, low, pitch,
+                                 rear, front));
         for(unsigned y=0;y<height;++y)for(unsigned x=0;x<pitch;++x) {
           const unsigned at=y*pitch+x;
           if(x>=width) { assert(rear[at]==0xdeadbeef && front[at]==0xdeadbeef);continue; }
@@ -484,11 +554,13 @@ static void ForestRearGrassTransitions(const ActionRoomScene *source,
           assert(front[at]==0);
         }
       }
-      corners+=corner;controls+=!corner;
+      corners += corner;
+      controls += !corner;
     }
   assert(corners && controls && opaque && transparent);
-  printf("forest rear grass transitions: %u corners, %u rear-border controls, %u opaque/%u transparent pixels\n",
-         corners,controls,opaque,transparent);
+  printf("forest rear grass transitions: %u corners, %u rear-border controls, %u opaque/%u "
+         "transparent pixels\n",
+         corners, controls, opaque, transparent);
 }
 static bool ForestFoldJoin(const VoxelEdge *edges,unsigned count,int x,int y) {
   for(unsigned i=0;i<count;++i) {
@@ -501,12 +573,15 @@ static void ForestGroundFolds(const ActionRoomScene *source,const ActionRoomScen
                               const ActionVoxelGeometry *a,const ActionVoxelGeometry *renumbered) {
   for(unsigned variant=0;variant<2;++variant) {
     const ActionVoxelGeometry *geometry=variant?renumbered:a;
-    unsigned count;const VoxelEdge *edges=ActionVoxel_Edges(geometry,&count);
+    unsigned count;
+    const VoxelEdge *edges = ActionVoxel_Edges(geometry, &count);
     unsigned tops=0,micro=0,sides=0,branches=0,stumps=0,hazards=0,high=0;
     unsigned grass=0,dirt=0;
     assert(ActionVoxel_PlayRecess(geometry)==.06f && ActionVoxel_Depth(geometry)==.18f);
     for(unsigned i=0;i<count;++i) {
-      const VoxelEdge *e=&edges[i];uint16_t word;uint8_t material;
+      const VoxelEdge *e = &edges[i];
+      uint16_t word;
+      uint8_t material;
       assert(ActionRoomScene_LookupTile(source,1,e->x/8,e->y/8,&word,&material));
       const unsigned q=((e->y&8)>>2)|((e->x&8)>>3);
       const uint8_t *definition=source->bg[0].metatiles+material*8+q*2;
@@ -531,8 +606,11 @@ static void ForestGroundFolds(const ActionRoomScene *source,const ActionRoomScen
       assert(ActionVoxel_RearFoldOffset(e->rear_fold_top,contact,contact,depth)==0);
       assert(ActionVoxel_RearFoldOffset(e->rear_fold_bottom,contact,contact,depth)==0);
       if(e->side==0) {
-        assert(e->rear_fold_top==7 && !e->rear_fold_bottom);++tops;
-        micro+=(e->y&15)!=0;grass+=e->textured_top!=0;dirt+=e->textured_top==0;
+        assert(e->rear_fold_top == 7 && !e->rear_fold_bottom);
+        ++tops;
+        micro += (e->y & 15) != 0;
+        grass += e->textured_top != 0;
+        dirt += e->textured_top == 0;
       } else {
         const int x=e->x+(e->side==1);
         const int fold_y=e->fold_length?e->fold_origin_y:e->y;
@@ -546,32 +624,41 @@ static void ForestGroundFolds(const ActionRoomScene *source,const ActionRoomScen
     for(unsigned i=0;i<count;++i) {
       const VoxelEdge *e=&edges[i];
       if(e->side==0 && e->far_rank==2 && e->colliding && e->y==640 && e->x>=912 && e->x<1152) {
-        assert(e->rear_fold_top==7);++plateau;
+        assert(e->rear_fold_top == 7);
+        ++plateau;
       }
     }
     assert(tops && sides && branches && stumps && hazards && grass && dirt && plateau && !high);
-    printf("forest ground fold%s: %u tops (%u micro), %u side joins, %u grass/%u dirt, %u high; unchanged %u branch/%u stump/%u hazard edges\n",
-           variant?" renumbered":"",tops,micro,sides,grass,dirt,high,branches,stumps,hazards);
+    printf("forest ground fold%s: %u tops (%u micro), %u side joins, %u grass/%u dirt, %u high; "
+           "unchanged %u branch/%u stump/%u hazard edges\n",
+           variant ? " renumbered" : "", tops, micro, sides, grass, dirt, high, branches, stumps,
+           hazards);
   }
   /* Native forest banks happen to have aligned opaque contours. An authored
    * two-row corner cutout creates the small stepped contour that exposed the
    * preview's cell-support ambiguity, without changing its semantic artwork. */
   static DioramaRoomOverride edit;
-  memset(&edit,0,sizeof(edit));edit.pixel_layers[0].count=1;
+  memset(&edit, 0, sizeof(edit));
+  edit.pixel_layers[0].count = 1;
   edit.pixel_layers[0].edits[0]=(DioramaPixelEdit){.by_cell=true,.x=1136/16,.y=640/16};
   edit.pixel_layers[0].edits[0].transparent[0]=0xffff;
   edit.pixel_layers[0].edits[0].transparent[1]=0xff00;
   for(unsigned variant=0;variant<2;++variant) {
-    ActionVoxelGeometry *cut=ActionVoxel_Create();assert(cut);
+    ActionVoxelGeometry *cut = ActionVoxel_Create();
+    assert(cut);
     assert(ActionVoxel_Build(cut,variant?remapped:source,&edit,ActionVoxel_SettingsForRoom(1,1)));
-    unsigned count;const VoxelEdge *edges=ActionVoxel_Edges(cut,&count);unsigned micro_tops=0,micro_side=0;
+    unsigned count;
+    const VoxelEdge *edges = ActionVoxel_Edges(cut, &count);
+    unsigned micro_tops = 0, micro_side = 0;
     for(unsigned i=0;i<count;++i) {
       const VoxelEdge *e=&edges[i];
       if(e->side==0 && e->x>=1136 && e->x<1152 && (e->y==641 || e->y==642)) {
-        assert(e->rear_fold_top==7 && e->colliding && !e->high_priority);++micro_tops;
+        assert(e->rear_fold_top == 7 && e->colliding && !e->high_priority);
+        ++micro_tops;
       }
       if((e->side&1) && e->x+(e->side==1)==1144 && e->y==641 && e->length==1) {
-        assert(e->rear_fold_top==7 && e->rear_fold_bottom==7);++micro_side;
+        assert(e->rear_fold_top == 7 && e->rear_fold_bottom == 7);
+        ++micro_side;
       }
     }
     assert(micro_tops==2 && micro_side==1);
@@ -579,18 +666,24 @@ static void ForestGroundFolds(const ActionRoomScene *source,const ActionRoomScen
   }
   /* A high-priority authored bank still receives its native high geometry,
    * but must not acquire a fold textured from the native-low rear source. */
-  static ActionRoomScene high_source;high_source=*source;
+  static ActionRoomScene high_source;
+  high_source = *source;
   for(unsigned q=0;q<4;++q)high_source.bg[0].metatiles[0x10*8+q*2]|=0x20;
-  ActionVoxelGeometry *high_geometry=ActionVoxel_Create();assert(high_geometry);
+  ActionVoxelGeometry *high_geometry = ActionVoxel_Create();
+  assert(high_geometry);
   assert(ActionVoxel_Build(high_geometry,&high_source,NULL,ActionVoxel_SettingsForRoom(1,1)));
-  unsigned count,high_banks=0;const VoxelEdge *edges=ActionVoxel_Edges(high_geometry,&count);
+  unsigned count, high_banks = 0;
+  const VoxelEdge *edges = ActionVoxel_Edges(high_geometry, &count);
   for(unsigned i=0;i<count;++i) {
-    const VoxelEdge *e=&edges[i];uint16_t word;uint8_t material;
+    const VoxelEdge *e = &edges[i];
+    uint16_t word;
+    uint8_t material;
     assert(ActionRoomScene_LookupTile(source,1,e->x/8,e->y/8,&word,&material));
     if(e->high_priority)assert(!e->rear_fold_top && !e->rear_fold_bottom);
     if(material==0x10 && e->colliding) {assert(e->high_priority);++high_banks;}
   }
-  assert(high_banks);ActionVoxel_Release(high_geometry);
+  assert(high_banks);
+  ActionVoxel_Release(high_geometry);
   puts("forest ground fold: authored micro-corner and native-high exclusion passed");
 }
 #include "action_voxel_forest_join.inc"
@@ -600,20 +693,28 @@ static unsigned ForestFixtures(const char *directory) {
   static ActionRoomScene remapped;
   static uint8_t encoded[kActionSceneSnapshotMaxBytes];
   for(unsigned region=0;region<3;++region) {
-    char path[1024];snprintf(path,sizeof(path),"%s/0101-%u.arscene",directory,region);
-    FILE *file=fopen(path,"rb");assert(file);
-    const size_t bytes=fread(encoded,1,sizeof(encoded),file);assert(!ferror(file));fclose(file);
+    char path[1024];
+    snprintf(path, sizeof(path), "%s/0101-%u.arscene", directory, region);
+    FILE *file = fopen(path, "rb");
+    assert(file);
+    const size_t bytes = fread(encoded, 1, sizeof(encoded), file);
+    assert(!ferror(file));
+    fclose(file);
     assert(ActionSceneSnapshot_Decode(encoded,bytes,&fixture));
     const ActionRoomScene *source=&fixture.scene;
-    ActionVoxelGeometry *a=ActionVoxel_Create(),*b=ActionVoxel_Create();assert(a&&b);
+    ActionVoxelGeometry *a = ActionVoxel_Create(), *b = ActionVoxel_Create();
+    assert(a && b);
     const ActionVoxelSettings settings=ActionVoxel_SettingsForRoom(1,1);
     assert(ActionVoxel_Build(a,source,NULL,settings));
     assert(ActionVoxel_Active(a,1,1) && !ActionVoxel_Active(a,2,1));
     assert(ActionVoxel_Profile(a)==kActionVoxelProfile_FillmoreForest);
-    unsigned edges;ActionVoxel_Edges(a,&edges);
+    unsigned edges;
+    ActionVoxel_Edges(a, &edges);
     assert(edges>0 && edges<=kVoxelMaxEdges);
-    remapped=*source;Renumber(&remapped);
-    assert(ActionVoxel_Build(b,&remapped,NULL,settings));SameGeometry(a,b);
+    remapped = *source;
+    Renumber(&remapped);
+    assert(ActionVoxel_Build(b, &remapped, NULL, settings));
+    SameGeometry(a, b);
     /* Opaque black native terrain remains a solid volume. The rear copy of
      * a forest must never turn a transparent source pixel into masonry. */
     enum {width=32,height=16};uint32_t low[width*height],rear[width*height],front[width*height];
@@ -628,7 +729,8 @@ static unsigned ForestFixtures(const char *directory) {
     bool grass_checked=false;
     for(unsigned y=0;!grass_checked && y+4<ActionRoomScene_TileHeight(source,1);y+=2)
       for(unsigned x=0;!grass_checked && x<ActionRoomScene_TileWidth(source,1);x+=2) {
-        uint16_t word;uint8_t grass,below,bank;
+        uint16_t word;
+        uint8_t grass, below, bank;
         assert(ActionRoomScene_LookupTile(source,1,x,y,&word,&grass));
         assert(ActionRoomScene_LookupTile(source,1,x,y+2,&word,&below));
         assert(ActionRoomScene_LookupTile(source,1,x,y+4,&word,&bank));
@@ -644,7 +746,8 @@ static unsigned ForestFixtures(const char *directory) {
         unsigned front_pixels=0;
         for(unsigned yy=0;yy<16;++yy)for(unsigned xx=0;xx<16;++xx)
           front_pixels+=front[yy*width+xx]!=0;
-        assert(front_pixels>128);grass_checked=true;
+        assert(front_pixels > 128);
+        grass_checked = true;
       }
     assert(grass_checked);
     /* The same shrub crown occurs on the ground and over a solid thorn cap.
@@ -653,7 +756,8 @@ static unsigned ForestFixtures(const char *directory) {
     unsigned border_cases = 0;
     for(unsigned y=0;y+2<ActionRoomScene_TileHeight(source,1);y+=2)
       for(unsigned x=0;x<ActionRoomScene_TileWidth(source,1);x+=2) {
-        uint16_t word;uint8_t crown,base;
+        uint16_t word;
+        uint8_t crown, base;
         assert(ActionRoomScene_LookupTile(source,1,x,y,&word,&crown));
         assert(ActionRoomScene_LookupTile(source,1,x,y+2,&word,&base));
         const bool ground=(crown==2 && base==0x0a) || crown==0xb0 || crown==0xb8 || crown==0x39;
@@ -695,7 +799,8 @@ static unsigned ForestFixtures(const char *directory) {
     ForestNativeRearRows(source,a);
     ForestTrunkCurves(source,a,b);
     printf("forest terrain %u: %u merged contours\n",region,edges);
-    ActionVoxel_Release(a);ActionVoxel_Release(b);
+    ActionVoxel_Release(a);
+    ActionVoxel_Release(b);
   }
   return 3;
 }
@@ -704,10 +809,13 @@ static unsigned ForestFixtures(const char *directory) {
 static bool FixtureFrontMatteRows(const ActionVoxelGeometry *g,int tx,int ty,uint8_t rows[8]) {
   if(!g || !g->ready || !rows || tx<g->origin_x/8 || ty<g->origin_y/8 ||
       tx>=g->origin_x/8+g->width/8 || ty>=g->origin_y/8+g->height/8)return false;
-  ActionVoxel_CutoutRows(g,tx,ty,rows);unsigned any=0;
+  ActionVoxel_CutoutRows(g, tx, ty, rows);
+  unsigned any = 0;
   for(unsigned y=0;y<8;++y) {
     for(unsigned x=0;x<8;++x) {
-      const unsigned kind=g->front[(size_t)(ty*8+y-g->origin_y)*g->width+tx*8+x-g->origin_x]&kVoxelKindMask;
+      const unsigned kind =
+          g->front[(size_t)(ty * 8 + y - g->origin_y) * g->width + tx * 8 + x - g->origin_x] &
+          kVoxelKindMask;
       if(!kind || kind==kVoxelRearOnly)rows[y]|=1u<<(7-x);
     }
     any|=rows[y];
@@ -724,7 +832,9 @@ static void FillmoreFixtureRearCoverage(const ActionRoomScene *s,const ActionVox
   const ActionRoomSceneFrameState frame={.brightness=15};unsigned cells=0;
   for(int ty=0;ty<ActionRoomScene_TileHeight(s,1);ty+=2)
     for(int tx=0;tx<ActionRoomScene_TileWidth(s,1);tx+=2) {
-      uint16_t word;uint8_t id;assert(ActionRoomScene_LookupTile(s,1,tx,ty,&word,&id));
+      uint16_t word;
+      uint8_t id;
+      assert(ActionRoomScene_LookupTile(s, 1, tx, ty, &word, &id));
       bool reviewed=id==0x18 || id==0x19 || id==0x20 ||
           (id>=0x54 && id<=0x57) || (id>=0x5c && id<=0x5f);
       if(s->map==2)for(unsigned i=0;i<sizeof(cave_rocks);++i)reviewed|=id==cave_rocks[i];
@@ -759,7 +869,8 @@ static void CaveCutouts(const ActionRoomScene *source, const ActionVoxelGeometry
   bool enclosed_shadow=false;
   for(unsigned y=0;y<ActionRoomScene_TileHeight(source,1) && !enclosed_shadow;y+=2)
     for(unsigned x=0;x<ActionRoomScene_TileWidth(source,1) && !enclosed_shadow;x+=2) {
-      uint16_t word;uint8_t id;
+      uint16_t word;
+      uint8_t id;
       assert(ActionRoomScene_LookupTile(source,1,x,y,&word,&id));
       if(id!=0x8d)continue;
       uint8_t rows[8]={0};assert(FixtureFrontMatteRows(original,x,y+1,rows));
@@ -771,14 +882,17 @@ static void CaveCutouts(const ActionRoomScene *source, const ActionVoxelGeometry
   static ActionRoomScene variant;
   variant=*source;
   memset(variant.palette,0,sizeof(variant.palette));
-  ActionVoxelGeometry *edited=ActionVoxel_Create();assert(edited);
+  ActionVoxelGeometry *edited = ActionVoxel_Create();
+  assert(edited);
   const ActionVoxelSettings settings=ActionVoxel_SettingsForRoom(1,2);
-  assert(ActionVoxel_Build(edited,&variant,NULL,settings));SameGeometry(original,edited);
+  assert(ActionVoxel_Build(edited, &variant, NULL, settings));
+  SameGeometry(original, edited);
   /* Authored mirrors move both the art and mask. Shift the stamp outside the
    * original map to cover signed world coordinates and custom bounds too. */
   static DioramaRoomOverride terrain;
   memset(&terrain,0,sizeof(terrain));
-  uint16_t words[4];uint8_t metatile;
+  uint16_t words[4];
+  uint8_t metatile;
   for(unsigned q=0;q<4;++q)
     assert(ActionRoomScene_LookupTile(source,1,40+(q&1),46+(q>>1),&words[q],&metatile));
   DioramaTileStamp stamp={.x=-1,.y=0,.metatile=metatile};
@@ -803,7 +917,9 @@ static void CaveCutouts(const ActionRoomScene *source, const ActionVoxelGeometry
   *paint=(DioramaPixelEdit){.by_cell=true,.x=20,.y=23};
   paint->black[15]=0x8000;
   assert(ActionVoxel_Build(edited,source,&terrain,settings));
-  memset(left,0,8);assert(FixtureFrontMatteRows(edited,40,47,left));assert(left[7]==0x7f);
+  memset(left, 0, 8);
+  assert(FixtureFrontMatteRows(edited, 40, 47, left));
+  assert(left[7] == 0x7f);
   uint32_t native[256],rear[256],front[256];
   for(unsigned i=0;i<256;++i)native[i]=0xff000000;
   const ActionRoomSceneFrameState frame={.brightness=15};
@@ -811,17 +927,22 @@ static void CaveCutouts(const ActionRoomScene *source, const ActionVoxelGeometry
   assert(front[15*16]==0xff000000);
   assert(ActionVoxel_Split(original,320,368,16,16,16,&frame,native,16,rear,front));
   assert(front[15*16]==0);
-  memset(left,0,8);assert(FixtureFrontMatteRows(original,40,47,left));assert(left[7]==0xff);
+  memset(left, 0, 8);
+  assert(FixtureFrontMatteRows(original, 40, 47, left));
+  assert(left[7] == 0xff);
   /* A different picture at the same numeric ID is not authorized by the rule. */
   variant=*source;
   variant.characters[(words[0]&1023)*32]^=1;
   assert(ActionVoxel_Build(edited,&variant,NULL,settings));
-  memset(left,0,8);assert(!ActionVoxel_CutoutRows(edited,40,47,left));
+  memset(left, 0, 8);
+  assert(!ActionVoxel_CutoutRows(edited, 40, 47, left));
   assert(ActionVoxel_Build(edited,source,NULL,settings));
   const ActionVoxelGeometry *retained=ActionVoxel_Retain(edited);
   assert(!ActionVoxel_Build(edited,&variant,NULL,settings));
   ActionVoxel_Release(edited);
-  memset(left,0,8);assert(FixtureFrontMatteRows(retained,40,47,left));assert(left[7]==0xff);
+  memset(left, 0, 8);
+  assert(FixtureFrontMatteRows(retained, 40, 47, left));
+  assert(left[7] == 0xff);
   ActionVoxel_Release(retained);
 }
 /* Capitals keep exterior matte only on the rear. Enclosed black carving
@@ -831,7 +952,8 @@ static void CaveCapitalCutouts(const ActionRoomScene *s,const ActionVoxelGeometr
   const ActionRoomSceneFrameState frame={.brightness=15};
   unsigned erased=0,black_details=0;
   for(unsigned i=0;i<sizeof(ids)/sizeof(*ids);++i) {
-    int tx,ty;assert(FixtureCell(s,ids[i],&tx,&ty));
+    int tx, ty;
+    assert(FixtureCell(s, ids[i], &tx, &ty));
     uint16_t mask[16]={0};
     for(unsigned q=0;q<4;++q) {
       uint8_t rows[8]={0};FixtureFrontMatteRows(g,tx+(q&1),ty+(q>>1),rows);
@@ -839,9 +961,16 @@ static void CaveCapitalCutouts(const ActionRoomScene *s,const ActionVoxelGeometr
     }
     uint32_t native[256],rear[256],front[256];
     for(unsigned y=0;y<16;++y)for(unsigned x=0;x<16;++x) {
-      const unsigned at=y*16+x;const uint32_t color=ForestNativeColor(s,tx*8+x,ty*8+y,&frame);
-      if(mask[y]&(1u<<(15-x))) {assert(color==UINT32_C(0xff000000));native[at]=color;++erased;}
-      else {native[at]=color;black_details+=color==UINT32_C(0xff000000);}
+        const unsigned at = y * 16 + x;
+        const uint32_t color = ForestNativeColor(s, tx * 8 + x, ty * 8 + y, &frame);
+        if (mask[y] & (1u << (15 - x))) {
+          assert(color == UINT32_C(0xff000000));
+          native[at] = color;
+          ++erased;
+        } else {
+          native[at] = color;
+          black_details += color == UINT32_C(0xff000000);
+        }
     }
     assert(ActionVoxel_Split(g,tx*8,ty*8,16,16,16,&frame,native,16,rear,front));
     for(unsigned p=0;p<256;++p) {
@@ -850,58 +979,74 @@ static void CaveCapitalCutouts(const ActionRoomScene *s,const ActionVoxelGeometr
     }
   }
   assert(erased && black_details);
-  printf("cave capital alpha: %u exterior matte pixels removed, %u opaque black details retained\n",erased,black_details);
+  printf("cave capital alpha: %u exterior matte pixels removed, %u opaque black details retained\n",
+         erased, black_details);
 }
 static unsigned CaveFixtures(const char *directory) {
   static ActionSceneSnapshot fixture;
   static ActionRoomScene variant;
   static uint8_t encoded[kActionSceneSnapshotMaxBytes];
   for(unsigned region=0;region<3;++region) {
-    char path[1024];snprintf(path,sizeof(path),"%s/0102-%u.arscene",directory,region);
-    FILE *file=fopen(path,"rb");assert(file);
-    const size_t bytes=fread(encoded,1,sizeof(encoded),file);assert(!ferror(file));fclose(file);
+    char path[1024];
+    snprintf(path, sizeof(path), "%s/0102-%u.arscene", directory, region);
+    FILE *file = fopen(path, "rb");
+    assert(file);
+    const size_t bytes = fread(encoded, 1, sizeof(encoded), file);
+    assert(!ferror(file));
+    fclose(file);
     assert(ActionSceneSnapshot_Decode(encoded,bytes,&fixture));
     ActionRoomScene *source=&fixture.scene;
-    ActionVoxelGeometry *a=ActionVoxel_Create(),*b=ActionVoxel_Create();assert(a&&b);
+    ActionVoxelGeometry *a = ActionVoxel_Create(), *b = ActionVoxel_Create();
+    assert(a && b);
     const ActionVoxelSettings settings=ActionVoxel_SettingsForRoom(1,2);
     assert(ActionVoxel_Build(a,source,NULL,settings) && ActionVoxel_Active(a,1,2));
     assert(ActionVoxel_Profile(a)==kActionVoxelProfile_FillmoreCave);
     CaveCutouts(source,a);
     CaveCapitalCutouts(source,a);
     FillmoreFixtureRearCoverage(source,a);
-    unsigned spike_count;const VoxelPatch *spikes=ActionVoxel_Patches(a,&spike_count);
+    unsigned spike_count;
+    const VoxelPatch *spikes = ActionVoxel_Patches(a, &spike_count);
     assert(spike_count>0);
     for(unsigned i=0;i<spike_count;++i) {
       if(spikes[i].kind==kVoxelPatch_Spikes)
         assert(spikes[i].width%16==0 && spikes[i].height%16==0);
       else {
         assert(spikes[i].kind==kVoxelPatch_SideProfile);
-        uint16_t word;uint8_t id;
+        uint16_t word;
+        uint8_t id;
         assert(ActionRoomScene_LookupTile(source,1,spikes[i].x/8,spikes[i].y/8,&word,&id));
         assert((id>=0x54 && id<=0x57) || (id>=0x5c && id<=0x5f));
       }
     }
-    unsigned n;const VoxelWaterSurface *water=ActionVoxel_WaterSurfaces(a,&n);assert(n==3);
+    unsigned n;
+    const VoxelWaterSurface *water = ActionVoxel_WaterSurfaces(a, &n);
+    assert(n == 3);
     const int expected[][3]={{1088,304,224},{896,688,208},{0,896,880}};
     for(unsigned i=0;i<n;++i)assert(water[i].x==expected[i][0] && water[i].y==expected[i][1] &&
         water[i].width==expected[i][2] && water[i].high_priority);
-    const VoxelWaterfall *falls=ActionVoxel_Waterfalls(a,&n);assert(n==4);
+    const VoxelWaterfall *falls = ActionVoxel_Waterfalls(a, &n);
+    assert(n == 4);
     const int fall_positions[][2]={{720,896},{992,688},{1104,304},{1248,304}};
     for(unsigned i=0;i<n;++i)assert(falls[i].x==fall_positions[i][0] && falls[i].y==0 &&
         falls[i].width==32 && falls[i].height==fall_positions[i][1] && falls[i].high_priority);
     for(unsigned phase=0;phase<4;++phase) {
       variant=*source;
-      assert(ActionRoomScene_BuildCharacters(source,0,phase,variant.characters,sizeof(variant.characters)));
-      assert(ActionVoxel_Build(b,&variant,NULL,settings));SameGeometry(a,b);
+      assert(ActionRoomScene_BuildCharacters(source, 0, phase, variant.characters,
+                                             sizeof(variant.characters)));
+      assert(ActionVoxel_Build(b, &variant, NULL, settings));
+      SameGeometry(a, b);
     }
-    variant=*source;Renumber(&variant);
-    assert(ActionVoxel_Build(b,&variant,NULL,settings));SameGeometry(a,b);
+    variant = *source;
+    Renumber(&variant);
+    assert(ActionVoxel_Build(b, &variant, NULL, settings));
+    SameGeometry(a, b);
     /* Removing a native water cell splits the compiled surface at the edit;
      * the previously retained geometry and the other pools stay untouched. */
     static DioramaRoomOverride terrain;
     memset(&terrain,0,sizeof(terrain));
     assert(ActionVoxel_HasRearRelief(a));
-    float peak=0;int peak_x=0,peak_y=0;
+    float peak = 0;
+    int peak_x = 0, peak_y = 0;
     for(int y=8;y<1280;y+=16)for(int x=8;x<2048;x+=16) {
       const float relief=ActionVoxel_RearRelief(a,x,y);
       assert(isfinite(relief) && relief>=0 && relief<=.075f);
@@ -925,23 +1070,35 @@ static unsigned CaveFixtures(const char *directory) {
     *fall_edit=(DioramaPixelEdit){.by_cell=true,.x=45,.y=10};
     for(unsigned y=0;y<16;++y)fall_edit->transparent[y]=0xffff;
     assert(ActionVoxel_Build(b,source,&terrain,settings));
-    ActionVoxel_Waterfalls(b,&n);assert(n==6); /* One column splits while its neighbour stays whole. */
-    ActionVoxel_Waterfalls(a,&n);assert(n==4);
+    ActionVoxel_Waterfalls(b, &n);
+    assert(n == 6); /* One column splits while its neighbour stays whole. */
+    ActionVoxel_Waterfalls(a, &n);
+    assert(n == 4);
     memset(&terrain,0,sizeof(terrain));
     terrain.pixel_layers[1].count=1;
     DioramaPixelEdit *edit=&terrain.pixel_layers[1].edits[0];
     *edit=(DioramaPixelEdit){.by_cell=true,.x=70,.y=19};
     for(unsigned y=0;y<16;++y)edit->transparent[y]=0xffff;
-    assert(ActionVoxel_Build(b,source,&terrain,settings));ActionVoxel_WaterSurfaces(b,&n);assert(n==4);
-    ActionVoxel_WaterSurfaces(a,&n);assert(n==3);
+    assert(ActionVoxel_Build(b, source, &terrain, settings));
+    ActionVoxel_WaterSurfaces(b, &n);
+    assert(n == 4);
+    ActionVoxel_WaterSurfaces(a, &n);
+    assert(n == 3);
     memset(&terrain,0,sizeof(terrain));
     DioramaTileStamp blank={.x=70,.y=19,.blank=true};
-    terrain.stamp_layers[1].cells=&blank;terrain.stamp_layers[1].count=1;
-    assert(ActionVoxel_Build(b,source,&terrain,settings));ActionVoxel_WaterSurfaces(b,&n);assert(n==4);
-    terrain.stamp_layers[1].cells=NULL;terrain.stamp_layers[1].count=0;
-    unsigned edges;ActionVoxel_Edges(a,&edges);
-    printf("cave terrain %u: %u merged contours, 3 continuous pools, 4 animation phases\n",region,edges);
-    ActionVoxel_Release(a);ActionVoxel_Release(b);
+    terrain.stamp_layers[1].cells = &blank;
+    terrain.stamp_layers[1].count = 1;
+    assert(ActionVoxel_Build(b, source, &terrain, settings));
+    ActionVoxel_WaterSurfaces(b, &n);
+    assert(n == 4);
+    terrain.stamp_layers[1].cells = NULL;
+    terrain.stamp_layers[1].count = 0;
+    unsigned edges;
+    ActionVoxel_Edges(a, &edges);
+    printf("cave terrain %u: %u merged contours, 3 continuous pools, 4 animation phases\n", region,
+           edges);
+    ActionVoxel_Release(a);
+    ActionVoxel_Release(b);
   }
   return 3;
 }
@@ -952,49 +1109,69 @@ static unsigned TempleFixtures(const char *directory) {
   static ActionRoomScene variant;
   static uint8_t encoded[kActionSceneSnapshotMaxBytes];
   for(unsigned room=3;room<=4;++room)for(unsigned region=0;region<3;++region) {
-    char path[1024];snprintf(path,sizeof(path),"%s/01%02u-%u.arscene",directory,room,region);
-    FILE *file=fopen(path,"rb");assert(file);
-    const size_t size=fread(encoded,1,sizeof(encoded),file);assert(!ferror(file));fclose(file);
-    assert(ActionSceneSnapshot_Decode(encoded,size,&fixture));
-    const ActionRoomScene *source=&fixture.scene;
-    const ActionVoxelSettings settings=ActionVoxel_SettingsForRoom(1,room);
-    ActionVoxelGeometry *a=ActionVoxel_Create(),*b=ActionVoxel_Create();assert(a&&b);
-    assert(ActionVoxel_Build(a,source,NULL,settings) && ActionVoxel_Active(a,1,room));
-    assert(ActionVoxel_Profile(a)==(room==3?kActionVoxelProfile_FillmoreTemple:kActionVoxelProfile_FillmoreTower));
-    assert(ActionVoxel_HasCutouts(a));
-    FillmoreFixtureRearCoverage(source,a);
-    TempleGateChecks(source,a,b,settings);
-    TempleCarvingChecks(source,a,b,settings,region);
-    variant=*source;Renumber(&variant);
-    assert(ActionVoxel_Build(b,&variant,NULL,settings));SameGeometry(a,b);
-    unsigned width=ActionRoomScene_TileWidth(source,1),height=ActionRoomScene_TileHeight(source,1),recessed=0;
-    uint16_t *tiles=malloc((size_t)width*height*sizeof(*tiles));assert(tiles);
-    for(unsigned y=0;y<height;++y)for(unsigned x=0;x<width;++x) {
-      assert(ActionRoomScene_LookupTile(source,1,x,y,&tiles[y*width+x],NULL));
-      assert(ActionVoxel_FrontRecess(a,x,y)==ActionVoxel_FrontRecess(b,x,y));
-      recessed+=ActionVoxel_FrontRecess(a,x,y)>0;
-    }
+      char path[1024];
+      snprintf(path, sizeof(path), "%s/01%02u-%u.arscene", directory, room, region);
+      FILE *file = fopen(path, "rb");
+      assert(file);
+      const size_t size = fread(encoded, 1, sizeof(encoded), file);
+      assert(!ferror(file));
+      fclose(file);
+      assert(ActionSceneSnapshot_Decode(encoded, size, &fixture));
+      const ActionRoomScene *source = &fixture.scene;
+      const ActionVoxelSettings settings = ActionVoxel_SettingsForRoom(1, room);
+      ActionVoxelGeometry *a = ActionVoxel_Create(), *b = ActionVoxel_Create();
+      assert(a && b);
+      assert(ActionVoxel_Build(a, source, NULL, settings) && ActionVoxel_Active(a, 1, room));
+      assert(ActionVoxel_Profile(a) ==
+             (room == 3 ? kActionVoxelProfile_FillmoreTemple : kActionVoxelProfile_FillmoreTower));
+      assert(ActionVoxel_HasCutouts(a));
+      FillmoreFixtureRearCoverage(source, a);
+      TempleGateChecks(source, a, b, settings);
+      TempleCarvingChecks(source, a, b, settings, region);
+      variant = *source;
+      Renumber(&variant);
+      assert(ActionVoxel_Build(b, &variant, NULL, settings));
+      SameGeometry(a, b);
+      unsigned width = ActionRoomScene_TileWidth(source, 1),
+               height = ActionRoomScene_TileHeight(source, 1), recessed = 0;
+      uint16_t *tiles = malloc((size_t)width * height * sizeof(*tiles));
+      assert(tiles);
+      for (unsigned y = 0; y < height; ++y)
+        for (unsigned x = 0; x < width; ++x) {
+          assert(ActionRoomScene_LookupTile(source, 1, x, y, &tiles[y * width + x], NULL));
+          assert(ActionVoxel_FrontRecess(a, x, y) == ActionVoxel_FrontRecess(b, x, y));
+          recessed += ActionVoxel_FrontRecess(a, x, y) > 0;
+        }
     assert(recessed);
-    assert(ActionVoxel_BuildWithTiles(b,source,NULL,settings,tiles,width));SameGeometry(a,b);free(tiles);
-    variant=*source;memset(variant.palette,0,sizeof(variant.palette));
-    assert(ActionVoxel_Build(b,&variant,NULL,settings));SameGeometry(a,b);
+    assert(ActionVoxel_BuildWithTiles(b, source, NULL, settings, tiles, width));
+    SameGeometry(a, b);
+    free(tiles);
+    variant = *source;
+    memset(variant.palette, 0, sizeof(variant.palette));
+    assert(ActionVoxel_Build(b, &variant, NULL, settings));
+    SameGeometry(a, b);
 
     /* A shallow column occupies the rear of a full-depth deck. The cap
      * must close its front gap, and native high priority splits that cap
      * at the actor plane instead of clipping over the actor's feet. */
-    unsigned count,caps=0,relief=0;const VoxelEdge *edges=ActionVoxel_Edges(a,&count);
+    unsigned count, caps = 0, relief = 0;
+    const VoxelEdge *edges = ActionVoxel_Edges(a, &count);
     for(unsigned i=0;i<count;++i) {
-      const VoxelEdge *edge=&edges[i];VoxelEdgeSpan span;
+      const VoxelEdge *edge = &edges[i];
+      VoxelEdgeSpan span;
       if(edge->near_rank==1 && edge->far_rank==2) {
         const float column_front=ActionVoxel_SceneryRecess(a)-
             (edge->neighbor_raised_scenery?settings.depth*.125f:0);
         assert(ActionVoxel_ResolveEdgeSpan(a,edge,kVoxelEdgeNative,0,settings.depth,&span));
-        assert(span.near_depth==0 && fabsf(span.far_depth-column_front)<.00001f);++caps;
+        assert(span.near_depth == 0 && fabsf(span.far_depth - column_front) < .00001f);
+        ++caps;
         if(!edge->side && edge->colliding) {
-          VoxelEdge high=*edge;high.high_priority=true;
+          VoxelEdge high = *edge;
+          high.high_priority = true;
           assert(ActionVoxel_ResolveEdgeSpan(a,&high,kVoxelEdgeNative,0,settings.depth,&span));
           const float join=span.far_depth;
-          assert(ActionVoxel_ResolveEdgeSpan(a,&high,kVoxelEdgeHighDeckBehind,0,settings.depth,&span));
+          assert(ActionVoxel_ResolveEdgeSpan(a, &high, kVoxelEdgeHighDeckBehind, 0, settings.depth,
+                                             &span));
           assert(join==span.near_depth && fabsf(span.far_depth-column_front)<.00001f);
         }
       }
@@ -1003,16 +1180,26 @@ static unsigned TempleFixtures(const char *directory) {
         const float column_front=ActionVoxel_SceneryRecess(a)-
             (edge->raised_scenery?settings.depth*.125f:0);
         assert(fabsf(span.near_depth-column_front)<.00001f);
-        assert(fabsf(span.far_depth-settings.depth)<.00001f);++relief;
+        assert(fabsf(span.far_depth - settings.depth) < .00001f);
+        ++relief;
       }
     }
     assert(caps && relief);
-    unsigned patches;const VoxelPatch *patch=ActionVoxel_Patches(a,&patches);
-    if(room==3) { unsigned spikes=0;for(unsigned i=0;i<patches;++i)spikes+=patch[i].kind==kVoxelPatch_Spikes;assert(spikes); }
-    ActionVoxel_WaterSurfaces(a,&patches);assert(!patches);
-    ActionVoxel_Waterfalls(a,&patches);assert(!patches);
+    unsigned patches;
+    const VoxelPatch *patch = ActionVoxel_Patches(a, &patches);
+    if (room == 3) {
+      unsigned spikes = 0;
+      for (unsigned i = 0; i < patches; ++i)
+        spikes += patch[i].kind == kVoxelPatch_Spikes;
+      assert(spikes);
+    }
+    ActionVoxel_WaterSurfaces(a, &patches);
+    assert(!patches);
+    ActionVoxel_Waterfalls(a, &patches);
+    assert(!patches);
     printf("temple room %u terrain %u: %u contours, %u column joins\n",room,region,count,caps);
-    ActionVoxel_Release(a);ActionVoxel_Release(b);
+    ActionVoxel_Release(a);
+    ActionVoxel_Release(b);
   }
   return 6;
 }
@@ -1045,13 +1232,18 @@ static unsigned MarshFixtures(const char *directory) {
   static ActionRoomScene variant;
   static uint8_t encoded[kActionSceneSnapshotMaxBytes];
   for(unsigned region=0;region<3;++region) {
-    char path[1024];snprintf(path,sizeof(path),"%s/0201-%u.arscene",directory,region);
-    FILE *file=fopen(path,"rb");assert(file);
-    const size_t size=fread(encoded,1,sizeof(encoded),file);assert(!ferror(file));fclose(file);
+    char path[1024];
+    snprintf(path, sizeof(path), "%s/0201-%u.arscene", directory, region);
+    FILE *file = fopen(path, "rb");
+    assert(file);
+    const size_t size = fread(encoded, 1, sizeof(encoded), file);
+    assert(!ferror(file));
+    fclose(file);
     assert(ActionSceneSnapshot_Decode(encoded,size,&fixture));
     const ActionRoomScene *source=&fixture.scene;
     const ActionVoxelSettings settings=ActionVoxel_SettingsForRoom(2,1);
-    ActionVoxelGeometry *a=ActionVoxel_Create(),*b=ActionVoxel_Create();assert(a&&b);
+    ActionVoxelGeometry *a = ActionVoxel_Create(), *b = ActionVoxel_Create();
+    assert(a && b);
     assert(ActionVoxel_Build(a,source,NULL,settings) && ActionVoxel_Active(a,2,1));
     assert(ActionVoxel_Profile(a)==kActionVoxelProfile_BloodpoolMarsh && ActionVoxel_HasCutouts(a));
     assert(fabsf(ActionVoxel_SceneryRecess(a)-(settings.depth-ActionVoxel_TrimDepth(a)))<.00001f &&
@@ -1066,52 +1258,71 @@ static unsigned MarshFixtures(const char *directory) {
       const int height=ActionRoomScene_TileHeight(source,1)*8;
       unsigned ground_backing=0;
       for(int y=-32;y<height+32;y+=32)for(int x=-32;x<width+32;x+=32) {
-        memset(rear,0xff,sizeof(rear));memset(front,0xff,sizeof(front));
-        assert(ActionVoxel_Split(a,x,y,32,32,32,&f,empty,32,rear,front));
-        for(unsigned p=0;p<32*32;++p) {
-          const int wx=x+(int)(p%32),wy=y+(int)(p/32);
-          uint32_t expected=0;
-          if(wy>=440 && wy<448 && ((wx>=112 && wx<128) || (wx>=144 && wx<160)) &&
-              FixturePixel(source,wx,wy)==14) {
-            const int donor_x=160+(wx&15);
-            uint16_t word;assert(ActionRoomScene_LookupTile(source,1,donor_x/8,wy/8,&word,NULL));
-            const unsigned ink=FixturePixel(source,donor_x,wy);assert(ink);
-            const unsigned index=((word>>10)&7)*16+ink;
-            const unsigned color=source->palette[index*2]|source->palette[index*2+1]<<8;
-            expected=0xff000000u;
-            for(unsigned channel=0;channel<3;++channel) {
-              const unsigned v=(color>>(channel*5))&31;
-              expected|=((v<<3)|(v>>2))<<(16-channel*8);
+          memset(rear, 0xff, sizeof(rear));
+          memset(front, 0xff, sizeof(front));
+          assert(ActionVoxel_Split(a, x, y, 32, 32, 32, &f, empty, 32, rear, front));
+          for (unsigned p = 0; p < 32 * 32; ++p) {
+            const int wx = x + (int)(p % 32), wy = y + (int)(p / 32);
+            uint32_t expected = 0;
+            if (wy >= 440 && wy < 448 && ((wx >= 112 && wx < 128) || (wx >= 144 && wx < 160)) &&
+                FixturePixel(source, wx, wy) == 14) {
+              const int donor_x = 160 + (wx & 15);
+              uint16_t word;
+              assert(ActionRoomScene_LookupTile(source, 1, donor_x / 8, wy / 8, &word, NULL));
+              const unsigned ink = FixturePixel(source, donor_x, wy);
+              assert(ink);
+              const unsigned index = ((word >> 10) & 7) * 16 + ink;
+              const unsigned color = source->palette[index * 2] | source->palette[index * 2 + 1]
+                                                                      << 8;
+              expected = 0xff000000u;
+              for (unsigned channel = 0; channel < 3; ++channel) {
+                const unsigned v = (color >> (channel * 5)) & 31;
+                expected |= ((v << 3) | (v >> 2)) << (16 - channel * 8);
+              }
+              ++ground_backing;
             }
-            ++ground_backing;
+            assert(rear[p] == expected && !front[p]);
           }
-          assert(rear[p]==expected && !front[p]);
-        }
       }
       assert(ground_backing==64);
     }
     MarshRockJoins(a);
-    variant=*source;Renumber(&variant);
-    assert(ActionVoxel_Build(b,&variant,NULL,settings));SameGeometry(a,b);MarshRockJoins(b);
-    variant=*source;memset(variant.palette,0,sizeof(variant.palette));
-    assert(ActionVoxel_Build(b,&variant,NULL,settings));SameGeometry(a,b);MarshRockJoins(b);
-    const unsigned width=ActionRoomScene_TileWidth(source,1),height=ActionRoomScene_TileHeight(source,1);
-    uint16_t *tiles=malloc((size_t)width*height*sizeof(*tiles));assert(tiles);
+    variant = *source;
+    Renumber(&variant);
+    assert(ActionVoxel_Build(b, &variant, NULL, settings));
+    SameGeometry(a, b);
+    MarshRockJoins(b);
+    variant = *source;
+    memset(variant.palette, 0, sizeof(variant.palette));
+    assert(ActionVoxel_Build(b, &variant, NULL, settings));
+    SameGeometry(a, b);
+    MarshRockJoins(b);
+    const unsigned width = ActionRoomScene_TileWidth(source, 1),
+                   height = ActionRoomScene_TileHeight(source, 1);
+    uint16_t *tiles = malloc((size_t)width * height * sizeof(*tiles));
+    assert(tiles);
     for(unsigned y=0;y<height;++y)for(unsigned x=0;x<width;++x)
       assert(ActionRoomScene_LookupTile(source,1,x,y,&tiles[y*width+x],NULL));
-    assert(ActionVoxel_BuildWithTiles(b,source,NULL,settings,tiles,width));SameGeometry(a,b);free(tiles);
-    unsigned count,full=0,shallow=0;const VoxelEdge *edges=ActionVoxel_Edges(a,&count);
+    assert(ActionVoxel_BuildWithTiles(b, source, NULL, settings, tiles, width));
+    SameGeometry(a, b);
+    free(tiles);
+    unsigned count, full = 0, shallow = 0;
+    const VoxelEdge *edges = ActionVoxel_Edges(a, &count);
     for(unsigned i=0;i<count;++i) {
-      const VoxelEdge *edge=&edges[i];VoxelEdgeSpan span;
+      const VoxelEdge *edge = &edges[i];
+      VoxelEdgeSpan span;
       assert(ActionVoxel_ResolveEdgeSpan(a,edge,kVoxelEdgeNative,0,settings.depth,&span));
       assert(span.near_depth>=0 && span.far_depth<=settings.depth);
-      full+=edge->far_rank==2;shallow+=edge->far_rank==1;
+      full += edge->far_rank == 2;
+      shallow += edge->far_rank == 1;
       /* Water's native collision flags never turn its drawn surface into a
        * solid slab. Every terrain contour is above the lake, or island soil. */
       if(edge->y>=480 && edge->x>=192 && edge->x<864)assert(edge->far_rank!=2);
     }
     assert(full && shallow);
-    unsigned pools;const VoxelWaterSurface *water=ActionVoxel_WaterSurfaces(a,&pools);assert(pools);
+    unsigned pools;
+    const VoxelWaterSurface *water = ActionVoxel_WaterSurfaces(a, &pools);
+    assert(pools);
     for(unsigned i=0;i<pools;++i) {
       assert(water[i].background==0 && water[i].high_priority && water[i].y==480);
       assert(water[i].sample_y>=8 && water[i].sample_y+water[i].sample_height<=16);
@@ -1129,30 +1340,41 @@ static unsigned MarshFixtures(const char *directory) {
     uint8_t cutout[8]={0};assert(!ActionVoxel_CutoutRows(a,24*2,28*2,cutout));
     /* A terrain edit breaks the connected lake at that cell, while the
      * published original and native map remain immutable. */
-    static DioramaRoomOverride terrain;memset(&terrain,0,sizeof(terrain));
+    static DioramaRoomOverride terrain;
+    memset(&terrain, 0, sizeof(terrain));
     DioramaTileStamp blank={.x=13,.y=30,.blank=true};
-    terrain.stamp_layers[0].cells=&blank;terrain.stamp_layers[0].count=1;
+    terrain.stamp_layers[0].cells = &blank;
+    terrain.stamp_layers[0].count = 1;
     assert(ActionVoxel_Build(b,source,&terrain,settings));
-    unsigned edited;ActionVoxel_WaterSurfaces(b,&edited);assert(edited==pools+1);
-    ActionVoxel_WaterSurfaces(a,&edited);assert(edited==pools);
-    uint8_t id;uint16_t words[4];
+    unsigned edited;
+    ActionVoxel_WaterSurfaces(b, &edited);
+    assert(edited == pools + 1);
+    ActionVoxel_WaterSurfaces(a, &edited);
+    assert(edited == pools);
+    uint8_t id;
+    uint16_t words[4];
     for(unsigned q=0;q<4;++q)
       assert(ActionRoomScene_LookupTile(source,1,26+(q&1),60+(q>>1),&words[q],&id));
-    blank.blank=false;blank.metatile=id;
+    blank.blank = false;
+    blank.metatile = id;
     /* Horizontal artwork mirrors keep the surface. A vertical mirror puts
      * the water band above the shoreline and must not sample the empty slot. */
     for(unsigned q=0;q<4;++q)blank.words[q]=words[q^1]^0x4000;
     assert(ActionVoxel_Build(b,source,&terrain,settings));
-    ActionVoxel_WaterSurfaces(b,&edited);assert(edited==pools);
+    ActionVoxel_WaterSurfaces(b, &edited);
+    assert(edited == pools);
     for(unsigned q=0;q<4;++q)blank.words[q]=words[q^2]^0x8000;
     assert(ActionVoxel_Build(b,source,&terrain,settings));
-    ActionVoxel_WaterSurfaces(b,&edited);assert(edited==pools+1);
+    ActionVoxel_WaterSurfaces(b, &edited);
+    assert(edited == pools + 1);
 
     /* Mirroring a mixed rock/grass cell must reflect its colour membership,
      * including the different palette-index sets in its lower quadrants. */
     for(unsigned q=0;q<4;++q)
       assert(ActionRoomScene_LookupTile(source,1,12+(q&1),54+(q>>1),&words[q],&id));
-    blank.x=6;blank.y=27;blank.metatile=id;
+    blank.x = 6;
+    blank.y = 27;
+    blank.metatile = id;
     for(unsigned q=0;q<4;++q)blank.words[q]=words[q^1]^0x4000;
     assert(ActionVoxel_Build(b,source,&terrain,settings));
     uint32_t mirrored_rear[256],mirrored_front[256];
@@ -1163,8 +1385,10 @@ static unsigned MarshFixtures(const char *directory) {
       assert(mirrored_front[y*16+x]==front[y*16+15-x]);
     }
 
-    printf("marsh terrain %u: %u contours, %u water runs, intact rock/island infill\n",region,count,pools);
-    ActionVoxel_Release(a);ActionVoxel_Release(b);
+    printf("marsh terrain %u: %u contours, %u water runs, intact rock/island infill\n", region,
+           count, pools);
+    ActionVoxel_Release(a);
+    ActionVoxel_Release(b);
   }
   return 3;
 }
@@ -1175,7 +1399,8 @@ static void DesertMaterial(const ActionVoxelGeometry *g,const ActionRoomScene *s
   int cx=-1,cy=-1;
   for(int y=0;y<ActionRoomScene_TileHeight(s,1) && cx<0;y+=2)
     for(int x=0;x<ActionRoomScene_TileWidth(s,1) && cx<0;x+=2) {
-      uint16_t word;uint8_t m;
+      uint16_t word;
+      uint8_t m;
       assert(ActionRoomScene_LookupTile(s,1,x,y,&word,&m));
       if(m==id){cx=x;cy=y;}
     }
@@ -1183,7 +1408,8 @@ static void DesertMaterial(const ActionVoxelGeometry *g,const ActionRoomScene *s
   uint32_t low[256]={0},rear[256],front[256];
   unsigned opaque=0;
   for(unsigned q=0;q<4;++q) {
-    uint16_t word;assert(ActionRoomScene_LookupTile(s,1,cx+(q&1),cy+(q>>1),&word,NULL));
+    uint16_t word;
+    assert(ActionRoomScene_LookupTile(s, 1, cx + (q & 1), cy + (q >> 1), &word, NULL));
     const uint8_t *tile=s->characters+(word&1023)*32;
     for(unsigned y=0;y<8;++y)for(unsigned x=0;x<8;++x) {
       const unsigned sx=word&0x4000?7-x:x,sy=word&0x8000?7-y:y;
@@ -1204,7 +1430,8 @@ static void DesertMaterial(const ActionVoxelGeometry *g,const ActionRoomScene *s
 static void DesertNativeLow(const ActionRoomScene *s,int tx,int ty,uint32_t pixels[256]) {
   memset(pixels,0,256*sizeof(*pixels));
   for(unsigned q=0;q<4;++q) {
-    uint16_t word;assert(ActionRoomScene_LookupTile(s,1,tx+(q&1),ty+(q>>1),&word,NULL));
+    uint16_t word;
+    assert(ActionRoomScene_LookupTile(s, 1, tx + (q & 1), ty + (q >> 1), &word, NULL));
     if(word&0x2000)continue; /* Native high art has its own actor-priority slot. */
     const uint8_t *tile=s->characters+(word&1023)*32;
     for(unsigned y=0;y<8;++y)for(unsigned x=0;x<8;++x) {
@@ -1227,7 +1454,8 @@ static unsigned DesertPhaseSplit(const ActionVoxelGeometry *base,const ActionVox
   unsigned changed=0;
   for(unsigned ty=0;ty<ActionRoomScene_TileHeight(source,1);ty+=2)
     for(unsigned tx=0;tx<ActionRoomScene_TileWidth(source,1);tx+=2) {
-      DesertNativeLow(live,tx,ty,low);DesertNativeLow(source,tx,ty,original);
+      DesertNativeLow(live, tx, ty, low);
+      DesertNativeLow(source, tx, ty, original);
       assert(ActionVoxel_Split(base,tx*8,ty*8,16,16,16,&frame,low,16,rear_a,front_a));
       assert(ActionVoxel_Split(phase,tx*8,ty*8,16,16,16,&frame,low,16,rear_b,front_b));
       assert(!memcmp(rear_a,rear_b,sizeof(rear_a)) && !memcmp(front_a,front_b,sizeof(front_a)));
@@ -1268,8 +1496,10 @@ static void DesertAnimationContract(const ActionRoomScene *source,unsigned mater
     memcpy(reference->characters+offset+bytes+q*32,donor,32);
     uint8_t *current=live->characters+offset+q*32;
     for(unsigned y=0;y<8;++y) {
-      current[y*2]=donor[y*2+17];current[y*2+1]=donor[y*2];
-      current[y*2+16]=donor[y*2+1];current[y*2+17]=donor[y*2+16];
+      current[y * 2] = donor[y * 2 + 17];
+      current[y * 2 + 1] = donor[y * 2];
+      current[y * 2 + 16] = donor[y * 2 + 1];
+      current[y * 2 + 17] = donor[y * 2 + 16];
     }
   }
   memcpy(reference->characters+offset,live->characters+offset,bytes);
@@ -1287,29 +1517,37 @@ static void DesertAnimation(const ActionRoomScene *source,ActionVoxelGeometry *a
     assert(ActionRoomScene_BuildCharacters(source,0,phase,live.characters,sizeof(live.characters)));
     assert(ActionVoxel_AnimationMatches(source,live.characters,&offset,&bytes));
     assert(ActionVoxel_AnimationIsPresentationOnly(&live,source,NULL,NULL,0));
-    assert(ActionVoxel_Build(b,&live,NULL,settings));SameGeometry(a,b);
+    assert(ActionVoxel_Build(b, &live, NULL, settings));
+    SameGeometry(a, b);
     changed+=DesertPhaseSplit(a,b,source,&live);
     /* Art-address changes are semantic: every native phase must still compile
      * the same dunes after both metatile and character renumbering. */
-    Renumber(&live);assert(ActionVoxel_Build(b,&live,NULL,settings));SameGeometry(a,b);
+    Renumber(&live);
+    assert(ActionVoxel_Build(b, &live, NULL, settings));
+    SameGeometry(a, b);
   }
   assert(changed); /* The pixel oracle must actually exercise moving sand. */
-  live=*source;live.characters[offset]^=0xff;
+  live = *source;
+  live.characters[offset] ^= 0xff;
   assert(!ActionVoxel_AnimationMatches(source,live.characters,&offset,&bytes));
   assert(!ActionVoxel_AnimationIsPresentationOnly(&live,source,NULL,NULL,0));
 
   const unsigned w=ActionRoomScene_TileWidth(source,1),h=ActionRoomScene_TileHeight(source,1);
-  uint16_t *tiles=malloc((size_t)w*h*sizeof(*tiles));assert(tiles);
+  uint16_t *tiles = malloc((size_t)w * h * sizeof(*tiles));
+  assert(tiles);
   for(unsigned y=0;y<h;++y)for(unsigned x=0;x<w;++x)
     assert(ActionRoomScene_LookupTile(source,1,x,y,&tiles[(size_t)y*w+x],NULL));
   assert(ActionVoxel_AnimationIsPresentationOnly(source,source,NULL,tiles,w));
   assert(!ActionVoxel_AnimationIsPresentationOnly(source,source,NULL,tiles,w-1));
   /* Authored mirrors and pixel masks can be safe; re-prove their actual
    * topology instead of unconditionally rejecting an edited room. */
-  int tx,ty;assert(FixtureCell(source,2,&tx,&ty));
-  DioramaRoomOverride *terrain=calloc(1,sizeof(*terrain));assert(terrain);
+  int tx, ty;
+  assert(FixtureCell(source, 2, &tx, &ty));
+  DioramaRoomOverride *terrain = calloc(1, sizeof(*terrain));
+  assert(terrain);
   DioramaTileStamp stamp={.x=tx/2,.y=ty/2,.metatile=2};
-  terrain->stamp_layers[0].cells=&stamp;terrain->stamp_layers[0].count=1;
+  terrain->stamp_layers[0].cells = &stamp;
+  terrain->stamp_layers[0].count = 1;
   for(unsigned q=0;q<4;++q)stamp.words[q]=tiles[(size_t)(ty+(q>>1))*w+tx+((q&1)^1)]^0x4000;
   terrain->pixel_layers[0].count=1;
   terrain->pixel_layers[0].edits[0]=(DioramaPixelEdit){.by_cell=true,.x=tx/2,.y=ty/2};
@@ -1317,10 +1555,13 @@ static void DesertAnimation(const ActionRoomScene *source,ActionVoxelGeometry *a
   terrain->pixel_layers[0].edits[0].black[5]=0xaaaa;
   assert(ActionVoxel_AnimationIsPresentationOnly(source,source,terrain,tiles,w));
   assert(ActionVoxel_BuildWithTiles(a,source,terrain,settings,tiles,w));
-  live=*source;assert(ActionRoomScene_BuildCharacters(source,0,1,live.characters,sizeof(live.characters)));
+  live = *source;
+  assert(ActionRoomScene_BuildCharacters(source, 0, 1, live.characters, sizeof(live.characters)));
   assert(ActionVoxel_AnimationIsPresentationOnly(&live,source,terrain,tiles,w));
-  assert(ActionVoxel_BuildWithTiles(b,&live,terrain,settings,tiles,w));SameGeometry(a,b);
-  free(terrain);free(tiles);
+  assert(ActionVoxel_BuildWithTiles(b, &live, terrain, settings, tiles, w));
+  SameGeometry(a, b);
+  free(terrain);
+  free(tiles);
   assert(ActionVoxel_Build(a,source,NULL,settings));
 
   /* The same words can have different collision-dependent semantics. A
@@ -1338,14 +1579,17 @@ static void DesertAnimation(const ActionRoomScene *source,ActionVoxelGeometry *a
     live.bg[0].metatiles[8+q*2+1]=0x80;
   }
   assert(ActionVoxel_AnimationIsPresentationOnly(&live,&reference,NULL,NULL,0));
-  terrain=calloc(1,sizeof(*terrain));assert(terrain);
+  terrain = calloc(1, sizeof(*terrain));
+  assert(terrain);
   stamp=(DioramaTileStamp){.x=-1,.y=-1,.metatile=1};
   for(unsigned q=0;q<4;++q)
     stamp.words[q]=(uint16_t)((source->bg[0].metatiles[8+q*2]<<8)&kActionRoomSceneTileWordMask)|
         ActionRoomScene_BgAttributes(source,1)|q;
-  terrain->stamp_layers[0].cells=&stamp;terrain->stamp_layers[0].count=1;
+  terrain->stamp_layers[0].cells = &stamp;
+  terrain->stamp_layers[0].count = 1;
   assert(!ActionVoxel_AnimationIsPresentationOnly(&live,&reference,terrain,NULL,0));
-  tiles=malloc((size_t)w*h*sizeof(*tiles));assert(tiles);
+  tiles = malloc((size_t)w * h * sizeof(*tiles));
+  assert(tiles);
   for(unsigned y=0;y<h;++y)for(unsigned x=0;x<w;++x)
     assert(ActionRoomScene_LookupTile(&live,1,x,y,&tiles[(size_t)y*w+x],NULL));
   assert(ActionVoxel_AnimationIsPresentationOnly(&live,&reference,NULL,tiles,w));
@@ -1358,10 +1602,13 @@ static void DesertAnimation(const ActionRoomScene *source,ActionVoxelGeometry *a
   /* Unrecognized solid art also needs an exact opacity proof. Merely keeping
    * fallback kinds/flags equal would let an animated hole change the mesh. */
   DesertAnimationContract(source,2,&live,&reference);
-  memset(live.characters,0x55,bytes);memset(reference.characters,0x55,bytes*2);
+  memset(live.characters, 0x55, bytes);
+  memset(reference.characters, 0x55, bytes * 2);
   assert(ActionVoxel_AnimationIsPresentationOnly(&live,&reference,NULL,NULL,0));
-  reference.characters[bytes]=0;reference.characters[bytes+1]=0;
-  reference.characters[bytes+16]=0;reference.characters[bytes+17]=0;
+  reference.characters[bytes] = 0;
+  reference.characters[bytes + 1] = 0;
+  reference.characters[bytes + 16] = 0;
+  reference.characters[bytes + 17] = 0;
   assert(!ActionVoxel_AnimationIsPresentationOnly(&live,&reference,NULL,NULL,0));
   /* A later exact phase may introduce reviewed foreground/bone structure;
    * accepting the current inert phase alone would be insufficient. */
@@ -1374,55 +1621,69 @@ static unsigned DesertFixtures(const char *directory) {
   static ActionRoomScene variant;
   static uint8_t encoded[kActionSceneSnapshotMaxBytes];
   for(unsigned room=1;room<=2;++room)for(unsigned region=0;region<3;++region) {
-    char path[1024];snprintf(path,sizeof(path),"%s/030%u-%u.arscene",directory,room,region);
-    FILE *f=fopen(path,"rb");assert(f);
-    const size_t n=fread(encoded,1,sizeof(encoded),f);assert(!ferror(f));fclose(f);
-    assert(ActionSceneSnapshot_Decode(encoded,n,&fixture));
-    ActionRoomScene *source=&fixture.scene;
-    ActionVoxelGeometry *a=ActionVoxel_Create(),*b=ActionVoxel_Create();assert(a&&b);
-    const ActionVoxelSettings settings=ActionVoxel_SettingsForRoom(3,room);
-    assert(ActionVoxel_Build(a,source,NULL,settings) && ActionVoxel_Active(a,3,room));
-    assert(ActionVoxel_Profile(a)==kActionVoxelProfile_KassandoraDesert);
-    assert(!ActionVoxel_Active(a,3,3) && ActionVoxel_PlayRecess(a)==.065f);
-    DesertAnimation(source,a,b,settings);
-    variant=*source;Renumber(&variant);
-    assert(ActionVoxel_Build(b,&variant,NULL,settings));SameGeometry(a,b);
-    variant=*source;memset(variant.palette,0,sizeof(variant.palette));
-    assert(ActionVoxel_Build(b,&variant,NULL,settings));SameGeometry(a,b);
-    DesertMaterial(a,source,0x08,kVoxelSolid);
-    if(room==1) {
-      DesertSkeletonBody(a,source);
-      DesertMaterial(a,source,0x6d,kVoxelForeground);
-      DesertMaterial(a,source,0x69,kVoxelForeground);
-      DesertMaterial(a,source,0x5e,kVoxelFoliage);
-    } else {
-      DesertMaterial(a,source,0x80,kVoxelRearOnly);
-      DesertMaterial(a,source,0x99,kVoxelRearOnly);
-      DesertMaterial(a,source,0xa2,kVoxelSolid);
-      DesertMaterial(a,source,0x5c,kVoxelForeground);
-    }
+      char path[1024];
+      snprintf(path, sizeof(path), "%s/030%u-%u.arscene", directory, room, region);
+      FILE *f = fopen(path, "rb");
+      assert(f);
+      const size_t n = fread(encoded, 1, sizeof(encoded), f);
+      assert(!ferror(f));
+      fclose(f);
+      assert(ActionSceneSnapshot_Decode(encoded, n, &fixture));
+      ActionRoomScene *source = &fixture.scene;
+      ActionVoxelGeometry *a = ActionVoxel_Create(), *b = ActionVoxel_Create();
+      assert(a && b);
+      const ActionVoxelSettings settings = ActionVoxel_SettingsForRoom(3, room);
+      assert(ActionVoxel_Build(a, source, NULL, settings) && ActionVoxel_Active(a, 3, room));
+      assert(ActionVoxel_Profile(a) == kActionVoxelProfile_KassandoraDesert);
+      assert(!ActionVoxel_Active(a, 3, 3) && ActionVoxel_PlayRecess(a) == .065f);
+      DesertAnimation(source, a, b, settings);
+      variant = *source;
+      Renumber(&variant);
+      assert(ActionVoxel_Build(b, &variant, NULL, settings));
+      SameGeometry(a, b);
+      variant = *source;
+      memset(variant.palette, 0, sizeof(variant.palette));
+      assert(ActionVoxel_Build(b, &variant, NULL, settings));
+      SameGeometry(a, b);
+      DesertMaterial(a, source, 0x08, kVoxelSolid);
+      if (room == 1) {
+        DesertSkeletonBody(a, source);
+        DesertMaterial(a, source, 0x6d, kVoxelForeground);
+        DesertMaterial(a, source, 0x69, kVoxelForeground);
+        DesertMaterial(a, source, 0x5e, kVoxelFoliage);
+      } else {
+        DesertMaterial(a, source, 0x80, kVoxelRearOnly);
+        DesertMaterial(a, source, 0x99, kVoxelRearOnly);
+        DesertMaterial(a, source, 0xa2, kVoxelSolid);
+        DesertMaterial(a, source, 0x5c, kVoxelForeground);
+      }
     unsigned count,solid=0,trim=0,soft=0;
     const VoxelEdge *edges=ActionVoxel_Edges(a,&count);
     assert(count && count<kVoxelMaxEdges);
     for(unsigned i=0;i<count;++i) {
-      solid+=edges[i].far_rank==2;trim+=edges[i].far_rank==1;soft+=edges[i].soft_surface;
+      solid += edges[i].far_rank == 2;
+      trim += edges[i].far_rank == 1;
+      soft += edges[i].soft_surface;
       VoxelEdgeSpan span;
       if(ActionVoxel_ResolveEdgeSpan(a,&edges[i],kVoxelEdgeNative,0,settings.depth,&span))
         assert(span.near_depth>=0 && span.far_depth<=settings.depth);
     }
     assert(solid && trim && soft);
-    unsigned plants;const VoxelPatch *patches=ActionVoxel_Patches(a,&plants);
+    unsigned plants;
+    const VoxelPatch *patches = ActionVoxel_Patches(a, &plants);
     assert(room==1?plants>0:plants==0);
     for(unsigned i=0;i<plants;++i)assert(patches[i].kind==kVoxelPatch_Thorns);
     printf("desert room %u terrain %u: %u contours, %u cactus patches\n",room,region,count,plants);
-    ActionVoxel_Release(a);ActionVoxel_Release(b);
+    ActionVoxel_Release(a);
+    ActionVoxel_Release(b);
   }
   return 6;
 }
 static bool FixtureCell(const ActionRoomScene *s,unsigned id,int *tx,int *ty) {
   for(int y=0;y<ActionRoomScene_TileHeight(s,1);y+=2)
     for(int x=0;x<ActionRoomScene_TileWidth(s,1);x+=2) {
-      uint16_t word;uint8_t m;
+      uint16_t word;
+      uint8_t m;
       assert(ActionRoomScene_LookupTile(s,1,x,y,&word,&m));
       if(m==id){*tx=x;*ty=y;return true;}
     }
@@ -1440,7 +1701,8 @@ static void TombIntervals(const ActionVoxelGeometry *g) {
       .rear_mounted=cases[i].mounted,.neighbor_rear_mounted=cases[i].neighbor};
     VoxelEdgeSpan span;
     assert(ActionVoxel_ResolveEdgeSpan(g,&e,kVoxelEdgeNative,0,depth,&span));
-    assert(fabsf(span.near_depth-cases[i].near)<.00001f && fabsf(span.far_depth-cases[i].far)<.00001f);
+    assert(fabsf(span.near_depth - cases[i].near) < .00001f &&
+           fabsf(span.far_depth - cases[i].far) < .00001f);
     assert(fabsf(ActionVoxel_EdgeRecess(g,&e)-(cases[i].mounted?rear:0))<.00001f);
   }
 }
@@ -1449,64 +1711,87 @@ static unsigned TombFixtures(const char *directory) {
   static ActionRoomScene variant, animation_reference;
   static uint8_t encoded[kActionSceneSnapshotMaxBytes];
   for(unsigned room=3;room<=6;++room)for(unsigned region=0;region<3;++region) {
-    char path[1024];snprintf(path,sizeof(path),"%s/030%u-%u.arscene",directory,room,region);
-    FILE *f=fopen(path,"rb");assert(f);
-    const size_t n=fread(encoded,1,sizeof(encoded),f);assert(!ferror(f));fclose(f);
-    assert(ActionSceneSnapshot_Decode(encoded,n,&fixture));
-    ActionRoomScene *source=&fixture.scene;
-    ActionVoxelGeometry *a=ActionVoxel_Create(),*b=ActionVoxel_Create();assert(a&&b);
-    const ActionVoxelSettings settings=ActionVoxel_SettingsForRoom(3,room);
-    assert(ActionVoxel_Build(a,source,NULL,settings) && ActionVoxel_Active(a,3,room));
-    assert(ActionVoxel_Profile(a)==kActionVoxelProfile_KassandoraTomb);
-    assert(ActionVoxel_PlayRecess(a)==.08f && ActionVoxel_HasCutouts(a));
-    size_t animation_offset,animation_bytes;
-    assert(ActionVoxel_AnimationMatches(source,source->characters,&animation_offset,&animation_bytes));
-    assert(ActionVoxel_AnimationIsPresentationOnly(source,source,NULL,NULL,0));
-    for(unsigned phase=0;phase<ActionRoomScene_CharacterAnimationPhaseCount(source);++phase) {
-      variant=*source;
-      assert(ActionRoomScene_BuildCharacters(source,0,phase,variant.characters,sizeof(variant.characters)));
-      assert(ActionVoxel_AnimationMatches(source,variant.characters,&animation_offset,&animation_bytes));
-      assert(ActionVoxel_AnimationIsPresentationOnly(&variant,source,NULL,NULL,0));
-      assert(ActionVoxel_Build(b,&variant,NULL,settings));SameGeometry(a,b);
-      /* Compare the observable split, not private rear/empty tags: every live
-       * pixel must remain on the same plane at every native animation phase. */
-      uint32_t input[256],rear_a[256],front_a[256],rear_b[256],front_b[256];
-      for(unsigned i=0;i<256;++i)input[i]=0xff000000u+i;
-      const ActionRoomSceneFrameState frame={.brightness=15};
-      for(unsigned y=0;y<ActionRoomScene_TileHeight(source,1);y+=2)
-        for(unsigned x=0;x<ActionRoomScene_TileWidth(source,1);x+=2) {
-          assert(ActionVoxel_Split(a,x*8,y*8,16,16,16,&frame,input,16,rear_a,front_a));
-          assert(ActionVoxel_Split(b,x*8,y*8,16,16,16,&frame,input,16,rear_b,front_b));
-          assert(!memcmp(rear_a,rear_b,sizeof(rear_a)) && !memcmp(front_a,front_b,sizeof(front_a)));
-          assert(ActionVoxel_FrontRecess(a,x,y)==ActionVoxel_FrontRecess(b,x,y));
-        }
+      char path[1024];
+      snprintf(path, sizeof(path), "%s/030%u-%u.arscene", directory, room, region);
+      FILE *f = fopen(path, "rb");
+      assert(f);
+      const size_t n = fread(encoded, 1, sizeof(encoded), f);
+      assert(!ferror(f));
+      fclose(f);
+      assert(ActionSceneSnapshot_Decode(encoded, n, &fixture));
+      ActionRoomScene *source = &fixture.scene;
+      ActionVoxelGeometry *a = ActionVoxel_Create(), *b = ActionVoxel_Create();
+      assert(a && b);
+      const ActionVoxelSettings settings = ActionVoxel_SettingsForRoom(3, room);
+      assert(ActionVoxel_Build(a, source, NULL, settings) && ActionVoxel_Active(a, 3, room));
+      assert(ActionVoxel_Profile(a) == kActionVoxelProfile_KassandoraTomb);
+      assert(ActionVoxel_PlayRecess(a) == .08f && ActionVoxel_HasCutouts(a));
+      size_t animation_offset, animation_bytes;
+      assert(ActionVoxel_AnimationMatches(source, source->characters, &animation_offset,
+                                          &animation_bytes));
+      assert(ActionVoxel_AnimationIsPresentationOnly(source, source, NULL, NULL, 0));
+      for (unsigned phase = 0; phase < ActionRoomScene_CharacterAnimationPhaseCount(source);
+           ++phase) {
+        variant = *source;
+        assert(ActionRoomScene_BuildCharacters(source, 0, phase, variant.characters,
+                                               sizeof(variant.characters)));
+        assert(ActionVoxel_AnimationMatches(source, variant.characters, &animation_offset,
+                                            &animation_bytes));
+        assert(ActionVoxel_AnimationIsPresentationOnly(&variant, source, NULL, NULL, 0));
+        assert(ActionVoxel_Build(b, &variant, NULL, settings));
+        SameGeometry(a, b);
+        /* Compare the observable split, not private rear/empty tags: every live
+         * pixel must remain on the same plane at every native animation phase. */
+        uint32_t input[256], rear_a[256], front_a[256], rear_b[256], front_b[256];
+        for (unsigned i = 0; i < 256; ++i)
+          input[i] = 0xff000000u + i;
+        const ActionRoomSceneFrameState frame = {.brightness = 15};
+        for (unsigned y = 0; y < ActionRoomScene_TileHeight(source, 1); y += 2)
+          for (unsigned x = 0; x < ActionRoomScene_TileWidth(source, 1); x += 2) {
+            assert(
+                ActionVoxel_Split(a, x * 8, y * 8, 16, 16, 16, &frame, input, 16, rear_a, front_a));
+            assert(
+                ActionVoxel_Split(b, x * 8, y * 8, 16, 16, 16, &frame, input, 16, rear_b, front_b));
+            assert(!memcmp(rear_a, rear_b, sizeof(rear_a)) &&
+                   !memcmp(front_a, front_b, sizeof(front_a)));
+            assert(ActionVoxel_FrontRecess(a, x, y) == ActionVoxel_FrontRecess(b, x, y));
+          }
     }
-    variant=*source;variant.characters[animation_offset]^=0xff;
-    assert(!ActionVoxel_AnimationMatches(source,variant.characters,&animation_offset,&animation_bytes));
+    variant = *source;
+    variant.characters[animation_offset] ^= 0xff;
+    assert(!ActionVoxel_AnimationMatches(source, variant.characters, &animation_offset,
+                                         &animation_bytes));
     assert(!ActionVoxel_AnimationIsPresentationOnly(&variant,source,NULL,NULL,0));
     /* Collision on an animated definition, a live solid publication or an
      * authored solid stamp disqualifies reuse, even outside the viewport. */
     variant=*source;
-    variant.bg[0].metatiles[0]=2;variant.bg[0].metatiles[1]=animation_offset/32;
+    variant.bg[0].metatiles[0] = 2;
+    variant.bg[0].metatiles[1] = animation_offset / 32;
     assert(!ActionVoxel_AnimationIsPresentationOnly(&variant,source,NULL,NULL,0));
-    const unsigned tile_w=ActionRoomScene_TileWidth(source,1),tile_h=ActionRoomScene_TileHeight(source,1);
-    uint16_t *live_tiles=malloc((size_t)tile_w*tile_h*sizeof(*live_tiles));assert(live_tiles);
+    const unsigned tile_w = ActionRoomScene_TileWidth(source, 1),
+                   tile_h = ActionRoomScene_TileHeight(source, 1);
+    uint16_t *live_tiles = malloc((size_t)tile_w * tile_h * sizeof(*live_tiles));
+    assert(live_tiles);
     for(unsigned y=0;y<tile_h;++y)for(unsigned x=0;x<tile_w;++x)
       assert(ActionRoomScene_LookupTile(source,1,x,y,&live_tiles[(size_t)y*tile_w+x],NULL));
     assert(ActionVoxel_AnimationIsPresentationOnly(source,source,NULL,live_tiles,tile_w));
-    int solid_x,solid_y;assert(FixtureCell(source,0x0a,&solid_x,&solid_y));
+    int solid_x, solid_y;
+    assert(FixtureCell(source, 0x0a, &solid_x, &solid_y));
     live_tiles[(size_t)solid_y*tile_w+solid_x]=animation_offset/32;
     assert(!ActionVoxel_AnimationIsPresentationOnly(source,source,NULL,live_tiles,tile_w));
     free(live_tiles);
-    DioramaRoomOverride *authored=calloc(1,sizeof(*authored));assert(authored);
+    DioramaRoomOverride *authored = calloc(1, sizeof(*authored));
+    assert(authored);
     DioramaTileStamp stamp={.x=-1,.y=-1,.metatile=0x0a};
     authored->stamp_layers[0].cells=&stamp;
     authored->stamp_layers[0].count=1;
     for(unsigned q=0;q<4;++q)authored->stamp_layers[0].cells[0].words[q]=animation_offset/32;
-    assert(!ActionVoxel_AnimationIsPresentationOnly(source,source,authored,NULL,0));free(authored);
+    assert(!ActionVoxel_AnimationIsPresentationOnly(source, source, authored, NULL, 0));
+    free(authored);
     /* A later phase that turns an otherwise harmless definition into a
      * reviewed rear column must fail the proof before that phase is live. */
-    variant=*source;animation_reference=*source;
+    variant = *source;
+    animation_reference = *source;
     for(unsigned q=0;q<4;++q) {
       const uint8_t *column=source->bg[0].metatiles+0x36*8+q*2;
       variant.bg[0].metatiles[q*2]=column[0];
@@ -1514,12 +1799,17 @@ static unsigned TombFixtures(const char *directory) {
       memcpy(animation_reference.characters+animation_offset+2*animation_bytes+q*32,
              source->characters+column[1]*32,32);
     }
-    assert(ActionVoxel_AnimationMatches(&animation_reference,variant.characters,&animation_offset,&animation_bytes));
+    assert(ActionVoxel_AnimationMatches(&animation_reference, variant.characters, &animation_offset,
+                                        &animation_bytes));
     assert(!ActionVoxel_AnimationIsPresentationOnly(&variant,&animation_reference,NULL,NULL,0));
-    variant=*source;Renumber(&variant);
-    assert(ActionVoxel_Build(b,&variant,NULL,settings));SameGeometry(a,b);
-    variant=*source;memset(variant.palette,0,sizeof(variant.palette));
-    assert(ActionVoxel_Build(b,&variant,NULL,settings));SameGeometry(a,b);
+    variant = *source;
+    Renumber(&variant);
+    assert(ActionVoxel_Build(b, &variant, NULL, settings));
+    SameGeometry(a, b);
+    variant = *source;
+    memset(variant.palette, 0, sizeof(variant.palette));
+    assert(ActionVoxel_Build(b, &variant, NULL, settings));
+    SameGeometry(a, b);
     DesertMaterial(a,source,0x0a,kVoxelSolid);
     DesertMaterial(a,source,0x26,kVoxelRearOnly);
     int tx,ty;
@@ -1553,19 +1843,27 @@ static unsigned TombFixtures(const char *directory) {
     unsigned gates;
     const VoxelGate *panels=ActionVoxel_Gates(a,&gates);
     assert(room==3?gates==0:gates>0);
-    for(unsigned i=0;i<gates;++i)assert(panels[i].centered && panels[i].width>0 && panels[i].width<=8);
+    for (unsigned i = 0; i < gates; ++i)
+      assert(panels[i].centered && panels[i].width > 0 && panels[i].width <= 8);
     /* Publish the reviewed native open definitions in place of the closed
      * ones. The blue grille disappears; neither gold jamb becomes a panel. */
     variant=*source;
     const unsigned closed[]={0xba,0xbb,0xc2,0xc3},open[]={0x1a,0x1b,0x22,0x23};
-    for(unsigned i=0;i<4;++i)memcpy(variant.bg[0].metatiles+closed[i]*8,source->bg[0].metatiles+open[i]*8,8);
+    for (unsigned i = 0; i < 4; ++i)
+      memcpy(variant.bg[0].metatiles + closed[i] * 8, source->bg[0].metatiles + open[i] * 8, 8);
     assert(ActionVoxel_Build(b,&variant,NULL,settings) && ActionVoxel_Active(b,3,room));
-    unsigned opened;ActionVoxel_Gates(b,&opened);assert(!opened);
-    unsigned patches;const VoxelPatch *p=ActionVoxel_Patches(a,&patches);unsigned spikes=0;
+    unsigned opened;
+    ActionVoxel_Gates(b, &opened);
+    assert(!opened);
+    unsigned patches;
+    const VoxelPatch *p = ActionVoxel_Patches(a, &patches);
+    unsigned spikes = 0;
     for(unsigned i=0;i<patches;++i)spikes+=p[i].kind==kVoxelPatch_Spikes;
     assert((room==4 || room==5)?spikes>0:spikes==0);
-    printf("tomb room %u terrain %u: %u contours, %u grille panels, %u spike patches\n",room,region,count,gates,spikes);
-    ActionVoxel_Release(a);ActionVoxel_Release(b);
+    printf("tomb room %u terrain %u: %u contours, %u grille panels, %u spike patches\n", room,
+           region, count, gates, spikes);
+    ActionVoxel_Release(a);
+    ActionVoxel_Release(b);
   }
   return 12;
 }
@@ -1582,66 +1880,94 @@ static unsigned MountainFixtures(const char *directory) {
   static ActionRoomScene variant;
   static uint8_t encoded[kActionSceneSnapshotMaxBytes];
   for(unsigned room=1;room<=3;++room)for(unsigned region=0;region<3;++region) {
-    char path[1024];snprintf(path,sizeof(path),"%s/040%u-%u.arscene",directory,room,region);
-    FILE *f=fopen(path,"rb");assert(f);
-    const size_t n=fread(encoded,1,sizeof(encoded),f);assert(!ferror(f));fclose(f);
-    assert(ActionSceneSnapshot_Decode(encoded,n,&fixture));
-    const ActionRoomScene *source=&fixture.scene;
-    ActionVoxelGeometry *a=ActionVoxel_Create(),*b=ActionVoxel_Create();assert(a&&b);
-    const ActionVoxelSettings settings=ActionVoxel_SettingsForRoom(4,room);
-    assert(ActionVoxel_Build(a,source,NULL,settings) && ActionVoxel_Active(a,4,room));
-    assert(ActionVoxel_Profile(a)==kActionVoxelProfile_AitosMountains);
-    assert(ActionVoxel_Depth(a)==.20f && ActionVoxel_PlayRecess(a)==.065f);
-    variant=*source;Renumber(&variant);
-    assert(ActionVoxel_Build(b,&variant,NULL,settings));SameGeometry(a,b);
-    variant=*source;memset(variant.palette,0,sizeof(variant.palette));
-    assert(ActionVoxel_Build(b,&variant,NULL,settings));SameGeometry(a,b);
-    DesertMaterial(a,source,0x08,kVoxelSolid);
-    /* Mixed ramp walls retain one rear plane, including their flat landings. */
-    DesertMaterial(a,source,0x0a,kVoxelRearOnly);
-    unsigned count,soft=0;const VoxelEdge *edges=ActionVoxel_Edges(a,&count);
-    assert(count && count<kVoxelMaxEdges && !ActionVoxel_HasCutouts(a));
-    for(unsigned i=0;i<count;++i)soft+=edges[i].soft_surface;
-    assert(soft);
-    unsigned liquids;const VoxelWaterSurface *water=ActionVoxel_WaterSurfaces(a,&liquids);
-    if(room==1) {
-      DesertMaterial(a,source,0xd0,kVoxelRearOnly);
-      DesertMaterial(a,source,0xd7,kVoxelFoliage);
-      assert(liquids);unsigned width=0,expected=0;
-      for(size_t i=0;i<source->bg[0].map_size;++i)expected+=source->bg[0].map[i]==0xdf?16:0;
-      for(unsigned i=0;i<liquids;++i) {
-        assert(water[i].opaque && water[i].high_priority && !water[i].background);
-        width+=water[i].width;
+      char path[1024];
+      snprintf(path, sizeof(path), "%s/040%u-%u.arscene", directory, room, region);
+      FILE *f = fopen(path, "rb");
+      assert(f);
+      const size_t n = fread(encoded, 1, sizeof(encoded), f);
+      assert(!ferror(f));
+      fclose(f);
+      assert(ActionSceneSnapshot_Decode(encoded, n, &fixture));
+      const ActionRoomScene *source = &fixture.scene;
+      ActionVoxelGeometry *a = ActionVoxel_Create(), *b = ActionVoxel_Create();
+      assert(a && b);
+      const ActionVoxelSettings settings = ActionVoxel_SettingsForRoom(4, room);
+      assert(ActionVoxel_Build(a, source, NULL, settings) && ActionVoxel_Active(a, 4, room));
+      assert(ActionVoxel_Profile(a) == kActionVoxelProfile_AitosMountains);
+      assert(ActionVoxel_Depth(a) == .20f && ActionVoxel_PlayRecess(a) == .065f);
+      variant = *source;
+      Renumber(&variant);
+      assert(ActionVoxel_Build(b, &variant, NULL, settings));
+      SameGeometry(a, b);
+      variant = *source;
+      memset(variant.palette, 0, sizeof(variant.palette));
+      assert(ActionVoxel_Build(b, &variant, NULL, settings));
+      SameGeometry(a, b);
+      DesertMaterial(a, source, 0x08, kVoxelSolid);
+      /* Mixed ramp walls retain one rear plane, including their flat landings. */
+      DesertMaterial(a, source, 0x0a, kVoxelRearOnly);
+      unsigned count, soft = 0;
+      const VoxelEdge *edges = ActionVoxel_Edges(a, &count);
+      assert(count && count < kVoxelMaxEdges && !ActionVoxel_HasCutouts(a));
+      for (unsigned i = 0; i < count; ++i)
+        soft += edges[i].soft_surface;
+      assert(soft);
+      unsigned liquids;
+      const VoxelWaterSurface *water = ActionVoxel_WaterSurfaces(a, &liquids);
+      if (room == 1) {
+        DesertMaterial(a, source, 0xd0, kVoxelRearOnly);
+        DesertMaterial(a, source, 0xd7, kVoxelFoliage);
+        assert(liquids);
+        unsigned width = 0, expected = 0;
+        for (size_t i = 0; i < source->bg[0].map_size; ++i)
+          expected += source->bg[0].map[i] == 0xdf ? 16 : 0;
+        for (unsigned i = 0; i < liquids; ++i) {
+          assert(water[i].opaque && water[i].high_priority && !water[i].background);
+          width += water[i].width;
+        }
+        assert(width == expected);
+      } else {
+        assert(!liquids);
+        int tx, ty;
+        assert(FixtureCell(source, 0x4e, &tx, &ty));
+        uint32_t low[256], rear[256], front[256];
+        unsigned foam = 0, rock = 0;
+        for (unsigned y = 0; y < 16; ++y)
+          for (unsigned x = 0; x < 16; ++x) {
+            unsigned pixel = FixturePixel(source, tx * 8 + x, ty * 8 + y);
+            low[y * 16 + x] = pixel ? 0xff123456 : 0;
+            foam += pixel == 7;
+            rock += pixel && pixel != 7;
+          }
+        const ActionRoomSceneFrameState frame = {.brightness = 15};
+        assert(foam && rock &&
+               ActionVoxel_Split(a, tx * 8, ty * 8, 16, 16, 16, &frame, low, 16, rear, front));
+        assert(!memcmp(rear, low, sizeof(low)));
+        for (unsigned y = 0; y < 16; ++y)
+          for (unsigned x = 0; x < 16; ++x)
+            assert(front[y * 16 + x] ==
+                   (FixturePixel(source, tx * 8 + x, ty * 8 + y) == 7 ? 0 : low[y * 16 + x]));
+        unsigned island_edges = 0;
+        for (unsigned i = 0; i < count; ++i) {
+          const VoxelEdge *e = &edges[i];
+          uint8_t id;
+          uint16_t word;
+          assert(ActionRoomScene_LookupTile(source, 1, e->x / 8, e->y / 8, &word, &id));
+          if (id != 0x4e && id != 0x4f && id != 0xf4 && id != 0xf6 && id != 0xfc && id != 0xfe)
+            continue;
+          ++island_edges;
+          assert(FixturePixel(source, e->x, e->y) !=
+                 7); /* White spray never becomes a solid cap. */
+        }
+        assert(island_edges);
       }
-      assert(width==expected);
-    } else {
-      assert(!liquids);
-      int tx,ty;assert(FixtureCell(source,0x4e,&tx,&ty));
-      uint32_t low[256],rear[256],front[256];
-      unsigned foam=0,rock=0;
-      for(unsigned y=0;y<16;++y)for(unsigned x=0;x<16;++x) {
-        unsigned pixel=FixturePixel(source,tx*8+x,ty*8+y);
-        low[y*16+x]=pixel?0xff123456:0;foam+=pixel==7;rock+=pixel && pixel!=7;
-      }
-      const ActionRoomSceneFrameState frame={.brightness=15};
-      assert(foam && rock && ActionVoxel_Split(a,tx*8,ty*8,16,16,16,&frame,low,16,rear,front));
-      assert(!memcmp(rear,low,sizeof(low)));
-      for(unsigned y=0;y<16;++y)for(unsigned x=0;x<16;++x)
-        assert(front[y*16+x]==(FixturePixel(source,tx*8+x,ty*8+y)==7?0:low[y*16+x]));
-      unsigned island_edges=0;
-      for(unsigned i=0;i<count;++i) {
-        const VoxelEdge *e=&edges[i];uint8_t id;uint16_t word;
-        assert(ActionRoomScene_LookupTile(source,1,e->x/8,e->y/8,&word,&id));
-        if(id!=0x4e && id!=0x4f && id!=0xf4 && id!=0xf6 && id!=0xfc && id!=0xfe)continue;
-        ++island_edges;
-        assert(FixturePixel(source,e->x,e->y)!=7); /* White spray never becomes a solid cap. */
-      }
-      assert(island_edges);
-    }
-    variant=*source;memset(variant.characters,0,sizeof(variant.characters));
-    assert(ActionVoxel_Build(b,&variant,NULL,settings) && !ActionVoxel_Active(b,4,room));
-    printf("mountain room %u terrain %u: %u contours, %u molten surfaces\n",room,region,count,liquids);
-    ActionVoxel_Release(a);ActionVoxel_Release(b);
+      variant = *source;
+      memset(variant.characters, 0, sizeof(variant.characters));
+      assert(ActionVoxel_Build(b, &variant, NULL, settings) && !ActionVoxel_Active(b, 4, room));
+      printf("mountain room %u terrain %u: %u contours, %u molten surfaces\n", room, region, count,
+             liquids);
+      ActionVoxel_Release(a);
+      ActionVoxel_Release(b);
   }
   return 9;
 }
@@ -1652,28 +1978,40 @@ static unsigned CavernFixtures(const char *directory) {
   static ActionRoomScene variant,reference;
   static uint8_t encoded[kActionSceneSnapshotMaxBytes];
   for(unsigned room=4;room<=7;++room)for(unsigned region=0;region<3;++region) {
-    char path[1024];snprintf(path,sizeof(path),"%s/040%u-%u.arscene",directory,room,region);
-    FILE *f=fopen(path,"rb");assert(f);
-    const size_t n=fread(encoded,1,sizeof(encoded),f);assert(!ferror(f));fclose(f);
-    assert(ActionSceneSnapshot_Decode(encoded,n,&fixture));
-    const ActionRoomScene *s=&fixture.scene;
-    ActionVoxelGeometry *a=ActionVoxel_Create(),*b=ActionVoxel_Create();assert(a&&b);
-    const ActionVoxelSettings settings=ActionVoxel_SettingsForRoom(4,room);
-    assert(ActionVoxel_Build(a,s,NULL,settings) && ActionVoxel_Active(a,4,room));
-    assert(ActionVoxel_Profile(a)==kActionVoxelProfile_AitosCaverns);
-    assert(ActionVoxel_Depth(a)==.24f && ActionVoxel_PlayRecess(a)==.08f);
-    variant=*s;Renumber(&variant);assert(ActionVoxel_Build(b,&variant,NULL,settings));SameGeometry(a,b);
-    variant=*s;memset(variant.palette,0,sizeof(variant.palette));
-    assert(ActionVoxel_Build(b,&variant,NULL,settings));SameGeometry(a,b);
-    unsigned pools,width=0,expected=0,edges,gates;
-    const VoxelWaterSurface *water=ActionVoxel_WaterSurfaces(a,&pools);
-    for(size_t i=0;i<s->bg[0].map_size;++i)expected+=s->bg[0].map[i]==1?16:0;
-    for(unsigned i=0;i<pools;++i) {
-      assert(water[i].opaque && water[i].high_priority && !water[i].background);
-      width+=water[i].width;
-    }
+      char path[1024];
+      snprintf(path, sizeof(path), "%s/040%u-%u.arscene", directory, room, region);
+      FILE *f = fopen(path, "rb");
+      assert(f);
+      const size_t n = fread(encoded, 1, sizeof(encoded), f);
+      assert(!ferror(f));
+      fclose(f);
+      assert(ActionSceneSnapshot_Decode(encoded, n, &fixture));
+      const ActionRoomScene *s = &fixture.scene;
+      ActionVoxelGeometry *a = ActionVoxel_Create(), *b = ActionVoxel_Create();
+      assert(a && b);
+      const ActionVoxelSettings settings = ActionVoxel_SettingsForRoom(4, room);
+      assert(ActionVoxel_Build(a, s, NULL, settings) && ActionVoxel_Active(a, 4, room));
+      assert(ActionVoxel_Profile(a) == kActionVoxelProfile_AitosCaverns);
+      assert(ActionVoxel_Depth(a) == .24f && ActionVoxel_PlayRecess(a) == .08f);
+      variant = *s;
+      Renumber(&variant);
+      assert(ActionVoxel_Build(b, &variant, NULL, settings));
+      SameGeometry(a, b);
+      variant = *s;
+      memset(variant.palette, 0, sizeof(variant.palette));
+      assert(ActionVoxel_Build(b, &variant, NULL, settings));
+      SameGeometry(a, b);
+      unsigned pools, width = 0, expected = 0, edges, gates;
+      const VoxelWaterSurface *water = ActionVoxel_WaterSurfaces(a, &pools);
+      for (size_t i = 0; i < s->bg[0].map_size; ++i)
+        expected += s->bg[0].map[i] == 1 ? 16 : 0;
+      for (unsigned i = 0; i < pools; ++i) {
+        assert(water[i].opaque && water[i].high_priority && !water[i].background);
+        width += water[i].width;
+      }
     assert(width==expected && (room==7?!pools:pools>0));
-    ActionVoxel_Edges(a,&edges);assert(edges && edges<kVoxelMaxEdges);
+    ActionVoxel_Edges(a, &edges);
+    assert(edges && edges < kVoxelMaxEdges);
     const VoxelGate *gate=ActionVoxel_Gates(a,&gates);
     assert(room==4?!gates:gates>0);
     for(unsigned i=0;i<gates;++i)assert(gate[i].centered && gate[i].width && gate[i].width<=8);
@@ -1681,15 +2019,21 @@ static unsigned CavernFixtures(const char *directory) {
     variant=*s;
     memcpy(variant.bg[0].metatiles+0x71*8,s->bg[0].metatiles+0x25*8,8);
     memcpy(variant.bg[0].metatiles+0x72*8,s->bg[0].metatiles+0x26*8,8);
-    assert(ActionVoxel_Build(b,&variant,NULL,settings));unsigned opened;ActionVoxel_Gates(b,&opened);assert(!opened);
+    assert(ActionVoxel_Build(b, &variant, NULL, settings));
+    unsigned opened;
+    ActionVoxel_Gates(b, &opened);
+    assert(!opened);
     if(room<7) {
       size_t offset,bytes;
       assert(ActionVoxel_AnimationMatches(s,s->characters,&offset,&bytes));
       assert(ActionVoxel_AnimationIsPresentationOnly(s,s,NULL,NULL,0));
       for(unsigned phase=0;phase<ActionRoomScene_CharacterAnimationPhaseCount(s);++phase) {
-        variant=*s;assert(ActionRoomScene_BuildCharacters(s,0,phase,variant.characters,sizeof(variant.characters)));
+        variant = *s;
+        assert(ActionRoomScene_BuildCharacters(s, 0, phase, variant.characters,
+                                               sizeof(variant.characters)));
         assert(ActionVoxel_AnimationIsPresentationOnly(&variant,s,NULL,NULL,0));
-        assert(ActionVoxel_Build(b,&variant,NULL,settings));SameGeometry(a,b);
+        assert(ActionVoxel_Build(b, &variant, NULL, settings));
+        SameGeometry(a, b);
         uint32_t input[256],ra[256],fa[256],rb[256],fb[256];
         for(unsigned i=0;i<256;++i)input[i]=0xff000000u+i;
         const ActionRoomSceneFrameState frame={.brightness=15};
@@ -1700,57 +2044,85 @@ static unsigned CavernFixtures(const char *directory) {
             assert(!memcmp(ra,rb,sizeof(ra)) && !memcmp(fa,fb,sizeof(fa)));
           }
       }
-      variant=*s;variant.characters[offset]^=0xff;
+      variant = *s;
+      variant.characters[offset] ^= 0xff;
       assert(!ActionVoxel_AnimationIsPresentationOnly(&variant,s,NULL,NULL,0));
-      variant=*s;variant.bg[0].metatiles[8]|=2;
+      variant = *s;
+      variant.bg[0].metatiles[8] |= 2;
       assert(!ActionVoxel_AnimationIsPresentationOnly(&variant,s,NULL,NULL,0));
       /* A changed later phase must be rejected before it becomes visible. */
-      reference=*s;reference.characters[offset+2*bytes+2*32]^=0xff;
+      reference = *s;
+      reference.characters[offset + 2 * bytes + 2 * 32] ^= 0xff;
       assert(!ActionVoxel_AnimationIsPresentationOnly(s,&reference,NULL,NULL,0));
     }
     CavernHeadChecks(s,a,b,settings,region);
-    variant=*s;memset(variant.characters,0,sizeof(variant.characters));
+    variant = *s;
+    memset(variant.characters, 0, sizeof(variant.characters));
     assert(ActionVoxel_Build(b,&variant,NULL,settings) && !ActionVoxel_Active(b,4,room));
-    printf("cavern room %u terrain %u: %u contours, %u molten surfaces, %u grilles\n",room,region,edges,pools,gates);
-    ActionVoxel_Release(a);ActionVoxel_Release(b);
+    printf("cavern room %u terrain %u: %u contours, %u molten surfaces, %u grilles\n", room, region,
+           edges, pools, gates);
+    ActionVoxel_Release(a);
+    ActionVoxel_Release(b);
   }
   return 12;
 }
 static unsigned JungleFixtures(const char *directory) {
-  static ActionSceneSnapshot fixture;static ActionRoomScene variant;
+  static ActionSceneSnapshot fixture;
+  static ActionRoomScene variant;
   static uint8_t encoded[kActionSceneSnapshotMaxBytes];
   for(unsigned room=1;room<=3;++room)for(unsigned region=0;region<3;++region) {
-    char path[1024];snprintf(path,sizeof(path),"%s/050%u-%u.arscene",directory,room,region);
-    FILE *f=fopen(path,"rb");assert(f);
-    const size_t n=fread(encoded,1,sizeof(encoded),f);assert(!ferror(f));fclose(f);
-    assert(ActionSceneSnapshot_Decode(encoded,n,&fixture));
-    const ActionRoomScene *s=&fixture.scene;
-    ActionVoxelGeometry *a=ActionVoxel_Create(),*b=ActionVoxel_Create();assert(a&&b);
-    const ActionVoxelSettings settings=ActionVoxel_SettingsForRoom(5,room);
-    assert(ActionVoxel_Build(a,s,NULL,settings) && ActionVoxel_Active(a,5,room));
-    assert(ActionVoxel_Profile(a)==kActionVoxelProfile_MarahnaJungle);
-    assert(ActionVoxel_Depth(a)==.20f && ActionVoxel_PlayRecess(a)==.065f);
-    variant=*s;Renumber(&variant);assert(ActionVoxel_Build(b,&variant,NULL,settings));SameGeometry(a,b);
-    variant=*s;memset(variant.palette,0,sizeof(variant.palette));
-    assert(ActionVoxel_Build(b,&variant,NULL,settings));SameGeometry(a,b);
-    for(unsigned phase=0;phase<ActionRoomScene_CharacterAnimationPhaseCount(s);++phase) {
-      variant=*s;assert(ActionRoomScene_BuildCharacters(s,0,phase,variant.characters,sizeof(variant.characters)));
-      assert(ActionVoxel_Build(b,&variant,NULL,settings));SameGeometry(a,b);
-    }
+      char path[1024];
+      snprintf(path, sizeof(path), "%s/050%u-%u.arscene", directory, room, region);
+      FILE *f = fopen(path, "rb");
+      assert(f);
+      const size_t n = fread(encoded, 1, sizeof(encoded), f);
+      assert(!ferror(f));
+      fclose(f);
+      assert(ActionSceneSnapshot_Decode(encoded, n, &fixture));
+      const ActionRoomScene *s = &fixture.scene;
+      ActionVoxelGeometry *a = ActionVoxel_Create(), *b = ActionVoxel_Create();
+      assert(a && b);
+      const ActionVoxelSettings settings = ActionVoxel_SettingsForRoom(5, room);
+      assert(ActionVoxel_Build(a, s, NULL, settings) && ActionVoxel_Active(a, 5, room));
+      assert(ActionVoxel_Profile(a) == kActionVoxelProfile_MarahnaJungle);
+      assert(ActionVoxel_Depth(a) == .20f && ActionVoxel_PlayRecess(a) == .065f);
+      variant = *s;
+      Renumber(&variant);
+      assert(ActionVoxel_Build(b, &variant, NULL, settings));
+      SameGeometry(a, b);
+      variant = *s;
+      memset(variant.palette, 0, sizeof(variant.palette));
+      assert(ActionVoxel_Build(b, &variant, NULL, settings));
+      SameGeometry(a, b);
+      for (unsigned phase = 0; phase < ActionRoomScene_CharacterAnimationPhaseCount(s); ++phase) {
+        variant = *s;
+        assert(ActionRoomScene_BuildCharacters(s, 0, phase, variant.characters,
+                                               sizeof(variant.characters)));
+        assert(ActionVoxel_Build(b, &variant, NULL, settings));
+        SameGeometry(a, b);
+      }
     unsigned pools,width=0,expected=0,edges;
-    const VoxelWaterSurface *water=ActionVoxel_WaterSurfaces(a,&pools);assert(pools);
+    const VoxelWaterSurface *water = ActionVoxel_WaterSurfaces(a, &pools);
+    assert(pools);
     for(size_t i=0;i<s->bg[0].map_size;++i) {
       const unsigned id=s->bg[0].map[i];
-      if(id==1 || id==0x34 || id==0x6e || id==0x6f || id==0xac || id==0xad || id==0xb0 || id==0xb8 || id==0xbf)expected+=16;
+      if (id == 1 || id == 0x34 || id == 0x6e || id == 0x6f || id == 0xac || id == 0xad ||
+          id == 0xb0 || id == 0xb8 || id == 0xbf)
+        expected += 16;
     }
     for(unsigned i=0;i<pools;++i) {
       assert(water[i].opaque && water[i].high_priority && !water[i].background);
-      assert(water[i].sample_y==13 && water[i].sample_height==3);width+=water[i].width;
+      assert(water[i].sample_y == 13 && water[i].sample_height == 3);
+      width += water[i].width;
     }
     assert(width==expected);
-    const VoxelEdge *contours=ActionVoxel_Edges(a,&edges);assert(edges && edges<kVoxelMaxEdges);
+    const VoxelEdge *contours = ActionVoxel_Edges(a, &edges);
+    assert(edges && edges < kVoxelMaxEdges);
     unsigned rear=0,solid=0;
-    for(unsigned i=0;i<edges;++i) {rear+=contours[i].rear_mounted!=0;solid+=contours[i].colliding!=0;}
+    for (unsigned i = 0; i < edges; ++i) {
+      rear += contours[i].rear_mounted != 0;
+      solid += contours[i].colliding != 0;
+    }
     assert(rear && solid);
     /* Water collision remains gameplay data, never a solid wall extrusion. */
     uint32_t input[256],back[256],front[256];
@@ -1758,26 +2130,37 @@ static unsigned JungleFixtures(const char *directory) {
     const ActionRoomSceneFrameState frame={.brightness=15};unsigned submerged=0;
     for(unsigned y=0;y<ActionRoomScene_TileHeight(s,1);y+=2)
       for(unsigned x=0;x<ActionRoomScene_TileWidth(s,1);x+=2) {
-        uint16_t word;uint8_t id;assert(ActionRoomScene_LookupTile(s,1,x,y,&word,&id));
+        uint16_t word;
+        uint8_t id;
+        assert(ActionRoomScene_LookupTile(s, 1, x, y, &word, &id));
         if(id!=2 && id!=3 && id!=0xab)continue;
         assert(ActionVoxel_Split(a,x*8,y*8,16,16,16,&frame,input,16,back,front));
         for(unsigned i=0;i<256;++i)assert(back[i]==input[i] && !front[i]);
         ++submerged;
       }
     assert(submerged);
-    variant=*s;variant.bg[0].map[0]=0x29;variant.bg[0].map[16]=0x31;
-    assert(ActionVoxel_Build(b,&variant,NULL,settings));unsigned closed,opened;
-    const VoxelGate *gates=ActionVoxel_Gates(b,&closed);assert(closed);
+    variant = *s;
+    variant.bg[0].map[0] = 0x29;
+    variant.bg[0].map[16] = 0x31;
+    assert(ActionVoxel_Build(b, &variant, NULL, settings));
+    unsigned closed, opened;
+    const VoxelGate *gates = ActionVoxel_Gates(b, &closed);
+    assert(closed);
     for(unsigned i=0;i<closed;++i)assert(gates[i].centered && gates[i].width<=8);
     RearGateJambChecks(&variant,b,0x29,0x31);
     for(size_t i=0;i<variant.bg[0].map_size;++i)
       if(variant.bg[0].map[i]==0x29 || variant.bg[0].map[i]==0x31)++variant.bg[0].map[i];
-    assert(ActionVoxel_Build(b,&variant,NULL,settings));ActionVoxel_Gates(b,&opened);assert(!opened);
+    assert(ActionVoxel_Build(b, &variant, NULL, settings));
+    ActionVoxel_Gates(b, &opened);
+    assert(!opened);
     assert(RearGateJambChecks(&variant,b,0x2a,0x32));
-    variant=*s;memset(variant.characters,0,sizeof(variant.characters));
+    variant = *s;
+    memset(variant.characters, 0, sizeof(variant.characters));
     assert(ActionVoxel_Build(b,&variant,NULL,settings) && !ActionVoxel_Active(b,5,room));
-    printf("jungle room %u terrain %u: %u contours (%u rear), %u shorelines, %u submerged cells\n",room,region,edges,rear,pools,submerged);
-    ActionVoxel_Release(a);ActionVoxel_Release(b);
+    printf("jungle room %u terrain %u: %u contours (%u rear), %u shorelines, %u submerged cells\n",
+           room, region, edges, rear, pools, submerged);
+    ActionVoxel_Release(a);
+    ActionVoxel_Release(b);
   }
   return 9;
 }
@@ -1787,7 +2170,8 @@ static void MarahnaTemplePillarChecks(const ActionRoomScene *s,const ActionVoxel
   unsigned pillars=0,rear=0;
   for(int ty=g->origin_y/8;ty<(g->origin_y+g->height)/8;++ty)
     for(int tx=g->origin_x/8;tx<(g->origin_x+g->width)/8;++tx) {
-      uint16_t word;assert(ActionRoomScene_LookupTile(s,1,tx,ty,&word,NULL));
+      uint16_t word;
+      assert(ActionRoomScene_LookupTile(s, 1, tx, ty, &word, NULL));
       bool front=false,back=false;
       for(unsigned y=0;y<8;++y)for(unsigned x=0;x<8;++x) {
         const unsigned pixel=g->front[(size_t)(ty*8+y-g->origin_y)*g->width+tx*8+x-g->origin_x];
@@ -1795,13 +2179,18 @@ static void MarahnaTemplePillarChecks(const ActionRoomScene *s,const ActionVoxel
         assert(!(pixel&kVoxelColliding));
         assert(!!(pixel&kVoxelHighPriority)==!!(word&0x2000));
         assert(FixturePixel(s,tx*8+x,ty*8+y));
-        if(pixel&kVoxelHighPriority)front=true;else back=true;
+        if (pixel & kVoxelHighPriority)
+          front = true;
+        else
+          back = true;
       }
       if(!front&&!back)continue;
-      VoxelCellGeometry cell;assert(ActionVoxel_CellGeometry(g,tx/2,ty/2,&cell));
+      VoxelCellGeometry cell;
+      assert(ActionVoxel_CellGeometry(g, tx / 2, ty / 2, &cell));
       const unsigned q=(tx&1)|((ty&1)<<1);
       if(front) {
-        assert(!back);++pillars;
+        assert(!back);
+        ++pillars;
         assert(cell.front[q]==0 && fabsf(cell.back[q]-.024f)<.00001f);
         assert(cell.back[q]<ActionVoxel_PlayRecess(g)*.5f);
         /* Complete native front silhouette, including intentional rear ink. */
@@ -1814,7 +2203,8 @@ static void MarahnaTemplePillarChecks(const ActionRoomScene *s,const ActionVoxel
         ++rear;
       }
     }
-  unsigned trims;const VoxelRearTrim *trim=ActionVoxel_RearTrims(g,&trims);
+  unsigned trims;
+  const VoxelRearTrim *trim = ActionVoxel_RearTrims(g, &trims);
   if(pillars)assert(trims);
   for(unsigned i=0;i<trims;++i) {
     assert(trim[i].thin); /* The complete rear copy shares the post's thickness. */
@@ -1828,74 +2218,108 @@ static void MarahnaTemplePillarChecks(const ActionRoomScene *s,const ActionVoxel
   }
   if(s->map!=8)assert(pillars);
   assert(rear);
-  printf("Marahna temple pillars room%u: %u shallow front quadrants, %u rear quadrants excluded\n",s->map,pillars,rear);
+  printf("Marahna temple pillars room%u: %u shallow front quadrants, %u rear quadrants excluded\n",
+         s->map, pillars, rear);
 }
 static unsigned MarahnaTempleFixtures(const char *directory) {
-  static ActionSceneSnapshot fixture;static ActionRoomScene variant;
+  static ActionSceneSnapshot fixture;
+  static ActionRoomScene variant;
   static uint8_t encoded[kActionSceneSnapshotMaxBytes];
   for(unsigned room=4;room<=8;++room)for(unsigned region=0;region<3;++region) {
-    char path[1024];snprintf(path,sizeof(path),"%s/050%u-%u.arscene",directory,room,region);
-    FILE *f=fopen(path,"rb");assert(f);
-    const size_t n=fread(encoded,1,sizeof(encoded),f);assert(!ferror(f));fclose(f);
-    const ActionRoomScene *s=&fixture.scene;assert(ActionSceneSnapshot_Decode(encoded,n,&fixture));
-    ActionVoxelGeometry *a=ActionVoxel_Create(),*b=ActionVoxel_Create();assert(a&&b);
-    const ActionVoxelSettings settings=ActionVoxel_SettingsForRoom(5,room);
-    assert(ActionVoxel_Build(a,s,NULL,settings) && ActionVoxel_Active(a,5,room));
-    assert(ActionVoxel_Profile(a)==kActionVoxelProfile_MarahnaTemple);
-    assert(ActionVoxel_Depth(a)==.24f && ActionVoxel_PlayRecess(a)==.08f);
-    MarahnaTemplePillarChecks(s,a);
-    variant=*s;Renumber(&variant);assert(ActionVoxel_Build(b,&variant,NULL,settings));SameGeometry(a,b);
-    variant=*s;memset(variant.palette,0,sizeof(variant.palette));
-    assert(ActionVoxel_Build(b,&variant,NULL,settings));SameGeometry(a,b);
-    size_t offset,bytes;
-    assert(ActionVoxel_AnimationMatches(s,s->characters,&offset,&bytes));
-    assert(ActionVoxel_AnimationIsPresentationOnly(s,s,NULL,NULL,0));
-    for(unsigned phase=0;phase<ActionRoomScene_CharacterAnimationPhaseCount(s);++phase) {
-      variant=*s;assert(ActionRoomScene_BuildCharacters(s,0,phase,variant.characters,sizeof(variant.characters)));
-      assert(ActionVoxel_AnimationIsPresentationOnly(&variant,s,NULL,NULL,0));
-      assert(ActionVoxel_Build(b,&variant,NULL,settings));SameGeometry(a,b);
-    }
-    variant=*s;variant.characters[offset]^=0xff;
-    assert(!ActionVoxel_AnimationIsPresentationOnly(&variant,s,NULL,NULL,0));
-    /* An animated solid, even in an unused definition, invalidates reuse. */
-    variant=*s;variant.bg[0].metatiles[0]=2;variant.bg[0].metatiles[1]=offset/32;
-    assert(!ActionVoxel_AnimationIsPresentationOnly(&variant,s,NULL,NULL,0));
-    unsigned count,rear=0,solid=0,front=0;
-    const VoxelEdge *edges=ActionVoxel_Edges(a,&count);assert(count && count<kVoxelMaxEdges);
-    for(unsigned i=0;i<count;++i) {
-      rear+=edges[i].rear_mounted!=0;solid+=edges[i].colliding!=0;
-      front+=edges[i].high_priority && !edges[i].rear_mounted && !edges[i].colliding;
-    }
-    assert(rear && solid);if(room!=8)assert(front);
-    TombIntervals(a);
-    unsigned patches;const VoxelPatch *spikes=ActionVoxel_Patches(a,&patches);
-    if(room!=4)assert(patches);
-    for(unsigned i=0;i<patches;++i)assert(spikes[i].kind==kVoxelPatch_Spikes);
-    int tx,ty;
-    if(FixtureCell(s,0x35,&tx,&ty))assert(fabsf(ActionVoxel_FrontRecess(a,tx,ty)-.18f)<.00001f);
-    if(FixtureCell(s,0x20,&tx,&ty))assert(ActionVoxel_FrontRecess(a,tx,ty)==0);
-    DesertMaterial(a,s,0x08,kVoxelSolid);
-    DesertMaterial(a,s,0x43,kVoxelRearOnly);
-    /* Door masonry stays at the rear while the independent bar mask owns
-     * the physical grille. Exercise both mirrored definitions in each region. */
-    if(room!=4)assert(RearGateJambChecks(s,a,0xd9,0xe0));
-    variant=*s;variant.bg[0].map[0]=0xd9;variant.bg[0].map[16]=0xe0;
-    assert(ActionVoxel_Build(b,&variant,NULL,settings));
-    assert(RearGateJambChecks(&variant,b,0xd9,0xe0));
-    memset(variant.characters+0x9a*32,0,32);
-    assert(ActionVoxel_Build(b,&variant,NULL,settings));
-    assert(RearGateJambChecks(&variant,b,0xd9,0xe0));
-    /* Removing the source bars cannot leave a depth gate behind. Source
-     * tile identities remain constant, exercising live composition changes. */
-    unsigned closed,opened;ActionVoxel_Gates(a,&closed);
-    if(room!=4)assert(closed);
-    variant=*s;memset(variant.characters+0x9a*32,0,32);
-    assert(ActionVoxel_Build(b,&variant,NULL,settings));ActionVoxel_Gates(b,&opened);assert(!opened);
-    if(room!=4)assert(RearGateJambChecks(&variant,b,0xd9,0xe0));
-    variant=*s;memset(variant.characters,0,sizeof(variant.characters));
-    assert(ActionVoxel_Build(b,&variant,NULL,settings) && !ActionVoxel_Active(b,5,room));
-    printf("Marahna temple %u terrain %u: %u contours, %u rear, %u spike strips, %u gates\n",room,region,count,rear,patches,closed);
-    ActionVoxel_Release(a);ActionVoxel_Release(b);
+      char path[1024];
+      snprintf(path, sizeof(path), "%s/050%u-%u.arscene", directory, room, region);
+      FILE *f = fopen(path, "rb");
+      assert(f);
+      const size_t n = fread(encoded, 1, sizeof(encoded), f);
+      assert(!ferror(f));
+      fclose(f);
+      const ActionRoomScene *s = &fixture.scene;
+      assert(ActionSceneSnapshot_Decode(encoded, n, &fixture));
+      ActionVoxelGeometry *a = ActionVoxel_Create(), *b = ActionVoxel_Create();
+      assert(a && b);
+      const ActionVoxelSettings settings = ActionVoxel_SettingsForRoom(5, room);
+      assert(ActionVoxel_Build(a, s, NULL, settings) && ActionVoxel_Active(a, 5, room));
+      assert(ActionVoxel_Profile(a) == kActionVoxelProfile_MarahnaTemple);
+      assert(ActionVoxel_Depth(a) == .24f && ActionVoxel_PlayRecess(a) == .08f);
+      MarahnaTemplePillarChecks(s, a);
+      variant = *s;
+      Renumber(&variant);
+      assert(ActionVoxel_Build(b, &variant, NULL, settings));
+      SameGeometry(a, b);
+      variant = *s;
+      memset(variant.palette, 0, sizeof(variant.palette));
+      assert(ActionVoxel_Build(b, &variant, NULL, settings));
+      SameGeometry(a, b);
+      size_t offset, bytes;
+      assert(ActionVoxel_AnimationMatches(s, s->characters, &offset, &bytes));
+      assert(ActionVoxel_AnimationIsPresentationOnly(s, s, NULL, NULL, 0));
+      for (unsigned phase = 0; phase < ActionRoomScene_CharacterAnimationPhaseCount(s); ++phase) {
+        variant = *s;
+        assert(ActionRoomScene_BuildCharacters(s, 0, phase, variant.characters,
+                                               sizeof(variant.characters)));
+        assert(ActionVoxel_AnimationIsPresentationOnly(&variant, s, NULL, NULL, 0));
+        assert(ActionVoxel_Build(b, &variant, NULL, settings));
+        SameGeometry(a, b);
+      }
+      variant = *s;
+      variant.characters[offset] ^= 0xff;
+      assert(!ActionVoxel_AnimationIsPresentationOnly(&variant, s, NULL, NULL, 0));
+      /* An animated solid, even in an unused definition, invalidates reuse. */
+      variant = *s;
+      variant.bg[0].metatiles[0] = 2;
+      variant.bg[0].metatiles[1] = offset / 32;
+      assert(!ActionVoxel_AnimationIsPresentationOnly(&variant, s, NULL, NULL, 0));
+      unsigned count, rear = 0, solid = 0, front = 0;
+      const VoxelEdge *edges = ActionVoxel_Edges(a, &count);
+      assert(count && count < kVoxelMaxEdges);
+      for (unsigned i = 0; i < count; ++i) {
+        rear += edges[i].rear_mounted != 0;
+        solid += edges[i].colliding != 0;
+        front += edges[i].high_priority && !edges[i].rear_mounted && !edges[i].colliding;
+      }
+      assert(rear && solid);
+      if (room != 8) assert(front);
+      TombIntervals(a);
+      unsigned patches;
+      const VoxelPatch *spikes = ActionVoxel_Patches(a, &patches);
+      if (room != 4) assert(patches);
+      for (unsigned i = 0; i < patches; ++i)
+        assert(spikes[i].kind == kVoxelPatch_Spikes);
+      int tx, ty;
+      if (FixtureCell(s, 0x35, &tx, &ty))
+        assert(fabsf(ActionVoxel_FrontRecess(a, tx, ty) - .18f) < .00001f);
+      if (FixtureCell(s, 0x20, &tx, &ty)) assert(ActionVoxel_FrontRecess(a, tx, ty) == 0);
+      DesertMaterial(a, s, 0x08, kVoxelSolid);
+      DesertMaterial(a, s, 0x43, kVoxelRearOnly);
+      /* Door masonry stays at the rear while the independent bar mask owns
+       * the physical grille. Exercise both mirrored definitions in each region. */
+      if (room != 4) assert(RearGateJambChecks(s, a, 0xd9, 0xe0));
+      variant = *s;
+      variant.bg[0].map[0] = 0xd9;
+      variant.bg[0].map[16] = 0xe0;
+      assert(ActionVoxel_Build(b, &variant, NULL, settings));
+      assert(RearGateJambChecks(&variant, b, 0xd9, 0xe0));
+      memset(variant.characters + 0x9a * 32, 0, 32);
+      assert(ActionVoxel_Build(b, &variant, NULL, settings));
+      assert(RearGateJambChecks(&variant, b, 0xd9, 0xe0));
+      /* Removing the source bars cannot leave a depth gate behind. Source
+       * tile identities remain constant, exercising live composition changes. */
+      unsigned closed, opened;
+      ActionVoxel_Gates(a, &closed);
+      if (room != 4) assert(closed);
+      variant = *s;
+      memset(variant.characters + 0x9a * 32, 0, 32);
+      assert(ActionVoxel_Build(b, &variant, NULL, settings));
+      ActionVoxel_Gates(b, &opened);
+      assert(!opened);
+      if (room != 4) assert(RearGateJambChecks(&variant, b, 0xd9, 0xe0));
+      variant = *s;
+      memset(variant.characters, 0, sizeof(variant.characters));
+      assert(ActionVoxel_Build(b, &variant, NULL, settings) && !ActionVoxel_Active(b, 5, room));
+      printf("Marahna temple %u terrain %u: %u contours, %u rear, %u spike strips, %u gates\n",
+             room, region, count, rear, patches, closed);
+      ActionVoxel_Release(a);
+      ActionVoxel_Release(b);
   }
   return 15;
 }
@@ -1967,13 +2391,16 @@ static unsigned MarahnaTempleFixtures(const char *directory) {
 #include "action_voxel_snow_closing_risers.inc"
 #include "action_voxel_castle_water.inc"
 static void RearTrimAttachmentChecks(void) {
-  ActionVoxelGeometry *g=ActionVoxel_Create();assert(g);
-  g->profile=kActionVoxelProfile_MarahnaTemple;g->settings=ActionVoxel_SettingsForRoom(5,4);
+  ActionVoxelGeometry *g = ActionVoxel_Create();
+  assert(g);
+  g->profile = kActionVoxelProfile_MarahnaTemple;
+  g->settings = ActionVoxel_SettingsForRoom(5, 4);
   g->mixed_scenery=true;
   for(unsigned thin=0;thin<2;++thin) {
     VoxelEdge edge={.side=1,.length=8,.far_rank=1,.high_priority=1,.rear_trim=1,.thin_trim=thin};
     VoxelEdgeSpan span;
-    assert(ActionVoxel_ResolveEdgeSpan(g,&edge,kVoxelEdgeRearTrim,0,ActionVoxel_TrimDepth(g),&span));
+    assert(ActionVoxel_ResolveEdgeSpan(g, &edge, kVoxelEdgeRearTrim, 0, ActionVoxel_TrimDepth(g),
+                                       &span));
     const float front=ActionVoxel_RearTrimRecess(g,thin!=0);
     assert(span.near_depth==0 && span.far_depth>0);
     assert(fabsf(front+span.far_depth-ActionVoxel_Depth(g))<.00001f);
@@ -2010,7 +2437,9 @@ int main(int argc,char **argv) {
   SurfaceBudgetFixtures(getenv("AR_VOXEL_SURFACE_BUDGET_FIXTURES"));
   MarshBeamTopFixtures(getenv("AR_VOXEL_MARSH_BEAM_FIXTURES"));
   BloodpoolSurfaceFindingFixtures(getenv("AR_VOXEL_BLOODPOOL_FINDING_FIXTURES"));
-  if(getenv("AR_VOXEL_HEAD_CROWN_FIXTURES")) HeadCrownFixtures(getenv("AR_VOXEL_HEAD_CROWN_FIXTURES"),getenv("AR_VOXEL_HEAD_CROWN_BASELINE")==NULL);
+  if (getenv("AR_VOXEL_HEAD_CROWN_FIXTURES"))
+    HeadCrownFixtures(getenv("AR_VOXEL_HEAD_CROWN_FIXTURES"),
+                      getenv("AR_VOXEL_HEAD_CROWN_BASELINE") == NULL);
   HubSurfaceFixtures(getenv("AR_VOXEL_HUB_SURFACE_FIXTURES"));
   if(getenv("AR_SAND_SCENES")) SandLiveFixtures();
   if(getenv("AR_SAND_TRANSITION_SCENES")) SandTransitionFixtures();
@@ -2085,6 +2514,10 @@ int main(int argc,char **argv) {
   const char *death_heim_directory=getenv("AR_VOXEL_DEATH_HEIM_FIXTURES");
   const unsigned death_heim=death_heim_directory?DeathHeimFixtures(death_heim_directory):0;
   if(death_heim)printf("Death Heim: %u regional fixtures\n",death_heim);
-  printf("action_voxel_test: PASS (%u castle + %u forest + %u cave + %u temple/tower + %u marsh + %u desert + %u tomb + %u mountain + %u cavern + %u jungle + %u Marahna temple regional fixtures, immutable ownership, tile remapping, native gates, deck priority)\n",fixtures,forest,caves,temples,marsh,desert,tomb,mountain,cavern,jungle,marahna_temple);
+  printf("action_voxel_test: PASS (%u castle + %u forest + %u cave + %u temple/tower + %u marsh + "
+         "%u desert + %u tomb + %u mountain + %u cavern + %u jungle + %u Marahna temple regional "
+         "fixtures, immutable ownership, tile remapping, native gates, deck priority)\n",
+         fixtures, forest, caves, temples, marsh, desert, tomb, mountain, cavern, jungle,
+         marahna_temple);
   return 0;
 }

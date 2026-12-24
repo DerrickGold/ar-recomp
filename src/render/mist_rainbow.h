@@ -1,5 +1,7 @@
 #ifndef AR_MIST_RAINBOW_H
 #define AR_MIST_RAINBOW_H
+
+/* C bindings for the rainbow math shared with the mist shader. */
 #include <math.h>
 #include "render_types.h"
 typedef struct RainbowDirection { float x,y,z; } RainbowDirection;

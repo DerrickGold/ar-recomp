@@ -101,8 +101,9 @@ static bool CopyView(HostFramePacket *p, SrPpuSurfaceView *view, bool needed) {
     *view = (SrPpuSurfaceView){0};
     return true;
   }
-  if (!PresentationSurface_Bound(view) || !view->width_pixels || view->width_pixels > SR_PPU_SURFACE_MAX_WIDTH ||
-      !view->height_pixels || view->height_pixels > kSimObjAtlasHeight ||
+  if (!PresentationSurface_Bound(view) || !view->width_pixels ||
+      view->width_pixels > SR_PPU_SURFACE_MAX_WIDTH || !view->height_pixels ||
+      view->height_pixels > kSimObjAtlasHeight ||
       !PresentationSurface_Holds(view, (int)view->width_pixels, (int)view->height_pixels))
     return false;
   const size_t pitch = (size_t)view->width_pixels * sizeof(uint32_t);

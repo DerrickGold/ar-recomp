@@ -1,6 +1,8 @@
 #ifndef AR_DIORAMA_TRUNK_GUARD_H
 #define AR_DIORAMA_TRUNK_GUARD_H
 
+/* Trunk guard bounds and splits for the diorama renderer. */
+
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>

@@ -193,7 +193,8 @@ bool DioramaLayerManifest_Load(void) {
           DioramaLayerOrder_ClearTable(loaded);
           free(loaded);
           fclose(file);
-          RuntimeLog_Printf("[diorama-layers] out of memory loading %s -- previous overrides kept\n", path);
+          RuntimeLog_Printf(
+              "[diorama-layers] out of memory loading %s -- previous overrides kept\n", path);
           return false;
         }
         RuntimeLog_Printf("[diorama-layers] %s:%d: table full, room dropped\n", kLayerManifestLeaf,

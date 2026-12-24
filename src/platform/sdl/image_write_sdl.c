@@ -11,7 +11,8 @@ bool ArImage_WritePng(FILE *file, const uint8_t *pixels, int width, int height,
   const SDL_PixelFormat formats[] = {
     SDL_PIXELFORMAT_RGB24, SDL_PIXELFORMAT_RGBA32, SDL_PIXELFORMAT_XRGB8888
   };
-  SDL_Surface *surface = SDL_CreateSurfaceFrom(width, height, formats[format], (void *)pixels, pitch);
+  SDL_Surface *surface =
+      SDL_CreateSurfaceFrom(width, height, formats[format], (void *)pixels, pitch);
   SDL_IOStream *stream = surface ? SDL_IOFromDynamicMem() : NULL;
   bool ok = stream && SDL_SavePNG_IO(surface, stream, false);
   if (ok) {

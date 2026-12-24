@@ -683,8 +683,10 @@ const ActionTrunkAssets *ActRaiserActionBg_TrunkAssets(unsigned group,unsigned r
   if(*cache)return *cache;
   ActionRoomScene *scene=malloc(sizeof(*scene));
   ActionTrunkAssets *assets=malloc(sizeof(*assets));
-  const bool ok=scene&&assets&&ActionRoomScene_Load(scene,s_observer.rom,s_observer.rom_size,group,room)&&
-      ActionRoomTerrain_Project(scene,s_observer.terrain_profile)&&ActionTrunk_Build(assets,scene,edits);
+  const bool ok = scene && assets &&
+                  ActionRoomScene_Load(scene, s_observer.rom, s_observer.rom_size, group, room) &&
+                  ActionRoomTerrain_Project(scene, s_observer.terrain_profile) &&
+                  ActionTrunk_Build(assets, scene, edits);
   free(scene);
   if(!ok){free(assets);return NULL;}
   *cache=assets;return assets;
@@ -759,14 +761,16 @@ static void PublishVoxelRoomBuild(VoxelRoomBuild *entry) {
   const ActionVoxelBuildSource input = VoxelRoomSource(entry);
   for (unsigned slot = 0; slot < kVoxelRoomCacheSize; ++slot) {
     const VoxelRoomBuild *previous = s_voxel_room_cache[slot];
-    if (VoxelRoomVariantMatches(previous, entry->group, entry->room, entry->profile, entry->mosaic)) {
+    if (VoxelRoomVariantMatches(previous, entry->group, entry->room, entry->profile,
+                                entry->mosaic)) {
       const ActionVoxelBuildSource candidate = VoxelRoomSource(previous);
       if (ActionVoxel_BuildInputsEqual(&input, &candidate)) {
         i = slot;
         break;
       }
     }
-    if (!previous || (s_voxel_room_cache[i] && previous->last_used < s_voxel_room_cache[i]->last_used))
+    if (!previous ||
+        (s_voxel_room_cache[i] && previous->last_used < s_voxel_room_cache[i]->last_used))
       i = slot;
   }
   DestroyVoxelRoomBuild(s_voxel_room_cache[i]);
@@ -795,7 +799,8 @@ void ActRaiserActionBg_SetVoxelPrebuildWake(ActRaiserVoxelPrebuildWake wake, voi
 }
 
 bool ActRaiserActionBg_VoxelPrebuildPending(void) {
-  return atomic_load_explicit(&s_voxel_prebuild.state, memory_order_acquire) == kVoxelPrebuildPending;
+  return atomic_load_explicit(&s_voxel_prebuild.state, memory_order_acquire) ==
+         kVoxelPrebuildPending;
 }
 
 static bool QueueVoxelRoomBuild(VoxelRoomBuild *entry) {
@@ -895,7 +900,8 @@ static bool LoadVoxelPrebuildInputs(VoxelRoomBuild *entry, const uint8_t *rom, s
   entry->tiles = malloc((size_t)width * height * sizeof(*entry->tiles));
   if (!entry->tiles) return false;
   for (unsigned y = 0; y < height; ++y) for (unsigned x = 0; x < width; ++x) {
-    if (!ActionRoomScene_LookupTile(scene, 1, x, y, &entry->tiles[y * width + x], NULL)) return false;
+      if (!ActionRoomScene_LookupTile(scene, 1, x, y, &entry->tiles[y * width + x], NULL))
+        return false;
   }
   return true;
 }
@@ -1599,7 +1605,8 @@ static bool PlanVoxelCharacterSources(const ActionVoxelBuildSource *source,
 
 static bool SyncVoxelCharacter(const SrBorrowedU16Span *vram, size_t address, uint8_t *pixels,
     bool *changed) {
-  if (address > vram->element_count || kActionVoxelCharacterBytes / 2 > vram->element_count - address)
+  if (address > vram->element_count ||
+      kActionVoxelCharacterBytes / 2 > vram->element_count - address)
     return false;
   unsigned different = 0;
   for (unsigned i = 0; i < kActionVoxelCharacterBytes; i += 2) {
@@ -1623,13 +1630,15 @@ void ActRaiserActionBg_PrepareVoxel(bool enabled, const DioramaRoomOverride *ter
                    terrain->voxel.object_count > kDioramaVoxelObjectMax)) ||
       !SyncFrameIdentity(g_ram, kActRaiserWramSize) || !EnsureRoomScene(group, room) ||
       !QueryPpuState(&ppu) || ppu.bg_mode != 1 || (ppu.flags & SR_PPU_STATE_FORCED_BLANK) ||
-      ActRaiser_IsDeathHeimCompletionScene(group, room,
-          g_ram[kActRaiserWram_DeathHeimProgress],
-          ppu.background_tilemap_control[0], ppu.background_tilemap_control[1]) ||
+      ActRaiser_IsDeathHeimCompletionScene(group, room, g_ram[kActRaiserWram_DeathHeimProgress],
+                                           ppu.background_tilemap_control[0],
+                                           ppu.background_tilemap_control[1]) ||
       !BorrowVram(ppu.lifetime_generation, &vram) ||
       s_runner_api->borrow_u16_memory(s_runner, SR_MEMORY_CGRAM, &palette) != SR_RESULT_OK ||
-      !palette.data || palette.element_count < 128 || palette.lifetime_generation != ppu.lifetime_generation ||
-      !ActRaiserActionBg_CaptureLayer(g_ram, kActRaiserWramSize, 0, ppu.background_tilemap_control[0], &live) ||
+      !palette.data || palette.element_count < 128 ||
+      palette.lifetime_generation != ppu.lifetime_generation ||
+      !ActRaiserActionBg_CaptureLayer(g_ram, kActRaiserWramSize, 0,
+                                      ppu.background_tilemap_control[0], &live) ||
       !VoxelSourceLayout(&live, group, room, vram.element_count) ||
       !ActionBgMapView_Init(&map, g_ram, kActRaiserWramSize, live.decode.world_width,
                             live.decode.world_height, live.decode.map_page) ||
@@ -1641,7 +1650,8 @@ void ActRaiserActionBg_PrepareVoxel(bool enabled, const DioramaRoomOverride *ter
     return;
   }
   if (!s_voxel.source) s_voxel.source = calloc(1, sizeof(*s_voxel.source));
-  if (!s_voxel.tiles) s_voxel.tiles = calloc(kActionRoomSceneMaxMapBytes * 4, sizeof(*s_voxel.tiles));
+  if (!s_voxel.tiles)
+    s_voxel.tiles = calloc(kActionRoomSceneMaxMapBytes * 4, sizeof(*s_voxel.tiles));
   if (!s_voxel.source || !s_voxel.tiles) { ResetVoxel(); return; }
   ActionRoomScene *source = s_voxel.source;
   const bool new_room = !s_voxel.source_valid || source->group != group || source->map != room;
@@ -1650,7 +1660,8 @@ void ActRaiserActionBg_PrepareVoxel(bool enabled, const DioramaRoomOverride *ter
   const bool bounds_changed = new_room ||
       bg->pages_wide != map.pages_wide || bg->pages_high != live.decode.world_height / 256;
   bool layout_changed = bounds_changed || bg->map_size != map.map_size;
-  bg->map_size = map.map_size; bg->pages_wide = map.pages_wide;
+  bg->map_size = map.map_size;
+  bg->pages_wide = map.pages_wide;
   bg->pages_high = live.decode.world_height / 256;
   bg->have_map = bg->have_metatiles = true;
   layout_changed |= VoxelCopy(bg->map, map.map, map.map_size);
@@ -1671,14 +1682,17 @@ void ActRaiserActionBg_PrepareVoxel(bool enabled, const DioramaRoomOverride *ter
      * an ordinary known animation tick must not rebuild geometry. */
     ActRaiserActionBgLayerSnapshot water_live;
     ActionBgMapView water_map;
-    if (!ActRaiserActionBg_CaptureLayer(g_ram,kActRaiserWramSize,1,ppu.background_tilemap_control[1],&water_live) ||
-        !ActionBgMapView_Init(&water_map,g_ram,kActRaiserWramSize,water_live.decode.world_width,
-                              water_live.decode.world_height,water_live.decode.map_page) ||
+    if (!ActRaiserActionBg_CaptureLayer(g_ram, kActRaiserWramSize, 1,
+                                        ppu.background_tilemap_control[1], &water_live) ||
+        !ActionBgMapView_Init(&water_map, g_ram, kActRaiserWramSize, water_live.decode.world_width,
+                              water_live.decode.world_height, water_live.decode.map_page) ||
         water_map.map_size > kActionRoomSceneMaxMapBytes ||
-        !ActionVoxel_ValidBounds(0,0,water_live.decode.world_width,water_live.decode.world_height) ||
+        !ActionVoxel_ValidBounds(0, 0, water_live.decode.world_width,
+                                 water_live.decode.world_height) ||
         water_live.decode.word_mask != kActionRoomSceneTileWordMask ||
         (water_live.decode.attributes & ~0x20u) != kActionRoomSceneBg2AttributeByte ||
-        (jungle_water_color && ppu.backgrounds[1].tile_base_word!=ppu.backgrounds[0].tile_base_word)) {
+        (jungle_water_color &&
+         ppu.backgrounds[1].tile_base_word != ppu.backgrounds[0].tile_base_word)) {
       if (!jungle_water_color) { ResetVoxel(); return; }
       /* This is an optional color source, not Jungle topology. Unsupported
        * BG2 publication returns only its added cap to captured sampling. */
@@ -1689,11 +1703,13 @@ void ActRaiserActionBg_PrepareVoxel(bool enabled, const DioramaRoomOverride *ter
       changed |= !water->have_map || !water->have_metatiles ||
           water->map_size != water_map.map_size || water->pages_wide != water_map.pages_wide ||
           water->pages_high != water_live.decode.world_height/256;
-      water->map_size = water_map.map_size; water->pages_wide = water_map.pages_wide;
+      water->map_size = water_map.map_size;
+      water->pages_wide = water_map.pages_wide;
       water->pages_high = water_live.decode.world_height/256;
       water->have_map = water->have_metatiles = true;
       changed |= VoxelCopy(water->map,water_map.map,water_map.map_size);
-      const bool water_metatiles_changed = SyncVoxelMetatiles(water, water_live.decode.metatile_table);
+      const bool water_metatiles_changed =
+          SyncVoxelMetatiles(water, water_live.decode.metatile_table);
       changed |= water_metatiles_changed;
       metatiles_changed |= water_metatiles_changed;
       const uint8_t high = (water_live.decode.attributes & 0x20u) ? 2 : 0;
@@ -1701,7 +1717,8 @@ void ActRaiserActionBg_PrepareVoxel(bool enabled, const DioramaRoomOverride *ter
       source->video_profile[4] = (source->video_profile[4]&~2u)|high;
     }
   }
-  const bool bg2_changed = previous_bg2 != (water_source && ActionRoomScene_HasBackground(source, 2));
+  const bool bg2_changed =
+      previous_bg2 != (water_source && ActionRoomScene_HasBackground(source, 2));
   /* Unrelated BG2 animation must not rebuild the castle. Capture only source
    * slots referenced by terrain, reviewed water or authored art. */
   const uint64_t key=DioramaLayerOrder_VoxelGeometryKey(terrain,water_source);
@@ -1727,7 +1744,8 @@ void ActRaiserActionBg_PrepareVoxel(bool enabled, const DioramaRoomOverride *ter
     for (unsigned y = (live.camera_y + 1u) / 8; y <= last_y && y < height; ++y)
       for (unsigned x = live.camera_x / 8; x <= last_x && x < width; ++x) {
         size_t address;
-        if (!ActRaiserActionBg_RingAddress(live.tilemap_base, x, y, vram.element_count, &address)) continue;
+        if (!ActRaiserActionBg_RingAddress(live.tilemap_base, x, y, vram.element_count, &address))
+          continue;
         tiles_changed |= s_voxel.tiles[y * width + x] != vram.data[address];
         s_voxel.tiles[y * width + x] = vram.data[address];
       }
@@ -1747,8 +1765,10 @@ void ActRaiserActionBg_PrepareVoxel(bool enabled, const DioramaRoomOverride *ter
   for (unsigned i = 0; i < s_voxel.native_character_count; ++i) {
     const unsigned ch = s_voxel.native_characters[i];
     const size_t at = ch * kActionVoxelCharacterBytes;
-    bool *destination = at >= s_voxel.animation.offset && at < s_voxel.animation.offset + s_voxel.animation.bytes
-        ? &animation_changed : &changed;
+    bool *destination =
+        at >= s_voxel.animation.offset && at < s_voxel.animation.offset + s_voxel.animation.bytes
+            ? &animation_changed
+            : &changed;
     if (!SyncVoxelCharacter(&vram, ppu.backgrounds[0].tile_base_word + at / 2,
             source->characters + at, destination)) { ResetVoxel(); return; }
   }
@@ -1759,7 +1779,8 @@ void ActRaiserActionBg_PrepareVoxel(bool enabled, const DioramaRoomOverride *ter
   for (unsigned i = 0; i < s_voxel.extra_character_count; ++i) {
     const size_t at = s_voxel.extra_characters[i] * kActionVoxelCharacterBytes;
     if (!SyncVoxelCharacter(&vram, 0x3000u + at / 2, source->extra_characters + at, &changed)) {
-      ResetVoxel(); return;
+      ResetVoxel();
+      return;
     }
     source->have_extra_characters = true;
   }
@@ -1779,7 +1800,8 @@ void ActRaiserActionBg_PrepareVoxel(bool enabled, const DioramaRoomOverride *ter
       source->characters + s_voxel.animation.offset);
   const int slot = ActionVoxelAnimationCache_Select(&s_voxel.animation_cache, phase,
       &build_source, reference);
-  const ActionVoxelGeometry *next = ActionVoxelAnimationCache_Acquire(&s_voxel.animation_cache, slot);
+  const ActionVoxelGeometry *next =
+      ActionVoxelAnimationCache_Acquire(&s_voxel.animation_cache, slot);
   if (next) {
     if (ActionVoxel_HasCutouts(next) && !CaptureMasksSupported()) {
       ActionVoxel_Release(next);
@@ -1796,7 +1818,8 @@ void ActRaiserActionBg_PrepareVoxel(bool enabled, const DioramaRoomOverride *ter
   s_voxel.waiting_for_room = false;
   /* Normalize the snapshot only after the policy proves the geometry is
    * shared. The live upload still uses its original bytes. */
-  const bool normalize = ActionVoxelAnimationCache_SharesPhases(&s_voxel.animation_cache) && phase != 0;
+  const bool normalize =
+      ActionVoxelAnimationCache_SharesPhases(&s_voxel.animation_cache) && phase != 0;
   const size_t offset = s_voxel.animation.offset, bytes = s_voxel.animation.bytes;
   uint8_t live_animation[kActionRoomSceneAnimationWindowBytes];
   if (normalize) {
@@ -2090,8 +2113,11 @@ bool ActRaiserActionBg_RoomSceneFrameObserverActive(void) {
 static const uint16_t *VoxelLiveTile(const ActRaiserActionBgProvider *provider, int x, int y) {
   if (!provider || provider->layer || !s_voxel.source_valid ||
       !ActRaiserActionBg_VoxelGeometry(s_observer.map_group,s_observer.map_number)) return NULL;
-  const unsigned width=s_voxel.source->bg[0].pages_wide*32, height=s_voxel.source->bg[0].pages_high*32;
-  return x>=0 && y>=0 && (unsigned)x<width && (unsigned)y<height ? s_voxel.tiles+(size_t)y*width+x : NULL;
+  const unsigned width = s_voxel.source->bg[0].pages_wide * 32,
+                 height = s_voxel.source->bg[0].pages_high * 32;
+  return x >= 0 && y >= 0 && (unsigned)x < width && (unsigned)y < height
+             ? s_voxel.tiles + (size_t)y * width + x
+             : NULL;
 }
 
 static uint32_t ProviderLookup(void *context, int32_t tile_x,
@@ -2101,9 +2127,10 @@ static uint32_t ProviderLookup(void *context, int32_t tile_x,
     tile_y = WrapWorldTile(tile_y, ActionBgWorld_TileHeight(provider->world));
   s_observer.diagnostics.provider_lookups++;
   const uint16_t *castle = VoxelLiveTile(provider,tile_x,tile_y);
-  const ActionBgLookupResult result = castle ? (*entry=*castle,kActionBgLookup_Tile) : LookupWorldTile(
-      provider ? provider->world : NULL,
-      provider && provider->wrap_world_x, tile_x, tile_y, entry);
+  const ActionBgLookupResult result =
+      castle ? (*entry = *castle, kActionBgLookup_Tile)
+             : LookupWorldTile(provider ? provider->world : NULL,
+                               provider && provider->wrap_world_x, tile_x, tile_y, entry);
   if (result == kActionBgLookup_Tile) {
     s_observer.diagnostics.provider_tiles++;
     return SR_PPU_VIRTUAL_TILE_FOUND;
@@ -2365,7 +2392,8 @@ static uint32_t ProviderCaptureTile(void *context, int32_t tile_x,
    * are written only when ConfigureLavaBubbles verified the new capability. */
   memset(tile,0,SR_PPU_CAPTURE_TILE_MASKS_SIZE);
   if (stamp) {
-    cx = stamp->x; cy = stamp->y;
+    cx = stamp->x;
+    cy = stamp->y;
     unsigned quadrant = ((tile_y & 1) * 2) + (tile_x & 1);
     tile->entry = stamp->words[quadrant];
     tile->band = ActionVoxel_OwnsBackgroundBands(ActionVoxel_Profile(
@@ -2376,7 +2404,9 @@ static uint32_t ProviderCaptureTile(void *context, int32_t tile_x,
         (stamp->blank ? SR_PPU_CAPTURE_TILE_BLANK : 0u);
     if (!stamp->blank) metatile = stamp->metatile;
   } else {
-    if ((!room || !room->pixel_layers[bg].count) && !provider->pixel_band_cache_active && !bubbles && !cutouts) return 0;
+    if ((!room || !room->pixel_layers[bg].count) && !provider->pixel_band_cache_active &&
+        !bubbles && !cutouts)
+      return 0;
     if (provider->wrap_world_x)
       tile_x = WrapWorldTile(tile_x, ActionBgWorld_TileWidth(provider->world));
     if (provider->capture_native_tiles)
@@ -2404,7 +2434,9 @@ static uint32_t ProviderCaptureTile(void *context, int32_t tile_x,
   }
   const bool bubble=!stamp && bubbles && ActionLavaBubbles_Character(&provider->bubbles,
       (unsigned)metatile,tile->entry,tile_x,tile_y,tile->character);
-  if (bubble) tile->flags|=SR_PPU_CAPTURE_TILE_REPLACE|SR_PPU_CAPTURE_TILE_FOLLOW_POLICY|SR_PPU_CAPTURE_TILE_CHARACTER;
+  if (bubble)
+    tile->flags |= SR_PPU_CAPTURE_TILE_REPLACE | SR_PPU_CAPTURE_TILE_FOLLOW_POLICY |
+                   SR_PPU_CAPTURE_TILE_CHARACTER;
   const DioramaPixelEdit *edit = room && room->pixel_layers[bg].count
       ? DioramaLayerOrder_PixelEditAt(room, bg, cx, cy, metatile) : NULL;
   if (edit)
@@ -2451,14 +2483,19 @@ static bool EnvironmentTileEdit(void *context, unsigned bg, int x, int y,
   if(out->custom_character)memcpy(out->character,tile.character,32);
   return true;
 }
-static bool EnvironmentRasterFrame(const ActionEnvironmentScene *scene, ActionRoomSceneFrameState *out) {
+static bool EnvironmentRasterFrame(const ActionEnvironmentScene *scene,
+                                   ActionRoomSceneFrameState *out) {
   if (!EnsureRoomScene(scene->group, scene->room) ||
       (s_observer.room_scene->raster_effect != kActionRoomRaster_None &&
        !RasterDmaContractMatches(s_observer.room_scene->raster_effect))) return false;
-  const ActionRoomSceneFrameRequest request = {
-    .camera_x = scene->camera_x[0], .camera_y = scene->camera_y[0],
-    .raster_camera_x = RasterTableCamera(g_ram), .have_raster_camera_x = true,
-    .game_frame = ReadWram16(g_ram, kActRaiserWram_GameFrame), .animation_phase = -1, .page_phase = -1};
+  const ActionRoomSceneFrameRequest request = {.camera_x = scene->camera_x[0],
+                                               .camera_y = scene->camera_y[0],
+                                               .raster_camera_x = RasterTableCamera(g_ram),
+                                               .have_raster_camera_x = true,
+                                               .game_frame =
+                                                   ReadWram16(g_ram, kActRaiserWram_GameFrame),
+                                               .animation_phase = -1,
+                                               .page_phase = -1};
   return ActionRoomScene_BuildFrameState(s_observer.room_scene, &request, out);
 }
 static bool EnvironmentRasterDepth(const ActionEnvironmentScene *scene, float *rows) {
@@ -2503,9 +2540,10 @@ bool ActRaiserActionBg_BindCaptureTiles(uint8_t capture_mask, uint8_t apron_mask
     if (!(capture_mask & (1u << bg))) continue;
     ActRaiserActionBgProvider *provider = &s_provider[bg];
     const DioramaRoomOverride *room = provider->virtual_room;
-    bool edits = ProviderCutouts(provider) || provider->bubbles.characters || (provider->pixel_edits_active && room &&
-        (room->stamp_layers[bg].count || room->pixel_layers[bg].count ||
-         provider->pixel_band_cache_active));
+    bool edits = ProviderCutouts(provider) || provider->bubbles.characters ||
+                 (provider->pixel_edits_active && room &&
+                  (room->stamp_layers[bg].count || room->pixel_layers[bg].count ||
+                   provider->pixel_band_cache_active));
     if (!edits && !(apron_mask & (1u << bg))) continue;
     request.layer_mask |= 1u << bg;
     /* The published room edits/world are immutable through scanout. Raster
@@ -3247,9 +3285,11 @@ void ActRaiserActionBg_Shutdown(void) {
     ActionBgWorld_Destroy(s_observer.comparison_world[layer]);
     free(s_provider[layer].tile_band_cache);
   }
-  for(unsigned terrain=0;terrain<kDioramaTerrainProfileCount;++terrain)for(unsigned room=0;room<2;++room) {
-    free(s_trunk_rooms[terrain][room]);s_trunk_rooms[terrain][room]=NULL;
-  }
+  for (unsigned terrain = 0; terrain < kDioramaTerrainProfileCount; ++terrain)
+    for (unsigned room = 0; room < 2; ++room) {
+      free(s_trunk_rooms[terrain][room]);
+      s_trunk_rooms[terrain][room] = NULL;
+    }
   ResetVoxel();
   DestroyVoxelRoomBuild(s_voxel_prebuild.job);
   s_voxel_prebuild.job = NULL;
@@ -3261,7 +3301,8 @@ void ActRaiserActionBg_Shutdown(void) {
     s_voxel_room_cache[i] = NULL;
   }
   s_voxel_room_use = 0;
-  free(s_voxel.source); free(s_voxel.tiles);
+  free(s_voxel.source);
+  free(s_voxel.tiles);
   memset(&s_voxel, 0, sizeof(s_voxel));
   free(s_observer.room_scene);
   memset(&s_observer, 0, sizeof(s_observer));

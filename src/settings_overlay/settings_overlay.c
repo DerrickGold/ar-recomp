@@ -467,8 +467,8 @@ static bool ContextAllowsSetting(const SettingDesc *desc) {
   if (desc->category != kSettingCat_Extras) return true;
   return desc->action == kSettingAction_TogglePause || desc->action == kSettingAction_Snapshot ||
          desc->action == kSettingAction_RetryImportedLevel ||
-         desc->action == kSettingAction_ReturnImportedWorld || desc->action == kSettingAction_Restart ||
-         desc->action == kSettingAction_Exit;
+         desc->action == kSettingAction_ReturnImportedWorld ||
+         desc->action == kSettingAction_Restart || desc->action == kSettingAction_Exit;
 }
 
 static bool RawTabHidden(int section, int tab) {
@@ -1874,7 +1874,8 @@ static void DrawStickTester(const MenuLayout *layout) {
                                   sample, kGameGold);
     SettingsOverlay_FormatStickPosition(position, sizeof(position), sample);
     DrawSmallText(layout, column, y + 132,
-                  sample->available ? position : Ui("overlay.stick_tester.unavailable"), kSteelBlue);
+                  sample->available ? position : Ui("overlay.stick_tester.unavailable"),
+                  kSteelBlue);
   }
   const char *help = !samples[0].available && !samples[1].available
       ? Ui("overlay.stick_tester.connect")

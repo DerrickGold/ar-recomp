@@ -32,7 +32,8 @@ bool DioramaAstralRift_Prepare(ArRenderDevice *device) {
   return DioramaEffectBackend_IsAvailable(device, kDioramaEffect_NativeBloom)&&PrepareDust(device);
 }
 void DioramaAstralRift_Reset(ArRenderDevice *device) {
-  ArRenderDevice_DestroyTexture(device,s_dust);s_dust=ArRenderTexture_Invalid();
+  ArRenderDevice_DestroyTexture(device, s_dust);
+  s_dust = ArRenderTexture_Invalid();
 }
 bool DioramaAstralRift_Attach(bool enabled, ArRenderDevice *device, DioramaScene *scene) {
   if (!enabled || !scene || !scene->render || scene->map_group != 7 ||
@@ -59,7 +60,8 @@ bool DioramaAstralRift_DrawDust(ArRenderDevice *device,const DioramaScene *scene
       if(band.x1>band.x0&&band.y1>band.y0&&band.output_y1>band.output_y0)
         fitted.bg2_skybox.bands[count++]=band;
     }
-    fitted.bg2_skybox.count=count;fitted.bg2_skybox.active_band=-1;
+    fitted.bg2_skybox.count = count;
+    fitted.bg2_skybox.active_band = -1;
     projection=&fitted;
   }
   /* Sparse native-coordinate veils. Camera/viewport never seed placement or
@@ -70,7 +72,8 @@ bool DioramaAstralRift_DrawDust(ArRenderDevice *device,const DioramaScene *scene
     {-28,158,170,43,-.36f,1}, {244,157,184,52,-.28f,0}, {458,122,150,42,-.42f,1}};
   ArRenderVertex2D vertices[kDustVariants*kCloudPatchVertices];
   bool visible[kDustVariants*kCloudPatchVertices];
-  int32_t indices[kDustVariants*6*4*6];unsigned count=0;
+  int32_t indices[kDustVariants * 6 * 4 * 6];
+  unsigned count = 0;
   const float phase=(scene->native_bloom_clock/4096.f)*6.2831853f*style->dust_speed;
   const float ox=(capture->width-256)*.5f-capture->bg2_camera_x;
   const float oy=capture->authentic_y0-capture->bg2_camera_y;
@@ -100,7 +103,8 @@ bool DioramaAstralRift_DrawDust(ArRenderDevice *device,const DioramaScene *scene
       if(!mapped)vertex->position=(ArRenderPointF){0};
       /* Draw APIs use local viewport coordinates; projection points include
        * the output offset. One convention for letterbox, zoom and orbit. */
-      vertex->position.x-=projection->output_x;vertex->position.y-=projection->output_y;
+      vertex->position.x -= projection->output_x;
+      vertex->position.y -= projection->output_y;
       vertex->tex_coord=(ArRenderPointF){(p*kDustCell+.5f+col*(kDustCell-1)/6.f)/kDustWidth,
           (.5f+row*(kDustCell-1)/4.f)/kDustCell};
     }

@@ -479,10 +479,14 @@ static ArRenderTexture BuildDioramaSupersampleFromPool(
   }
   const bool pool_unavailable=pool==&s_diorama_voxel_guard_ss
       ?s_diorama_voxel_guard_ss_unavailable:s_diorama_trunk_guard_ss_unavailable;
-  const ArRenderTexture ss = pool
-      ? pool_unavailable?ArRenderTexture_Invalid():EnsureDioramaScratchTarget(device,pool,
-          snes_width*kDioramaSupersample,snes_height*kDioramaSupersample,kArRenderFilter_Linear)
-      : EnsureDioramaSupersampleTexture(device,snes_width*kDioramaSupersample,snes_height*kDioramaSupersample);
+  const ArRenderTexture ss =
+      pool ? pool_unavailable
+                 ? ArRenderTexture_Invalid()
+                 : EnsureDioramaScratchTarget(device, pool, snes_width * kDioramaSupersample,
+                                              snes_height * kDioramaSupersample,
+                                              kArRenderFilter_Linear)
+           : EnsureDioramaSupersampleTexture(device, snes_width * kDioramaSupersample,
+                                             snes_height * kDioramaSupersample);
   if (!ArRenderTexture_IsValid(ss)) {
     if(pool&&!pool_unavailable)
       DisableDioramaSupersamplePool(device,pool);
@@ -704,11 +708,16 @@ static bool SkyboxReplacesPlane(const DioramaScene *scene, int plane) {
 static bool DioramaLayerIsDrawable(
     const DioramaLayerDesc *layer, const ArRenderTexture textures[],
     const uint8_t *const pixels[], const DioramaScene *scene) {
-  const bool guarded=layer&&scene->voxel_guard&&scene->voxel_guard->capture_generation&&
-      ActionVoxel_Active(scene->voxel_geometry,scene->map_group,scene->map_number)&&
-      scene->voxel_guard->source_revision==ActionVoxel_Revision(scene->voxel_geometry)&&
-      (layer->plane==SR_PPU_OVERLAY_BG1||layer->plane==kDioramaPlane_Bg1Hi||layer->plane==kDioramaPlane_Bg1Far)&&
-      ArRenderTexture_IsValid(scene->voxel_guard->textures[layer->plane==SR_PPU_OVERLAY_BG1?0:layer->plane==kDioramaPlane_Bg1Hi?1:2]);
+  const bool guarded =
+      layer && scene->voxel_guard && scene->voxel_guard->capture_generation &&
+      ActionVoxel_Active(scene->voxel_geometry, scene->map_group, scene->map_number) &&
+      scene->voxel_guard->source_revision == ActionVoxel_Revision(scene->voxel_geometry) &&
+      (layer->plane == SR_PPU_OVERLAY_BG1 || layer->plane == kDioramaPlane_Bg1Hi ||
+       layer->plane == kDioramaPlane_Bg1Far) &&
+      ArRenderTexture_IsValid(
+          scene->voxel_guard->textures[layer->plane == SR_PPU_OVERLAY_BG1    ? 0
+                                       : layer->plane == kDioramaPlane_Bg1Hi ? 1
+                                                                             : 2]);
   const bool extended = layer && scene->voxel_terrain &&
       (layer->plane == SR_PPU_OVERLAY_BG1 || layer->plane == kDioramaPlane_Bg1Hi ||
        layer->plane == kDioramaPlane_Bg1Far);
@@ -1149,7 +1158,8 @@ static bool SubmitShadedDioramaGeometry(void *context,
     const ArRenderVertex2D *vertices,int nv,const int32_t *indices,int ni) {
   DioramaShadingSubmit *draw=context;
   DioramaPerformance_End(draw->performance);
-  const bool ok=RenderDioramaGeometry(draw->device,draw->texture,vertices,nv,indices,ni,draw->blend);
+  const bool ok =
+      RenderDioramaGeometry(draw->device, draw->texture, vertices, nv, indices, ni, draw->blend);
   draw->performance=DioramaPerformance_Begin(kDioramaPerformance_Mesh);
   return ok;
 }
@@ -1164,7 +1174,8 @@ static bool RenderShadedDioramaGeometry(
     (void)DioramaEffectBackend_Unbind(device);
     return false;
   }
-  DioramaShadingSubmit draw={device,texture,blend,DioramaPerformance_Begin(kDioramaPerformance_Mesh)};
+  DioramaShadingSubmit draw = {device, texture, blend,
+                               DioramaPerformance_Begin(kDioramaPerformance_Mesh)};
   const bool ok=SceneryShading_Draw(field,source_uv,vertices,nv,indices,ni,
       SubmitShadedDioramaGeometry,&draw);
   DioramaPerformance_End(draw.performance);
@@ -1181,8 +1192,11 @@ typedef struct DioramaDepthShadingSubmit {
 static bool SubmitShadedDioramaDepth(void *context,const ArRenderVertex2D *v,
     const float *depths,int nv,const int32_t *indices,int ni) {
   DioramaDepthShadingSubmit *s=context;
-  s->draw.vertices=v;s->draw.depths=depths;s->draw.vertex_count=nv;
-  s->draw.indices=indices;s->draw.index_count=ni;
+  s->draw.vertices = v;
+  s->draw.depths = depths;
+  s->draw.vertex_count = nv;
+  s->draw.indices = indices;
+  s->draw.index_count = ni;
   DioramaPerformance_End(s->performance);
   const DioramaPerformanceScope submitted=DioramaPerformance_Begin(kDioramaPerformance_Submit);
   const bool ok=s->sink->submit(s->sink->userdata,s->device,&s->draw);
@@ -1193,37 +1207,53 @@ static bool SubmitShadedDioramaDepth(void *context,const ArRenderVertex2D *v,
 }
 static bool SubmitShadedDioramaPerspective(void *context,const ArRenderVertex2D *v,
     const float *depths,const float *clip_w,int nv,const int32_t *indices,int ni) {
-  DioramaDepthShadingSubmit *submit=context;submit->draw.clip_w=clip_w;
+  DioramaDepthShadingSubmit *submit = context;
+  submit->draw.clip_w = clip_w;
   return SubmitShadedDioramaDepth(context,v,depths,nv,indices,ni);
 }
-static bool RenderShadedDioramaDepthGeometryWithReceiver(ArRenderDevice *device,ArRenderTexture texture,
-    const ArRenderVertex2D *v,const float *depths,const float *clip_w,const ArRenderPointF *heat_world_xy,int nv,const int32_t *indices,int ni,
-    ArRenderBlendMode blend,const SceneryShadingField *field,ArRenderRectF source_uv,
-    const DioramaSceneryLightEffectParams *lighting,const DioramaDepthSink *sink,
-    int plane,bool native_actor,bool binary_texture_alpha,const DioramaDepthTextureBank *texture_bank) {
-  if(!sink)return RenderShadedDioramaGeometry(device,texture,v,nv,indices,ni,blend,field,source_uv,lighting);
+static bool RenderShadedDioramaDepthGeometryWithReceiver(
+    ArRenderDevice *device, ArRenderTexture texture, const ArRenderVertex2D *v, const float *depths,
+    const float *clip_w, const ArRenderPointF *heat_world_xy, int nv, const int32_t *indices,
+    int ni, ArRenderBlendMode blend, const SceneryShadingField *field, ArRenderRectF source_uv,
+    const DioramaSceneryLightEffectParams *lighting, const DioramaDepthSink *sink, int plane,
+    bool native_actor, bool binary_texture_alpha, const DioramaDepthTextureBank *texture_bank) {
+  if (!sink)
+    return RenderShadedDioramaGeometry(device, texture, v, nv, indices, ni, blend, field, source_uv,
+                                       lighting);
   if(!sink->submit || !depths)return false;
   /* Authored source cuts must clip W along with their vertices. Native OBJ
    * keeps its established affine sampling/priority path. */
   if((clip_w && native_actor) || (heat_world_xy && (!clip_w || field)))return false;
-  DioramaDepthShadingSubmit submit={.device=device,.sink=sink,
-      .draw={.texture=texture,.blend=blend,.lighting=lighting,.plane=plane,
-          .native_actor=native_actor,.binary_texture_alpha=binary_texture_alpha,.texture_bank=texture_bank,
-          .clip_w=clip_w,.heat_world_xy=heat_world_xy},
-      .performance=DioramaPerformance_Begin(kDioramaPerformance_Mesh)};
-  const bool ok=clip_w?SceneryShading_DrawPerspective(field,source_uv,v,depths,clip_w,nv,indices,ni,
-      SubmitShadedDioramaPerspective,&submit):
-      SceneryShading_DrawDepth(field,source_uv,v,depths,nv,indices,ni,SubmitShadedDioramaDepth,&submit);
+  DioramaDepthShadingSubmit submit = {.device = device,
+                                      .sink = sink,
+                                      .draw = {.texture = texture,
+                                               .blend = blend,
+                                               .lighting = lighting,
+                                               .plane = plane,
+                                               .native_actor = native_actor,
+                                               .binary_texture_alpha = binary_texture_alpha,
+                                               .texture_bank = texture_bank,
+                                               .clip_w = clip_w,
+                                               .heat_world_xy = heat_world_xy},
+                                      .performance =
+                                          DioramaPerformance_Begin(kDioramaPerformance_Mesh)};
+  const bool ok =
+      clip_w ? SceneryShading_DrawPerspective(field, source_uv, v, depths, clip_w, nv, indices, ni,
+                                              SubmitShadedDioramaPerspective, &submit)
+             : SceneryShading_DrawDepth(field, source_uv, v, depths, nv, indices, ni,
+                                        SubmitShadedDioramaDepth, &submit);
   DioramaPerformance_End(submit.performance);
   return ok;
 }
-static bool RenderShadedDioramaDepthGeometryWithW(ArRenderDevice *device,ArRenderTexture texture,
-    const ArRenderVertex2D *v,const float *depths,const float *clip_w,int nv,const int32_t *indices,int ni,
-    ArRenderBlendMode blend,const SceneryShadingField *field,ArRenderRectF source_uv,
-    const DioramaSceneryLightEffectParams *lighting,const DioramaDepthSink *sink,
-    int plane,bool native_actor) {
-  return RenderShadedDioramaDepthGeometryWithReceiver(device,texture,v,depths,clip_w,NULL,nv,indices,ni,
-      blend,field,source_uv,lighting,sink,plane,native_actor,false,NULL);
+static bool RenderShadedDioramaDepthGeometryWithW(
+    ArRenderDevice *device, ArRenderTexture texture, const ArRenderVertex2D *v, const float *depths,
+    const float *clip_w, int nv, const int32_t *indices, int ni, ArRenderBlendMode blend,
+    const SceneryShadingField *field, ArRenderRectF source_uv,
+    const DioramaSceneryLightEffectParams *lighting, const DioramaDepthSink *sink, int plane,
+    bool native_actor) {
+  return RenderShadedDioramaDepthGeometryWithReceiver(
+      device, texture, v, depths, clip_w, NULL, nv, indices, ni, blend, field, source_uv, lighting,
+      sink, plane, native_actor, false, NULL);
 }
 static bool RenderShadedDioramaDepthGeometry(ArRenderDevice *device,ArRenderTexture texture,
     const ArRenderVertex2D *v,const float *depths,int nv,const int32_t *indices,int ni,
@@ -1605,25 +1635,21 @@ static ArRenderTexture CompositePlaneWeather(ArRenderDevice *device, ArRenderTex
 }
 
 static PresentationOutcome DrawDioramaSkybox(
-    ArRenderDevice *device, ArRenderTexture skybox_texture,
-    int obj_apron, int snes_width, int snes_height,
-    int out_w, int out_h, bool dim,
-    float blur_radius, bool rom_source,
-    uint64_t source_revision, bool source_dynamic,
-    const DioramaBgValidSpanPlan *valid_spans,
+    ArRenderDevice *device, ArRenderTexture skybox_texture, int obj_apron, int snes_width,
+    int snes_height, int out_w, int out_h, bool dim, float blur_radius, bool rom_source,
+    uint64_t source_revision, bool source_dynamic, const DioramaBgValidSpanPlan *valid_spans,
     ArRenderPointF capture_offset, float subpixel_x, const float *span_shift_texels,
-    const DioramaRasterRowShift *row_shift,
-    int motion_source, bool follow_camera,
-    int authentic_y0, float camera_delta, float pixel_aspect,
-    float face_bottom_y, float foreground_top_y,
-    DioramaSkyboxProjection *projection, const DioramaRenderOptions *options, const DioramaHeat *heat,
-    const DioramaCloudLight *cloud_light, const DioramaSceneryGrade *grade,
+    const DioramaRasterRowShift *row_shift, int motion_source, bool follow_camera, int authentic_y0,
+    float camera_delta, float pixel_aspect, float face_bottom_y, float foreground_top_y,
+    DioramaSkyboxProjection *projection, const DioramaRenderOptions *options,
+    const DioramaHeat *heat, const DioramaCloudLight *cloud_light, const DioramaSceneryGrade *grade,
     const DioramaScene *scene, DioramaProjection *effect_projection) {
   if (!ArRenderTexture_IsValid(skybox_texture) || snes_height <= 0)
     return kPresentationOutcome_CoreFailure;
   PresentationOutcome outcome = kPresentationOutcome_Complete;
   const bool heated=!rom_source&&DioramaHeat_Active(heat);
-  ArRenderVertex2D heat_vertices[kHeatVertices];int32_t heat_indices[kHeatIndices];
+  ArRenderVertex2D heat_vertices[kHeatVertices];
+  int32_t heat_indices[kHeatIndices];
   /* Valid spans use surface columns, including the OBJ apron. Blur-safe UV
    * insets keep the kernel out of uncaptured texels; the aspect crop stays
    * inside those intervals. */
@@ -1776,9 +1802,11 @@ static PresentationOutcome DrawDioramaSkybox(
       float *band=resident_mapping.bands[i];
       DioramaSkyboxUvRange(source_width,spans[i].x0,spans[i].x1,blur_radius,&band[0],&band[1]);
       const float shift=subpixel_u+(span_shift_texels?span_shift_texels[i]/source_width:0);
-      band[0]+=shift;band[1]+=shift;
+      band[0] += shift;
+      band[1] += shift;
       if (spans[i].x1<=spans[i].x0)band[0]=band[1]=0;
-      band[2]=spans[i].y0;band[3]=spans[i].y1;
+      band[2] = spans[i].y0;
+      band[3] = spans[i].y1;
     }
   }
   /* Resolve the same sky window before filtering. The weather renderer
@@ -1815,7 +1843,8 @@ static PresentationOutcome DrawDioramaSkybox(
     Diorama_MergeSkyWeatherBands(sky);
     if (sky->count) {
       bool composited;
-      skybox_texture=CompositeSkyWeather(device,skybox_texture,source_width,source_height,scene,&weather,&composited,&outcome);
+      skybox_texture = CompositeSkyWeather(device, skybox_texture, source_width, source_height,
+                                           scene, &weather, &composited, &outcome);
       if (!ArRenderTexture_IsValid(skybox_texture))return outcome;
       if (composited) {
         source_dynamic=true; /* Animated weather must never reuse a stale blur. */
@@ -1867,8 +1896,11 @@ static PresentationOutcome DrawDioramaSkybox(
       draw.vertices = verts;
       if(heated) {
         HeatQuad(heat_vertices,heat_indices,verts,NULL);
-        draw.vertices=heat_vertices;draw.indices=heat_indices;
-        draw.vertex_count=kHeatVertices;draw.index_count=kHeatIndices;draw.heat=*heat;
+        draw.vertices = heat_vertices;
+        draw.indices = heat_indices;
+        draw.vertex_count = kHeatVertices;
+        draw.index_count = kHeatIndices;
+        draw.heat = *heat;
       }
       /* These resident draws share a target and have no ordinary renderer
        * work between them. Submit the ordered bands together. */
@@ -1926,7 +1958,8 @@ static PresentationOutcome DrawDioramaSkybox(
       .blur_radius=blur_bound?blur_radius:0,.mode=blur_bound?1:0,.shade={1,1,1,1},
       .cloud_light=*cloud_light};
     if(!DioramaEffectBackend_BindSceneryLight(device,&material)) {
-      (void)DioramaEffectBackend_Unbind(device);return kPresentationOutcome_CoreFailure;
+      (void)DioramaEffectBackend_Unbind(device);
+      return kPresentationOutcome_CoreFailure;
     }
     blur_bound=true; /* The final material now owns blur and cloud illumination. */
   }
@@ -1989,7 +2022,8 @@ static PresentationOutcome DrawDioramaSkybox(
       for (int k = 0; k < 6; ++k) piece_indices[6 * pieces + k] = 4 * pieces + indices[k];
       if(heated) {
         HeatQuad(heat_vertices,heat_indices,quad,heat);
-        if(!SubmitDioramaGeometry(device,skybox_texture,heat_vertices,kHeatVertices,heat_indices,kHeatIndices,&draw_state))
+        if (!SubmitDioramaGeometry(device, skybox_texture, heat_vertices, kHeatVertices,
+                                   heat_indices, kHeatIndices, &draw_state))
           outcome=kPresentationOutcome_CoreFailure;
       }
       ++pieces;
@@ -2280,7 +2314,8 @@ static bool DeathHeimNebulaWindow(const DioramaCapture *capture,
   const float z=layer->z-.5f;
   for (unsigned i=0;i<4;++i) {
     const float s=(float)(i&1),t=(float)(i>>1);
-    float x,y;ArRenderPointF projected;
+    float x, y;
+    ArRenderPointF projected;
     if (!DioramaSkyboxWorldPoint(geometry->matrix,z,geometry->aspect_x,
             geometry->height_scale,s,t,&x,&y) ||
         !ProjectWorldPointDepth(geometry->matrix,(x-.5f)*geometry->aspect_x,
@@ -2298,7 +2333,8 @@ typedef struct DioramaFocalAperture {
   bool valid;
 } DioramaFocalAperture;
 
-static float VoxelPlaneScale(const DioramaViewGeometry *geometry,const ActionVoxelGeometry *castle,int plane,float z) {
+static float VoxelPlaneScale(const DioramaViewGeometry *geometry, const ActionVoxelGeometry *castle,
+                             int plane, float z) {
   const float offset=plane==SR_PPU_OVERLAY_BG1?ActionVoxel_Depth(castle):
       DioramaPlaneIsObjectPriority(plane)?ActionVoxel_PlayRecess(castle):0;
   const float distance=fmaxf(1,geometry->camera.distance),world_z=z-.5f;
@@ -2325,9 +2361,11 @@ static int HollowResolveLayers(const DioramaScene *scene,DioramaResolvedLayer *l
       /* Native high water draws over OBJ2, beneath high masonry. One
        * translucent face sits at the castle lip instead of spanning the
        * walking space with the ordinary room's repeated water sheets. */
-      if(ActionVoxel_BackgroundWater(ActionVoxel_Profile(scene->voxel_geometry),scene->map_number) &&
-          d->plane==kDioramaPlane_Bg2Hi){
-        layers[i].z=.5f;layers[i].alpha=160;
+      if (ActionVoxel_BackgroundWater(ActionVoxel_Profile(scene->voxel_geometry),
+                                      scene->map_number) &&
+          d->plane == kDioramaPlane_Bg2Hi) {
+        layers[i].z = .5f;
+        layers[i].alpha = 160;
       }
       /* The jungle's main-screen water is added to BG1 and actors. Keep
        * its animated colour field at the shoreline instead of moving it
@@ -2348,12 +2386,20 @@ static int HollowResolveLayers(const DioramaScene *scene,DioramaResolvedLayer *l
     count=kDioramaLayerCount;
     int rear=-1,front=-1;
     for(int i=0;i<count;++i){
-      if(layers[i].plane==SR_PPU_OVERLAY_BG1){rear=i;layers[i].z=.5f-ActionVoxel_Depth(scene->voxel_geometry);}
+      if (layers[i].plane == SR_PPU_OVERLAY_BG1) {
+        rear = i;
+        layers[i].z = .5f - ActionVoxel_Depth(scene->voxel_geometry);
+      }
       if(layers[i].plane==kDioramaPlane_Bg1Far){front=i;layers[i].z=.5f;}
       if(layers[i].plane==kDioramaPlane_Bg1Hi)layers[i].z=.5f;
-      if(DioramaPlaneIsObjectPriority(layers[i].plane))layers[i].z-=ActionVoxel_PlayRecess(scene->voxel_geometry);
+      if (DioramaPlaneIsObjectPriority(layers[i].plane))
+        layers[i].z -= ActionVoxel_PlayRecess(scene->voxel_geometry);
     }
-    if(rear>=0&&front>=0){DioramaResolvedLayer t=layers[rear];layers[rear]=layers[front];layers[front]=t;}
+    if (rear >= 0 && front >= 0) {
+      DioramaResolvedLayer t = layers[rear];
+      layers[rear] = layers[front];
+      layers[front] = t;
+    }
     return count;
   }
   if(!HollowPlaySpace(scene))return count;
@@ -2688,21 +2734,18 @@ static PresentationOutcome DrawResolvedDioramaSkybox(
       sky_light.source[0]+=capture->obj_apron-capture_offset.x;
       sky_light.source[1]-=capture_offset.y;
       const PresentationOutcome skybox = DrawDioramaSkybox(
-          device, skybox_texture, skybox_apron, skybox_width, capture->height,
-          geometry->width, geometry->height, both,
-          both ? kSkyboxBlurRadiusBoth : kSkyboxBlurRadiusOnly, rom_skybox,
-          skybox_revision, skybox_dynamic, skybox_valid_spans, capture_offset,
-          skybox_subpixel_x, span_shift, row_shift,
-          skybox_motion_source, !face_skybox && capture->bg2_scroll_valid,
+          device, skybox_texture, skybox_apron, skybox_width, capture->height, geometry->width,
+          geometry->height, both, both ? kSkyboxBlurRadiusBoth : kSkyboxBlurRadiusOnly, rom_skybox,
+          skybox_revision, skybox_dynamic, skybox_valid_spans, capture_offset, skybox_subpixel_x,
+          span_shift, row_shift, skybox_motion_source, !face_skybox && capture->bg2_scroll_valid,
           capture->authentic_y0,
-          (geometry->world_y_offset + geometry->bg2_world_y_offset) *
-              kActRaiserAuthenticHeight,
+          (geometry->world_y_offset + geometry->bg2_world_y_offset) * kActRaiserAuthenticHeight,
           geometry->aspect_x * kActRaiserAuthenticHeight / capture->width,
           face_skybox ? capture->authentic_y0 + kDeathHeimFaceRows : 0,
           face_skybox ? DeathHeimCloudTop(capture, geometry, resolved, resolved_count) : NAN,
-          projection && (face_skybox || !projection->bg2_plane.valid)
-              ? &projection->bg2_skybox : NULL, &skybox_options, &scene->background_heat, &sky_light, &skybox_grade,
-          scene,projection);
+          projection && (face_skybox || !projection->bg2_plane.valid) ? &projection->bg2_skybox
+                                                                      : NULL,
+          &skybox_options, &scene->background_heat, &sky_light, &skybox_grade, scene, projection);
       outcome = PresentationOutcome_Combine(outcome, skybox);
       if (!PresentationOutcome_IsUsable(skybox)) {
         return kPresentationOutcome_CoreFailure;
@@ -2715,8 +2758,10 @@ static PresentationOutcome DrawResolvedDioramaSkybox(
 static const DioramaResolvedLayer *CameraFocalLayer(
     int primary, const DioramaScene *scene,
     const DioramaResolvedLayer *resolved, int count) {
-  if(primary==SR_PPU_OVERLAY_BG1&&ActionVoxel_Active(scene->voxel_geometry,scene->map_group,scene->map_number))
-    for(int i=0;i<count;++i)if(resolved[i].plane==kDioramaPlane_Bg1Far&&resolved[i].alpha)return &resolved[i];
+  if (primary == SR_PPU_OVERLAY_BG1 &&
+      ActionVoxel_Active(scene->voxel_geometry, scene->map_group, scene->map_number))
+    for (int i = 0; i < count; ++i)
+      if (resolved[i].plane == kDioramaPlane_Bg1Far && resolved[i].alpha) return &resolved[i];
   const int high = primary == SR_PPU_OVERLAY_BG1
       ? kDioramaPlane_Bg1Hi : kDioramaPlane_Bg2Hi;
   const DioramaResolvedLayer *focal = NULL;
@@ -2839,7 +2884,8 @@ static void PrepareDioramaView(const DioramaCapture *capture,
       const int primary = capture->vertical_bounds.valid ? capture->vertical_bounds.plane
           : capture->horizontal_bounds.valid ? capture->horizontal_bounds.plane
           : SR_PPU_OVERLAY_BG1;
-      const DioramaResolvedLayer *focal = CameraFocalLayer(primary, scene, resolved, resolved_count);
+      const DioramaResolvedLayer *focal =
+          CameraFocalLayer(primary, scene, resolved, resolved_count);
       if (focal) {
         const float apron = DioramaPlaneUsesBgApron(primary, capture->bg_apron_mask)
             ? (float)capture->obj_apron / (float)capture->width : 0.0f;
@@ -2974,8 +3020,10 @@ static void UseVoxelTerrainCapture(const DioramaVoxelTerrainCapture *terrain,
   const ArRenderRectI bounds = terrain->bounds;
   const float du = (float)(x - bounds.x) / SR_PPU_SURFACE_MAX_WIDTH;
   const float dv = (float)(y - bounds.y) / SR_PPU_SURFACE_MAX_HEIGHT;
-  g->u0 += du; g->u1 += du;
-  g->v0 += dv; g->v1 += dv;
+  g->u0 += du;
+  g->u1 += du;
+  g->v0 += dv;
+  g->v1 += dv;
   capture->width = bounds.w;
   capture->height = bounds.h;
   capture->bg1_camera_x = bounds.x + (bounds.w - 256) / 2;
@@ -3015,15 +3063,18 @@ bool Diorama_ResolveCaptureCameraRange(const DioramaCapture *capture,
           (ndc * g.matrix[11] - g.matrix[8]) * z +
           ndc * g.matrix[15] - g.matrix[12]) / denominator;
       const float pixel = (x / g.aspect_x + 0.5f) * capture->width;
-      left = fminf(left, pixel); right = fmaxf(right, pixel);
+      left = fminf(left, pixel);
+      right = fmaxf(right, pixel);
     }
   }
   const float margin = 0.5f * (capture->width - kActRaiserAuthenticWidth);
   /* World boundaries are integral native pixels. Recover them before taking
    * the difference, avoiding one-pixel ceil/floor jitter from normalized
    * bounds at different camera positions. */
-  const float world_left = roundf(camera_x - margin + capture->horizontal_bounds.left * capture->width);
-  const float world_right = roundf(camera_x - margin + capture->horizontal_bounds.right * capture->width);
+  const float world_left =
+      roundf(camera_x - margin + capture->horizontal_bounds.left * capture->width);
+  const float world_right =
+      roundf(camera_x - margin + capture->horizontal_bounds.right * capture->width);
   const float lo = world_left + margin - left;
   const float hi = world_right + margin - right;
   /* A room narrower than this view retains its ordinary small-room framing.
@@ -3115,7 +3166,10 @@ bool Diorama_ResolveCaptureFootprint(const DioramaCapture *capture,
     for (int i = 0; i < n; ++i) {
       const double x = (polygon[i].x / g.aspect_x + 0.5) * capture->width;
       const double y = (0.5 - polygon[i].y / g.height_scale) * capture->height;
-      x0 = fmin(x0, x); x1 = fmax(x1, x); y0 = fmin(y0, y); y1 = fmax(y1, y);
+      x0 = fmin(x0, x);
+      x1 = fmax(x1, x);
+      y0 = fmin(y0, y);
+      y1 = fmax(y1, y);
     }
   }
   if (!isfinite(x0) || !isfinite(y0) || !isfinite(x1) || !isfinite(y1)) return false;
@@ -3259,23 +3313,30 @@ static void PublishDioramaPlanes(const DioramaCapture *capture,
           .rake = resolved[i].rake,
           .bow = resolved[i].bow,
       };
-      if(ActionVoxel_Active(scene->voxel_geometry,scene->map_group,scene->map_number)&&
-          (resolved[i].plane==SR_PPU_OVERLAY_BG1||
-           (DioramaPlaneIsObjectPriority(resolved[i].plane)&&ActionVoxel_PlayRecess(scene->voxel_geometry)>0))){
+      if (ActionVoxel_Active(scene->voxel_geometry, scene->map_group, scene->map_number) &&
+          (resolved[i].plane == SR_PPU_OVERLAY_BG1 ||
+           (DioramaPlaneIsObjectPriority(resolved[i].plane) &&
+            ActionVoxel_PlayRecess(scene->voxel_geometry) > 0))) {
         if(resolved[i].plane==SR_PPU_OVERLAY_BG1) {
           plane.source_bounds_valid=true;
-          plane.source_u0=plane.u0;plane.source_v0=plane.v0;
-          plane.source_u1=plane.u1;plane.source_v1=plane.v1;
+          plane.source_u0 = plane.u0;
+          plane.source_v0 = plane.v0;
+          plane.source_u1 = plane.u1;
+          plane.source_v1 = plane.v1;
           /* Native source guards already draw below the primary image. The
            * procedural mist/spray/particle clip must cover that same finite
            * world area without changing image UVs or its physical plane. */
           plane.source_v1 += (float)VoxelGuardEffectRows(capture,scene) /
               (float)SR_PPU_SURFACE_MAX_HEIGHT;
         }
-        const float scale=VoxelPlaneScale(geometry,scene->voxel_geometry,resolved[i].plane,resolved[i].z);
+        const float scale =
+            VoxelPlaneScale(geometry, scene->voxel_geometry, resolved[i].plane, resolved[i].z);
         const float u=.5f*(plane.u0+plane.u1),v=.5f*(plane.v0+plane.v1);
         const float du=.5f*(plane.u1-plane.u0)/scale,dv=.5f*(plane.v1-plane.v0)/scale;
-        plane.u0=u-du;plane.u1=u+du;plane.v0=v-dv;plane.v1=v+dv;
+        plane.u0 = u - du;
+        plane.u1 = u + du;
+        plane.v0 = v - dv;
+        plane.v1 = v + dv;
       }
       if (resolved[i].plane == SR_PPU_OVERLAY_BG2 ||
           resolved[i].plane == kDioramaPlane_Bg2Hi)
@@ -3304,7 +3365,8 @@ static void PublishDioramaPlanes(const DioramaCapture *capture,
     /* Publish front-rock and walking contacts even if their native priority
      * layers are empty. Forest plants use the walking contact for all BG1
      * responses; cave drips and landing dust resolve their contacts by kind. */
-    out_projection->voxel_scenery=ActionVoxel_Active(scene->voxel_geometry,scene->map_group,scene->map_number);
+    out_projection->voxel_scenery =
+        ActionVoxel_Active(scene->voxel_geometry, scene->map_group, scene->map_number);
     if(out_projection->voxel_scenery &&
         out_projection->bg1_far_plane.valid) {
       if(!out_projection->bg1_high_plane.valid)
@@ -3314,7 +3376,10 @@ static void PublishDioramaPlanes(const DioramaCapture *capture,
       const float scale=1+recess/fmaxf(1,geometry->camera.distance);
       const float u=.5f*(surface.u0+surface.u1),v=.5f*(surface.v0+surface.v1);
       const float du=.5f*(surface.u1-surface.u0)/scale,dv=.5f*(surface.v1-surface.v0)/scale;
-      surface.u0=u-du;surface.u1=u+du;surface.v0=v-dv;surface.v1=v+dv;
+      surface.u0 = u - du;
+      surface.u1 = u + du;
+      surface.v0 = v - dv;
+      surface.v1 = v + dv;
       surface.z_world=-recess;
       if(!out_projection->object_planes[2].valid)out_projection->object_planes[2]=surface;
       if(ActionVoxel_Profile(scene->voxel_geometry)==kActionVoxelProfile_FillmoreForest)
@@ -3334,11 +3399,15 @@ static void PublishDioramaPlanes(const DioramaCapture *capture,
       plane->native_atmosphere=true;
       plane->capture_offset=(ArRenderPointF){0}; /* Already in the window. */
       plane->capture_apron=0;
-      plane->u0=nebula.u0;plane->v0=nebula.v0;
-      plane->u1=nebula.u1;plane->v1=nebula.v1;
+      plane->u0 = nebula.u0;
+      plane->v0 = nebula.v0;
+      plane->u1 = nebula.u1;
+      plane->v1 = nebula.v1;
       plane->source_bounds_valid=true;
-      plane->source_u0=plane->u0;plane->source_v0=plane->v0;
-      plane->source_u1=plane->u1;plane->source_v1=plane->v1;
+      plane->source_u0 = plane->u0;
+      plane->source_v0 = plane->v0;
+      plane->source_u1 = plane->u1;
+      plane->source_v1 = plane->v1;
     }
     out_projection->valid = true;
   }
@@ -3455,11 +3524,10 @@ static ArRenderTexture BuildDioramaPrioritySurface(
     return ArRenderTexture_Invalid();
   *guard_pair=VoxelGuardMatches(capture,scene->voxel_geometry,scene->voxel_guard)&&
       (scene->render->visible_planes&pair_mask)==pair_mask;
-  if(!ArRenderTexture_IsValid(textures[low->plane])||!ArRenderTexture_IsValid(textures[high->plane])||
-      !DioramaLayerIsDrawable(DioramaDescForPlane(low->plane), textures,
-                               capture->pixels, scene) ||
-      !DioramaLayerIsDrawable(DioramaDescForPlane(high->plane), textures,
-                               capture->pixels, scene))
+  if (!ArRenderTexture_IsValid(textures[low->plane]) ||
+      !ArRenderTexture_IsValid(textures[high->plane]) ||
+      !DioramaLayerIsDrawable(DioramaDescForPlane(low->plane), textures, capture->pixels, scene) ||
+      !DioramaLayerIsDrawable(DioramaDescForPlane(high->plane), textures, capture->pixels, scene))
     return ArRenderTexture_Invalid();
 
   if (s_diorama_priority_w != capture->width ||
@@ -3601,9 +3669,12 @@ static bool ProjectHollowClip(const DioramaViewGeometry *g,const Scene3DClipPoin
 static bool ProjectHollowPoint(const DioramaViewGeometry *g,DioramaLayerMesh *mesh,
     unsigned index,float x,float y,float z) {
   Scene3DClipPoint clip;
-  if(!Scene3D_TransformToClip(g->matrix,x,y,z,&clip)||
-      !ProjectHollowClip(g,&clip,&mesh->vertices[index].position,mesh->has_depth?mesh->depths+index:NULL))return false;
-  mesh->clip_w[index]=clip.w;return true;
+  if (!Scene3D_TransformToClip(g->matrix, x, y, z, &clip) ||
+      !ProjectHollowClip(g, &clip, &mesh->vertices[index].position,
+                         mesh->has_depth ? mesh->depths + index : NULL))
+    return false;
+  mesh->clip_w[index] = clip.w;
+  return true;
 }
 static void PrepareHollowMesh(const DioramaCapture *capture,
     const DioramaViewGeometry *g, const DioramaLayerDraw *layer,
@@ -3615,17 +3686,21 @@ static void PrepareHollowMesh(const DioramaCapture *capture,
   mesh->constrained=true; /* Rims are hidden under bark; no rectangular-grid fringe. */
   mesh->has_depth=layer->depth_sink!=NULL;
   if(right<=left)return;
-  float columns[HOLLOW_COLUMNS];int count=0;
+  float columns[HOLLOW_COLUMNS];
+  int count = 0;
   columns[count++]=left;
   for(int x=360;x<672;x+=8)if(x>left&&x<right)columns[count++]=(float)x;
   columns[count++]=right;
-  float rows[HOLLOW_ROWS];int row_count=0;
+  float rows[HOLLOW_ROWS];
+  int row_count = 0;
   if(LifeLightingActive()) {
     const float oy=capture->camera_y-capture->authentic_y0+1;
     rows[row_count++]=first_y;
     for(float y=floorf((oy+first_y)/32)*32+32;y<oy+last_y;y+=32)rows[row_count++]=y-oy;
     rows[row_count++]=last_y;
-  } else for(int row=0;row<=DIORAMA_SUBDIV_Y;++row)rows[row_count++]=first_y+(last_y-first_y)*row/DIORAMA_SUBDIV_Y;
+  } else
+    for (int row = 0; row <= DIORAMA_SUBDIV_Y; ++row)
+      rows[row_count++] = first_y + (last_y - first_y) * row / DIORAMA_SUBDIV_Y;
   for(int row=0;row<row_count;++row)for(int col=0;col<count;++col) {
     const float world_x=columns[col],s=(world_x-origin)/capture->width;
     const float local_y=rows[row];
@@ -3640,7 +3715,8 @@ static void PrepareHollowMesh(const DioramaCapture *capture,
   }
   TriangulateGrid(count-1,row_count-1,mesh->indices,&mesh->index_count);
   ShadeDioramaVertices(layer,mesh->vertices,mesh->vertex_count);
-  for(int i=0;i<mesh->vertex_count;++i)mesh->vertices[i].tex_coord.y-=repeat_y/SR_PPU_SURFACE_MAX_HEIGHT;
+  for (int i = 0; i < mesh->vertex_count; ++i)
+    mesh->vertices[i].tex_coord.y -= repeat_y / SR_PPU_SURFACE_MAX_HEIGHT;
 }
 
 /* A finite native-source panel, shared by the primary and guard meshes.
@@ -3651,7 +3727,9 @@ static bool AppendHollowColumnMesh(const DioramaCapture *capture,
     float left,float right,float top,float bottom,DioramaLayerMesh *mesh) {
   const float ox=capture->bg1_camera_x-(capture->width-256)*.5f-capture->obj_apron;
   const float oy=capture->camera_y-capture->authentic_y0+1;
-  float columns[11];unsigned count=0;columns[count++]=left;
+  float columns[11];
+  unsigned count = 0;
+  columns[count++] = left;
   for(int x=480;x<=544;x+=8)if(x>left&&x<right)columns[count++]=(float)x;
   columns[count++]=right;
   for(float y=top;y<bottom;) {
@@ -3662,45 +3740,61 @@ static bool AppendHollowColumnMesh(const DioramaCapture *capture,
       unsigned end=col+1;
       while(end+1<count && ActionTrunk_ColumnRecess(s_trunk_assets,
           (int)floorf((columns[end]+columns[end+1])*.5f),(int)floorf(y))==recessed)++end;
-      if(mesh->vertex_count+4>DIORAMA_VERTS_PER_LAYER || mesh->index_count+6>DIORAMA_INDICES_PER_LAYER)return false;
-      const float z=layer->authored->z-.5f-(recessed?DioramaTrunk_BranchDepth(layer->hollow_recess):0);
+      if (mesh->vertex_count + 4 > DIORAMA_VERTS_PER_LAYER ||
+          mesh->index_count + 6 > DIORAMA_INDICES_PER_LAYER)
+        return false;
+      const float z = layer->authored->z - .5f -
+                      (recessed ? DioramaTrunk_BranchDepth(layer->hollow_recess) : 0);
       const int base=mesh->vertex_count;
       for(unsigned corner=0;corner<4;++corner) {
         const float wx=columns[(corner==1||corner==2)?end:col],wy=corner>=2?end_y:y;
         const float u=(wx-ox)/SR_PPU_SURFACE_MAX_WIDTH,v=(wy-oy)/SR_PPU_SURFACE_MAX_HEIGHT;
         const float x=((u-g->u0)/(g->u1-g->u0)-.5f)*g->aspect_x;
         const float yy=(.5f-(v-g->v0)/(g->v1-g->v0))*g->height_scale;
-        const unsigned i=(unsigned)mesh->vertex_count++;ArRenderVertex2D *vertex=&mesh->vertices[i];
+        const unsigned i = (unsigned)mesh->vertex_count++;
+        ArRenderVertex2D *vertex = &mesh->vertices[i];
         if(!ProjectHollowPoint(g,mesh,i,x,yy,z))return false;
         vertex->tex_coord=(ArRenderPointF){u,v};vertex->color=layer->shade;
       }
       const int indices[]={base,base+1,base+2,base,base+2,base+3};
-      memcpy(mesh->indices+mesh->index_count,indices,sizeof(indices));mesh->index_count+=6;col=end;
+      memcpy(mesh->indices + mesh->index_count, indices, sizeof(indices));
+      mesh->index_count += 6;
+      col = end;
     }
     y=end_y;
   }
   return true;
 }
-static bool AppendHollowRimMesh(const DioramaCapture *capture,const DioramaViewGeometry *g,
-    const DioramaLayerDraw *layer,float left,float right,float top,float bottom,DioramaLayerMesh *mesh) {
+static bool AppendHollowRimMesh(const DioramaCapture *capture, const DioramaViewGeometry *g,
+                                const DioramaLayerDraw *layer, float left, float right, float top,
+                                float bottom, DioramaLayerMesh *mesh) {
   const float ox=capture->bg1_camera_x-(capture->width-256)*.5f-capture->obj_apron;
   const float oy=capture->camera_y-capture->authentic_y0+1;
-  float columns[kActionTrunkWidth/2+2];unsigned count=0;columns[count++]=left;
+  float columns[kActionTrunkWidth / 2 + 2];
+  unsigned count = 0;
+  columns[count++] = left;
   for(float x=floorf(left/2)*2+2;x<right;x+=2)columns[count++]=x;
   columns[count++]=right;
   if(mesh->vertex_count+(int)count*2>DIORAMA_VERTS_PER_LAYER||
       mesh->index_count+(int)(count-1)*6>DIORAMA_INDICES_PER_LAYER)return false;
   const int base=mesh->vertex_count;
   for(unsigned row=0;row<2;++row)for(unsigned col=0;col<count;++col) {
-    const float x=columns[col],y=row?bottom:top,u=(x-ox)/SR_PPU_SURFACE_MAX_WIDTH,v=(y-oy)/SR_PPU_SURFACE_MAX_HEIGHT;
-    const unsigned at=(unsigned)mesh->vertex_count++;ArRenderVertex2D *vertex=mesh->vertices+at;
-    if(!ProjectHollowPoint(g,mesh,at,((u-g->u0)/(g->u1-g->u0)-.5f)*g->aspect_x,
-        (.5f-(v-g->v0)/(g->v1-g->v0))*g->height_scale,DioramaTrunk_RimFront(layer->hollow_recess,x,true)))return false;
-    vertex->tex_coord=(ArRenderPointF){u,v};vertex->color=layer->shade;
+      const float x = columns[col], y = row ? bottom : top, u = (x - ox) / SR_PPU_SURFACE_MAX_WIDTH,
+                  v = (y - oy) / SR_PPU_SURFACE_MAX_HEIGHT;
+      const unsigned at = (unsigned)mesh->vertex_count++;
+      ArRenderVertex2D *vertex = mesh->vertices + at;
+      if (!ProjectHollowPoint(g, mesh, at, ((u - g->u0) / (g->u1 - g->u0) - .5f) * g->aspect_x,
+                              (.5f - (v - g->v0) / (g->v1 - g->v0)) * g->height_scale,
+                              DioramaTrunk_RimFront(layer->hollow_recess, x, true)))
+        return false;
+      vertex->tex_coord = (ArRenderPointF){u, v};
+      vertex->color = layer->shade;
   }
   for(unsigned col=0;col+1<count;++col) {
     const int a=base+(int)col,b=a+1,c=b+(int)count,d=a+(int)count;
-    const int indices[]={a,b,c,a,c,d};memcpy(mesh->indices+mesh->index_count,indices,sizeof(indices));mesh->index_count+=6;
+    const int indices[] = {a, b, c, a, c, d};
+    memcpy(mesh->indices + mesh->index_count, indices, sizeof(indices));
+    mesh->index_count += 6;
   }
   return true;
 }
@@ -3708,7 +3802,9 @@ static bool PrepareHollowRegionMesh(const DioramaCapture *capture,
     const DioramaViewGeometry *g,const DioramaLayerDraw *layer,
     float region_left,float region_right,float first_y,float last_y,
     float front_z,bool rear,DioramaLayerMesh *mesh) {
-  memset(mesh,0,sizeof(*mesh));mesh->constrained=true;mesh->has_depth=layer->depth_sink!=NULL;
+  memset(mesh, 0, sizeof(*mesh));
+  mesh->constrained = true;
+  mesh->has_depth = layer->depth_sink != NULL;
   const float ox=capture->bg1_camera_x-(capture->width-256)*.5f-capture->obj_apron;
   const float oy=capture->camera_y-capture->authentic_y0+1;
   const float left=fmaxf(region_left,ox+g->u0*SR_PPU_SURFACE_MAX_WIDTH);
@@ -3716,16 +3812,21 @@ static bool PrepareHollowRegionMesh(const DioramaCapture *capture,
   const float top=fmaxf(first_y,fmaxf(0,oy+g->v0*SR_PPU_SURFACE_MAX_HEIGHT));
   const float bottom=fminf(last_y,fminf(s_trunk_assets->height,oy+g->v1*SR_PPU_SURFACE_MAX_HEIGHT));
   if(right<=left||bottom<=top)return true;
-  if(layer->hollow_voxel&&layer->description->plane==kDioramaPlane_Bg1Hi&&!rear&&region_left==320&&region_right==704) {
+  if (layer->hollow_voxel && layer->description->plane == kDioramaPlane_Bg1Hi && !rear &&
+      region_left == 320 && region_right == 704) {
     if(!AppendHollowRimMesh(capture,g,layer,left,right,top,bottom,mesh))return false;
-    ShadeDioramaVertices(layer,mesh->vertices,mesh->vertex_count);return true;
+    ShadeDioramaVertices(layer, mesh->vertices, mesh->vertex_count);
+    return true;
   }
   if(layer->hollow_column&&layer->description->plane==SR_PPU_OVERLAY_BG1&&
       !rear&&region_left==320&&region_right==704) {
     if(!AppendHollowColumnMesh(capture,g,layer,left,right,top,bottom,mesh))return false;
-    ShadeDioramaVertices(layer,mesh->vertices,mesh->vertex_count);return true;
+    ShadeDioramaVertices(layer, mesh->vertices, mesh->vertex_count);
+    return true;
   }
-  float columns[4];int n=0;columns[n++]=left;
+  float columns[4];
+  int n = 0;
+  columns[n++] = left;
   const float joints[]={288,736};
   for(unsigned i=0;i<2;++i)if(joints[i]>left&&joints[i]<right)columns[n++]=joints[i];
   columns[n++]=right;
@@ -3734,8 +3835,11 @@ static bool PrepareHollowRegionMesh(const DioramaCapture *capture,
     const float u=(world_x-ox)/SR_PPU_SURFACE_MAX_WIDTH,v=(world_y-oy)/SR_PPU_SURFACE_MAX_HEIGHT;
     const float x=((u-g->u0)/(g->u1-g->u0)-.5f)*g->aspect_x;
     const float y=(.5f-(v-g->v0)/(g->v1-g->v0))*g->height_scale;
-    const float z=front_z-(rear?DioramaTrunk_SideDepth(layer->hollow_recess,world_x,layer->hollow_voxel):0);
-    const unsigned index=(unsigned)mesh->vertex_count++;ArRenderVertex2D *vertex=&mesh->vertices[index];
+    const float z =
+        front_z -
+        (rear ? DioramaTrunk_SideDepth(layer->hollow_recess, world_x, layer->hollow_voxel) : 0);
+    const unsigned index = (unsigned)mesh->vertex_count++;
+    ArRenderVertex2D *vertex = &mesh->vertices[index];
     if(!ProjectHollowPoint(g,mesh,index,x,y,z))return false;
     vertex->tex_coord=(ArRenderPointF){u,v};vertex->color=layer->shade;
   }
@@ -3773,7 +3877,8 @@ static void PrepareDioramaLayerMesh(const DioramaCapture *capture,
                                     const DioramaFocalAperture *aperture,
                                     const DioramaLayerDraw *layer,
                                     DioramaLayerMesh *mesh) {
-  mesh->has_depth=layer->depth_sink!=NULL;mesh->flat_native_grid=false;
+  mesh->has_depth = layer->depth_sink != NULL;
+  mesh->flat_native_grid = false;
   if(layer->voxel_depth>0 && layer->description->plane==SR_PPU_OVERLAY_BG1 &&
       ActionVoxel_HasRearRelief(layer->voxel_geometry)) {
     PrepareVoxelRearMesh(capture,geometry,layer,mesh);
@@ -3783,20 +3888,24 @@ static void PrepareDioramaLayerMesh(const DioramaCapture *capture,
   DioramaViewGeometry voxel_geometry;
   if(layer->voxel_depth>0&&(layer->description->plane==SR_PPU_OVERLAY_BG1||
       (DioramaPlaneIsObjectPriority(layer->description->plane)&&layer->voxel_recess>0))){
-    voxel_geometry=*geometry;const float scale=VoxelPlaneScale(geometry,layer->voxel_geometry,layer->description->plane,layer->authored->z);
-    voxel_geometry.aspect_x*=scale;voxel_geometry.height_scale*=scale;geometry=&voxel_geometry;
+    voxel_geometry = *geometry;
+    const float scale = VoxelPlaneScale(geometry, layer->voxel_geometry, layer->description->plane,
+                                        layer->authored->z);
+    voxel_geometry.aspect_x *= scale;
+    voxel_geometry.height_scale *= scale;
+    geometry = &voxel_geometry;
   }
-  BuildLayerMesh(geometry->matrix, z_world, layer->authored->rake,
-                 layer->authored->bow, geometry->u0, geometry->v0, geometry->u1,
-                 geometry->v1, geometry->aspect_x, geometry->height_scale,
-                 geometry->width, geometry->height, layer->shade,
-                 mesh->vertices, mesh->has_depth?mesh->depths:NULL, mesh->indices, &mesh->vertex_count,
-                 &mesh->index_count);
+  BuildLayerMesh(geometry->matrix, z_world, layer->authored->rake, layer->authored->bow,
+                 geometry->u0, geometry->v0, geometry->u1, geometry->v1, geometry->aspect_x,
+                 geometry->height_scale, geometry->width, geometry->height, layer->shade,
+                 mesh->vertices, mesh->has_depth ? mesh->depths : NULL, mesh->indices,
+                 &mesh->vertex_count, &mesh->index_count);
   ShadeDioramaVertices(layer,mesh->vertices,mesh->vertex_count);
   mesh->constrained = false;
   mesh->repeat_y = 0;
   mesh->flat_native_grid=layer->voxel_guard&&layer->authored->rake==0&&layer->authored->bow==0;
-  if (layer->voxel_depth<=0 && layer->hollow_recess<=0 && aperture->valid && layer->description->plane != SR_PPU_OVERLAY_BG1 &&
+  if (layer->voxel_depth <= 0 && layer->hollow_recess <= 0 && aperture->valid &&
+      layer->description->plane != SR_PPU_OVERLAY_BG1 &&
       LayerUsesFocalAperture(layer->description->plane) &&
       layer->authored->z > aperture->z + 0.0001f) {
     mesh->constrained =
@@ -4032,8 +4141,9 @@ DrawDioramaLayerDepth(ArRenderDevice *device, const DioramaCapture *capture,
     if (skirt_nv > 0) {
       RecordOptionalDioramaDraw(
           &outcome,
-          RenderShadedDioramaGeometry(device, layer->texture, skirt_verts, skirt_nv,
-              skirt_indices, skirt_ni, layer->blend, layer->exposure, (ArRenderRectF){0,0,1,1}, &layer->lighting));
+          RenderShadedDioramaGeometry(device, layer->texture, skirt_verts, skirt_nv, skirt_indices,
+                                      skirt_ni, layer->blend, layer->exposure,
+                                      (ArRenderRectF){0, 0, 1, 1}, &layer->lighting));
     }
   }
 
@@ -4060,17 +4170,23 @@ static PresentationOutcome DrawDioramaLayerFace(
     const DioramaLayerMesh *mesh, DioramaAttachedMesh *attached, DioramaFaceSource *source) {
   PresentationOutcome outcome = kPresentationOutcome_Complete;
   const bool depth_draw=mesh->has_depth && layer->depth_sink;
-  const bool hollow_perspective=depth_draw&&layer->hollow_voxel&&
-      (layer->description->plane==SR_PPU_OVERLAY_BG1||layer->description->plane==kDioramaPlane_Bg1Hi||
-       layer->description->plane==kDioramaPlane_Bg1Far);
+  const bool hollow_perspective = depth_draw && layer->hollow_voxel &&
+                                  (layer->description->plane == SR_PPU_OVERLAY_BG1 ||
+                                   layer->description->plane == kDioramaPlane_Bg1Hi ||
+                                   layer->description->plane == kDioramaPlane_Bg1Far);
   if(depth_draw && attached->vertex_count)return kPresentationOutcome_CoreFailure;
   if(layer->voxel_guard&&!ArRenderTexture_IsValid(layer->texture)) {
     DioramaSceneryLightEffectParams light=layer->lighting;
-    light.texel_width=1.f/SR_PPU_SURFACE_MAX_WIDTH;light.texel_height=1.f/SR_PPU_SURFACE_MAX_HEIGHT;
+    light.texel_width = 1.f / SR_PPU_SURFACE_MAX_WIDTH;
+    light.texel_height = 1.f / SR_PPU_SURFACE_MAX_HEIGHT;
     light.attributes_uv=(ArRenderRectF){0,0,1,1};
-    return RenderDesertColumnSource(device,layer,ArRenderTexture_Invalid(),mesh->vertices,
-        depth_draw?mesh->depths:NULL,mesh->vertex_count,mesh->indices,mesh->index_count,
-        (ArRenderRectF){0,0,1,1},&light,depth_draw?layer->depth_sink:NULL,mesh->flat_native_grid)?kPresentationOutcome_Complete:kPresentationOutcome_CoreFailure;
+    return RenderDesertColumnSource(device, layer, ArRenderTexture_Invalid(), mesh->vertices,
+                                    depth_draw ? mesh->depths : NULL, mesh->vertex_count,
+                                    mesh->indices, mesh->index_count, (ArRenderRectF){0, 0, 1, 1},
+                                    &light, depth_draw ? layer->depth_sink : NULL,
+                                    mesh->flat_native_grid)
+               ? kPresentationOutcome_Complete
+               : kPresentationOutcome_CoreFailure;
   }
   const bool priority_surface = ArRenderTexture_IsValid(layer->priority_surface);
   bool rim_light = layer->description->is_figure && RimLightEnabled(device, geometry->options);
@@ -4081,7 +4197,8 @@ static PresentationOutcome DrawDioramaLayerFace(
       DioramaPlaneIsObjectPriority(layer->description->plane)?layer->hollow_recess:
       layer->hollow_voxel&&layer->description->plane==kDioramaPlane_Bg1Hi
           ?layer->hollow_recess-DioramaTrunk_RimDepth(layer->hollow_recess,true):0;
-  const float actor_focus=DioramaPlaneIsObjectPriority(layer->description->plane)?layer->voxel_recess:0;
+  const float actor_focus =
+      DioramaPlaneIsObjectPriority(layer->description->plane) ? layer->voxel_recess : 0;
   float dof_radius = want_dof ? DofRadiusForLayer(layer->authored->z+focal_bias+actor_focus) : 0.0f;
   if (dof_radius < 0.05f)
     dof_radius = 0.0f;
@@ -4095,8 +4212,10 @@ static PresentationOutcome DrawDioramaLayerFace(
       ? layer->priority_surface : layer->texture;
   int compact_scale = priority_surface ? 1 : 0;
   if(source&&source->ready) {
-    draw_texture=source->texture;compact_scale=source->compact_scale;
-    dof_radius=source->dof_radius;use_dof_shader=source->use_dof_shader;
+    draw_texture = source->texture;
+    compact_scale = source->compact_scale;
+    dof_radius = source->dof_radius;
+    use_dof_shader = source->use_dof_shader;
     outcome=source->outcome;
   } else {
   if (use_dof_shader) {
@@ -4221,7 +4340,8 @@ static PresentationOutcome DrawDioramaLayerFace(
   lighting.texel_height = draw_texel_height;
   lighting.blur_radius = dof_radius;
   lighting.lower_content_v_max = draw_lower_content_v_max;
-  lighting.priority = (DioramaPrioritySurfaceEffectParams){(float)capture->width, (float)capture->height,
+  lighting.priority = (DioramaPrioritySurfaceEffectParams){
+      (float)capture->width, (float)capture->height,
       layer->description->plane == kDioramaPlane_Bg1Hi, layer->blend == kArRenderBlendMode_Add};
   lighting.rim_strength = rim_light ? .33f : 0;
   lighting.mode = priority_surface ? 2 : use_dof_shader ? 1 : 0;
@@ -4316,8 +4436,8 @@ static PresentationOutcome DrawDioramaLayerFace(
       }
     }
     main_submitted = RenderShadedDioramaGeometry(
-        device, draw_texture, attached->vertices, attached->vertex_count,
-        attached->indices, attached->index_count, layer->blend, layer->exposure, source_uv, &lighting);
+        device, draw_texture, attached->vertices, attached->vertex_count, attached->indices,
+        attached->index_count, layer->blend, layer->exposure, source_uv, &lighting);
   } else if (want_edge) {
     ArRenderVertex2D aa_vertices[DIORAMA_AA_VERTS];
     float aa_depths[DIORAMA_AA_VERTS];
@@ -4329,11 +4449,11 @@ static PresentationOutcome DrawDioramaLayerFace(
     memcpy(aa_indices, mesh->indices,
            (size_t)mesh->index_count * sizeof(aa_indices[0]));
     if(depth_draw)memcpy(aa_depths,mesh->depths,(size_t)mesh->vertex_count*sizeof(*aa_depths));
-    if (!AppendDioramaEdgeFringe(draw_verts, depth_draw?mesh->depths:NULL, 1.0f, kDioramaEdgeAa_All, draw_u0,
-                                 draw_u1, draw_v0, draw_v1, draw_texel_width,
-                                 draw_texel_height, aa_vertices, depth_draw?aa_depths:NULL,
-                                 DIORAMA_AA_VERTS, &aa_vertex_count, aa_indices,
-                                 DIORAMA_AA_INDICES, &aa_index_count)) {
+    if (!AppendDioramaEdgeFringe(draw_verts, depth_draw ? mesh->depths : NULL, 1.0f,
+                                 kDioramaEdgeAa_All, draw_u0, draw_u1, draw_v0, draw_v1,
+                                 draw_texel_width, draw_texel_height, aa_vertices,
+                                 depth_draw ? aa_depths : NULL, DIORAMA_AA_VERTS, &aa_vertex_count,
+                                 aa_indices, DIORAMA_AA_INDICES, &aa_index_count)) {
       outcome = PresentationOutcome_Combine(
           outcome, kPresentationOutcome_OptionalOmitted);
     }
@@ -4342,34 +4462,47 @@ static PresentationOutcome DrawDioramaLayerFace(
           depth_draw?aa_depths:NULL,mesh->vertex_count,aa_indices,mesh->index_count,
           source_uv,&lighting,depth_draw?layer->depth_sink:NULL,true);
       if(main_submitted&&aa_index_count>mesh->index_count)
-        main_submitted=RenderDesertColumnSource(device,layer,draw_texture,aa_vertices,
-            depth_draw?aa_depths:NULL,aa_vertex_count,aa_indices+mesh->index_count,aa_index_count-mesh->index_count,
-            source_uv,&lighting,depth_draw?layer->depth_sink:NULL,false);
-    } else main_submitted = layer->desert_columns ? RenderDesertColumnSource(device,layer,draw_texture,
-        aa_vertices,depth_draw?aa_depths:NULL,aa_vertex_count,aa_indices,aa_index_count,
-        source_uv,&lighting,depth_draw?layer->depth_sink:NULL,false) : layer->voxel_guard ? RenderVoxelNativeSources(device,layer,draw_texture,aa_vertices,
-        depth_draw?aa_depths:NULL,NULL,aa_vertex_count,aa_indices,aa_index_count,
-        layer->blend,layer->exposure,source_uv,&lighting,depth_draw?layer->depth_sink:NULL,true,false,false) :
-      RenderShadedDioramaDepthGeometry(device, draw_texture, aa_vertices,
-                                           depth_draw?aa_depths:NULL,
-                                           aa_vertex_count, aa_indices,
-                                           aa_index_count, layer->blend, layer->exposure, source_uv, &lighting,
-                                           depth_draw?layer->depth_sink:NULL,layer->description->plane,
-                                           DioramaPlaneIsObjectPriority(layer->description->plane));
+        main_submitted = RenderDesertColumnSource(
+            device, layer, draw_texture, aa_vertices, depth_draw ? aa_depths : NULL,
+            aa_vertex_count, aa_indices + mesh->index_count, aa_index_count - mesh->index_count,
+            source_uv, &lighting, depth_draw ? layer->depth_sink : NULL, false);
+    } else
+      main_submitted =
+          layer->desert_columns
+              ? RenderDesertColumnSource(device, layer, draw_texture, aa_vertices,
+                                         depth_draw ? aa_depths : NULL, aa_vertex_count, aa_indices,
+                                         aa_index_count, source_uv, &lighting,
+                                         depth_draw ? layer->depth_sink : NULL, false)
+          : layer->voxel_guard
+              ? RenderVoxelNativeSources(
+                    device, layer, draw_texture, aa_vertices, depth_draw ? aa_depths : NULL, NULL,
+                    aa_vertex_count, aa_indices, aa_index_count, layer->blend, layer->exposure,
+                    source_uv, &lighting, depth_draw ? layer->depth_sink : NULL, true, false, false)
+              : RenderShadedDioramaDepthGeometry(
+                    device, draw_texture, aa_vertices, depth_draw ? aa_depths : NULL,
+                    aa_vertex_count, aa_indices, aa_index_count, layer->blend, layer->exposure,
+                    source_uv, &lighting, depth_draw ? layer->depth_sink : NULL,
+                    layer->description->plane,
+                    DioramaPlaneIsObjectPriority(layer->description->plane));
   } else {
-    main_submitted = layer->desert_columns ? RenderDesertColumnSource(device,layer,draw_texture,
-        draw_verts,depth_draw?mesh->depths:NULL,mesh->vertex_count,mesh->indices,mesh->index_count,
-        source_uv,&lighting,depth_draw?layer->depth_sink:NULL,mesh->flat_native_grid) : layer->voxel_guard ? RenderVoxelNativeSources(device,layer,draw_texture,draw_verts,
-        depth_draw?mesh->depths:NULL,NULL,mesh->vertex_count,mesh->indices,mesh->index_count,
-        layer->blend,layer->exposure,source_uv,&lighting,depth_draw?layer->depth_sink:NULL,true,false,mesh->flat_native_grid) :
-      RenderShadedDioramaDepthGeometryWithW(device, draw_texture, draw_verts,
-                                           depth_draw?mesh->depths:NULL,
-                                           hollow_perspective?mesh->clip_w:NULL,
-                                           mesh->vertex_count, mesh->indices,
-                                           mesh->index_count, layer->blend,layer->exposure,
-                                           source_uv, &lighting,
-                                           depth_draw?layer->depth_sink:NULL,layer->description->plane,
-                                           DioramaPlaneIsObjectPriority(layer->description->plane));
+    main_submitted =
+        layer->desert_columns
+            ? RenderDesertColumnSource(
+                  device, layer, draw_texture, draw_verts, depth_draw ? mesh->depths : NULL,
+                  mesh->vertex_count, mesh->indices, mesh->index_count, source_uv, &lighting,
+                  depth_draw ? layer->depth_sink : NULL, mesh->flat_native_grid)
+        : layer->voxel_guard
+            ? RenderVoxelNativeSources(
+                  device, layer, draw_texture, draw_verts, depth_draw ? mesh->depths : NULL, NULL,
+                  mesh->vertex_count, mesh->indices, mesh->index_count, layer->blend,
+                  layer->exposure, source_uv, &lighting, depth_draw ? layer->depth_sink : NULL,
+                  true, false, mesh->flat_native_grid)
+            : RenderShadedDioramaDepthGeometryWithW(
+                  device, draw_texture, draw_verts, depth_draw ? mesh->depths : NULL,
+                  hollow_perspective ? mesh->clip_w : NULL, mesh->vertex_count, mesh->indices,
+                  mesh->index_count, layer->blend, layer->exposure, source_uv, &lighting,
+                  depth_draw ? layer->depth_sink : NULL, layer->description->plane,
+                  DioramaPlaneIsObjectPriority(layer->description->plane));
   }
   if (layer_shader_bound && !DioramaEffectBackend_Unbind(device)) {
     return kPresentationOutcome_CoreFailure;
@@ -4388,7 +4521,8 @@ static PresentationOutcome DrawHollowSideFaces(ArRenderDevice *device,
     const DioramaCapture *capture,const DioramaViewGeometry *geometry,
     const DioramaLayerDraw *layer,bool rear,bool include_core) {
   const float regions[3][2]={{0,320},{704,(float)s_trunk_assets->side_width},{320,704}};
-  PresentationOutcome outcome=kPresentationOutcome_Complete;DioramaFaceSource source={0};
+  PresentationOutcome outcome = kPresentationOutcome_Complete;
+  DioramaFaceSource source = {0};
   for(unsigned i=0;i<(include_core?3u:2u);++i) {
     if(i<2&&!rear&&layer->hollow_voxel&&s_trunk_assets->side_clearance&&
         layer->description->plane==SR_PPU_OVERLAY_BG1) {
@@ -4396,11 +4530,14 @@ static PresentationOutcome DrawHollowSideFaces(ArRenderDevice *device,
       const float oy=capture->camera_y-capture->authentic_y0+1;
       HollowFrontSource carved={.device=device,.capture=capture,.geometry=geometry,.layer=layer,
           .primary=&source,.outcome=outcome};
-      if(!DrawHollowCarvedFront(&carved,fmaxf(regions[i][0],ox+geometry->u0*SR_PPU_SURFACE_MAX_WIDTH),
-          fminf(regions[i][1],ox+geometry->u1*SR_PPU_SURFACE_MAX_WIDTH),
-          fmaxf(0,oy+geometry->v0*SR_PPU_SURFACE_MAX_HEIGHT),
-          fminf(s_trunk_assets->height,oy+geometry->v1*SR_PPU_SURFACE_MAX_HEIGHT)))return kPresentationOutcome_CoreFailure;
-      outcome=carved.outcome;continue;
+      if (!DrawHollowCarvedFront(
+              &carved, fmaxf(regions[i][0], ox + geometry->u0 * SR_PPU_SURFACE_MAX_WIDTH),
+              fminf(regions[i][1], ox + geometry->u1 * SR_PPU_SURFACE_MAX_WIDTH),
+              fmaxf(0, oy + geometry->v0 * SR_PPU_SURFACE_MAX_HEIGHT),
+              fminf(s_trunk_assets->height, oy + geometry->v1 * SR_PPU_SURFACE_MAX_HEIGHT)))
+        return kPresentationOutcome_CoreFailure;
+      outcome = carved.outcome;
+      continue;
     }
     const float front_z=i==2?layer->authored->z-.5f:-layer->hollow_recess;
     const float height=s_trunk_assets->height;
@@ -4409,7 +4546,8 @@ static PresentationOutcome DrawHollowSideFaces(ArRenderDevice *device,
     const float first=fmaxf(0,oy+geometry->v0*SR_PPU_SURFACE_MAX_HEIGHT);
     const float last=fminf(height,oy+geometry->v1*SR_PPU_SURFACE_MAX_HEIGHT);
     for(float y=first;y<last;y+=step) {
-      DioramaLayerMesh mesh;DioramaAttachedMesh attached={0};
+      DioramaLayerMesh mesh;
+      DioramaAttachedMesh attached = {0};
       if(!PrepareHollowRegionMesh(capture,geometry,layer,regions[i][0],regions[i][1],
           y,fminf(last,y+step),front_z,rear,&mesh))return kPresentationOutcome_CoreFailure;
       if(!mesh.vertex_count||!mesh.index_count)continue;
@@ -4429,8 +4567,11 @@ static PresentationOutcome DrawHollowSideFaces(ArRenderDevice *device,
 typedef enum VoxelFaceKind {
   kVoxelFaceRelief, kVoxelFaceWaterNative, kVoxelFaceWaterRear
 } VoxelFaceKind;
-static PresentationOutcome DrawVoxelPartitionedFace(ArRenderDevice *device,const DioramaCapture *capture,
-    const DioramaViewGeometry *geometry,const DioramaLayerDraw *layer,VoxelFaceKind kind) {
+static PresentationOutcome DrawVoxelPartitionedFace(ArRenderDevice *device,
+                                                    const DioramaCapture *capture,
+                                                    const DioramaViewGeometry *geometry,
+                                                    const DioramaLayerDraw *layer,
+                                                    VoxelFaceKind kind) {
   unsigned count=kind!=kVoxelFaceRelief
       ? BuildVoxelWaterfallFaces(capture,geometry,layer,kind==kVoxelFaceWaterRear)
       : BuildVoxelFrontFaces(capture,geometry,layer);
@@ -4443,21 +4584,27 @@ static PresentationOutcome DrawVoxelPartitionedFace(ArRenderDevice *device,const
   count=SortVoxelSides(geometry,count);
   if(!count)return kPresentationOutcome_Complete;
   DioramaFaceSource source={0};PresentationOutcome outcome=kPresentationOutcome_Complete;
-  DioramaLayerDraw depth_layer=*layer;depth_layer.depth_sink=geometry->depth_sink;
+  DioramaLayerDraw depth_layer = *layer;
+  depth_layer.depth_sink = geometry->depth_sink;
   layer=&depth_layer;
   for(unsigned first=0;first<count;) {
     DioramaLayerMesh mesh={.constrained=true,.has_depth=layer->depth_sink!=NULL};
-    while(first<count && mesh.vertex_count+4<=DIORAMA_VERTS_PER_LAYER && mesh.index_count+6<=DIORAMA_INDICES_PER_LAYER) {
+    while (first < count && mesh.vertex_count + 4 <= DIORAMA_VERTS_PER_LAYER &&
+           mesh.index_count + 6 <= DIORAMA_INDICES_PER_LAYER) {
       const VoxelSide *side=&s_voxel_sides[s_voxel_order[first]];
-      const int base=mesh.vertex_count;memcpy(mesh.vertices+base,side->v,4*sizeof(*mesh.vertices));
+      const int base = mesh.vertex_count;
+      memcpy(mesh.vertices + base, side->v, 4 * sizeof(*mesh.vertices));
       if(mesh.has_depth)memcpy(mesh.depths+base,side->depths,4*sizeof(*mesh.depths));
       ++first;
-      const int tri[]={0,1,2,0,2,3};for(unsigned j=0;j<6;++j)mesh.indices[mesh.index_count++]=base+tri[j];
+      const int tri[] = {0, 1, 2, 0, 2, 3};
+      for (unsigned j = 0; j < 6; ++j)
+        mesh.indices[mesh.index_count++] = base + tri[j];
       mesh.vertex_count+=4;
     }
     ShadeDioramaVertices(layer,mesh.vertices,mesh.vertex_count);
     DioramaAttachedMesh attached={0};
-    outcome=PresentationOutcome_Combine(outcome,DrawDioramaLayerFace(device,capture,geometry,layer,&mesh,&attached,&source));
+    outcome = PresentationOutcome_Combine(
+        outcome, DrawDioramaLayerFace(device, capture, geometry, layer, &mesh, &attached, &source));
     if(!PresentationOutcome_IsUsable(outcome))break;
   }
   return outcome;
@@ -4470,15 +4617,19 @@ static PresentationOutcome DrawVoxelGuardBody(ArRenderDevice *device,const Diora
   const DioramaTrunkGuardBounds *valid=&strip->valid;
   if(valid->width<=0||valid->height<=0)return kPresentationOutcome_Complete;
   DioramaLayerDraw bounded=*layer;
-  bounded.desert_columns=NULL;bounded.desert_columns_only=false;
+  bounded.desert_columns = NULL;
+  bounded.desert_columns_only = false;
   bounded.voxel_source_rect=(ArRenderRectF){valid->x,
     layer->voxel_guard->layout.primary_height+valid->y,valid->width,valid->height};
-  const bool desert=relief&&ActionVoxel_Profile(layer->voxel_geometry)==kActionVoxelProfile_KassandoraDesert&&
-      ActionVoxel_SceneryRecess(layer->voxel_geometry)==0&&
+  const bool desert =
+      relief &&
+      ActionVoxel_Profile(layer->voxel_geometry) == kActionVoxelProfile_KassandoraDesert &&
+      ActionVoxel_SceneryRecess(layer->voxel_geometry) == 0 &&
       !ActionVoxel_HasHiddenNativeFronts(layer->voxel_geometry);
   if(relief&&!desert)return DrawVoxelPartitionedFace(device,capture,g,&bounded,kVoxelFaceRelief);
   DioramaLayerMesh mesh={.constrained=true,.has_depth=layer->depth_sink!=NULL};
-  if(layer->description->plane==SR_PPU_OVERLAY_BG1&&ActionVoxel_HasRearRelief(layer->voxel_geometry))
+  if (layer->description->plane == SR_PPU_OVERLAY_BG1 &&
+      ActionVoxel_HasRearRelief(layer->voxel_geometry))
     PrepareVoxelRearMesh(capture,g,&bounded,&mesh);
   else {
     const ArRenderRectF r=bounded.voxel_source_rect;
@@ -4489,10 +4640,13 @@ static PresentationOutcome DrawVoxelGuardBody(ArRenderDevice *device,const Diora
       const float u=(r.x+r.w*col/DIORAMA_SUBDIV_X)/SR_PPU_SURFACE_MAX_WIDTH;
       const float v=(r.y+r.h*row/rows)/SR_PPU_SURFACE_MAX_HEIGHT;
       const float s=(u-g->u0)/(g->u1-g->u0),t=(v-g->v0)/(g->v1-g->v0);
-      const float z=DioramaTiltedRowDepth(layer->authored->z-.5f,layer->authored->rake,layer->authored->bow,t);
+      const float z = DioramaTiltedRowDepth(layer->authored->z - .5f, layer->authored->rake,
+                                            layer->authored->bow, t);
       const int at=mesh.vertex_count++;
-      if(!ProjectWorldPointDepth(g->matrix,(s-.5f)*g->aspect_x*scale,(.5f-t)*g->height_scale*scale,z,
-          g->width,g->height,&mesh.vertices[at].position,mesh.has_depth?mesh.depths+at:NULL))
+      if (!ProjectWorldPointDepth(g->matrix, (s - .5f) * g->aspect_x * scale,
+                                  (.5f - t) * g->height_scale * scale, z, g->width, g->height,
+                                  &mesh.vertices[at].position,
+                                  mesh.has_depth ? mesh.depths + at : NULL))
         return kPresentationOutcome_CoreFailure;
       mesh.vertices[at].tex_coord=(ArRenderPointF){u,v};mesh.vertices[at].color=layer->shade;
     }
@@ -4502,7 +4656,8 @@ static PresentationOutcome DrawVoxelGuardBody(ArRenderDevice *device,const Diora
   }
   if(!mesh.vertex_count)return kPresentationOutcome_Complete;
   DioramaAttachedMesh attached={0};DioramaDesertColumnMask mask;
-  bounded.desert_columns=NULL;bounded.desert_columns_only=false;
+  bounded.desert_columns = NULL;
+  bounded.desert_columns_only = false;
   if(desert) {
     if(!BuildDesertColumnMask(capture,g,&bounded,&mask))
       return DrawVoxelPartitionedFace(device,capture,g,&bounded,kVoxelFaceRelief);
@@ -4510,7 +4665,8 @@ static PresentationOutcome DrawVoxelGuardBody(ArRenderDevice *device,const Diora
   }
   PresentationOutcome outcome=DrawDioramaLayerFace(device,capture,g,&bounded,&mesh,&attached,NULL);
   if(desert&&mask.count&&PresentationOutcome_IsUsable(outcome)) {
-    bounded.desert_columns=NULL;bounded.desert_columns_only=true;
+    bounded.desert_columns = NULL;
+    bounded.desert_columns_only = true;
     outcome=PresentationOutcome_Combine(outcome,
         DrawVoxelPartitionedFace(device,capture,g,&bounded,kVoxelFaceRelief));
   }
@@ -4645,9 +4801,10 @@ static void DioramaExpandCaptureApron(DioramaCapture *capture,
 }
 
 static int VoxelGuardEffectRows(const DioramaCapture *capture,const DioramaScene *scene) {
-  if(!ActionVoxel_Active(scene->voxel_geometry,scene->map_group,scene->map_number)||
-      ActionVoxel_Depth(scene->voxel_geometry)<=0||
-      ActRaiserRoom_ProfileFor(scene->map_group,scene->map_number)!=kActRaiserRoomProfile_AitosWaterfall)
+  if (!ActionVoxel_Active(scene->voxel_geometry, scene->map_group, scene->map_number) ||
+      ActionVoxel_Depth(scene->voxel_geometry) <= 0 ||
+      ActRaiserRoom_ProfileFor(scene->map_group, scene->map_number) !=
+          kActRaiserRoomProfile_AitosWaterfall)
     return 0;
   DioramaCapture expanded=*capture;
   if(DioramaUsesCaptureApron(capture,SR_PPU_OVERLAY_BG1))
@@ -4686,15 +4843,18 @@ static PresentationOutcome DrawResolvedDioramaLayer(
   const DioramaLayerDesc *description = DioramaDescForPlane(resolved->plane);
   if (!description)
     return kPresentationOutcome_Complete;
-  const DioramaVoxelInspection inspection=ActionVoxel_Active(scene->voxel_geometry,scene->map_group,scene->map_number)
-      ? scene->render->voxel_inspection : kDioramaVoxelInspect_All;
+  const DioramaVoxelInspection inspection =
+      ActionVoxel_Active(scene->voxel_geometry, scene->map_group, scene->map_number)
+          ? scene->render->voxel_inspection
+          : kDioramaVoxelInspect_All;
   if(inspection==kDioramaVoxelInspect_Backing && DioramaPlaneIsObjectPriority(description->plane))
     return kPresentationOutcome_Complete;
   /* BG1 playfield effects sit over completed walking surfaces and before
    * actors/foreground pillars in every voxel profile. Submitting them with
    * the rear sheet lets the subsequently drawn floor erase its own mist. */
   const bool forest=ActionVoxel_Profile(scene->voxel_geometry)==kActionVoxelProfile_FillmoreForest;
-  const bool front_effects=ActionVoxel_Active(scene->voxel_geometry,scene->map_group,scene->map_number);
+  const bool front_effects =
+      ActionVoxel_Active(scene->voxel_geometry, scene->map_group, scene->map_number);
   const int effect_plane=front_effects && description->plane==SR_PPU_OVERLAY_BG1 ? -1
       : front_effects && description->plane==kDioramaPlane_Bg1Far ? SR_PPU_OVERLAY_BG1
       : description->plane;
@@ -4704,17 +4864,19 @@ static PresentationOutcome DrawResolvedDioramaLayer(
     if (effect_plane<0) return kPresentationOutcome_Complete;
     if (!DioramaLayerIsProjectable(description, textures, capture->pixels, scene))
       return kPresentationOutcome_Complete;
-    return DioramaSubmitPlaneEffect(output_frame, scene->plane_effect,
-                                    scene->plane_effect_userdata,
-                                    effect_plane, out_projection, scene->render->source_effect_batch);
+    return DioramaSubmitPlaneEffect(output_frame, scene->plane_effect, scene->plane_effect_userdata,
+                                    effect_plane, out_projection,
+                                    scene->render->source_effect_batch);
   }
 
   const float shade_mix =
       geometry->options->depth_shade;
   const bool scenery = description->plane == SR_PPU_OVERLAY_BG1 ||
       description->plane == kDioramaPlane_Bg1Hi || description->plane == kDioramaPlane_Bg1Far;
-  const bool cloud_background=DioramaCloudLight_Active(&scene->cloud_light)&&
-      (description->plane==SR_PPU_OVERLAY_BG2||description->plane==kDioramaPlane_Bg2Hi||description->plane==kDioramaPlane_Bg2Far);
+  const bool cloud_background =
+      DioramaCloudLight_Active(&scene->cloud_light) &&
+      (description->plane == SR_PPU_OVERLAY_BG2 || description->plane == kDioramaPlane_Bg2Hi ||
+       description->plane == kDioramaPlane_Bg2Far);
   const int priority=DioramaPlaneObjectPriority(description->plane);
   const bool actor=priority>=0 && (scene->actor_light || scene->native_bloom.set) &&
       capture->pixels[kDioramaPlane_ObjAttributes0+priority] &&
@@ -4723,17 +4885,20 @@ static PresentationOutcome DrawResolvedDioramaLayer(
   const bool additive =
       (scene->additive_plane_mask & (1u << (unsigned)description->plane)) != 0;
   DioramaLayerDraw layer = {
-      .depth_sink = scenery || priority>=0 ? geometry->depth_sink : NULL,
+      .depth_sink = scenery || priority >= 0 ? geometry->depth_sink : NULL,
       .authored = resolved,
       .description = description,
       .voxel_source_plane = -1,
       .texture = textures[description->plane],
       .voxel_rear_texture = textures[SR_PPU_OVERLAY_BG1],
-      .priority_surface = (description->plane ==
-                           (ActionVoxel_Active(scene->voxel_geometry,scene->map_group,scene->map_number)
-                               ?kDioramaPlane_Bg1Far:SR_PPU_OVERLAY_BG1) ||
-                           description->plane == kDioramaPlane_Bg1Hi)
-          ? priority_surface : ArRenderTexture_Invalid(),
+      .priority_surface =
+          (description->plane ==
+               (ActionVoxel_Active(scene->voxel_geometry, scene->map_group, scene->map_number)
+                    ? kDioramaPlane_Bg1Far
+                    : SR_PPU_OVERLAY_BG1) ||
+           description->plane == kDioramaPlane_Bg1Hi)
+              ? priority_surface
+              : ArRenderTexture_Invalid(),
       .shade =
           {
               1.0f + (description->shade.r - 1.0f) * shade_mix,
@@ -4742,31 +4907,39 @@ static PresentationOutcome DrawResolvedDioramaLayer(
               description->shade.a * ((float)resolved->alpha / 255.0f),
           },
       .dimming = dimming,
-      .hollow_recess = HollowPlaySpace(scene)?TrunkRecess():0,
+      .hollow_recess = HollowPlaySpace(scene) ? TrunkRecess() : 0,
       .hollow_column = s_trunk_column,
-      .hollow_voxel = scene->voxel_mode&&HollowPlaySpace(scene),
+      .hollow_voxel = scene->voxel_mode && HollowPlaySpace(scene),
       .voxel_geometry = scene->voxel_geometry,
-      .voxel_depth = ActionVoxel_Active(scene->voxel_geometry,scene->map_group,scene->map_number)?ActionVoxel_Depth(scene->voxel_geometry):0,
-      .voxel_recess = ActionVoxel_Active(scene->voxel_geometry,scene->map_group,scene->map_number)?ActionVoxel_PlayRecess(scene->voxel_geometry):0,
+      .voxel_depth = ActionVoxel_Active(scene->voxel_geometry, scene->map_group, scene->map_number)
+                         ? ActionVoxel_Depth(scene->voxel_geometry)
+                         : 0,
+      .voxel_recess = ActionVoxel_Active(scene->voxel_geometry, scene->map_group, scene->map_number)
+                          ? ActionVoxel_PlayRecess(scene->voxel_geometry)
+                          : 0,
       .dimming_ramp = scene->bg1_dimming_ramp,
       .exposure = scenery ? scene->scenery_exposure : NULL,
-      .lighting = {.illumination = cloud_background ? UnlitSceneryMap(device) : scenery ? scene->scenery_lightmap : actor ? scene->actor_lightmaps[0] : ArRenderTexture_Invalid(),
-          .cloud_light = cloud_background ? scene->cloud_light : (DioramaCloudLight){0},
-          .heat = scenery && DioramaHeat_Active(&scene->scenery_heat) ? scene->scenery_heat : (DioramaHeat){0},
-          .grade = scenery ? scene->scenery_grade : (DioramaSceneryGrade){0},
-          .attributes = actor ? textures[kDioramaPlane_ObjAttributes0+priority] : ArRenderTexture_Invalid(),
-          .enemy_illumination = scene->actor_lightmaps[1],
-          .shade = {1 + (description->shade.r - 1) * shade_mix,
-              1 + (description->shade.g - 1) * shade_mix,
-              1 + (description->shade.b - 1) * shade_mix, 1}},
-      .light_viewport = {(float)output_frame->viewport.x/output_frame->output_width,
-          (float)output_frame->viewport.y/output_frame->output_height,
-          (float)output_frame->viewport.w/output_frame->output_width,
-          (float)output_frame->viewport.h/output_frame->output_height},
-      .blend = description->plane == kDioramaPlane_Backdrop
-                   ? kArRenderBlendMode_Opaque
-               : additive ? kArRenderBlendMode_Add
-                          : kArRenderBlendMode_Alpha,
+      .lighting = {.illumination = cloud_background ? UnlitSceneryMap(device)
+                                   : scenery        ? scene->scenery_lightmap
+                                   : actor          ? scene->actor_lightmaps[0]
+                                                    : ArRenderTexture_Invalid(),
+                   .cloud_light = cloud_background ? scene->cloud_light : (DioramaCloudLight){0},
+                   .heat = scenery && DioramaHeat_Active(&scene->scenery_heat) ? scene->scenery_heat
+                                                                               : (DioramaHeat){0},
+                   .grade = scenery ? scene->scenery_grade : (DioramaSceneryGrade){0},
+                   .attributes = actor ? textures[kDioramaPlane_ObjAttributes0 + priority]
+                                       : ArRenderTexture_Invalid(),
+                   .enemy_illumination = scene->actor_lightmaps[1],
+                   .shade = {1 + (description->shade.r - 1) * shade_mix,
+                             1 + (description->shade.g - 1) * shade_mix,
+                             1 + (description->shade.b - 1) * shade_mix, 1}},
+      .light_viewport = {(float)output_frame->viewport.x / output_frame->output_width,
+                         (float)output_frame->viewport.y / output_frame->output_height,
+                         (float)output_frame->viewport.w / output_frame->output_width,
+                         (float)output_frame->viewport.h / output_frame->output_height},
+      .blend = description->plane == kDioramaPlane_Backdrop ? kArRenderBlendMode_Opaque
+               : additive                                   ? kArRenderBlendMode_Add
+                                                            : kArRenderBlendMode_Alpha,
   };
   if (description->plane==SR_PPU_OVERLAY_BG2 && scene->sky_weather &&
       out_projection && out_projection->bg2_plane.valid) {
@@ -4797,9 +4970,12 @@ static PresentationOutcome DrawResolvedDioramaLayer(
   }
   DioramaVoxelGuardFilter guard_filter={0};
   DioramaCapture voxel_capture=*capture;
-  if(layer.voxel_depth>0&&scenery&&VoxelGuardMatches(capture,layer.voxel_geometry,scene->voxel_guard)&&
-      scene->voxel_guard->layout.lower.valid.width>0&&scene->voxel_guard->layout.lower.valid.height>0) {
-    layer.voxel_guard=scene->voxel_guard;layer.voxel_guard_filter=&guard_filter;
+  if (layer.voxel_depth > 0 && scenery &&
+      VoxelGuardMatches(capture, layer.voxel_geometry, scene->voxel_guard) &&
+      scene->voxel_guard->layout.lower.valid.width > 0 &&
+      scene->voxel_guard->layout.lower.valid.height > 0) {
+    layer.voxel_guard = scene->voxel_guard;
+    layer.voxel_guard_filter = &guard_filter;
     layer.voxel_guard_priority=guard_priority;
     voxel_capture.height=scene->voxel_guard->layout.primary_height+
         scene->voxel_guard->layout.lower.valid.y+scene->voxel_guard->layout.lower.valid.height;
@@ -4879,16 +5055,19 @@ static PresentationOutcome DrawResolvedDioramaLayer(
       PrepareHollowMesh(capture,geometry,&layer,a,b,(float)offset,&mesh);
       if(!mesh.vertex_count||!mesh.index_count)continue;
       DioramaAttachedMesh empty={0};
-      const PresentationOutcome face=DrawDioramaLayerFace(device,capture,geometry,&layer,&mesh,&empty,&source);
+      const PresentationOutcome face =
+          DrawDioramaLayerFace(device, capture, geometry, &layer, &mesh, &empty, &source);
       result=PresentationOutcome_Combine(result,face);
       if(!PresentationOutcome_IsUsable(face))return result;
     }
     if(scene->trunk->side_width) {
-      const PresentationOutcome sides=DrawHollowSideFaces(device,capture,geometry,&layer,true,false);
+      const PresentationOutcome sides =
+          DrawHollowSideFaces(device, capture, geometry, &layer, true, false);
       result=PresentationOutcome_Combine(result,sides);
       if(!PresentationOutcome_IsUsable(sides))return result;
     }
-    const PresentationOutcome guards=DrawHollowGuard(device,capture,geometry,&layer,scene->trunk_guard);
+    const PresentationOutcome guards =
+        DrawHollowGuard(device, capture, geometry, &layer, scene->trunk_guard);
     result=PresentationOutcome_Combine(result,guards);
     if(!PresentationOutcome_IsUsable(guards))return result;
     return PresentationOutcome_Combine(result,DioramaSubmitPlaneEffect(
@@ -4903,8 +5082,10 @@ static PresentationOutcome DrawResolvedDioramaLayer(
       (description->plane==SR_PPU_OVERLAY_BG1||description->plane==kDioramaPlane_Bg1Hi) &&
       !DrawHollowPassageEdges(device,capture,geometry,&layer,
           description->plane==kDioramaPlane_Bg1Hi,NULL))return kPresentationOutcome_CoreFailure;
-  if(guarded_trunk&&(description->plane==SR_PPU_OVERLAY_BG1||description->plane==kDioramaPlane_Bg1Hi)) {
-    const PresentationOutcome guards=DrawHollowGuard(device,capture,geometry,&layer,scene->trunk_guard);
+  if (guarded_trunk &&
+      (description->plane == SR_PPU_OVERLAY_BG1 || description->plane == kDioramaPlane_Bg1Hi)) {
+    const PresentationOutcome guards =
+        DrawHollowGuard(device, capture, geometry, &layer, scene->trunk_guard);
     if(!PresentationOutcome_IsUsable(guards))return guards;
   }
   if(layer.hollow_voxel&&description->plane==SR_PPU_OVERLAY_BG1) {
@@ -4916,7 +5097,8 @@ static PresentationOutcome DrawResolvedDioramaLayer(
         scene->plane_effect,scene->plane_effect_userdata,description->plane,
         out_projection,scene->render->source_effect_batch));
   }
-  if(HollowPlaySpace(scene)&&(scene->voxel_mode||scene->trunk->side_high_pixels)&&description->plane==kDioramaPlane_Bg1Hi) {
+  if (HollowPlaySpace(scene) && (scene->voxel_mode || scene->trunk->side_high_pixels) &&
+      description->plane == kDioramaPlane_Bg1Hi) {
     /* Native high side details retain actor contact; the shaft rim uses
      * its own shell front, with a fixed join at the interior plane. */
     const PresentationOutcome faces=DrawHollowSideFaces(device,capture,geometry,&layer,false,true);
@@ -4928,9 +5110,11 @@ static PresentationOutcome DrawResolvedDioramaLayer(
         out_projection,scene->render->source_effect_batch));
   }
   if(layer.voxel_depth>0&&description->plane==kDioramaPlane_Bg1Far){
-    if(inspection!=kDioramaVoxelInspect_Backing&&!DrawVoxelRearTrims(device,&voxel_capture,geometry,&layer,high_texture))
+    if (inspection != kDioramaVoxelInspect_Backing &&
+        !DrawVoxelRearTrims(device, &voxel_capture, geometry, &layer, high_texture))
       return kPresentationOutcome_CoreFailure;
-    if(inspection!=kDioramaVoxelInspect_Backing&&!DrawVoxelHighDecks(device,&voxel_capture,geometry,&layer,high_texture))
+    if (inspection != kDioramaVoxelInspect_Backing &&
+        !DrawVoxelHighDecks(device, &voxel_capture, geometry, &layer, high_texture))
       return kPresentationOutcome_CoreFailure;
     const float split=fmaxf(0,layer.voxel_recess-.01f);
     if(!DrawVoxelAuthored(device,&voxel_capture,geometry,&layer,false))
@@ -4939,11 +5123,13 @@ static PresentationOutcome DrawResolvedDioramaLayer(
         !DrawVoxelEdges(device,&voxel_capture,geometry,&layer,split,layer.voxel_depth))
       return kPresentationOutcome_CoreFailure;
   }
-  if(inspection!=kDioramaVoxelInspect_Backing&&layer.voxel_depth>0&&description->plane==kDioramaPlane_Bg1Hi&&
-      !DrawVoxelEdges(device,&voxel_capture,geometry,&layer,0,layer.voxel_depth))
+  if (inspection != kDioramaVoxelInspect_Backing && layer.voxel_depth > 0 &&
+      description->plane == kDioramaPlane_Bg1Hi &&
+      !DrawVoxelEdges(device, &voxel_capture, geometry, &layer, 0, layer.voxel_depth))
     return kPresentationOutcome_CoreFailure;
-  if(layer.voxel_depth>0&&description->plane==kDioramaPlane_Bg1Hi&&
-      !DrawVoxelAuthored(device,&voxel_capture,geometry,&layer,false))return kPresentationOutcome_CoreFailure;
+  if (layer.voxel_depth > 0 && description->plane == kDioramaPlane_Bg1Hi &&
+      !DrawVoxelAuthored(device, &voxel_capture, geometry, &layer, false))
+    return kPresentationOutcome_CoreFailure;
   /* Inspection removes the forward artwork, not its native priority slots.
    * Cutaway keeps contact caps; backing isolation retains only the rear
    * surface (including authored repairs), with no invented replacement art. */
@@ -4972,9 +5158,12 @@ static PresentationOutcome DrawResolvedDioramaLayer(
     layer = primary_layer;
   }
   PrepareDioramaLayerMesh(capture, geometry, aperture, &layer, &mesh);
-  if((description->plane==SR_PPU_OVERLAY_BG2||description->plane==kDioramaPlane_Bg2Hi||description->plane==kDioramaPlane_Bg2Far)&&
+  if ((description->plane == SR_PPU_OVERLAY_BG2 || description->plane == kDioramaPlane_Bg2Hi ||
+       description->plane == kDioramaPlane_Bg2Far) &&
       DioramaHeat_Active(&scene->background_heat))
-    for(int i=0;i<mesh.vertex_count;++i)mesh.vertices[i].tex_coord=DioramaHeat_Uv(&scene->background_heat,mesh.vertices[i].tex_coord);
+    for (int i = 0; i < mesh.vertex_count; ++i)
+      mesh.vertices[i].tex_coord =
+          DioramaHeat_Uv(&scene->background_heat, mesh.vertices[i].tex_coord);
   DioramaAttachedMesh attached;
   PrepareDioramaWaterfall(capture, scene, geometry, &layer, &attached,
                           out_projection);
@@ -4988,14 +5177,17 @@ static PresentationOutcome DrawResolvedDioramaLayer(
     ActionVoxel_Waterfalls(layer.voxel_geometry,&waterfall_count);
   bool gate_front=false;
   if(layer.voxel_depth>0) {
-    unsigned count;const VoxelGate *gates=ActionVoxel_Gates(layer.voxel_geometry,&count);
+    unsigned count;
+    const VoxelGate *gates = ActionVoxel_Gates(layer.voxel_geometry, &count);
     for(unsigned i=0;i<count;++i)
       gate_front |= gates[i].high_priority==(description->plane==kDioramaPlane_Bg1Hi);
   }
-  const bool relief_front=layer.voxel_depth>0 &&
-      (ActionVoxel_SceneryRecess(layer.voxel_geometry)>0 || ActionVoxel_HasColumns(layer.voxel_geometry) || gate_front ||
+  const bool relief_front =
+      layer.voxel_depth > 0 &&
+      (ActionVoxel_SceneryRecess(layer.voxel_geometry) > 0 ||
+       ActionVoxel_HasColumns(layer.voxel_geometry) || gate_front ||
        ActionVoxel_HasHiddenNativeFronts(layer.voxel_geometry)) &&
-      (description->plane==kDioramaPlane_Bg1Far || description->plane==kDioramaPlane_Bg1Hi);
+      (description->plane == kDioramaPlane_Bg1Far || description->plane == kDioramaPlane_Bg1Hi);
   /* Grounded Desert columns and mountain ramp tapers replace only their
    * own native front. Preserve the ordinary capture grid, diagonal, shade
    * and sampling everywhere else. */
@@ -5016,7 +5208,8 @@ static PresentationOutcome DrawResolvedDioramaLayer(
           waterfall_count?kVoxelFaceWaterNative:kVoxelFaceRelief)
       : DrawDioramaLayerFace(device,capture,geometry,&layer,&mesh,&attached,NULL);
   if(desert_front&&column_mask.count&&PresentationOutcome_IsUsable(face)) {
-    layer.desert_columns=NULL;layer.desert_columns_only=true;
+    layer.desert_columns = NULL;
+    layer.desert_columns_only = true;
     face=PresentationOutcome_Combine(face,
         DrawVoxelPartitionedFace(device,capture,geometry,&layer,kVoxelFaceRelief));
   }
@@ -5024,24 +5217,32 @@ static PresentationOutcome DrawResolvedDioramaLayer(
   if (!PresentationOutcome_IsUsable(face))
     return outcome;
   if(layer.voxel_guard) {
-    const PresentationOutcome extension=DrawVoxelGuardBody(device,capture,geometry,&layer,relief_front);
+    const PresentationOutcome extension =
+        DrawVoxelGuardBody(device, capture, geometry, &layer, relief_front);
     outcome=PresentationOutcome_Combine(outcome,extension);
     if(!PresentationOutcome_IsUsable(extension))return extension;
   }
-  if(!DrawCastleTerminalMatte(device,capture,scene,geometry,&layer))return kPresentationOutcome_CoreFailure;
-  if(!DrawJungleTerminal(device,capture,scene,geometry,&layer,terminal_subscreen))return kPresentationOutcome_CoreFailure;
-  if(layer.voxel_depth>0 && description->plane==SR_PPU_OVERLAY_BG1 &&
-      !DrawVoxelNativeTransformedBacking(device,&voxel_capture,geometry,&layer))return kPresentationOutcome_CoreFailure;
-  if(inspection!=kDioramaVoxelInspect_Backing&&layer.voxel_depth>0 && forest && description->plane==SR_PPU_OVERLAY_BG1 &&
-      !scene->voxel_terrain &&
-      !DrawVoxelEdges(device,&voxel_capture,geometry,&layer,0,layer.voxel_depth))
+  if (!DrawCastleTerminalMatte(device, capture, scene, geometry, &layer))
     return kPresentationOutcome_CoreFailure;
-  if(layer.voxel_depth>0 && (description->plane==SR_PPU_OVERLAY_BG2 ||
-      description->plane==kDioramaPlane_Bg2Hi || description->plane==kDioramaPlane_Bg1Far ||
-      description->plane==kDioramaPlane_Bg1Hi) && !DrawVoxelWaterSurfaces(device,capture,geometry,&layer))
+  if (!DrawJungleTerminal(device, capture, scene, geometry, &layer, terminal_subscreen))
     return kPresentationOutcome_CoreFailure;
-  if(layer.hollow_recess>0 && !DrawHollowLife(device,capture,geometry,&layer,1-scene->native_bloom_dimming))return kPresentationOutcome_CoreFailure;
-  if(!DrawVoxelLowContact(device,&voxel_capture,geometry,&layer))return kPresentationOutcome_CoreFailure;
+  if (layer.voxel_depth > 0 && description->plane == SR_PPU_OVERLAY_BG1 &&
+      !DrawVoxelNativeTransformedBacking(device, &voxel_capture, geometry, &layer))
+    return kPresentationOutcome_CoreFailure;
+  if (inspection != kDioramaVoxelInspect_Backing && layer.voxel_depth > 0 && forest &&
+      description->plane == SR_PPU_OVERLAY_BG1 && !scene->voxel_terrain &&
+      !DrawVoxelEdges(device, &voxel_capture, geometry, &layer, 0, layer.voxel_depth))
+    return kPresentationOutcome_CoreFailure;
+  if (layer.voxel_depth > 0 &&
+      (description->plane == SR_PPU_OVERLAY_BG2 || description->plane == kDioramaPlane_Bg2Hi ||
+       description->plane == kDioramaPlane_Bg1Far || description->plane == kDioramaPlane_Bg1Hi) &&
+      !DrawVoxelWaterSurfaces(device, capture, geometry, &layer))
+    return kPresentationOutcome_CoreFailure;
+  if (layer.hollow_recess > 0 &&
+      !DrawHollowLife(device, capture, geometry, &layer, 1 - scene->native_bloom_dimming))
+    return kPresentationOutcome_CoreFailure;
+  if (!DrawVoxelLowContact(device, &voxel_capture, geometry, &layer))
+    return kPresentationOutcome_CoreFailure;
   if(effect_plane<0)return outcome;
   const PresentationOutcome effect = DioramaSubmitPlaneEffect(
       output_frame, scene->plane_effect, scene->plane_effect_userdata,
@@ -5107,14 +5308,21 @@ static bool PrepareNativeBloom(ArRenderDevice *device, const DioramaCapture *cap
   const int w=output->output_width,h=output->output_height;
   const float reduction=fminf(1,fminf(640.0f/w,360.0f/h));
   const int bw=(int)ceilf(w*reduction),bh=(int)ceilf(h*reduction);
-  const ArRenderTexture art=EnsureDioramaScratchTarget(device,&s_diorama_bloom[0],w,h,kArRenderFilter_Linear);
-  const ArRenderTexture horizontal=EnsureDioramaScratchTarget(device,&s_diorama_bloom[1],bw,bh,kArRenderFilter_Linear);
-  const ArRenderTexture glow=EnsureDioramaScratchTarget(device,&s_diorama_bloom[2],bw,bh,kArRenderFilter_Linear);
-  if (!ArRenderTexture_IsValid(art)||!ArRenderTexture_IsValid(horizontal)||!ArRenderTexture_IsValid(glow)) return false;
+  const ArRenderTexture art =
+      EnsureDioramaScratchTarget(device, &s_diorama_bloom[0], w, h, kArRenderFilter_Linear);
+  const ArRenderTexture horizontal =
+      EnsureDioramaScratchTarget(device, &s_diorama_bloom[1], bw, bh, kArRenderFilter_Linear);
+  const ArRenderTexture glow =
+      EnsureDioramaScratchTarget(device, &s_diorama_bloom[2], bw, bh, kArRenderFilter_Linear);
+  if (!ArRenderTexture_IsValid(art) || !ArRenderTexture_IsValid(horizontal) ||
+      !ArRenderTexture_IsValid(glow))
+    return false;
   ArRenderTargetState saved;
   if (ArRenderDevice_BeginTarget(device,art,&saved)!=kArRenderTargetBegin_Ready) return false;
   DioramaScene background=*scene;
-  background.plane_effect=NULL; background.scenery_light=NULL; background.actor_light=NULL;
+  background.plane_effect = NULL;
+  background.scenery_light = NULL;
+  background.actor_light = NULL;
   background.native_bloom=(DioramaNativeBloom){0};
   ArRenderOutputFrame frame;
   bool ok=ArRenderOutputFrame_Begin(device,output->viewport,
@@ -5130,8 +5338,10 @@ static bool PrepareNativeBloom(ArRenderDevice *device, const DioramaCapture *cap
   DioramaViewGeometry focal_geometry=*geometry;
   if (DioramaUsesCaptureApron(capture,SR_PPU_OVERLAY_BG1))
     DioramaExpandCaptureApron(&focal_capture,&focal_geometry,SR_PPU_OVERLAY_BG1);
-  PrepareDioramaAperture(&focal_capture,&background,&focal_geometry,textures,resolved,resolved_count,&aperture);
-  PresentationOutcome priority_outcome;bool guard_priority=false;
+  PrepareDioramaAperture(&focal_capture, &background, &focal_geometry, textures, resolved,
+                         resolved_count, &aperture);
+  PresentationOutcome priority_outcome;
+  bool guard_priority = false;
   const ArRenderTexture priority=BuildDioramaPrioritySurface(device,&focal_capture,&background,
       textures,resolved,resolved_count,&priority_outcome,&guard_priority);
   ok=ok && PresentationOutcome_IsUsable(priority_outcome);
@@ -5146,9 +5356,10 @@ static bool PrepareNativeBloom(ArRenderDevice *device, const DioramaCapture *cap
       if (DioramaLayerIsDrawable(description,textures,capture->pixels,&background)) break;
       continue;
     }
-    ok=PresentationOutcome_IsUsable(DrawResolvedDioramaLayer(device,capture,&background,
-        geometry,&aperture,textures,priority,guard_priority,layer,&frame,projection,kVoxelDrawNormal,false)) &&
-        GroundFogSubmit(device, geometry, layer->plane, scene->scenery_lightmap);
+    ok = PresentationOutcome_IsUsable(DrawResolvedDioramaLayer(
+             device, capture, &background, geometry, &aperture, textures, priority, guard_priority,
+             layer, &frame, projection, kVoxelDrawNormal, false)) &&
+         GroundFogSubmit(device, geometry, layer->plane, scene->scenery_lightmap);
     mask|=1u<<layer->plane;
   }
   if(ok)ok=DioramaAstralRift_DrawDust(device,scene,capture,projection);
@@ -5158,7 +5369,9 @@ static bool PrepareNativeBloom(ArRenderDevice *device, const DioramaCapture *cap
    * taps per axis approximate a nine-tap Gaussian, with no CPU readback. */
   const float radius=style->radius*geometry->height/capture->height/3.230769f;
   for (unsigned pass=0;pass<2;++pass) {
-    if (ArRenderDevice_BeginTarget(device,pass?glow:horizontal,&saved)!=kArRenderTargetBegin_Ready) return false;
+    if (ArRenderDevice_BeginTarget(device, pass ? glow : horizontal, &saved) !=
+        kArRenderTargetBegin_Ready)
+      return false;
     const DioramaNativeBloomEffectParams params={
         .step_x=pass?0:radius/w,.step_y=pass?radius/h:0,
         .threshold=style->threshold,.mode=(float)pass,
@@ -5171,9 +5384,11 @@ static bool PrepareNativeBloom(ArRenderDevice *device, const DioramaCapture *cap
     if (!ok||!ended) return false;
   }
   if (!ArRenderOutputFrame_RestoreViewport(output)) return false;
-  const ArRenderRectF source={output->viewport.x,output->viewport.y,geometry->width,geometry->height};
+  const ArRenderRectF source = {output->viewport.x, output->viewport.y, geometry->width,
+                                geometry->height};
   const ArRenderRectF dest={0,0,geometry->width,geometry->height};
-  const DioramaNativeBloomEffectParams grade={.mode=2,.saturation=style->saturation,.contrast=style->contrast};
+  const DioramaNativeBloomEffectParams grade = {
+      .mode = 2, .saturation = style->saturation, .contrast = style->contrast};
   ok=DioramaEffectBackend_BindNativeBloom(device,&grade)&&
       NativeBloomDraw(device,art,&source,&dest,1,kArRenderBlendMode_Opaque);
   ok=DioramaEffectBackend_Unbind(device)&&ok;
@@ -5201,7 +5416,8 @@ static bool CompositeVoxelSubscreen(ArRenderDevice *device,ArRenderTexture textu
     {{0,0},white,{u0,v0}},{{p.w,0},white,{u1,v0}},
     {{p.w,p.h},white,{u1,v1}},{{0,p.h},white,{u0,v1}}};
   const int32_t indices[]={0,1,2,0,2,3};
-  return RenderDioramaGeometry(device,texture,vertices,4,indices,6,kArRenderBlendMode_AddPremultiplied);
+  return RenderDioramaGeometry(device, texture, vertices, 4, indices, 6,
+                               kArRenderBlendMode_AddPremultiplied);
 }
 static bool BeginVoxelSubscreen(ArRenderDevice *device,ArRenderOutputFrame *frame,
     ArRenderTexture *texture,ArRenderTargetState *state,bool clear,bool *active,
@@ -5221,7 +5437,8 @@ static PresentationOutcome DioramaCompositeBody(ArRenderDevice *device,
                                       const DioramaView *view,
                                       const DioramaScene *scene,
                                       DioramaProjection *out_projection) {
-  s_ground_cover.active_count=0;s_ground_cover.options=NULL;
+  s_ground_cover.active_count = 0;
+  s_ground_cover.options = NULL;
   if (out_projection)
     memset(out_projection, 0, sizeof(*out_projection));
   if (!ArRenderDevice_IsReady(device) || !capture || !view || !scene ||
@@ -5245,21 +5462,30 @@ static PresentationOutcome DioramaCompositeBody(ArRenderDevice *device,
   DioramaScene trunk_scene;
   DioramaRenderOptions trunk_render;
   if (ActionVoxel_Active(scene->voxel_geometry,scene->map_group,scene->map_number)) {
-    trunk_scene=*scene;trunk_render=*scene->render;
-    trunk_render.visible_planes |= (1u<<SR_PPU_OVERLAY_BG1)|(1u<<kDioramaPlane_Bg1Hi)|
-        (1u<<kDioramaPlane_Bg1Far)|(1u<<SR_PPU_OVERLAY_BG2)|(1u<<kDioramaPlane_Bg2Hi)|(1u<<kDioramaPlane_Bg2Far);
-    trunk_scene.render=&trunk_render;scene=&trunk_scene;
+    trunk_scene = *scene;
+    trunk_render = *scene->render;
+    trunk_render.visible_planes |= (1u << SR_PPU_OVERLAY_BG1) | (1u << kDioramaPlane_Bg1Hi) |
+                                   (1u << kDioramaPlane_Bg1Far) | (1u << SR_PPU_OVERLAY_BG2) |
+                                   (1u << kDioramaPlane_Bg2Hi) | (1u << kDioramaPlane_Bg2Far);
+    trunk_scene.render = &trunk_render;
+    scene = &trunk_scene;
   }
   if(HollowPlaySpace(scene)) {
-    trunk_scene=*scene;trunk_render=*scene->render;
-    trunk_render.skybox=kDioramaSky_Only;trunk_render.shoebox=false;
-    trunk_render.visible_planes |= (1u<<SR_PPU_OVERLAY_BG1)|(1u<<kDioramaPlane_Bg1Hi)|
-        (1u<<kDioramaPlane_Bg1Far)|(1u<<SR_PPU_OVERLAY_BG2)|(1u<<kDioramaPlane_Bg2Hi)|(1u<<kDioramaPlane_Bg2Far);
+    trunk_scene = *scene;
+    trunk_render = *scene->render;
+    trunk_render.skybox = kDioramaSky_Only;
+    trunk_render.shoebox = false;
+    trunk_render.visible_planes |= (1u << SR_PPU_OVERLAY_BG1) | (1u << kDioramaPlane_Bg1Hi) |
+                                   (1u << kDioramaPlane_Bg1Far) | (1u << SR_PPU_OVERLAY_BG2) |
+                                   (1u << kDioramaPlane_Bg2Hi) | (1u << kDioramaPlane_Bg2Far);
     trunk_render.visible_planes &= ~(1u<<kDioramaPlane_Backdrop);
-    trunk_scene.render=&trunk_render;scene=&trunk_scene;
+    trunk_scene.render = &trunk_render;
+    scene = &trunk_scene;
   }
-  s_trunk_assets=scene->trunk;s_trunk_settings=scene->trunk_settings;
-  s_trunk_column=scene->voxel_mode&&HollowPlaySpace(scene)&&scene->trunk->column_geometry&&TrunkRecess()>0;
+  s_trunk_assets = scene->trunk;
+  s_trunk_settings = scene->trunk_settings;
+  s_trunk_column = scene->voxel_mode && HollowPlaySpace(scene) && scene->trunk->column_geometry &&
+                   TrunkRecess() > 0;
   s_trunk_fade=1-scene->native_bloom_dimming;
   TrunkLifePrepare(scene->environment_effects,scene->native_bloom_clock,
       scene->environment_lighting,scene->environment_particles);
@@ -5270,7 +5496,8 @@ static PresentationOutcome DioramaCompositeBody(ArRenderDevice *device,
   /* Uploaders retain allocations when a native band becomes empty. A guard
    * may still admit that plane, but it must not expose the previous frame's
    * primary pixels. Presence tokens remain authoritative for GPU-owned bands. */
-  if(scene->voxel_guard&&ActionVoxel_Active(scene->voxel_geometry,scene->map_group,scene->map_number)) {
+  if (scene->voxel_guard &&
+      ActionVoxel_Active(scene->voxel_geometry, scene->map_group, scene->map_number)) {
     const int planes[]={SR_PPU_OVERLAY_BG1,kDioramaPlane_Bg1Hi,kDioramaPlane_Bg1Far};
     for(unsigned i=0;i<3;++i)if(!capture->pixels[planes[i]])
       textures[planes[i]]=ArRenderTexture_Invalid();
@@ -5288,13 +5515,18 @@ static PresentationOutcome DioramaCompositeBody(ArRenderDevice *device,
     memcpy(owned_pixels,capture->pixels,sizeof(owned_pixels));
     owned_pixels[kDioramaPlane_Bg1Hi]=(const uint8_t *)s_voxel_empty_pixels;
     textures[kDioramaPlane_Bg1Hi]=s_voxel_empty_source;
-    owned_capture=*capture;owned_capture.pixels=owned_pixels;owned_capture.textures=textures;capture=&owned_capture;
+    owned_capture = *capture;
+    owned_capture.pixels = owned_pixels;
+    owned_capture.textures = textures;
+    capture = &owned_capture;
   }
   const ArRenderColorF black = {0.0f, 0.0f, 0.0f, 1.0f};
   const ArRenderColorF navy = {20.0f / 255.0f, 20.0f / 255.0f, 30.0f / 255.0f,
                                1.0f};
-  const uint32_t subscreen_planes=ActionVoxel_Active(scene->voxel_geometry,scene->map_group,scene->map_number)
-      ? scene->additive_plane_mask : 0;
+  const uint32_t subscreen_planes =
+      ActionVoxel_Active(scene->voxel_geometry, scene->map_group, scene->map_number)
+          ? scene->additive_plane_mask
+          : 0;
   ArRenderOutputFrame output_frame;
   if (!ArRenderOutputFrame_Begin(device, view->viewport, black, subscreen_planes?black:navy,
                                  &output_frame))
@@ -5304,10 +5536,15 @@ static PresentationOutcome DioramaCompositeBody(ArRenderDevice *device,
   bool subscreen_active=false;
   bool subscreen_background=false;
 
-  DioramaViewGeometry geometry = {.options = scene->render, .width = view->viewport.w,
-                                  .height = view->viewport.h,
-      .depth_sink=HollowPlaySpace(scene)||ActionVoxel_Active(scene->voxel_geometry,scene->map_group,scene->map_number)
-          ?scene->depth_sink:NULL};
+  DioramaViewGeometry geometry = {
+      .options = scene->render,
+      .width = view->viewport.w,
+      .height = view->viewport.h,
+      .depth_sink =
+          HollowPlaySpace(scene) ||
+                  ActionVoxel_Active(scene->voxel_geometry, scene->map_group, scene->map_number)
+              ? scene->depth_sink
+              : NULL};
   if (geometry.depth_sink && geometry.depth_sink->clear &&
       !geometry.depth_sink->clear(geometry.depth_sink->userdata,device)) goto failed;
   DioramaPerformance_SetViewport(geometry.width, geometry.height);
@@ -5347,7 +5584,8 @@ static PresentationOutcome DioramaCompositeBody(ArRenderDevice *device,
   if(!out_projection&&(s_ground_cover.active_count || s_ground_fog.span_count)) {
     /* Effect callbacks still need projection ownership when the caller does
      * not retain it, so they skip the replaced effects. */
-    memset(&cover_projection,0,sizeof(cover_projection));out_projection=&cover_projection;
+    memset(&cover_projection, 0, sizeof(cover_projection));
+    out_projection = &cover_projection;
     PublishDioramaView(capture,view,&geometry,out_projection);
     PublishDioramaPlanes(capture,scene,&geometry,textures,resolved,resolved_count,out_projection);
     for(unsigned i=0;i<s_ground_cover.active_count;++i) {
@@ -5369,8 +5607,10 @@ static PresentationOutcome DioramaCompositeBody(ArRenderDevice *device,
   illuminated.scenery_lightmap = ArRenderTexture_Invalid();
   uint32_t bloom_planes=0;
   ArRenderTexture bloom_light=ArRenderTexture_Invalid();
-  const bool bloom=scene->render->voxel_inspection==kDioramaVoxelInspect_All && PrepareNativeBloom(device,capture,&illuminated,&geometry,textures,resolved,
-      resolved_count,&output_frame,out_projection,&bloom_planes,&bloom_light);
+  const bool bloom = scene->render->voxel_inspection == kDioramaVoxelInspect_All &&
+                     PrepareNativeBloom(device, capture, &illuminated, &geometry, textures,
+                                        resolved, resolved_count, &output_frame, out_projection,
+                                        &bloom_planes, &bloom_light);
   /* Failed bloom extraction can leave staged faces from its scratch target. */
   s_ground_fog.section_count = 0;
   uint8_t sky_group,sky_room,sky_bg;
@@ -5378,15 +5618,20 @@ static PresentationOutcome DioramaCompositeBody(ArRenderDevice *device,
    * subscreen with it before lighting preparation, then keep it beneath the
    * opaque world faces. Drawing it on the main screen doubles its colour
    * wherever an angled subscreen extends beyond the main capture. */
-  if(!bloom && subscreen_planes && scene->render->skybox!=kDioramaSky_Off &&
-      DioramaLayerOrder_DecodeActionBgSource(DioramaLayerOrder_SkyboxSource(resolved,resolved_count),
-          &sky_group,&sky_room,&sky_bg) && sky_bg>=1 && sky_bg<=2 &&
-      (subscreen_planes & (1u<<(sky_bg-1)))) {
-    if(!BeginVoxelSubscreen(device,&output_frame,&subscreen_texture,&subscreen_state,true,&subscreen_active,geometry.depth_sink))goto failed;
+  if (!bloom && subscreen_planes && scene->render->skybox != kDioramaSky_Off &&
+      DioramaLayerOrder_DecodeActionBgSource(
+          DioramaLayerOrder_SkyboxSource(resolved, resolved_count), &sky_group, &sky_room,
+          &sky_bg) &&
+      sky_bg >= 1 && sky_bg <= 2 && (subscreen_planes & (1u << (sky_bg - 1)))) {
+    if (!BeginVoxelSubscreen(device, &output_frame, &subscreen_texture, &subscreen_state, true,
+                             &subscreen_active, geometry.depth_sink))
+      goto failed;
     subscreen_background=true;
   }
-  const PresentationOutcome skybox = bloom ? kPresentationOutcome_Complete : DrawResolvedDioramaSkybox(
-      device, capture, scene, &geometry, textures, resolved, resolved_count, out_projection,subscreen_background);
+  const PresentationOutcome skybox =
+      bloom ? kPresentationOutcome_Complete
+            : DrawResolvedDioramaSkybox(device, capture, scene, &geometry, textures, resolved,
+                                        resolved_count, out_projection, subscreen_background);
   outcome = PresentationOutcome_Combine(outcome, skybox);
   if (!PresentationOutcome_IsUsable(outcome))
     goto failed;
@@ -5404,13 +5649,15 @@ static PresentationOutcome DioramaCompositeBody(ArRenderDevice *device,
    * texel lets the same material shade their existing geometry in one draw. */
   if (!ArRenderTexture_IsValid(illuminated.scenery_lightmap) &&
       (scene->scenery_grade.strength > 0 || DioramaHeat_Active(&scene->scenery_heat)) &&
-      ArRenderCapabilities_Has(ArRenderDevice_Capabilities(device),kArRenderCapability_CustomShaders)) {
+      ArRenderCapabilities_Has(ArRenderDevice_Capabilities(device),
+                               kArRenderCapability_CustomShaders)) {
     illuminated.scenery_lightmap=UnlitSceneryMap(device);
     if (!ArRenderTexture_IsValid(illuminated.scenery_lightmap)) goto failed;
   }
   memset(illuminated.actor_lightmaps,0,sizeof(illuminated.actor_lightmaps));
   bool actor_attributes=false;
-  for(unsigned p=0;p<4;++p)actor_attributes |= capture->pixels[kDioramaPlane_ObjAttributes0+p]!=NULL;
+  for (unsigned p = 0; p < 4; ++p)
+    actor_attributes |= capture->pixels[kDioramaPlane_ObjAttributes0 + p] != NULL;
   if((scene->actor_light || bloom) && actor_attributes && out_projection &&
       ArRenderCapabilities_Has(ArRenderDevice_Capabilities(device),
           kArRenderCapability_CustomShaders | kArRenderCapability_ScopedRenderTargets)) {
@@ -5418,25 +5665,35 @@ static PresentationOutcome DioramaCompositeBody(ArRenderDevice *device,
     if(!ArRenderDevice_GetOutputSize(device,&width,&height))goto failed;
     for(unsigned role=0;role<2;++role) {
       const bool receives_bloom=bloom && (scene->native_bloom.receivers & (2u<<role));
-      const bool same_bloom=!bloom || ((scene->native_bloom.receivers&6u)==0 || (scene->native_bloom.receivers&6u)==6);
-      ArRenderTexture reuse=!receives_bloom && scene->actor_light_reuse[role]==1 ? illuminated.scenery_lightmap :
-          role && same_bloom && (scene->actor_light_reuse[role]==2 ||
-              (scene->actor_light_reuse[role]==1 && scene->actor_light_reuse[0]==1) ||
-              !scene->actor_light) ? illuminated.actor_lightmaps[0] : ArRenderTexture_Invalid();
+      const bool same_bloom = !bloom || ((scene->native_bloom.receivers & 6u) == 0 ||
+                                         (scene->native_bloom.receivers & 6u) == 6);
+      ArRenderTexture reuse =
+          !receives_bloom && scene->actor_light_reuse[role] == 1 ? illuminated.scenery_lightmap
+          : role && same_bloom &&
+                  (scene->actor_light_reuse[role] == 2 ||
+                   (scene->actor_light_reuse[role] == 1 && scene->actor_light_reuse[0] == 1) ||
+                   !scene->actor_light)
+              ? illuminated.actor_lightmaps[0]
+              : ArRenderTexture_Invalid();
       if(ArRenderTexture_IsValid(reuse)) { illuminated.actor_lightmaps[role]=reuse;continue; }
-      const ArRenderTexture map=EnsureDioramaScratchTarget(device,&s_diorama_actor_lightmaps[role],width,height,kArRenderFilter_Linear);
+      const ArRenderTexture map = EnsureDioramaScratchTarget(
+          device, &s_diorama_actor_lightmaps[role], width, height, kArRenderFilter_Linear);
       ArRenderTargetState saved;
-      if(!ArRenderTexture_IsValid(map)||ArRenderDevice_BeginTarget(device,map,&saved)!=kArRenderTargetBegin_Ready)goto failed;
+      if (!ArRenderTexture_IsValid(map) ||
+          ArRenderDevice_BeginTarget(device, map, &saved) != kArRenderTargetBegin_Ready)
+        goto failed;
       const DioramaSourceEffectBatch batch = scene->render->source_effect_batch;
       bool drawn=ArRenderDevice_Clear(device,(ArRenderColorF){0,0,0,1})&&
           (!batch || batch(device, true));
       if (drawn) {
-        drawn=!scene->actor_light || scene->actor_light(scene->plane_effect_userdata,out_projection,2u<<role);
+        drawn = !scene->actor_light ||
+                scene->actor_light(scene->plane_effect_userdata, out_projection, 2u << role);
         if (batch) drawn = batch(device, false) && drawn;
       }
       if (drawn && receives_bloom) {
         const ArRenderRectF dst={0,0,width,height};
-        drawn=NativeBloomDraw(device,bloom_light,NULL,&dst,scene->native_bloom.light*.25f,kArRenderBlendMode_Add);
+        drawn = NativeBloomDraw(device, bloom_light, NULL, &dst, scene->native_bloom.light * .25f,
+                                kArRenderBlendMode_Add);
       }
       const bool restored=ArRenderDevice_EndTarget(device,&saved);
       if(!drawn||!restored)goto failed;
@@ -5451,7 +5708,8 @@ static PresentationOutcome DioramaCompositeBody(ArRenderDevice *device,
     /* The skybox replaces BG2-low. Draw its attached enhancements here once
      * per UV band, before enclosure, foreground scenery and actors. Keep the
      * mapping published for later moon-lit water and timber receivers. */
-    const PresentationOutcome effect = DioramaSubmitSkyboxEffects(&output_frame, scene, out_projection);
+    const PresentationOutcome effect =
+        DioramaSubmitSkyboxEffects(&output_frame, scene, out_projection);
     outcome = PresentationOutcome_Combine(outcome, effect);
     if (!PresentationOutcome_IsUsable(effect)) goto failed;
   }
@@ -5477,9 +5735,11 @@ static PresentationOutcome DioramaCompositeBody(ArRenderDevice *device,
       ResolveDioramaDrawOrder(scene, resolved, resolved_count, draw_order);
   DioramaScene subscreen_scene=*scene;
   subscreen_scene.additive_plane_mask=0;
-  PresentationOutcome priority_outcome;bool guard_priority=false;
+  PresentationOutcome priority_outcome;
+  bool guard_priority = false;
   const ArRenderTexture priority_surface = BuildDioramaPrioritySurface(
-      device, &focal_capture, subscreen_planes?&subscreen_scene:scene, textures, resolved, resolved_count, &priority_outcome,&guard_priority);
+      device, &focal_capture, subscreen_planes ? &subscreen_scene : scene, textures, resolved,
+      resolved_count, &priority_outcome, &guard_priority);
   outcome = PresentationOutcome_Combine(outcome, priority_outcome);
   if (!PresentationOutcome_IsUsable(priority_outcome)) goto failed;
   const DioramaResolvedLayer *rear_water=NULL;
@@ -5509,9 +5769,11 @@ static PresentationOutcome DioramaCompositeBody(ArRenderDevice *device,
     }
     const DioramaScene *draw_scene=subscreen_active?&subscreen_scene:scene;
     const int prop_priority=DioramaPlaneObjectPriority(resolved_layer->plane);
-    if (scene->render->voxel_inspection!=kDioramaVoxelInspect_Backing && prop_priority>=0 && resolved_layer->alpha &&
-        (scene->render->visible_planes & (1u<<resolved_layer->plane)) &&
-        !DrawVoxelSprites(device,capture,&geometry,draw_scene,&output_frame,(unsigned)prop_priority,false)) goto failed;
+    if (scene->render->voxel_inspection != kDioramaVoxelInspect_Backing && prop_priority >= 0 &&
+        resolved_layer->alpha && (scene->render->visible_planes & (1u << resolved_layer->plane)) &&
+        !DrawVoxelSprites(device, capture, &geometry, draw_scene, &output_frame,
+                          (unsigned)prop_priority, false))
+      goto failed;
     if(rear_water && resolved_layer->plane==kDioramaPlane_Bg1Far) {
       /* Rear water sits over the recessed wall, behind front rock and actors.
        * The native high-priority curtain keeps its own foreground slot. */
@@ -5536,8 +5798,9 @@ static PresentationOutcome DioramaCompositeBody(ArRenderDevice *device,
       continue;
     }
     const PresentationOutcome layer = DrawResolvedDioramaLayer(
-        device, capture, draw_scene, &geometry, &aperture, textures,
-        priority_surface,guard_priority, &resolved[draw_order[draw]], &output_frame, out_projection,kVoxelDrawNormal,subscreen_active&&terminal_main_coverage);
+        device, capture, draw_scene, &geometry, &aperture, textures, priority_surface,
+        guard_priority, &resolved[draw_order[draw]], &output_frame, out_projection,
+        kVoxelDrawNormal, subscreen_active && terminal_main_coverage);
     outcome = PresentationOutcome_Combine(outcome, layer);
     /* Native OBJ draws reset depth at their covered pixels. Keep surface
      * overlays in their terrain slot so later actor or foreground priority wins. */
@@ -5545,9 +5808,11 @@ static PresentationOutcome DioramaCompositeBody(ArRenderDevice *device,
         !GroundFogSubmit(device, &geometry, resolved_layer->plane, scene->scenery_lightmap) ||
         !WetSurfaceSubmit(device, &geometry, resolved_layer->plane))
       goto failed;
-    if (scene->render->voxel_inspection!=kDioramaVoxelInspect_Backing && prop_priority>=0 && resolved_layer->alpha &&
-        (scene->render->visible_planes & (1u<<resolved_layer->plane)) &&
-        !DrawVoxelSprites(device,capture,&geometry,draw_scene,&output_frame,(unsigned)prop_priority,true)) goto failed;
+    if (scene->render->voxel_inspection != kDioramaVoxelInspect_Backing && prop_priority >= 0 &&
+        resolved_layer->alpha && (scene->render->visible_planes & (1u << resolved_layer->plane)) &&
+        !DrawVoxelSprites(device, capture, &geometry, draw_scene, &output_frame,
+                          (unsigned)prop_priority, true))
+      goto failed;
   }
 
   if(subscreen_active) {
@@ -5570,7 +5835,8 @@ failed:
 PresentationOutcome Diorama_Composite(ArRenderDevice *device,
     const DioramaCapture *capture, const DioramaView *view,
     const DioramaScene *scene, DioramaProjection *out_projection) {
-  const PresentationOutcome outcome = DioramaCompositeBody(device,capture,view,scene,out_projection);
+  const PresentationOutcome outcome =
+      DioramaCompositeBody(device, capture, view, scene, out_projection);
   const DioramaDepthSink *sink = scene ? scene->depth_sink : NULL;
   if (sink && sink->finish &&
       !sink->finish(sink->userdata,device,PresentationOutcome_IsUsable(outcome))) {
@@ -5598,7 +5864,8 @@ void Diorama_ResetCompositorResources(ArRenderDevice *device) {
   s_diorama_white_pixel=ArRenderTexture_Invalid();
   ResetDioramaScratchPool(device, &s_diorama_lightmap);
   for (unsigned i=0;i<3;++i) ResetDioramaScratchPool(device,&s_diorama_bloom[i]);
-  for(unsigned role=0;role<2;++role)ResetDioramaScratchPool(device, &s_diorama_actor_lightmaps[role]);
+  for (unsigned role = 0; role < 2; ++role)
+    ResetDioramaScratchPool(device, &s_diorama_actor_lightmaps[role]);
   ResetDioramaScratchPool(device,&s_diorama_voxel_subscreen);
   ResetDioramaSupersample(device);
   ResetDioramaPrioritySurface(device);

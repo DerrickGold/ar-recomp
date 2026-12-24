@@ -10,7 +10,8 @@ int main(void) {
       {.start=208,.end=304,.edge=3,.color=0xa0e5,.palette_index=81,.high_priority=true}}};
   const JungleTerminalRect views[]={ {-55,-41,551,338},{-200,-200,900,700},{0,0,500,300} };
   for(unsigned v=0;v<3;++v) {
-    JungleTerminalRect r[4];bool have[4];
+    JungleTerminalRect r[4];
+    bool have[4];
     for(unsigned i=0;i<4;++i)have[i]=JungleTerminalResolve(&s,i,views[v],r+i);
     /* Independent raster ownership oracle: source-over source overlap may
      * replace its own final pixel, but two extension rectangles never overlap. */
@@ -26,13 +27,22 @@ int main(void) {
     }
   }
   /* Missing lower-left source cannot be supplied by its intact right corner. */
-  s.count=3;JungleTerminalRect q;assert(JungleTerminalResolve(&s,2,views[0],&q));assert(q.x0==-16);
-  s.runs[2].color=0;assert(!JungleTerminalResolve(&s,2,views[0],&q));
-  s.runs[2].color=0x8000;assert(JungleTerminalResolve(&s,2,views[0],&q));assert(q.x1==512);
-  s.runs[2].color=0xa0e5;s.runs[2].palette_index=80;
-  assert(JungleTerminalResolve(&s,2,views[0],&q));assert(q.x1==512); /* SameRGB is not source identity. */
+  s.count = 3;
+  JungleTerminalRect q;
+  assert(JungleTerminalResolve(&s, 2, views[0], &q));
+  assert(q.x0 == -16);
+  s.runs[2].color = 0;
+  assert(!JungleTerminalResolve(&s, 2, views[0], &q));
+  s.runs[2].color = 0x8000;
+  assert(JungleTerminalResolve(&s, 2, views[0], &q));
+  assert(q.x1 == 512);
+  s.runs[2].color = 0xa0e5;
+  s.runs[2].palette_index = 80;
+  assert(JungleTerminalResolve(&s, 2, views[0], &q));
+  assert(q.x1 == 512); /* SameRGB is not source identity. */
   assert(!JungleTerminalResolve(&s,9,views[0],&q));
   assert(!JungleTerminalResolve(&s,0,(JungleTerminalRect){NAN,0,1,1},&q));
-  puts("Marahna terminal: exact finite apron, one native-pixel overlap, disjoint corners and missing/black source identity passed");
+  puts("Marahna terminal: exact finite apron, one native-pixel overlap, disjoint corners and "
+       "missing/black source identity passed");
   return 0;
 }

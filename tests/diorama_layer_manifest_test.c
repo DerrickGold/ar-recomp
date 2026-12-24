@@ -102,7 +102,8 @@ int main(void) {
   assert(voxel_region && voxel_region->voxel.cell_count == 1 && !voxel_region->voxel.object_count);
   voxel_region = DioramaLayerManifest_TerrainRoom(room, 1);
   assert(voxel_region && voxel_region->voxel.object_count == 1);
-  assert(DioramaVoxelEdits_Object(&voxel_region->voxel, 0x1234, 0, 0)->mode == kDioramaVoxelObject_Flat);
+  assert(DioramaVoxelEdits_Object(&voxel_region->voxel, 0x1234, 0, 0)->mode ==
+         kDioramaVoxelObject_Flat);
   assert(sr_access(kTemporary, 0) != 0);
 
   /* A stale fixed staging path no longer blocks a new save. */
@@ -117,7 +118,8 @@ int main(void) {
   char oversized[4096];
   size_t oversized_size = (size_t)snprintf(oversized, sizeof(oversized),
       "[layers:02:08]\nvoxel-cell = cell:0,0 width:8 ");
-  memset(oversized + oversized_size, ' ', 3000); oversized_size += 3000;
+  memset(oversized + oversized_size, ' ', 3000);
+  oversized_size += 3000;
   oversized_size += (size_t)snprintf(oversized + oversized_size, sizeof(oversized) - oversized_size,
       "voxel-cell = cell:1,0 width:9\nvoxel-cell = cell:2,0 width:10\n");
   Write(oversized, oversized_size);

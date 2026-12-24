@@ -26,13 +26,17 @@ static bool VoxelSpriteFace(const DioramaCapture *capture,const DioramaViewGeome
     const float px=origin+(x[i]-origin)*width;
     const float wx=(px/SR_PPU_SURFACE_MAX_WIDTH-g->u0)/(g->u1-g->u0)-.5f;
     const float wy=.5f-(y[i]/SR_PPU_SURFACE_MAX_HEIGHT-g->v0)/(g->v1-g->v0);
-    if (!VoxelProjectWithW(g,wx*g->aspect_x*scale,wy*g->height_scale*scale,-depth[i],
-                      &face.v[i].position, &face.distance, &face.depths[i],&face.clip_w[i])) return true;
+    if (!VoxelProjectWithW(g, wx * g->aspect_x * scale, wy * g->height_scale * scale, -depth[i],
+                           &face.v[i].position, &face.distance, &face.depths[i], &face.clip_w[i]))
+      return true;
     face.v[i].tex_coord=(ArRenderPointF){u[i]/kVoxelSpriteAtlasWidth,v[i]/kVoxelSpriteAtlasHeight};
     face.v[i].color=(ArRenderColorF){shade*ambient,shade*ambient,shade*ambient,1};
-    pick.screen_xy[2*i]=face.v[i].position.x;pick.screen_xy[2*i+1]=face.v[i].position.y;
-    pick.world_xy[2*i]=ox+p->x+u[i]-ax;pick.world_xy[2*i+1]=oy+p->y+v[i]-ay;
-    pick.depth[i]=face.depths[i];pick.clip_w[i]=face.clip_w[i];
+    pick.screen_xy[2 * i] = face.v[i].position.x;
+    pick.screen_xy[2 * i + 1] = face.v[i].position.y;
+    pick.world_xy[2 * i] = ox + p->x + u[i] - ax;
+    pick.world_xy[2 * i + 1] = oy + p->y + v[i] - ay;
+    pick.depth[i] = face.depths[i];
+    pick.clip_w[i] = face.clip_w[i];
   }
   if(g->options->voxel_observe_face)
     g->options->voxel_observe_face(g->options->voxel_observer_userdata,&pick);
@@ -40,9 +44,10 @@ static bool VoxelSpriteFace(const DioramaCapture *capture,const DioramaViewGeome
   return true;
 }
 
-static bool VoxelSpriteSpikes(const DioramaCapture *capture,const DioramaViewGeometry *g,unsigned *count,
-    const ActionVoxelSprite *p,float ax,float ay,unsigned y0,unsigned y1,
-    float start,float full,float recess,bool front) {
+static bool VoxelSpriteSpikes(const DioramaCapture *capture, const DioramaViewGeometry *g,
+                              unsigned *count, const ActionVoxelSprite *p, float ax, float ay,
+                              unsigned y0, unsigned y1, float start, float full, float recess,
+                              bool front) {
   if (y1<=y0) return true;
   const float pixel_depth=g->aspect_x/((g->u1-g->u0)*SR_PPU_SURFACE_MAX_WIDTH);
   /* Match the static spike treatment: three rows of crossed native profiles.
@@ -74,8 +79,9 @@ static bool VoxelSpriteSpikes(const DioramaCapture *capture,const DioramaViewGeo
   return true;
 }
 
-static bool DrawVoxelSprites(ArRenderDevice *device,const DioramaCapture *capture,const DioramaViewGeometry *g,
-    const DioramaScene *scene,const ArRenderOutputFrame *output,unsigned priority,bool front) {
+static bool DrawVoxelSprites(ArRenderDevice *device, const DioramaCapture *capture,
+                             const DioramaViewGeometry *g, const DioramaScene *scene,
+                             const ArRenderOutputFrame *output, unsigned priority, bool front) {
   const ActionVoxelSpriteFrame *frame=scene->voxel_sprites;
   if (!frame || !frame->count || !ArRenderTexture_IsValid(scene->voxel_sprite_atlas) ||
       !ActionVoxel_Active(scene->voxel_geometry,scene->map_group,scene->map_number)) return true;
@@ -84,9 +90,10 @@ static bool DrawVoxelSprites(ArRenderDevice *device,const DioramaCapture *captur
   const float recess=ActionVoxel_PlayRecess(scene->voxel_geometry);
   for (unsigned i=0; i<frame->count && i<kVoxelSpriteLimit; ++i) {
     const ActionVoxelSprite *p=&frame->sprites[i];
-    if (!ActionVoxelSprite_IsModeled(p) || p->priority!=priority || !p->width || p->width>kVoxelSpriteWidth ||
-        !p->height || p->height>kVoxelSpriteHeight ||
-        p->solid_y+p->solid_height>p->height) continue;
+    if (!ActionVoxelSprite_IsModeled(p) || p->priority != priority || !p->width ||
+        p->width > kVoxelSpriteWidth || !p->height || p->height > kVoxelSpriteHeight ||
+        p->solid_y + p->solid_height > p->height)
+      continue;
     const float ax=(i%4)*kVoxelSpriteCellWidth+1, ay=(i/4)*kVoxelSpriteCellHeight+1;
     const bool attached_torch=p->shape==kActRaiserSpriteProp_WallTorch &&
         p->presentation_mode!=kDioramaVoxelObject_Extruded;
@@ -104,12 +111,14 @@ static bool DrawVoxelSprites(ArRenderDevice *device,const DioramaCapture *captur
     if(!end && ActionVoxelSprite_KeepsNativeFace(p))continue;
     const float cap=wall_torch?start:end?full:start;
     if(front!=(cap<recess))continue;
-    if (!VoxelSpriteFace(capture,g,p,ax,ay,true,&count,
-        (float[]){p->x,p->x+p->width,p->x+p->width,p->x},
-        (float[]){p->y,p->y,p->y+p->height,p->y+p->height},
-        (float[]){cap,cap,cap,cap},
-        (float[]){ax,ax+p->width,ax+p->width,ax},
-        (float[]){ay,ay,ay+p->height,ay+p->height},wall_torch||front?1:.88f,p->ambient)) return false;
+    if (!VoxelSpriteFace(capture, g, p, ax, ay, true, &count,
+                         (float[]){p->x, p->x + p->width, p->x + p->width, p->x},
+                         (float[]){p->y, p->y, p->y + p->height, p->y + p->height},
+                         (float[]){cap, cap, cap, cap},
+                         (float[]){ax, ax + p->width, ax + p->width, ax},
+                         (float[]){ay, ay, ay + p->height, ay + p->height},
+                         wall_torch || front ? 1 : .88f, p->ambient))
+      return false;
     }
     if (wall_torch) continue;
     if (!VoxelSpriteSpikes(capture,g,&count,p,ax,ay,0,p->solid_y,start,full,recess,front) ||
@@ -178,7 +187,9 @@ static bool DrawVoxelSprites(ArRenderDevice *device,const DioramaCapture *captur
           (float)output->viewport.y/output->output_height,
           (float)output->viewport.w/output->output_width,
           (float)output->viewport.h/output->output_height}};
-  return RenderShadedDioramaDepthGeometryWithW(device,scene->voxel_sprite_atlas,
-      s_voxel_vertices,s_voxel_depths,s_voxel_clip_w,count*4,VoxelQuadIndices(),count*6,kArRenderBlendMode_Alpha,
-      NULL,(ArRenderRectF){0,0,1,1},&light,g->depth_sink,DioramaPlaneForObjectPriority(priority),false);
+  return RenderShadedDioramaDepthGeometryWithW(
+      device, scene->voxel_sprite_atlas, s_voxel_vertices, s_voxel_depths, s_voxel_clip_w,
+      count * 4, VoxelQuadIndices(), count * 6, kArRenderBlendMode_Alpha, NULL,
+      (ArRenderRectF){0, 0, 1, 1}, &light, g->depth_sink, DioramaPlaneForObjectPriority(priority),
+      false);
 }

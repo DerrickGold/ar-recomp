@@ -1653,9 +1653,11 @@ void SimBackgroundVoxels_Build(uint8_t town, const uint8_t *wram,
 }
 
 void SimBackgroundVoxels_BuildWithRows(uint8_t town, const uint8_t *wram,
-    const uint32_t *canvas_pixels, const uint8_t *canvas_source_opacity,
-    uint32_t canvas_serial, uint32_t canvas_layout_serial, bool wind_stops_all,
-    uint8_t artwork_flags, bool billboard_scenery, SimBackgroundRowDispatch dispatch, void *context) {
+                                       const uint32_t *canvas_pixels,
+                                       const uint8_t *canvas_source_opacity, uint32_t canvas_serial,
+                                       uint32_t canvas_layout_serial, bool wind_stops_all,
+                                       uint8_t artwork_flags, bool billboard_scenery,
+                                       SimBackgroundRowDispatch dispatch, void *context) {
   if (!town || town > kSimBackgroundTownCount || !wram || !canvas_pixels ||
       !canvas_serial || !canvas_layout_serial)
     return;

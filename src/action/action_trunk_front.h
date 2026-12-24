@@ -8,7 +8,9 @@
 static inline void ActionTrunk_PrepareSideFronts(ActionTrunkAssets *a) {
   if(!a)return;
   memset(a->side_front_cells,0,sizeof(a->side_front_cells));
-  if(!a->side_clearance||a->side_width>kActionTrunkSideWidth||a->height>kActionTrunkMaxHeight)return;
+  if (!a->side_clearance || a->side_width > kActionTrunkSideWidth ||
+      a->height > kActionTrunkMaxHeight)
+    return;
   const unsigned pitch=kActionTrunkSideWidth/8;
   for(unsigned cy=0;cy<a->height/8;++cy)for(unsigned cx=0;cx<a->side_width/8;++cx) {
     bool body=false;

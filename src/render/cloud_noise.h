@@ -48,7 +48,8 @@ static inline float CloudNoise_Periodic2(float x, float y, int period) {
 }
 static inline float CloudNoise_Weighted3(float x, float y, float z) {
   const int ix=(int)floorf(x),iy=(int)floorf(y),iz=(int)floorf(z);
-  const float fx=CloudNoise_Ramp(0,1,x-ix),fy=CloudNoise_Ramp(0,1,y-iy),fz=CloudNoise_Ramp(0,1,z-iz);
+  const float fx = CloudNoise_Ramp(0, 1, x - ix), fy = CloudNoise_Ramp(0, 1, y - iy),
+              fz = CloudNoise_Ramp(0, 1, z - iz);
   float result=0;
   for(int dz=0;dz<2;dz++)for(int dy=0;dy<2;dy++)for(int dx=0;dx<2;dx++)
     result+=CloudNoise_LatticeHash(ix+dx,iy+dy,iz+dz)*
@@ -72,7 +73,9 @@ static inline float CloudNoise_Scan3(float x,float z,int iy,float fy,CloudNoiseC
       cell->start[dz][dy]=a;
       cell->delta[dz][dy]=CloudNoise_LatticeHash(ix+1,iy+dy,iz+dz)-a;
     }
-    cell->x=ix;cell->z=iz;cell->valid=true;
+    cell->x = ix;
+    cell->z = iz;
+    cell->valid = true;
   }
   float plane[2];
   for(int dz=0;dz<2;dz++) {

@@ -939,10 +939,10 @@ bool ActionEffectRender_Build(const ActionEffectFrame *frame,
   return true;
 }
 
-bool ActionHeatRender_BuildWithField(const ActionSurfaceField *field,uint16_t game_frame, ArRenderRectI output_viewport,
-                            int target_width, int target_height,
-                            int source_width,
-                            ActionHeatRenderMesh *mesh) {
+bool ActionHeatRender_BuildWithField(const ActionSurfaceField *field, uint16_t game_frame,
+                                     ArRenderRectI output_viewport, int target_width,
+                                     int target_height, int source_width,
+                                     ActionHeatRenderMesh *mesh) {
   if (mesh) {
     mesh->vertex_count = 0;
     mesh->index_count = 0;
@@ -973,15 +973,18 @@ bool ActionHeatRender_BuildWithField(const ActionSurfaceField *field,uint16_t ga
         (float)output_viewport.h * ny;
     /* sin(pi*y) pins top/bottom; weighting toward the floor keeps the HUD-
      * free upper room readable while the lava half visibly shimmers. */
-    const float edge_y = sinf(ny * 3.141592654f) * (field->HeatEnvelope[0] + field->HeatEnvelope[1] * ny);
+    const float edge_y =
+        sinf(ny * 3.141592654f) * (field->HeatEnvelope[0] + field->HeatEnvelope[1] * ny);
     for (int column = 0; column <= kActionHeatMeshColumns; column++) {
       const float nx = (float)column / (float)kActionHeatMeshColumns;
       const float x = (float)output_viewport.x +
           (float)output_viewport.w * nx;
       const float edge_x = sinf(nx * 3.141592654f);
       const float envelope = edge_x * edge_y;
-      const float wave = sinf(nx * field->HeatWave[0] + ny * field->HeatWave[1] + phase) +
-          field->HeatWave[2] * sinf(nx * field->HeatWave[3] + ny * field->HeatWave[4] - phase * field->HeatMotion[1]);
+      const float wave =
+          sinf(nx * field->HeatWave[0] + ny * field->HeatWave[1] + phase) +
+          field->HeatWave[2] * sinf(nx * field->HeatWave[3] + ny * field->HeatWave[4] -
+                                    phase * field->HeatMotion[1]);
       const float cross_wave =
           sinf(nx * field->HeatCross[0] + ny * field->HeatCross[1] - phase * field->HeatMotion[2]);
       const float sample_x = (float)target_width * nx +
@@ -1013,6 +1016,8 @@ bool ActionHeatRender_BuildWithField(const ActionSurfaceField *field,uint16_t ga
       mesh->index_count == kActionHeatMeshIndices;
 }
 
-bool ActionHeatRender_Build(uint16_t game_frame,ArRenderRectI viewport,int width,int height,int source_width,ActionHeatRenderMesh *mesh){
-  return ActionHeatRender_BuildWithField(ActionSurfaceField_Bundled(1),game_frame,viewport,width,height,source_width,mesh);
+bool ActionHeatRender_Build(uint16_t game_frame, ArRenderRectI viewport, int width, int height,
+                            int source_width, ActionHeatRenderMesh *mesh) {
+  return ActionHeatRender_BuildWithField(ActionSurfaceField_Bundled(1), game_frame, viewport, width,
+                                         height, source_width, mesh);
 }

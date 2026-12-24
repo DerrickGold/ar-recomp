@@ -39,12 +39,16 @@ static bool VoxelSpriteLayout(unsigned shape, const SrPpuObjResolveResult *b,
 
 static void VoxelSpriteAuthoringFacts(ActionVoxelSprite *p,const FrameSlot *f,
     uint16_t source,uint16_t animation) {
-  p->source=source;p->animation=animation;
+  p->source = source;
+  p->animation = animation;
   for(unsigned i=0;i<f->action_scene_effects.actor_count;++i) {
     const ActionEffectActor *a=&f->action_scene_effects.actors[i];
     if(a->address!=p->owner || (source && a->source!=source))continue;
-    p->source=a->source;p->parent_source=a->parent_source;p->animation=a->animation;
-    p->generation=a->generation;break;
+    p->source = a->source;
+    p->parent_source = a->parent_source;
+    p->animation = a->animation;
+    p->generation = a->generation;
+    break;
   }
   ActionVoxelSprite_Resolve(p,ActionVoxel_Edits(f->diorama_voxel));
 }
@@ -112,7 +116,8 @@ static void CaptureVoxelSprites(FrameSlot *f, const SnesRunnerApi *api,
     const unsigned shape=pass?kActRaiserSpriteProp_Generic:ownership.prop_shape[first];
     const unsigned owner_start=f->voxel_sprites.count;
     ActionVoxelSprite policy={.owner=owner,.shape=shape};
-    VoxelSpriteAuthoringFacts(&policy,f,ownership.visual_source[first],ownership.visual_animation[first]);
+    VoxelSpriteAuthoringFacts(&policy, f, ownership.visual_source[first],
+                              ownership.visual_animation[first]);
     if(!capture_candidates && !ActionVoxelSprite_IsModeled(&policy)) {first=end;continue;}
     const int origin_x=ownership.prop_origin_x[first], origin_y=ownership.prop_origin_y[first];
     const float ambient=lit ? ActionEffectReceivers_Ambient(&lighting, kActionReceiver_Enemies,
@@ -126,19 +131,22 @@ static void CaptureVoxelSprites(FrameSlot *f, const SnesRunnerApi *api,
           .sprite_count = end-first, .priority = priority,
           .part_capacity = 128, .parts = parts};
       if (api->resolve_ppu_obj_range(runner, &request, &bounds) != SR_RESULT_OK) {
-        failed=true; break;
+        failed = true;
+        break;
       }
       if (!bounds.part_count) continue;
       if (bounds.x1<=bounds.x0 || bounds.y1<=bounds.y0) continue;
       int sx=origin_x, sy=origin_y, solid_y=0, solid_height=0;
       if (!VoxelSpriteLayout(shape,&bounds,&sx,&sy,&solid_y,&solid_height)) {
-        failed=true; break;
+        failed = true;
+        break;
       }
       /* The older small props retain their exact single rectangle. Larger
        * reviewed compositions use a grid anchored before native clipping. */
       if (shape==kActRaiserSpriteProp_Log || shape==kActRaiserSpriteProp_RockPlatform ||
           shape==kActRaiserSpriteProp_IcePlatform || shape==kActRaiserSpriteProp_WallTorch) {
-        sx=bounds.x0; sy=bounds.y0;
+        sx = bounds.x0;
+        sy = bounds.y0;
       }
       for (int gy=sy; gy<bounds.y1 && !failed; gy+=kVoxelSpriteHeight)
       for (int gx=sx; gx<bounds.x1 && !failed; gx+=kVoxelSpriteWidth) {
@@ -164,7 +172,8 @@ static void CaptureVoxelSprites(FrameSlot *f, const SnesRunnerApi *api,
             .pixels = pixels, .pixel_byte_size = sizeof(pixels),
             .pitch_bytes = (kVoxelSpriteWidth+2)*sizeof(uint32_t)};
         if (api->rasterize_ppu_obj_parts(runner,&raster,&result)!=SR_RESULT_OK) {
-          failed=true; break;
+          failed = true;
+          break;
         }
         const unsigned index=f->voxel_sprites.count;
         const int ax=(index%4)*kVoxelSpriteCellWidth, ay=(index/4)*kVoxelSpriteCellHeight;
@@ -177,7 +186,8 @@ static void CaptureVoxelSprites(FrameSlot *f, const SnesRunnerApi *api,
             .width=width,.height=height,.x=x,.y=y,.ambient=ambient,
             .component_x=x0-origin_x,.component_y=y0-origin_y,
             .solid_y=body1>body0?body0-y0:0,.solid_height=body1>body0?body1-body0:0};
-        VoxelSpriteAuthoringFacts(&prop,f,ownership.visual_source[first],ownership.visual_animation[first]);
+        VoxelSpriteAuthoringFacts(&prop, f, ownership.visual_source[first],
+                                  ownership.visual_animation[first]);
         for(int cx=0;cx<width;++cx) {
           if(y0>solid_y && pixels[cx+1]>>24)prop.join_top|=UINT64_C(1)<<cx;
           if(y1<solid_y+solid_height && pixels[(height+1)*(kVoxelSpriteWidth+2)+cx+1]>>24)
@@ -252,7 +262,8 @@ static void CaptureVoxelSprites(FrameSlot *f, const SnesRunnerApi *api,
       if(!cy || cy>size)continue;
       const uint32_t *source=pixels+(cy-1)*(kVoxelSpriteWidth+2);
       for(unsigned cx=0;cx<size;++cx)if(source[cx]>>24) {
-        row[cx+1]=source[cx];prop.rows[cy-1]|=UINT64_C(1)<<cx;
+          row[cx + 1] = source[cx];
+          prop.rows[cy - 1] |= UINT64_C(1) << cx;
       }
       occupied|=prop.rows[cy-1];
     }

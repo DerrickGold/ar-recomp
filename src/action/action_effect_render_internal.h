@@ -69,7 +69,8 @@ typedef struct ActionEffectGeometryWriter {
   unsigned light_receiver; /* Zero for visible atmospheric volume. */
   const ActionSceneEffectFrame *frame; /* Captured bodies and canopy transport for rolling mist. */
   bool atmosphere_unlit;
-  bool voxel_ground_cover_owned; /* Current authored bank: cap geometry owns its dense top and lip, not loose grains. */
+  bool voxel_ground_cover_owned; /* Current authored bank: cap geometry owns its dense top and lip,
+                                    not loose grains. */
   bool cloud_light_ready;
   DioramaCloudLight cloud_light;
   float sun_directions[3][4];
@@ -84,8 +85,8 @@ bool ActionSceneryShadow_Prepare(ActionSceneryShadow *shadow, ActionSceneryShado
                                  ActionEffectProjectPointFn project, ActionEffectClipBoundsFn clip,
                                  void *context);
 void ActionSceneryShadow_Apply(ActionEffectGeometryWriter *writer, int begin,
-                               const ActionEffectInstance *effect, float x, float y, bool multiply, float strength,
-                               ActionEffectProjectPointFn project, void *context);
+                               const ActionEffectInstance *effect, float x, float y, bool multiply,
+                               float strength, ActionEffectProjectPointFn project, void *context);
 
 typedef struct SceneParticleClock {
   uint32_t seed;
@@ -123,7 +124,8 @@ bool ProjectWithScale(const ActionEffectInstance *effect,
                              ArRenderPointF *anchor,
                              float *scale_x, float *scale_y);
 bool AppendGlowAtTicks(ActionEffectGeometryWriter *, const ActionEffectInstance *,
-    const ActionEffectGlowStyle *, float, float, float, ActionEffectProjectPointFn, void *, unsigned);
+                       const ActionEffectGlowStyle *, float, float, float,
+                       ActionEffectProjectPointFn, void *, unsigned);
 bool AppendGlow(ActionEffectGeometryWriter *writer,
                        const ActionEffectInstance *effect,
                        const ActionEffectGlowStyle *style, float strength,
@@ -138,14 +140,21 @@ bool AppendSceneSoftCloud(ActionEffectGeometryWriter *writer, const ActionEffect
     ActionEffectProjectPointFn project_point, void *userdata);
 bool SceneActorHeading(const ActionEffectInstance *effect,
                               float *x, float *y);
-bool AppendExposureGroup(ActionEffectGeometryWriter *writer,const ActionEffectInstance *const *boxes,unsigned count,
-    ActionEffectProjectPointFn project,ActionEffectClipBoundsFn clip_fn,void *context);
-float ActionCanopy_Sample(const ActionEffectInstance *,const ActionEffectFloorField *,float x,float y);
-bool AppendAuthoredField(ActionEffectGeometryWriter *w,const ActionEffectInstance *e,const ActionEffectFloorField *floor,bool lighting,bool particles,
-    ActionEffectProjectPointFn project,ActionEffectClipBoundsFn clip,void *context);
+bool AppendExposureGroup(ActionEffectGeometryWriter *writer,
+                         const ActionEffectInstance *const *boxes, unsigned count,
+                         ActionEffectProjectPointFn project, ActionEffectClipBoundsFn clip_fn,
+                         void *context);
+float ActionCanopy_Sample(const ActionEffectInstance *, const ActionEffectFloorField *, float x,
+                          float y);
+bool AppendAuthoredField(ActionEffectGeometryWriter *w, const ActionEffectInstance *e,
+                         const ActionEffectFloorField *floor, bool lighting, bool particles,
+                         ActionEffectProjectPointFn project, ActionEffectClipBoundsFn clip,
+                         void *context);
 bool AppendAuthoredEnvironment(ActionEffectGeometryWriter *writer,
-    const ActionEffectInstance *effect, const ActionEffectFloorField *floor, bool lighting, bool particles,
-    ActionEffectProjectPointFn project, ActionEffectClipBoundsFn clip, void *context);
+                               const ActionEffectInstance *effect,
+                               const ActionEffectFloorField *floor, bool lighting, bool particles,
+                               ActionEffectProjectPointFn project, ActionEffectClipBoundsFn clip,
+                               void *context);
 bool AppendSceneParticle(ActionEffectGeometryWriter *writer,
                                 const ActionEffectInstance *effect,
                                 float x, float y, float previous_x,
@@ -195,19 +204,20 @@ bool AppendSceneSoftPatch(ActionEffectGeometryWriter *writer,
 
 /* ---- defined in action_ray_field_render.c ---- */
 bool AppendForestRays(ActionEffectGeometryWriter *writer, const ActionEffectInstance *effect,
-                      const ActionRayField *field, const ActionNativeMembers *members, bool foreground,
-                      ActionEffectProjectPointFn project_point,
+                      const ActionRayField *field, const ActionNativeMembers *members,
+                      bool foreground, ActionEffectProjectPointFn project_point,
                       ActionEffectClipBoundsFn clip_bounds, void *userdata);
 bool AppendForestMotes(ActionEffectGeometryWriter *writer, const ActionEffectInstance *effect,
-                       const ActionRayField *field, const ActionNativeMembers *members, ActionEffectProjectPointFn project_point,
-                       void *userdata);
+                       const ActionRayField *field, const ActionNativeMembers *members,
+                       ActionEffectProjectPointFn project_point, void *userdata);
 bool AppendForestLeaves(ActionEffectGeometryWriter *writer, const ActionEffectInstance *effect,
                         const ActionRayField *field, const ActionNativeMembers *members,
                         ActionEffectProjectPointFn project_point, void *userdata);
 
 /* ---- defined in action_castle_effect_render.c ---- */
-bool AppendCastleEnvironment(const ActionCastleField *f,ActionEffectGeometryWriter *writer, const ActionEffectInstance *effect,
-                             const ActionNativeMembers *members, bool lighting, bool particles,
+bool AppendCastleEnvironment(const ActionCastleField *f, ActionEffectGeometryWriter *writer,
+                             const ActionEffectInstance *effect, const ActionNativeMembers *members,
+                             bool lighting, bool particles,
                              ActionEffectProjectPointFn project_point,
                              ActionEffectClipBoundsFn clip_bounds, void *userdata);
 
@@ -221,7 +231,8 @@ bool BloodpoolMoonProjection_Init(const ActionMoonField *f, BloodpoolMoonProject
     const ActionEffectInstance *moon, ActionEffectProjectPointFn project_point, void *userdata);
 float BloodpoolMoonProjection_Light(
     const BloodpoolMoonProjection *projection, ArRenderPointF point);
-bool AppendBloodpoolTimberMoonlight(const ActionMoonField *f, const ActionMarshField *m, ActionEffectGeometryWriter *writer,
+bool AppendBloodpoolTimberMoonlight(
+    const ActionMoonField *f, const ActionMarshField *m, ActionEffectGeometryWriter *writer,
     const ActionEffectInstance *effect, const ActionEffectInstance *moon,
     const ActionBloodpoolDetails *details, const ActionMoonlightOcclusion *occlusion,
     ActionMoonlightRenderScratch *scratch, ActionEffectProjectPointFn project_point,
@@ -242,22 +253,31 @@ bool AppendBloodpoolWaterMoonlight(const ActionMoonField *f, const ActionMarshFi
     const ActionEffectInstance *moon, const ActionMoonlightOcclusion *occlusion,
     ActionMoonlightRenderScratch *scratch, ActionEffectProjectPointFn project_point,
     ActionEffectClipBoundsFn clip_bounds, void *userdata);
-bool AppendBloodpoolWaveCaps(const ActionMoonField *f, ActionEffectGeometryWriter *writer, const ActionEffectInstance *effect,
-    const ActionBloodpoolDetails *details, ActionEffectProjectPointFn project_point,
-    ActionEffectClipBoundsFn clip_bounds, void *userdata);
+bool AppendBloodpoolWaveCaps(const ActionMoonField *f, ActionEffectGeometryWriter *writer,
+                             const ActionEffectInstance *effect,
+                             const ActionBloodpoolDetails *details,
+                             ActionEffectProjectPointFn project_point,
+                             ActionEffectClipBoundsFn clip_bounds, void *userdata);
 
 /* ---- defined in action_bloodpool_detail_render.c ---- */
 float BloodpoolCloudTransmission(const ActionMoonField *f, uint16_t ticks);
-bool AppendBloodpoolCloud(const ActionMoonField *f, ActionEffectGeometryWriter *writer, const ActionEffectInstance *effect,
-    ActionEffectProjectPointFn project_point, ActionEffectClipBoundsFn clip_bounds, void *userdata);
-bool AppendBloodpoolDetailParticles(const ActionMoonField *f, const ActionMarshField *m, ActionEffectGeometryWriter *writer,
-    const ActionEffectInstance *effect, const ActionEffectInstance *moon,
-    const ActionBloodpoolDetails *details, ActionEffectProjectPointFn project_point,
-    ActionEffectClipBoundsFn clip_bounds, void *userdata);
+bool AppendBloodpoolCloud(const ActionMoonField *f, ActionEffectGeometryWriter *writer,
+                          const ActionEffectInstance *effect,
+                          ActionEffectProjectPointFn project_point,
+                          ActionEffectClipBoundsFn clip_bounds, void *userdata);
+bool AppendBloodpoolDetailParticles(const ActionMoonField *f, const ActionMarshField *m,
+                                    ActionEffectGeometryWriter *writer,
+                                    const ActionEffectInstance *effect,
+                                    const ActionEffectInstance *moon,
+                                    const ActionBloodpoolDetails *details,
+                                    ActionEffectProjectPointFn project_point,
+                                    ActionEffectClipBoundsFn clip_bounds, void *userdata);
 
 /* ---- defined in action_cave_effect_render.c ---- */
 bool AppendCaveEnvironment(ActionEffectGeometryWriter *writer, const ActionEffectInstance *effect,
-                           const ActionWaterField *definition, const ActionAtmosphereField *atmosphere, const ActionNativeMembers *members,
+                           const ActionWaterField *definition,
+                           const ActionAtmosphereField *atmosphere,
+                           const ActionNativeMembers *members,
                            ActionEffectProjectPointFn project_point,
                            ActionEffectClipBoundsFn clip_bounds, void *userdata);
 
@@ -282,12 +302,12 @@ bool AppendMarahnaBossLightningParticles(
 bool AppendMarahnaBossLightningLighting(
     ActionEffectGeometryWriter *writer, const ActionEffectInstance *effect,
     ActionEffectProjectPointFn project_point, void *userdata);
-bool AppendLightningTrapParticles(
-    ActionEffectGeometryWriter *writer, const ActionEffectInstance *effect, const ActionArcField *field,
-    ActionEffectProjectPointFn project_point, void *userdata);
-bool AppendLightningTrapLighting(
-    ActionEffectGeometryWriter *writer, const ActionEffectInstance *effect, const ActionArcField *field,
-    ActionEffectProjectPointFn project_point, void *userdata);
+bool AppendLightningTrapParticles(ActionEffectGeometryWriter *writer,
+                                  const ActionEffectInstance *effect, const ActionArcField *field,
+                                  ActionEffectProjectPointFn project_point, void *userdata);
+bool AppendLightningTrapLighting(ActionEffectGeometryWriter *writer,
+                                 const ActionEffectInstance *effect, const ActionArcField *field,
+                                 ActionEffectProjectPointFn project_point, void *userdata);
 bool AppendBossLightningParticles(ActionEffectGeometryWriter *writer,
                                   const ActionEffectInstance *effect, const ActionArcField *field,
                                   ActionEffectProjectPointFn project_point, void *userdata);

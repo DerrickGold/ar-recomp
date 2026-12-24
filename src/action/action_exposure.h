@@ -27,20 +27,31 @@ static inline float ActionExposure_Factor(const ActionEffectInstance *e,float x,
       ActionExposure_Axis(y-r->y0,r->y1-r->y0,fade[1],fade[3]);
   return 1+(ActionExposure_Brightness(e)-1)*weight;
 }
-static inline unsigned ActionExposure_AxisPoints(float low,float high,float near,float far,float *points) {
+static inline unsigned ActionExposure_AxisPoints(float low, float high, float near, float far,
+                                                 float *points) {
   ActionExposure_Fades(high-low,&near,&far);
-  unsigned n=0;points[n++]=low;
-  if(near>0)for(unsigned i=1;i<=kActionExposureFadeSteps;++i)points[n++]=low+near*i/kActionExposureFadeSteps;
+  unsigned n = 0;
+  points[n++] = low;
+  if (near > 0)
+    for (unsigned i = 1; i <= kActionExposureFadeSteps; ++i)
+      points[n++] = low + near * i / kActionExposureFadeSteps;
   if(high-far>points[n-1])points[n++]=high-far;
-  if(far>0)for(unsigned i=1;i<=kActionExposureFadeSteps;++i)points[n++]=high-far+far*i/kActionExposureFadeSteps;
+  if (far > 0)
+    for (unsigned i = 1; i <= kActionExposureFadeSteps; ++i)
+      points[n++] = high - far + far * i / kActionExposureFadeSteps;
   return n;
 }
-static inline bool ActionExposure_Matches(const ActionEffectInstance *a,const ActionEffectInstance *b,unsigned receiver) {
-  return b->kind==kActionEffect_AuthoredExposure && (b->flags&kActionEffectFlag_Visible) &&
-      (b->tuning.dim_receivers&receiver) && roundf(ActionExposure_Brightness(a)*1000000)==roundf(ActionExposure_Brightness(b)*1000000);
+static inline bool ActionExposure_Matches(const ActionEffectInstance *a,
+                                          const ActionEffectInstance *b, unsigned receiver) {
+  return b->kind == kActionEffect_AuthoredExposure && (b->flags & kActionEffectFlag_Visible) &&
+         (b->tuning.dim_receivers & receiver) &&
+         roundf(ActionExposure_Brightness(a) * 1000000) ==
+             roundf(ActionExposure_Brightness(b) * 1000000);
 }
-static inline float ActionExposure_Union(const ActionEffectInstance *const *boxes,unsigned count,float x,float y) {
-  const bool dark=ActionExposure_Brightness(boxes[0])<1;float factor=1;
+static inline float ActionExposure_Union(const ActionEffectInstance *const *boxes, unsigned count,
+                                         float x, float y) {
+  const bool dark = ActionExposure_Brightness(boxes[0]) < 1;
+  float factor = 1;
   for(unsigned i=0;i<count;++i) {
     const float f=ActionExposure_Factor(boxes[i],x-boxes[i]->world_x,y-boxes[i]->world_y);
     factor=dark?fminf(factor,f):fmaxf(factor,f);
@@ -61,7 +72,8 @@ typedef struct ActionExposureLighting {
   SceneryShadingField field;
 } ActionExposureLighting;
 static inline unsigned ActionExposure_Unique(float *values,unsigned count);
-static inline void ActionExposure_AxisRange(float low,float high,float size,float near,float far,float *min,float *max) {
+static inline void ActionExposure_AxisRange(float low, float high, float size, float near,
+                                            float far, float *min, float *max) {
   if(high<0||low>size){*min=*max=0;return;}
   ActionExposure_Fades(size,&near,&far);
   const float a=ActionExposure_Axis(fmaxf(0,low),size,near,far);
@@ -69,7 +81,8 @@ static inline void ActionExposure_AxisRange(float low,float high,float size,floa
   *min=low<0||high>size?0:fminf(a,b);
   *max=high>=near&&low<=size-far?1:fmaxf(a,b);
 }
-static inline bool ActionExposure_Uniform(void *context,float u0,float v0,float u1,float v1,float *shade) {
+static inline bool ActionExposure_Uniform(void *context, float u0, float v0, float u1, float v1,
+                                          float *shade) {
   const ActionExposureLighting *light=context;
   const float x0=light->origin_x+u0*light->width,y0=light->origin_y+v0*light->height;
   const float x1=light->origin_x+u1*light->width,y1=light->origin_y+v1*light->height;
@@ -80,21 +93,26 @@ static inline bool ActionExposure_Uniform(void *context,float u0,float v0,float 
     float group_min=1,group_max=1;
     for(unsigned i=0;i<light->counts[g];++i) {
       const ActionEffectInstance *e=boxes[i];
-      const ActionEffectLocalRect *r=&e->geometry.data.rect;const float *fade=e->field_style.fade;
+      const ActionEffectLocalRect *r = &e->geometry.data.rect;
+      const float *fade = e->field_style.fade;
       float ax,bx,ay,by;
-      ActionExposure_AxisRange(x0-e->world_x-r->x0,x1-e->world_x-r->x0,r->x1-r->x0,fade[0],fade[2],&ax,&bx);
-      ActionExposure_AxisRange(y0-e->world_y-r->y0,y1-e->world_y-r->y0,r->y1-r->y0,fade[1],fade[3],&ay,&by);
+      ActionExposure_AxisRange(x0 - e->world_x - r->x0, x1 - e->world_x - r->x0, r->x1 - r->x0,
+                               fade[0], fade[2], &ax, &bx);
+      ActionExposure_AxisRange(y0 - e->world_y - r->y0, y1 - e->world_y - r->y0, r->y1 - r->y0,
+                               fade[1], fade[3], &ay, &by);
       const float delta=ActionExposure_Brightness(e)-1;
       const float a=1+delta*ax*ay,b=1+delta*bx*by;
       group_min=dark?fminf(group_min,b):fmaxf(group_min,a);
       group_max=dark?fminf(group_max,a):fmaxf(group_max,b);
     }
-    min*=group_min;max*=group_max;
+    min *= group_min;
+    max *= group_max;
   }
   *shade=min;
   return min==max;
 }
-static inline float ActionExposure_Cell(void *context,float u,float v,float inside_u,float inside_v) {
+static inline float ActionExposure_Cell(void *context, float u, float v, float inside_u,
+                                        float inside_v) {
   const ActionExposureLighting *light=context;
   const float x=light->origin_x+u*light->width,y=light->origin_y+v*light->height;
   const float mx=light->origin_x+inside_u*light->width,my=light->origin_y+inside_v*light->height;
@@ -119,27 +137,38 @@ static inline float ActionExposure_Cell(void *context,float u,float v,float insi
   }
   return factor;
 }
-static inline void ActionExposure_Prepare(ActionExposureLighting *out,const ActionSceneEffectFrame *frame) {
+static inline void ActionExposure_Prepare(ActionExposureLighting *out,
+                                          const ActionSceneEffectFrame *frame) {
   out->count=0;
   out->field=(SceneryShadingField){.x=out->xs,.y=out->ys,.sample=ActionExposure_Cell,
       .userdata=out,.uniform=ActionExposure_Uniform};
-  if(!frame||frame->authored_count>kActionAuthoredMaxInstances||out->width<=0||out->height<=0)return;
+  if (!frame || frame->authored_count > kActionAuthoredMaxInstances || out->width <= 0 ||
+      out->height <= 0)
+    return;
   unsigned membership[kActionAuthoredMaxInstances];
   for(unsigned i=0;i<frame->authored_count;++i) {
     const ActionEffectInstance *e=&frame->authored[i];
     membership[i]=kActionAuthoredMaxInstances;
-    if(!ActionExposure_Matches(e,e,kActionReceiver_Scenery)||ActionExposure_Brightness(e)==1)continue;
-    unsigned g=0;while(g<out->count&&!ActionExposure_Matches(e,out->boxes[g],kActionReceiver_Scenery))++g;
+    if (!ActionExposure_Matches(e, e, kActionReceiver_Scenery) || ActionExposure_Brightness(e) == 1)
+      continue;
+    unsigned g = 0;
+    while (g < out->count && !ActionExposure_Matches(e, out->boxes[g], kActionReceiver_Scenery))
+      ++g;
     if(g==out->count){out->boxes[g]=e;out->counts[g]=0;++out->count;}
-    membership[i]=g;++out->counts[g];
+    membership[i] = g;
+    ++out->counts[g];
     const ActionEffectLocalRect *r=&e->geometry.data.rect;
     const float *f=e->field_style.fade;
-    out->field.nx+=ActionExposure_AxisPoints(e->world_x+r->x0,e->world_x+r->x1,f[0],f[2],out->xs+out->field.nx);
-    out->field.ny+=ActionExposure_AxisPoints(e->world_y+r->y0,e->world_y+r->y1,f[1],f[3],out->ys+out->field.ny);
+    out->field.nx += ActionExposure_AxisPoints(e->world_x + r->x0, e->world_x + r->x1, f[0], f[2],
+                                               out->xs + out->field.nx);
+    out->field.ny += ActionExposure_AxisPoints(e->world_y + r->y0, e->world_y + r->y1, f[1], f[3],
+                                               out->ys + out->field.ny);
   }
   unsigned total=0;
   for(unsigned g=0;g<out->count;++g) {
-    out->offsets[g]=total;total+=out->counts[g];out->counts[g]=0;
+    out->offsets[g] = total;
+    total += out->counts[g];
+    out->counts[g] = 0;
   }
   for(unsigned i=0;i<frame->authored_count;++i) {
     const unsigned g=membership[i];
@@ -151,46 +180,63 @@ static inline void ActionExposure_Prepare(ActionExposureLighting *out,const Acti
   for(unsigned i=0;i<out->field.ny;++i)out->ys[i]=(out->ys[i]-out->origin_y)/out->height;
 }
 static inline float ActionExposure_Scenery(void *context,float u,float v) {
-  const ActionExposureLighting *light=context;float factor=1;
+  const ActionExposureLighting *light = context;
+  float factor = 1;
   const float x=light->origin_x+u*light->width,y=light->origin_y+v*light->height;
-  for(unsigned i=0;i<light->count;++i)factor*=ActionExposure_Union(light->boxes+light->offsets[i],light->counts[i],x,y);
+  for (unsigned i = 0; i < light->count; ++i)
+    factor *= ActionExposure_Union(light->boxes + light->offsets[i], light->counts[i], x, y);
   return factor;
 }
-typedef bool (*ActionExposureQuadFn)(void *context,const float xs[2],const float ys[2],const float factors[4]);
+typedef bool (*ActionExposureQuadFn)(void *context, const float xs[2], const float ys[2],
+                                     const float factors[4]);
 static inline unsigned ActionExposure_Unique(float *values,unsigned count) {
   // The bounded coordinate list needs no library scratch storage.
   for(unsigned i=1;i<count;++i) {
-    const float v=values[i];unsigned j=i;
+    const float v = values[i];
+    unsigned j = i;
     while(j&&values[j-1]>v){values[j]=values[j-1];--j;}values[j]=v;
   }
-  unsigned n=0;for(unsigned i=0;i<count;++i)if(!n||values[i]>values[n-1])values[n++]=values[i];return n;
+  unsigned n = 0;
+  for (unsigned i = 0; i < count; ++i)
+    if (!n || values[i] > values[n - 1]) values[n++] = values[i];
+  return n;
 }
 /* Disjoint cells represent the union once, rather than layering alpha quads.
  * Box and feather boundaries are world-anchored, so scrolling cannot move the
  * tessellation. No allocations, render targets, pixel scans or readbacks. */
 static inline bool ActionExposure_Visit(const ActionEffectInstance *const *boxes,unsigned count,
     const ActionEffectLocalRect *clip,ActionExposureQuadFn emit,void *context) {
-  float xs[kActionAuthoredMaxInstances*kActionExposureAxisPoints],ys[kActionAuthoredMaxInstances*kActionExposureAxisPoints];
+  float xs[kActionAuthoredMaxInstances * kActionExposureAxisPoints],
+      ys[kActionAuthoredMaxInstances * kActionExposureAxisPoints];
   unsigned nx=0,ny=0;
   if(!count)return true;
   if(count>kActionAuthoredMaxInstances)return false;
   for(unsigned i=0;i<count;++i) {
-    const ActionEffectInstance *e=boxes[i];const ActionEffectLocalRect *r=&e->geometry.data.rect;const float *f=e->field_style.fade;
+    const ActionEffectInstance *e = boxes[i];
+    const ActionEffectLocalRect *r = &e->geometry.data.rect;
+    const float *f = e->field_style.fade;
     nx+=ActionExposure_AxisPoints(e->world_x+r->x0,e->world_x+r->x1,f[0],f[2],xs+nx);
     ny+=ActionExposure_AxisPoints(e->world_y+r->y0,e->world_y+r->y1,f[1],f[3],ys+ny);
   }
-  nx=ActionExposure_Unique(xs,nx);ny=ActionExposure_Unique(ys,ny);
+  nx = ActionExposure_Unique(xs, nx);
+  ny = ActionExposure_Unique(ys, ny);
   for(unsigned y=0;y+1<ny;++y)for(unsigned x=0;x+1<nx;++x) {
     if(clip&&(xs[x+1]<=clip->x0||xs[x]>=clip->x1||ys[y+1]<=clip->y0||ys[y]>=clip->y1))continue;
     const float mx=(xs[x]+xs[x+1])*.5f,my=(ys[y]+ys[y+1])*.5f;
-    const ActionEffectInstance *active[kActionAuthoredMaxInstances];unsigned n=0;
+    const ActionEffectInstance *active[kActionAuthoredMaxInstances];
+    unsigned n = 0;
     for(unsigned i=0;i<count;++i) {
-      const ActionEffectInstance *e=boxes[i];const ActionEffectLocalRect *r=&e->geometry.data.rect;
-      if(mx>e->world_x+r->x0&&mx<e->world_x+r->x1&&my>e->world_y+r->y0&&my<e->world_y+r->y1)active[n++]=e;
+      const ActionEffectInstance *e = boxes[i];
+      const ActionEffectLocalRect *r = &e->geometry.data.rect;
+      if (mx > e->world_x + r->x0 && mx < e->world_x + r->x1 && my > e->world_y + r->y0 &&
+          my < e->world_y + r->y1)
+        active[n++] = e;
     }
     if(!n)continue;
-    float f[4]={ActionExposure_Union(active,n,xs[x],ys[y]),ActionExposure_Union(active,n,xs[x+1],ys[y]),
-      ActionExposure_Union(active,n,xs[x+1],ys[y+1]),ActionExposure_Union(active,n,xs[x],ys[y+1])};
+    float f[4] = {ActionExposure_Union(active, n, xs[x], ys[y]),
+                  ActionExposure_Union(active, n, xs[x + 1], ys[y]),
+                  ActionExposure_Union(active, n, xs[x + 1], ys[y + 1]),
+                  ActionExposure_Union(active, n, xs[x], ys[y + 1])};
     // Refine a crossover between two feathers; otherwise keep the small
     // original mesh. The centre test also detects opposing linear ramps.
     const float middle=ActionExposure_Union(active,n,mx,my);
@@ -198,8 +244,12 @@ static inline bool ActionExposure_Visit(const ActionEffectInstance *const *boxes
     for(unsigned v=0;v<steps;++v)for(unsigned u=0;u<steps;++u) {
       const float xx[2]={xs[x]+(xs[x+1]-xs[x])*u/steps,xs[x]+(xs[x+1]-xs[x])*(u+1)/steps};
       const float yy[2]={ys[y]+(ys[y+1]-ys[y])*v/steps,ys[y]+(ys[y+1]-ys[y])*(v+1)/steps};
-      if(steps>1) {f[0]=ActionExposure_Union(active,n,xx[0],yy[0]);f[1]=ActionExposure_Union(active,n,xx[1],yy[0]);
-        f[2]=ActionExposure_Union(active,n,xx[1],yy[1]);f[3]=ActionExposure_Union(active,n,xx[0],yy[1]);}
+      if (steps > 1) {
+        f[0] = ActionExposure_Union(active, n, xx[0], yy[0]);
+        f[1] = ActionExposure_Union(active, n, xx[1], yy[0]);
+        f[2] = ActionExposure_Union(active, n, xx[1], yy[1]);
+        f[3] = ActionExposure_Union(active, n, xx[0], yy[1]);
+      }
       if(!emit(context,xx,yy,f))return false;
     }
   }

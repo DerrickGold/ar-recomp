@@ -131,8 +131,9 @@ float PresentActionEffects_Bg1Dimming(const FrameSlot *slot) {
           slot->diorama_map_group,slot->diorama_map_number) : 0;
 }
 ArRenderRectF PresentActionEffects_Bg1DimmingRamp(const FrameSlot *slot) {
-  return slot ? ActionEnvironment_Bg1DimmingRamp(&slot->action_scene_effects,slot->diorama_map_group,
-      slot->diorama_map_number) : (ArRenderRectF){0};
+  return slot ? ActionEnvironment_Bg1DimmingRamp(&slot->action_scene_effects,
+                                                 slot->diorama_map_group, slot->diorama_map_number)
+              : (ArRenderRectF){0};
 }
 
 static bool FrameUsesAlphaBg1Mask(const FrameSlot *slot) {
@@ -153,8 +154,10 @@ static bool FrameUsesAlphaBg1Mask(const FrameSlot *slot) {
   if (slot->action_scene_effects.authored_count <= kActionAuthoredMaxInstances)
     for (unsigned i=0;i<slot->action_scene_effects.authored_count;++i) {
       const ActionEffectInstance *e=&slot->action_scene_effects.authored[i];
-      if ((e->flags & kActionEffectFlag_Visible) && (e->render_layer==kActionEffectRenderLayer_Bg1Mist ||
-          (e->kind==kActionEffect_AuthoredCloud&&e->field_style.ground_depth>0&&e->field_style.ground_width>0)))
+      if ((e->flags & kActionEffectFlag_Visible) &&
+          (e->render_layer == kActionEffectRenderLayer_Bg1Mist ||
+           (e->kind == kActionEffect_AuthoredCloud && e->field_style.ground_depth > 0 &&
+            e->field_style.ground_width > 0)))
         return true;
     }
   return false;
@@ -265,18 +268,20 @@ static void FailActionHeatTargetState(ArRenderDevice *device, const char *operat
 }
 
 static const ActionSurfaceField *FrameHeatField(const FrameSlot *slot){
-  return slot->action_scene_effects.surface_fields_valid&2?&slot->action_scene_effects.surface_fields[1]:ActionSurfaceField_Bundled(1);
+  return slot->action_scene_effects.surface_fields_valid & 2
+             ? &slot->action_scene_effects.surface_fields[1]
+             : ActionSurfaceField_Bundled(1);
 }
 static bool FrameUsesActionHeat(const FrameSlot *slot) {
   const ActionSurfaceField *field=FrameHeatField(slot);
   if(!field||!field->Heat[0])return false;
-  if (ActionEffectBrightness(slot) == 0 ||
-      !slot->action_environmental_effects || slot->diorama_active ||
-      (!(slot->action_scene_effects.surface_fields_valid&2)&&ActRaiserRoom_ProfileFor(
-          slot->diorama_map_group, slot->diorama_map_number) != kActRaiserRoomProfile_AitosAct2Lava) ||
+  if (ActionEffectBrightness(slot) == 0 || !slot->action_environmental_effects ||
+      slot->diorama_active ||
+      (!(slot->action_scene_effects.surface_fields_valid & 2) &&
+       ActRaiserRoom_ProfileFor(slot->diorama_map_group, slot->diorama_map_number) !=
+           kActRaiserRoomProfile_AitosAct2Lava) ||
       slot->action_scene_effects.decoration_overflow ||
-      slot->action_scene_effects.decoration_count >
-          kActionSceneDecorationMaxInstances)
+      slot->action_scene_effects.decoration_count > kActionSceneDecorationMaxInstances)
     return false;
   const ActionEffectProjectionContext projection = {
     .bg1_camera_x = slot->bg1_camera_x,
@@ -510,7 +515,8 @@ typedef struct ActionSourcePacketCache {
   ActionEffectSourceLightJob *lights;
   unsigned count, capacity, light_count, light_capacity;
   uint64_t revision;
-  bool valid, failed, requested, lighting, particles, scenery_exposure_in_mesh, scenery_lighting_in_material, atmosphere_unlit, weather_only;
+  bool valid, failed, requested, lighting, particles, scenery_exposure_in_mesh,
+      scenery_lighting_in_material, atmosphere_unlit, weather_only;
   bool voxel_scenery;
   uint8_t voxel_fog_claims;
   uint64_t ground_cover_claims[2];
@@ -586,8 +592,9 @@ static void BuildSourcePacket(ActionSourcePacketCache *cache, const FrameSlot *s
   const uint8_t voxel_fog_claims = fog_pass &
       (projection->diorama_projection?projection->diorama_projection->voxel_fog_claims:
        projection->staged_voxel_fog_claims);
-  const uint64_t *published_claims=projection->diorama_projection
-      ?projection->diorama_projection->voxel_ground_cover_claims:projection->staged_ground_cover_claims;
+  const uint64_t *published_claims = projection->diorama_projection
+                                         ? projection->diorama_projection->voxel_ground_cover_claims
+                                         : projection->staged_ground_cover_claims;
   const bool ground_cover_pass=pass==kActionEffectRenderLayer_Bg1Mist ||
       pass==kActionEffectRenderLayer_WorldDust;
   const uint64_t ground_cover_claims[2]={
@@ -596,11 +603,14 @@ static void BuildSourcePacket(ActionSourcePacketCache *cache, const FrameSlot *s
   if (!cache->valid) {
     cache->particle_count = 0;
     if (pass < kActionEffectRenderLayer_Count)
-      for (unsigned i = 0; i < slot->action_scene_effects.authored_count && i < kActionAuthoredMaxInstances; ++i) {
+      for (unsigned i = 0;
+           i < slot->action_scene_effects.authored_count && i < kActionAuthoredMaxInstances; ++i) {
         const ActionEffectInstance *effect = &slot->action_scene_effects.authored[i];
         if (ActionEffectSource_UsesViewBounds(effect) &&
-            (effect->render_layer==pass || (ActionEffectReceivers_IsLight(effect->kind) &&
-             (ActionEffectReceivers_Layer(effect)==pass || ActionEffectReceivers_SurfaceLayer(effect)==pass))))
+            (effect->render_layer == pass ||
+             (ActionEffectReceivers_IsLight(effect->kind) &&
+              (ActionEffectReceivers_Layer(effect) == pass ||
+               ActionEffectReceivers_SurfaceLayer(effect) == pass))))
           cache->particle_indices[cache->particle_count++] = (uint8_t)i;
       }
   }
@@ -659,8 +669,10 @@ static ActionSourcePacketCache *PrepareSourcePacket(const FrameSlot *slot,
       s_source_room = slot->diorama_map_number;
     }
   }
-  const unsigned category = projection->light_receiver == kActionReceiver_Player ? 2 :
-      projection->light_receiver == kActionReceiver_Enemies ? 3 : projection->scenery_lighting_only ? 1 : 0;
+  const unsigned category = projection->light_receiver == kActionReceiver_Player    ? 2
+                            : projection->light_receiver == kActionReceiver_Enemies ? 3
+                            : projection->scenery_lighting_only                     ? 1
+                                                                                    : 0;
   const unsigned packet_slot = pass + category * kActionSourceCompositePacketSlots;
   ActionSourcePacketCache *cache = &s_source_packets[packet_slot];
   BuildSourcePacket(cache, slot, projection, pass, lighting, particles,
@@ -684,9 +696,11 @@ static bool DrawSourcePacket(ArRenderDevice *device, const FrameSlot *slot,
       .light_capacity = cache->light_capacity, .failed = cache->failed,
       .weather_only = cache->weather_only,
       .revision = cache->revision, .packet_slot = packet_slot};
-  if (!submit(device, &source, projection->diorama_projection,
-          &slot->action_scene_effects.scenery, blend,
-          projection->scenery_lighting_only ? 1.f/kActionReceiverMaxIllumination : ActionEffectBrightness(slot))) return false;
+  if (!submit(device, &source, projection->diorama_projection, &slot->action_scene_effects.scenery,
+              blend,
+              projection->scenery_lighting_only ? 1.f / kActionReceiverMaxIllumination
+                                                : ActionEffectBrightness(slot)))
+    return false;
   return source.count != 0;
 }
 
@@ -774,8 +788,10 @@ void PresentActionEffects_DrawWithSource(
     .vertex_capacity = kActionSceneEffectRenderMaxVertices,
     .index_capacity = kActionSceneEffectRenderMaxIndices,
   };
-  bool spell_submitted = !source_draw || DrawSourceActors(device, slot, &projection, true, source_draw);
-  bool scene_submitted = !source_draw || DrawSourceActors(device, slot, &projection, false, source_draw);
+  bool spell_submitted =
+      !source_draw || DrawSourceActors(device, slot, &projection, true, source_draw);
+  bool scene_submitted =
+      !source_draw || DrawSourceActors(device, slot, &projection, false, source_draw);
   if (spell_batch.index_count || scene_batch.index_count) {
     spell_submitted = EffectRenderer_Submit(
         device, &spell_batch, kArRenderBlendMode_Add);
@@ -809,17 +825,18 @@ void PresentActionEffects_DrawWithSource(
     decoration_submitted |= DrawSourceDecoration(device, slot, &projection,
         kActionEffectRenderLayer_WorldDust, false, true, kArRenderBlendMode_Alpha, source_draw);
     if (s_action_surface_light_supported)
-      decoration_submitted |= DrawSourceDecoration(device, slot, &projection,
-          kActionEffectRenderLayer_ForegroundLight, true, false, kArRenderBlendMode_Light, source_draw);
+      decoration_submitted |=
+          DrawSourceDecoration(device, slot, &projection, kActionEffectRenderLayer_ForegroundLight,
+                               true, false, kArRenderBlendMode_Light, source_draw);
   }
   if (!source_draw && slot->action_environmental_effects &&
-      (slot->action_scene_effects.decoration_visible_count || slot->action_scene_effects.authored_count) &&
+      (slot->action_scene_effects.decoration_visible_count ||
+       slot->action_scene_effects.authored_count) &&
       ActionSceneDecorationRender_Build(
-          &slot->action_scene_effects,
-          kActionEffectRenderLayer_WorldOverlay,
-          true, true,
+          &slot->action_scene_effects, kActionEffectRenderLayer_WorldOverlay, true, true,
           ActionEffectProjection_ProjectPoint, ActionEffectProjection_ClipBounds, &projection,
-          scene_geometry) && scene_geometry->index_count) {
+          scene_geometry) &&
+      scene_geometry->index_count) {
     scene_batch = SceneBatchView(device,scene_geometry);
     FadeEffectVertices(slot, scene_geometry->vertices, scene_geometry->vertex_count);
     decoration_submitted = EffectRenderer_Submit(
@@ -828,22 +845,25 @@ void PresentActionEffects_DrawWithSource(
   /* Contact clouds are translucent matter, so share the bounded scratch but
    * submit with source alpha after the additive airborne specks. */
   if (!source_draw && slot->action_environmental_effects &&
-      (slot->action_scene_effects.decoration_visible_count || slot->action_scene_effects.authored_count) &&
+      (slot->action_scene_effects.decoration_visible_count ||
+       slot->action_scene_effects.authored_count) &&
       ActionSceneDecorationRender_Build(
           &slot->action_scene_effects, kActionEffectRenderLayer_WorldDust, false, true,
           ActionEffectProjection_ProjectPoint, ActionEffectProjection_ClipBounds, &projection,
-          scene_geometry) && scene_geometry->index_count) {
+          scene_geometry) &&
+      scene_geometry->index_count) {
     scene_batch = SceneBatchView(device,scene_geometry);
     FadeEffectVertices(slot, scene_geometry->vertices, scene_geometry->vertex_count);
     decoration_submitted |= EffectRenderer_Submit(
         device, &scene_batch, kArRenderBlendMode_Alpha);
   }
   if (!source_draw && slot->action_environmental_effects && s_action_surface_light_supported &&
-      (slot->action_scene_effects.decoration_visible_count || slot->action_scene_effects.authored_count) &&
+      (slot->action_scene_effects.decoration_visible_count ||
+       slot->action_scene_effects.authored_count) &&
       ActionSceneDecorationRender_Build(
-          &slot->action_scene_effects, kActionEffectRenderLayer_ForegroundLight,
-          true, false, ActionEffectProjection_ProjectPoint,
-          ActionEffectProjection_ClipBounds, &projection, scene_geometry) &&
+          &slot->action_scene_effects, kActionEffectRenderLayer_ForegroundLight, true, false,
+          ActionEffectProjection_ProjectPoint, ActionEffectProjection_ClipBounds, &projection,
+          scene_geometry) &&
       scene_geometry->index_count) {
     scene_batch = SceneBatchView(device,scene_geometry);
     FadeEffectVertices(slot, scene_geometry->vertices, scene_geometry->vertex_count);
@@ -931,7 +951,8 @@ static ActionSourceRecipe SourceRecipe(const ActionSourcePacketCache *cache) {
 
 static bool SourceNeedsView(const FrameSlot *slot, unsigned pass, ActionSourceRecipe recipe) {
   if (!recipe.particles) return false;
-  for (unsigned j = 0; j < slot->action_scene_effects.authored_count && j < kActionAuthoredMaxInstances; ++j) {
+  for (unsigned j = 0;
+       j < slot->action_scene_effects.authored_count && j < kActionAuthoredMaxInstances; ++j) {
     const ActionEffectInstance *e = &slot->action_scene_effects.authored[j];
     if (e->kind == kActionEffect_AuthoredParticleArea && e->render_layer == pass) return true;
   }
@@ -941,13 +962,16 @@ static bool SourceNeedsView(const FrameSlot *slot, unsigned pass, ActionSourceRe
 static ActionEffectProjectionContext StagedSourceProjection(
     const FrameSlot *slot, unsigned category, ActionSourceRecipe recipe) {
   ActionEffectProjectionContext context = DecorationProjection(slot, (ArRenderRectI){0}, NULL);
-  memcpy(context.staged_ground_cover_claims, recipe.ground_cover_claims, sizeof(recipe.ground_cover_claims));
+  memcpy(context.staged_ground_cover_claims, recipe.ground_cover_claims,
+         sizeof(recipe.ground_cover_claims));
   context.staged_voxel_scenery = recipe.voxel_scenery;
   context.staged_voxel_fog_claims = recipe.voxel_fog_claims;
   context.scenery_exposure_in_mesh = recipe.scenery_exposure_in_mesh;
   context.scenery_lighting_in_material = recipe.scenery_lighting_in_material;
   context.scenery_lighting_only = category != 0;
-  context.light_receiver = category == 2 ? kActionReceiver_Player : category == 3 ? kActionReceiver_Enemies : 0;
+  context.light_receiver = category == 2   ? kActionReceiver_Player
+                           : category == 3 ? kActionReceiver_Enemies
+                                           : 0;
   return context;
 }
 
@@ -1055,7 +1079,8 @@ static void AdoptPreparedPackets(const FrameSlot *owned, const FrameSlot *retain
       !HostBackgroundWorker_TryLock(worker->platform)) return;
   worker->group = retained->diorama_map_group;
   worker->room = retained->diorama_map_number;
-  for (unsigned i = 0; i < kActionSourcePacketSlots; ++i) worker->recipes[i] = SourceRecipe(&s_source_packets[i]);
+  for (unsigned i = 0; i < kActionSourcePacketSlots; ++i)
+    worker->recipes[i] = SourceRecipe(&s_source_packets[i]);
   if (worker->ready && worker->input.timestamp_ns <= owned->timestamp_ns) {
     worker->ready = false;
     if (worker->queued_slot == owned && worker->input.timestamp_ns == owned->timestamp_ns &&
@@ -1072,8 +1097,10 @@ static void AdoptPreparedPackets(const FrameSlot *owned, const FrameSlot *retain
             latest.voxel_fog_claims != prepared.voxel_fog_claims ||
             latest.scenery_exposure_in_mesh != prepared.scenery_exposure_in_mesh ||
             latest.scenery_lighting_in_material != prepared.scenery_lighting_in_material ||
-            memcmp(latest.ground_cover_claims, prepared.ground_cover_claims, sizeof(latest.ground_cover_claims)) ||
-            !RebindSourceLights(result, &worker->input, retained)) continue;
+            memcmp(latest.ground_cover_claims, prepared.ground_cover_claims,
+                   sizeof(latest.ground_cover_claims)) ||
+            !RebindSourceLights(result, &worker->input, retained))
+          continue;
         ActionSourcePacketCache previous = *cache;
         *cache = worker->packets[i];
         worker->packets[i] = previous;
@@ -1090,7 +1117,8 @@ void PresentActionEffects_PrepareSourcePackets(const FrameSlot *slot, const Fram
   if (!slot || !slot->diorama_active) return;
   /* Prepare only passes consumed by the previous presentation of this room.
    * Particle birth cells still use the current full projection. */
-  if (s_source_group != slot->diorama_map_group || s_source_room != slot->diorama_map_number) return;
+  if (s_source_group != slot->diorama_map_group || s_source_room != slot->diorama_map_number)
+    return;
   if(s_source_slot!=slot || s_source_timestamp!=slot->timestamp_ns)
     PresentActionEffects_InvalidateSourcePackets();
   s_source_slot = slot;
@@ -1136,7 +1164,8 @@ static bool DecorationAttachmentVisible(int plane, const DioramaProjection *proj
 static bool DrawMaterialLight(PresentActionPlaneEffectContext *context,
     const DioramaProjection *diorama, unsigned receiver) {
   if (!context->slot->action_effect_lighting) return true;
-  ActionEffectProjectionContext projection = DecorationProjection(context->slot, context->viewport, diorama);
+  ActionEffectProjectionContext projection =
+      DecorationProjection(context->slot, context->viewport, diorama);
   projection.scenery_lighting_only = true;
   projection.light_receiver = receiver;
   ActionSceneEffectRenderBatch *geometry = &s_action_effect_render_scratch.scene;
@@ -1144,7 +1173,8 @@ static bool DrawMaterialLight(PresentActionPlaneEffectContext *context,
     /* Scenery contributions are attached to BG1 materials. Actor receivers
      * also sample lights whose authored volume lives at another depth. */
     if (!receiver && layer != kActionEffectRenderLayer_Bg1Light &&
-        layer != kActionEffectRenderLayer_Bg1Plane && layer != kActionEffectRenderLayer_Bg1HighPlane)
+        layer != kActionEffectRenderLayer_Bg1Plane &&
+        layer != kActionEffectRenderLayer_Bg1HighPlane)
       continue;
     if (context->source_draw) {
       /* An empty retained packet is successful; the frame-generation owner
@@ -1174,7 +1204,8 @@ bool PresentActionEffects_DrawSceneryLight(void *userdata, const DioramaProjecti
   return true;
 }
 
-bool PresentActionEffects_DrawActorLight(void *userdata, const DioramaProjection *diorama, unsigned receiver) {
+bool PresentActionEffects_DrawActorLight(void *userdata, const DioramaProjection *diorama,
+                                         unsigned receiver) {
   return DrawMaterialLight(userdata, diorama, receiver);
 }
 
@@ -1194,8 +1225,10 @@ static bool DrawBackgroundSourceLayer(PresentActionPlaneEffectContext *context,
         pass->blend,context->source_draw);
   }
   ActionSceneEffectRenderBatch *geometry=&s_action_effect_render_scratch.scene;
-  if (!ActionSceneDecorationRender_Build(&slot->action_scene_effects,layer,lighting,particles,
-      ActionEffectProjection_ProjectPoint,ActionEffectProjection_ClipBounds,&projection,geometry))return false;
+  if (!ActionSceneDecorationRender_Build(&slot->action_scene_effects, layer, lighting, particles,
+                                         ActionEffectProjection_ProjectPoint,
+                                         ActionEffectProjection_ClipBounds, &projection, geometry))
+    return false;
   if (!submit)return geometry->index_count>0;
   if (!geometry->index_count)return true;
   FadeEffectVertices(slot,geometry->vertices,geometry->vertex_count);
@@ -1203,7 +1236,8 @@ static bool DrawBackgroundSourceLayer(PresentActionPlaneEffectContext *context,
   return EffectRenderer_Submit(context->device,&batch,pass->blend);
 }
 
-bool PresentActionEffects_DrawSkyWeather(void *userdata, const DioramaProjection *diorama, bool submit) {
+bool PresentActionEffects_DrawSkyWeather(void *userdata, const DioramaProjection *diorama,
+                                         bool submit) {
   bool visible=false;
   for (unsigned i=0;i<sizeof(kDecorationPasses)/sizeof(kDecorationPasses[0]);++i) {
     const ActionDecorationPass *pass=&kDecorationPasses[i];
@@ -1220,9 +1254,12 @@ void PresentActionEffects_DrawDioramaPlane(
   PresentActionPlaneEffectContext *context = userdata;
   if (!context || ActionEffectBrightness(context->slot) == 0 ||
       !context->slot->action_environmental_effects ||
-      (!context->slot->action_scene_effects.decoration_visible_count && !context->slot->action_scene_effects.authored_count && !context->slot->action_scene_effects.visible_count) ||
+      (!context->slot->action_scene_effects.decoration_visible_count &&
+       !context->slot->action_scene_effects.authored_count &&
+       !context->slot->action_scene_effects.visible_count) ||
       !diorama_projection || !EffectRenderer_Available() ||
-      !DecorationAttachmentVisible(plane, diorama_projection)) return;
+      !DecorationAttachmentVisible(plane, diorama_projection))
+    return;
   const FrameSlot *slot = context->slot;
   ActionEffectProjectionContext projection =
       DecorationProjection(slot, context->viewport, diorama_projection);
@@ -1231,7 +1268,9 @@ void PresentActionEffects_DrawDioramaPlane(
   static bool announced[kActionEffectRenderLayer_Count];
   for (unsigned i = 0; i < sizeof(kDecorationPasses)/sizeof(kDecorationPasses[0]); i++) {
     const ActionDecorationPass *pass = &kDecorationPasses[i];
-    if (ActionDecorationPass_InBackgroundSource(pass->layer) && diorama_projection->bg2_skybox.weather_composited) continue;
+    if (ActionDecorationPass_InBackgroundSource(pass->layer) &&
+        diorama_projection->bg2_skybox.weather_composited)
+      continue;
     if (pass->attachment != plane ||
         (pass->finite_plane_only && diorama_projection->bg2_skybox.count)) continue;
     if (pass->layer == kActionEffectRenderLayer_Bg2Alpha && !FrameUsesBg2Alpha(slot))
@@ -1324,11 +1363,13 @@ static bool DrawActionPlaneEffectFlat(ArRenderDevice *device,
    * an alpha mask; opaque legacy masks retain their intermediate-target path. */
   if ((!bg1 || alpha || mask_has_alpha) && !mask_ready) return true;
   if (alpha && !mask_has_alpha) return true;
-  if(pass->blend==kArRenderBlendMode_Light && (!mask_has_alpha||!s_action_surface_light_supported))return true;
+  if (pass->blend == kArRenderBlendMode_Light &&
+      (!mask_has_alpha || !s_action_surface_light_supported))
+    return true;
   if (!slot->action_environmental_effects || !mask_valid ||
-      (!slot->action_scene_effects.decoration_visible_count && !slot->action_scene_effects.authored_count && !slot->action_scene_effects.visible_count) ||
-      !ArRenderTexture_IsValid(mask_texture) ||
-      !s_action_plane_blend_supported ||
+      (!slot->action_scene_effects.decoration_visible_count &&
+       !slot->action_scene_effects.authored_count && !slot->action_scene_effects.visible_count) ||
+      !ArRenderTexture_IsValid(mask_texture) || !s_action_plane_blend_supported ||
       !EffectRenderer_Available())
     return true;
   ActionEffectProjectionContext projection = DecorationProjection(slot, viewport, NULL);
@@ -1371,7 +1412,8 @@ static bool DrawActionPlaneEffectFlat(ArRenderDevice *device,
   bool submitted = false;
   bool masked = false;
   if (target_ready)
-    submitted = EffectRenderer_Submit(device, &batch, textured&&alpha ? kArRenderBlendMode_Alpha : kArRenderBlendMode_Add);
+    submitted = EffectRenderer_Submit(
+        device, &batch, textured && alpha ? kArRenderBlendMode_Alpha : kArRenderBlendMode_Add);
   if (submitted && s_action_plane_blend_supported) {
     const ArRenderRectF src = {
       (float)slot->visible_x0, 0.0f,
@@ -1391,7 +1433,8 @@ static bool DrawActionPlaneEffectFlat(ArRenderDevice *device,
      * Multiply premultiplied RGB, and alpha too for fog. Diorama keeps its
      * single batched atlas draw and relies on ordinary plane occlusion. */
     if(masked && textured && alpha) {
-      const ArRenderDrawState alpha_mask={.flags=kArRenderDrawState_Blend,.blend=kArRenderBlendMode_DestinationAlphaMask};
+      const ArRenderDrawState alpha_mask = {.flags = kArRenderDrawState_Blend,
+                                            .blend = kArRenderBlendMode_DestinationAlphaMask};
       masked=ArRenderDevice_DrawTextureWithState(device,mask_texture,&src,&dst,&alpha_mask);
     }
     if (!masked) DisableActionPlaneEffect(device, "winner-mask draw");
@@ -1408,8 +1451,9 @@ static bool DrawActionPlaneEffectFlat(ArRenderDevice *device,
     };
     const ArRenderDrawState composite={.flags=kArRenderDrawState_Blend,
       .blend=alpha?kArRenderBlendMode_AlphaPremultiplied:kArRenderBlendMode_AddPremultiplied};
-    composited = textured ? ArRenderDevice_DrawTextureWithState(device, target, NULL, &dst,&composite) :
-        ArRenderDevice_DrawTexture(device, target, NULL, &dst);
+    composited = textured
+                     ? ArRenderDevice_DrawTextureWithState(device, target, NULL, &dst, &composite)
+                     : ArRenderDevice_DrawTexture(device, target, NULL, &dst);
     if (!composited) DisableActionPlaneEffect(device, "masked-target composite");
   }
   static bool announced[kActionEffectRenderLayer_Count];
@@ -1452,7 +1496,8 @@ bool PresentActionEffects_DrawFlatPlanes(
       memcpy(geometry->indices+geometry->index_count,indices,sizeof(indices));
       geometry->index_count += 6;
     }
-    if (!DrawAlphaMaskedGeometry(device,slot,viewport,s_action_bg1_mask_texture,kArRenderBlendMode_Alpha,geometry))
+    if (!DrawAlphaMaskedGeometry(device, slot, viewport, s_action_bg1_mask_texture,
+                                 kArRenderBlendMode_Alpha, geometry))
       DisableActionPlaneEffect(device,"temple scenery dimming");
   }
   for (unsigned i = 0; i < sizeof(kDecorationPasses)/sizeof(kDecorationPasses[0]); i++) {

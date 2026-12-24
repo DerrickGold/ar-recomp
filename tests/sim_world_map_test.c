@@ -893,7 +893,8 @@ static void TestIndependentMaterialRevisions(void) {
   CHECK(SimWorldMap_BakedPixels() && SimWorldMap_CopyTilemap(copy));
   CHECK(!memcmp(copy, map, sizeof(map))); /* Baking does not consume snapshots. */
   SimWorldMap_Shutdown();
-  CHECK(!SimWorldMap_CopyTilemap(copy) && !SimWorldMap_MountainSerial() && !SimWorldMap_TerrainSerial());
+  CHECK(!SimWorldMap_CopyTilemap(copy) && !SimWorldMap_MountainSerial() &&
+        !SimWorldMap_TerrainSerial());
   free(rom);
 }
 

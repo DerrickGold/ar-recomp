@@ -1,5 +1,7 @@
 #ifndef AR_ACTION_OBJECT_SNAPSHOT_CAPTURE_H
 #define AR_ACTION_OBJECT_SNAPSHOT_CAPTURE_H
+
+/* Developer snapshots of action objects from completed frames. */
 #include <stdbool.h>
 #include <stdint.h>
 

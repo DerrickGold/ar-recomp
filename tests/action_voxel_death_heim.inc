@@ -7,12 +7,15 @@ static unsigned DeathHeimFixtures(const char *directory) {
   for (unsigned room=1;room<=8;++room) for (unsigned region=0;region<3;++region) {
     char path[1024];
     snprintf(path,sizeof(path),"%s/070%u-%u.arscene",directory,room,region);
-    FILE *file=fopen(path,"rb");assert(file);
+    FILE *file = fopen(path, "rb");
+    assert(file);
     const size_t bytes=fread(encoded,1,sizeof(encoded),file);
-    assert(!ferror(file));fclose(file);
+    assert(!ferror(file));
+    fclose(file);
     assert(ActionSceneSnapshot_Decode(encoded,bytes,&fixture));
     const ActionRoomScene *scene=&fixture.scene;
-    ActionVoxelGeometry *a=ActionVoxel_Create(),*b=ActionVoxel_Create();assert(a&&b);
+    ActionVoxelGeometry *a = ActionVoxel_Create(), *b = ActionVoxel_Create();
+    assert(a && b);
     const ActionVoxelSettings settings=ActionVoxel_SettingsForRoom(7,room);
     assert(ActionVoxel_Build(a,scene,NULL,settings) && ActionVoxel_Active(a,7,room));
     assert(ActionVoxel_Profile(a)==kActionVoxelProfile_DeathHeim);
@@ -23,10 +26,14 @@ static unsigned DeathHeimFixtures(const char *directory) {
     assert(room==8 ? contours==0 : contours>0);
     if(room==8)assert(ActionVoxel_PlayRecess(a)==0);
     assert(contours<kVoxelMaxEdges);
-    variant=*scene;Renumber(&variant);
-    assert(ActionVoxel_Build(b,&variant,NULL,settings));SameGeometry(a,b);
-    variant=*scene;memset(variant.palette,0,sizeof(variant.palette));
-    assert(ActionVoxel_Build(b,&variant,NULL,settings));SameGeometry(a,b);
+    variant = *scene;
+    Renumber(&variant);
+    assert(ActionVoxel_Build(b, &variant, NULL, settings));
+    SameGeometry(a, b);
+    variant = *scene;
+    memset(variant.palette, 0, sizeof(variant.palette));
+    assert(ActionVoxel_Build(b, &variant, NULL, settings));
+    SameGeometry(a, b);
     /* Local caps never fabricate a distant opaque backdrop in empty space. */
     uint32_t rear[32*32],front[32*32];
     const ActionRoomSceneFrameState frame={.brightness=15};
@@ -39,8 +46,10 @@ static unsigned DeathHeimFixtures(const char *directory) {
       assert(!memcmp(sky,rear,sizeof(sky)));
       for(unsigned i=0;i<32*32;++i)assert(!front[i]);
     }
-    printf("Death Heim %u terrain %u: %u contours; native-art remap/fade invariance\n",room,region,contours);
-    ActionVoxel_Release(a);ActionVoxel_Release(b);
+    printf("Death Heim %u terrain %u: %u contours; native-art remap/fade invariance\n", room,
+           region, contours);
+    ActionVoxel_Release(a);
+    ActionVoxel_Release(b);
   }
   return 24;
 }

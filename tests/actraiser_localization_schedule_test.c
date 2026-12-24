@@ -1308,25 +1308,30 @@ static void CaptureTestButtons(void *context,ArButtonPrompts *prompts) {
   (void)context;
   ArButtonPrompts_Default(prompts);
   snprintf(prompts->buttons[0].label,sizeof(prompts->buttons[0].label),"Cross");
-  snprintf(prompts->buttons[0].icon,sizeof(prompts->buttons[0].icon),"button.glyph.playstation.cross");
+  snprintf(prompts->buttons[0].icon, sizeof(prompts->buttons[0].icon),
+           "button.glyph.playstation.cross");
 }
 static void TestMenuHelpButtons(void) {
   ActRaiserLocalizationRuntime_SetButtonPromptHost(CaptureTestButtons,NULL);
   for (unsigned mode=0;mode<2;++mode) {
     g_settings.localization_button_prompts=mode;
-    ArDialogueSession session; ArDialogueSession_Init(&session);
+    ArDialogueSession session;
+    ArDialogueSession_Init(&session);
     CHECK(ActRaiserLocalizationRuntime_BeginReadOnlyDialogue(&session,"sim.help.category.2",
         "Press {icon.button.b} to continue; {button.describe} describes."));
-    ArDialoguePageSnapshot page; CHECK(ArDialogueSession_GetPage(&session,&page));
+    ArDialoguePageSnapshot page;
+    CHECK(ArDialogueSession_GetPage(&session, &page));
     CHECK(page.inline_object_count==mode);
     if (!mode) CHECK(strstr(page.utf8,"Cross"));
     else CHECK(!strcmp(page.inline_objects[0].id,"button.glyph.playstation.cross"));
     SimMenuHelpPage help;
     CHECK(SimMenuHelp_Build(&help,page.utf8,page.utf8_bytes,0,false,true));
     CHECK(SimMenuLocalization_PrepareHelp(&page,&help));
-    help.revealed_bytes=help.bytes; help.active=true;
+    help.revealed_bytes = help.bytes;
+    help.active = true;
     CHECK(SimMenuLocalization_HelpRevealOffset(&help,page.utf8_bytes)==help.bytes);
-    Capture(); const uint16_t palette[]={0,0,0x7f33,0x7fff};
+    Capture();
+    const uint16_t palette[] = {0, 0, 0x7f33, 0x7fff};
     SimMenuLocalization_AppendHelp(&s_frame,&help,palette,4);
     const ArLocalizationScreenTextRecord *record=ArLocalizationFrame_FindScreenText(&s_frame,700);
     CHECK(record);
@@ -1334,8 +1339,10 @@ static void TestMenuHelpButtons(void) {
       const ArLocalizationTextSnapshot *snapshot=&s_frame.snapshots[record->snapshot_slot];
       CHECK(snapshot->inline_object_count==mode);
       if(mode) {
-        const ArLocalizationInlineObjectSnapshot *object=&s_frame.inline_objects[snapshot->inline_object_offset];
-        CHECK(object->kind==kArLocalizationInlineObject_Button && object->button.symbol==kArButtonGlyphSymbol_Cross);
+        const ArLocalizationInlineObjectSnapshot *object =
+            &s_frame.inline_objects[snapshot->inline_object_offset];
+        CHECK(object->kind == kArLocalizationInlineObject_Button &&
+              object->button.symbol == kArButtonGlyphSymbol_Cross);
       }
     }
     ArDialogueSession_Destroy(&session);

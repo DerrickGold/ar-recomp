@@ -1,6 +1,8 @@
 #ifndef AR_RENDER_DEVICE_H
 #define AR_RENDER_DEVICE_H
 
+/* Render device resources, capabilities and commands shared by backends. */
+
 #include "render_types.h"
 
 typedef struct ArRenderTextureRegionCopy {

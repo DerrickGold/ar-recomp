@@ -117,9 +117,12 @@ static bool ReadReceiverRoute(const char *path,unsigned frames) {
   for(unsigned row=0;row<frames;++row) {
     int values[5];
     for(unsigned col=0;col<5;++col) {
-      char *end=NULL;errno=0;const long value=strtol(p,&end,10);
+      char *end = NULL;
+      errno = 0;
+      const long value = strtol(p, &end, 10);
       if(end==p||errno||value<(col?-2048:0)||value>(col?16384:3))return false;
-      values[col]=(int)value;p=end;
+      values[col] = (int)value;
+      p = end;
       if(col<4) {if(*p++!=',')return false;}
       else {if(*p=='\r')++p;if(*p=='\n')++p;else if(*p||row+1<frames)return false;}
     }
@@ -175,14 +178,16 @@ static bool SaveRaw(FILE *file, int width, int height) {
     if (!image) return false;
   }
   bool ok = image->w == width && image->h == height && image->pitch >= width * 4;
-  if (!ok) SDL_SetError("raw capture extent is %dx%d, expected %dx%d", image->w, image->h, width, height);
+  if (!ok)
+    SDL_SetError("raw capture extent is %dx%d, expected %dx%d", image->w, image->h, width, height);
   if (ok && image->pitch == width * 4) {
     const size_t bytes = (size_t)width * height * 4;
     ok = fwrite(image->pixels, 1, bytes, file) == bytes;
   } else if (ok) {
     const size_t bytes = (size_t)width * 4;
     for (int y = 0; y < height && ok; ++y)
-      ok = fwrite((const uint8_t *)image->pixels + (size_t)y * image->pitch, 1, bytes, file) == bytes;
+      ok = fwrite((const uint8_t *)image->pixels + (size_t)y * image->pitch, 1, bytes, file) ==
+           bytes;
   }
   if (!ok && ferror(file)) SDL_SetError("raw capture write failed: %s", strerror(errno));
   SDL_DestroySurface(image);
@@ -215,12 +220,17 @@ static bool Sibling(char *out, size_t capacity, const char *path, const char *na
  * beside this manifest; native camera/clock metadata drives the capture.
  * This is a recorded object sequence, not a simulated editor actor route. */
 static bool ReadObjectSequence(const char *path,unsigned frames) {
-  size_t size=0;char *text=SDL_LoadFile(path,&size);
+  size_t size = 0;
+  char *text = SDL_LoadFile(path, &size);
   if(!text || !size || size>32*1024*1024 || memchr(text,0,size)) {
-    SDL_free(text);return SDL_SetError("invalid native object manifest: %s",path);
+    SDL_free(text);
+    return SDL_SetError("invalid native object manifest: %s", path);
   }
   s_object_sequence=calloc(frames,sizeof(*s_object_sequence));
-  if(!s_object_sequence){SDL_free(text);return SDL_SetError("native object manifest allocation failed");}
+  if (!s_object_sequence) {
+    SDL_free(text);
+    return SDL_SetError("native object manifest allocation failed");
+  }
   char *cursor=text,*end=text+size;
   bool ok=true;
   while(cursor<end && s_object_sequence_count<frames) {
@@ -236,17 +246,22 @@ static bool ReadObjectSequence(const char *path,unsigned frames) {
     } else if(!Sibling(resolved,sizeof(resolved),path,cursor)){ok=false;break;}
     FILE *input=fopen(resolved,"rb");
     if(!input){SDL_SetError("missing native object packet: %s",resolved);ok=false;break;}
-    const int first=fgetc(input);fclose(input);
+    const int first = fgetc(input);
+    fclose(input);
     if(first==EOF){SDL_SetError("empty native object packet: %s",resolved);ok=false;break;}
     size_t length=strlen(resolved)+1;
     char *copy=malloc(length);
     if(!copy){ok=false;break;}
-    memcpy(copy,resolved,length);s_object_sequence[s_object_sequence_count++]=copy;
+    memcpy(copy, resolved, length);
+    s_object_sequence[s_object_sequence_count++] = copy;
     cursor=newline?newline+1:end;
   }
   if(cursor!=end || s_object_sequence_count!=frames)ok=false;
   SDL_free(text);
-  return ok?true:SDL_SetError("native object manifest requires exactly %u nonempty existing packet paths",frames);
+  return ok ? true
+            : SDL_SetError(
+                  "native object manifest requires exactly %u nonempty existing packet paths",
+                  frames);
 }
 static bool InitMotion(SDL_GPUDevice *gpu) {
   const SDL_GPUBufferCreateInfo info = {.size = 256,
@@ -294,13 +309,15 @@ int main(int argc, char **argv) {
             "AR_BENCH_SHOT saves a PNG after the last measured frame.\n"
             "AR_BENCH_EXTENDED_TERRAIN=1 enables the variable BG1 capture prototype.\n"
             "AR_BENCH_REUSE_TERRAIN=0 disables its cross-scroll cache for A/B testing.\n"
-            "AR_BENCH_FREE_CAMERA=1 uses the gameplay free-camera fit, including for baseline captures.\n"
+            "AR_BENCH_FREE_CAMERA=1 uses the gameplay free-camera fit, including for baseline "
+            "captures.\n"
             "AR_BENCH_PROFILE=path.csv adds owner-thread CPU and submission diagnostics.\n"
             "AR_BENCH_FRAME_PROBE=library enables the optional Vulkan timestamp probe.\n"
             "AR_BENCH_CAPTURE=directory captures every frame instead of timing.\n"
             "AR_BENCH_CAPTURE_RAW=file-or-FIFO writes tightly packed RGBA8 frames instead;\n"
             "'-' writes binary stdout, with diagnostics on stderr. No PNG/profiling options.\n"
-            "AR_BENCH_RECEIVER_ROUTE=path.csv supplies mask,player-x,player-y,enemy-x,enemy-y per frame.\n"
+            "AR_BENCH_RECEIVER_ROUTE=path.csv supplies mask,player-x,player-y,enemy-x,enemy-y per "
+            "frame.\n"
             "AR_BENCH_OBJECT_FRAME=frame.arobj adds a finite frozen native object capture.\n"
             "AR_BENCH_OBJECT_SEQUENCE=paths.txt supplies one native packet per output frame;\n"
             "its recorded camera and native clock drive the route (requires player-x=-1).\n"
@@ -345,7 +362,8 @@ int main(int argc, char **argv) {
   const char *object_sequence=EnvPath("AR_BENCH_OBJECT_SEQUENCE");
   const bool objects=object_frame||object_sequence;
   if(objects && (flat || px>=0 || receiver_route || (object_frame&&object_sequence))) {
-    fprintf(stderr,"[benchmark] native object packets require Diorama/Voxel mode, player-x=-1, and no stand-in route; choose frame or sequence\n");
+    fprintf(stderr, "[benchmark] native object packets require Diorama/Voxel mode, player-x=-1, "
+                    "and no stand-in route; choose frame or sequence\n");
     return 2;
   }
   const char *yaw_env=EnvPath("AR_BENCH_YAW"), *pitch_env=EnvPath("AR_BENCH_PITCH");
@@ -410,7 +428,8 @@ int main(int argc, char **argv) {
         !Load(path, RoomPreview_LoadPlayer) || !RoomPreview_ReceiverStyle(1, 1))
       goto cleanup;
   }
-  if (getenv("AR_BENCH_ACTION_3D") && !RoomPreview_Set3DMode(atoi(getenv("AR_BENCH_ACTION_3D")))) goto cleanup;
+  if (getenv("AR_BENCH_ACTION_3D") && !RoomPreview_Set3DMode(atoi(getenv("AR_BENCH_ACTION_3D"))))
+    goto cleanup;
   if(object_frame && !Load(object_frame,RoomPreview_LoadObjects))goto cleanup;
   RoomPreview_EnableEffects(enabled);
   fprintf(stderr, "[benchmark] presentation=%s\n", flat ? "flat-widescreen" : "diorama");
@@ -466,7 +485,8 @@ int main(int argc, char **argv) {
   fprintf(trace, capture_only ? "frame,requested_x,requested_y,clock"
                              : "frame,requested_x,requested_y,clock,primitives,vertices,prepare_ms,"
                                "compose_submit_ms,submit_elapsed_ms,gpu_wait_ms,complete_ms");
-  if(objects)fprintf(trace,",object_frame,object_source_x,object_source_y,object_props,object_actors");
+  if (objects)
+    fprintf(trace, ",object_frame,object_source_x,object_source_y,object_props,object_actors");
   fputc('\n',trace);
   const double scale = 1000.0 / SDL_GetPerformanceFrequency();
   double total = 0, prepare = 0, compose = 0, wait = 0;
@@ -497,7 +517,8 @@ int main(int argc, char **argv) {
     int32_t object_info[14]={0};
     if(objects) {
       operation="load native object packet";
-      if(object_sequence && !Load(s_object_sequence[route_frame],RoomPreview_LoadObjects))goto cleanup;
+      if (object_sequence && !Load(s_object_sequence[route_frame], RoomPreview_LoadObjects))
+        goto cleanup;
       if(RoomPreview_ObjectInfo()!=14)goto cleanup;
       memcpy(object_info,s_input,sizeof(object_info));
       if(object_sequence) {cx=object_info[4];cy=object_info[5];tick=(uint32_t)object_info[3];}
@@ -511,7 +532,8 @@ int main(int argc, char **argv) {
       const int actor_x = (int)((int64_t)px + cx - x);
       const int actor_y = (int)((int64_t)py + cy - y);
       if (!RoomPreview_SetReceivers(1, actor_x, actor_y, 0, 0)) {
-        SDL_SetError("player receiver position (%d, %d) is outside preview limits", actor_x, actor_y);
+        SDL_SetError("player receiver position (%d, %d) is outside preview limits", actor_x,
+                     actor_y);
         goto cleanup;
       }
     }
@@ -548,7 +570,9 @@ int main(int argc, char **argv) {
         if (!SavePng(filename)) goto cleanup;
       }
       fprintf(trace, "%d,%d,%d,%u", i, cx, cy, tick);
-      if(objects)fprintf(trace,",%u,%d,%d,%d,%d",(uint32_t)object_info[3],object_info[4],object_info[5],object_info[10],object_info[11]);
+      if (objects)
+        fprintf(trace, ",%u,%d,%d,%d,%d", (uint32_t)object_info[3], object_info[4], object_info[5],
+                object_info[10], object_info[11]);
       fputc('\n',trace);
       continue;
     }
@@ -560,7 +584,9 @@ int main(int argc, char **argv) {
     total += e;
     fprintf(trace, "%d,%d,%d,%u,%u,%u,%.6f,%.6f,%.6f,%.6f,%.6f", i, cx, cy, tick, s_primitives,
             RoomPreview_EffectVertices(), p, c, p + c, w, e);
-    if(objects)fprintf(trace,",%u,%d,%d,%d,%d",(uint32_t)object_info[3],object_info[4],object_info[5],object_info[10],object_info[11]);
+    if (objects)
+      fprintf(trace, ",%u,%d,%d,%d,%d", (uint32_t)object_info[3], object_info[4], object_info[5],
+              object_info[10], object_info[11]);
     fputc('\n',trace);
     if (profile)
       fprintf(profile, "%d,%.6f,%.6f,%.6f,%.6f,%.6f,%.6f,%.6f,%u,%u,%u,%u,%llu,%llu\n", i,
@@ -591,7 +617,8 @@ int main(int argc, char **argv) {
   operation = "close raw capture output";
   if (raw && !CloseOutput(&raw, raw_path)) goto cleanup;
   if (capture_only)
-    fprintf(raw_path ? stderr : stdout, "capture-only: %d frames; timings intentionally omitted\n", frames);
+    fprintf(raw_path ? stderr : stdout, "capture-only: %d frames; timings intentionally omitted\n",
+            frames);
   else
     printf("backend=%s size=%dx%d frames=%d effects=%u enabled=%d prepare_ms=%.4f "
            "compose_submit_ms=%.4f gpu_wait_ms=%.4f complete_ms=%.4f\n",

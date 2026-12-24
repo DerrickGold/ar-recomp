@@ -1,6 +1,8 @@
 #ifndef AR_DIORAMA_DEPTH_PASS_SDL_H
 #define AR_DIORAMA_DEPTH_PASS_SDL_H
 
+/* GPU depth and material resources for the SDL diorama pass. */
+
 #include <SDL3/SDL.h>
 #include "diorama/diorama_depth_pass.h"
 
@@ -61,7 +63,8 @@ static inline unsigned ArGpuDioramaDepthMaterialKind(const ArGpuDioramaDepthMate
  * only for untextured draws. On failure cancel the caller's command buffer and
  * clear depth before retrying. One thread owns an instance at a time. */
 bool ArGpuDioramaDepthPass_Init(ArGpuDioramaDepthPass *, SDL_GPUDevice *);
-ArGpuDioramaDepthResources *ArGpuDioramaDepthResources_Create(SDL_GPUDevice *, SDL_GPUTextureFormat);
+ArGpuDioramaDepthResources *ArGpuDioramaDepthResources_Create(SDL_GPUDevice *,
+                                                              SDL_GPUTextureFormat);
 void ArGpuDioramaDepthResources_Destroy(ArGpuDioramaDepthResources *);
 bool ArGpuDioramaDepthResources_Prepare(ArGpuDioramaDepthResources *);
 /* The owner keeps resources alive until every borrowing pass is destroyed. */

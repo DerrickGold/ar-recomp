@@ -66,7 +66,8 @@ bool ActRaiserSimMenu_ArtworkAvailable(void) {
   static bool failure_reported;
   const bool available = SimMenuArt_Capture(&preflight, s_runner_api, s_runner);
   if (!available && !failure_reported)
-    RuntimeLog_Printf("[sim-menu] modern artwork preflight failed; retaining native menu control\n");
+    RuntimeLog_Printf(
+        "[sim-menu] modern artwork preflight failed; retaining native menu control\n");
   failure_reported = !available;
   return available;
 #endif
@@ -1109,17 +1110,18 @@ RecompReturn ActRaiser_WaitForVblank(CpuState *cpu) {
       delta_x = (int16)(player_x - last_player_x);
       delta_y = (int16)(player_y - last_player_y);
     }
-    fprintf(
-        stderr,
-        "[frame] f=%d gf=%u push+%lu callsite=%02x:%04x A=%04x m=%d $18=%02x $19=%02x $1A=%02x $1B=%02x $F4=%02x $F5=%02x $FB=%02x time$E6=%02x%02x HP$1D=%02x joy=%04x(raw=%04x) pos=%04x,%04x d=%+d,%+d vel=%+d,%+d h=%04x state=%04x boost=%02x crest=%02x\n",
-        snes_frame_counter, game_frame, g_recomp_push_count - last_push, cpu->PB, ret, cpu->A,
-        cpu->m_flag, map_group, current_map, g_ram[kActRaiserWram_DestinationMap],
-        g_ram[kActRaiserWram_DestinationMapGroup], g_ram[kActRaiserWram_InputEnableMask],
-        g_ram[kActRaiserWram_InputEnableMask + 1], g_ram[kActRaiserWram_TransitionRequest],
-        g_ram[kActRaiserWram_ActionTimerHigh], g_ram[kActRaiserWram_ActionTimerLow],
-        g_ram[kActRaiserWram_PlayerHp], joy, joy_raw, player_x, player_y, delta_x, delta_y,
-        player_velocity_x, player_velocity_y, player_handler, player_flags,
-        g_ram[kActRaiserWram_PlayerBoost], g_ram[kActRaiserWram_PlayerCrest]);
+    fprintf(stderr,
+            "[frame] f=%d gf=%u push+%lu callsite=%02x:%04x A=%04x m=%d $18=%02x $19=%02x $1A=%02x "
+            "$1B=%02x $F4=%02x $F5=%02x $FB=%02x time$E6=%02x%02x HP$1D=%02x joy=%04x(raw=%04x) "
+            "pos=%04x,%04x d=%+d,%+d vel=%+d,%+d h=%04x state=%04x boost=%02x crest=%02x\n",
+            snes_frame_counter, game_frame, g_recomp_push_count - last_push, cpu->PB, ret, cpu->A,
+            cpu->m_flag, map_group, current_map, g_ram[kActRaiserWram_DestinationMap],
+            g_ram[kActRaiserWram_DestinationMapGroup], g_ram[kActRaiserWram_InputEnableMask],
+            g_ram[kActRaiserWram_InputEnableMask + 1], g_ram[kActRaiserWram_TransitionRequest],
+            g_ram[kActRaiserWram_ActionTimerHigh], g_ram[kActRaiserWram_ActionTimerLow],
+            g_ram[kActRaiserWram_PlayerHp], joy, joy_raw, player_x, player_y, delta_x, delta_y,
+            player_velocity_x, player_velocity_y, player_handler, player_flags,
+            g_ram[kActRaiserWram_PlayerBoost], g_ram[kActRaiserWram_PlayerCrest]);
     last_player_x = player_x;
     last_player_y = player_y;
     last_map_group = map_group;
@@ -1174,13 +1176,13 @@ RecompReturn ActRaiser_WaitForVblank(CpuState *cpu) {
       const uint32_t ppu_display = RtlGamePpuDisplayState();
       const uint8_t display_control =
           RTL_GAME_PPU_DISPLAY_CONTROL(ppu_display);
-      fprintf(
-          stderr,
-          "[ppu] f=%d inidisp=%02x bright=%d fblank=%d bgmode=%02x main=%02x sub=%02x hdmaen=%02x\n",
-          snes_frame_counter, display_control, display_control & 0xf,
-          (display_control & 0x80) ? 1 : 0, RTL_GAME_PPU_BG_MODE_CONTROL(ppu_display),
-          RTL_GAME_PPU_MAIN_SCREEN(ppu_display), RTL_GAME_PPU_SUB_SCREEN(ppu_display),
-          ActRaiser_QueryHdmaActiveMask());
+      fprintf(stderr,
+              "[ppu] f=%d inidisp=%02x bright=%d fblank=%d bgmode=%02x main=%02x sub=%02x "
+              "hdmaen=%02x\n",
+              snes_frame_counter, display_control, display_control & 0xf,
+              (display_control & 0x80) ? 1 : 0, RTL_GAME_PPU_BG_MODE_CONTROL(ppu_display),
+              RTL_GAME_PPU_MAIN_SCREEN(ppu_display), RTL_GAME_PPU_SUB_SCREEN(ppu_display),
+              ActRaiser_QueryHdmaActiveMask());
     }
   }
 

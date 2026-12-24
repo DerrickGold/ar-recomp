@@ -33,13 +33,16 @@ void ActionFloorSupport_Resolve(const ActionEnvironmentScene *s,
        * through them to the base. Stop mist below any solid ceiling. */
       for (int cy=y-1; cy>=y-clearance; cy-=16) {
         if (ActionFloorSupport_Cell(s,x,cy)&15) {
-          clearance=fminf(clearance,y-(cy/16+1)*16);break;
+          clearance = fminf(clearance, y - (cy / 16 + 1) * 16);
+          break;
         }
       }
       if (clearance < 1) continue;
       ActionEffectFloorSpan span = {fmaxf(x,area->x0),fminf(x+16,area->x1),(float)y,clearance};
       ActionEffectFloorSpan *last = out->count ? &out->spans[out->count-1] : NULL;
-      if (last && last->x1==span.x0 && last->y==span.y && last->height==span.height && span.x1-last->x0<=64) last->x1=span.x1;
+      if (last && last->x1 == span.x0 && last->y == span.y && last->height == span.height &&
+          span.x1 - last->x0 <= 64)
+        last->x1 = span.x1;
       else if (out->count < kActionAuthoredFloorMaxSpans) out->spans[out->count++]=span;
       else { *out=(ActionEffectFloorField){0}; return; }
       break;

@@ -10,7 +10,8 @@
 enum { kCloudPatchVertices=35,kCloudMistVertices=25,
        kCloudPuffSegments=12,kCloudPuffRings=3,kCloudPuffVertices=37 };
 static inline float CloudMesh_Falloff(float x) {
-  const float t=fmaxf(0,1-x*x);return t*t;
+  const float t = fmaxf(0, 1 - x * x);
+  return t * t;
 }
 static inline void CloudMesh_Patch(ArRenderVertex2D vertices[kCloudPatchVertices],
     float x,float y,float rx,float ry,ArRenderColorF color,float lean) {
@@ -27,7 +28,8 @@ static inline void CloudMesh_Patch(ArRenderVertex2D vertices[kCloudPatchVertices
 
 /* Shared harmonic silhouette for smoke puffs and their fire/ember parents.
  * The caller supplies the same quantized unit circle as its other effects. */
-static inline float CloudMesh_Harmonic(const float circle[32][2],unsigned seed,unsigned ticks,int segment) {
+static inline float CloudMesh_Harmonic(const float circle[32][2], unsigned seed, unsigned ticks,
+                                       int segment) {
   const int i1=(segment+(int)((ticks/3u+seed)&31))&31;
   const int i2=(segment*3+(int)((ticks/2u+seed*5u)&31))&31;
   const int i3=(segment*5+(int)((ticks+seed*11u)&31))&31;
@@ -58,7 +60,9 @@ static inline void CloudMesh_Puff(float corners[kCloudPuffVertices][4],ArRenderC
     const float shape=1+(style->distortion[0]+style->distortion[1]*r)*
         CloudMesh_Harmonic(circle,seed,ticks,s*32/kCloudPuffSegments);
     float *p=corners[1+r*kCloudPuffSegments+s];
-    p[0]=circle12[s][0]*style->scales[r]*shape;p[1]=0;p[2]=0;
+    p[0] = circle12[s][0] * style->scales[r] * shape;
+    p[1] = 0;
+    p[2] = 0;
     p[3]=circle12[s][1]*style->scales[r]*shape;
   }
 }

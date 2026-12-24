@@ -612,7 +612,8 @@ int main(void) {
   g_settings.scene_inspector = false;
   const int keys_before_stream = s_keys;
   event = (SDL_Event){.type = SDL_EVENT_KEY_DOWN};
-  event.key.key = SDLK_A; event.key.scancode = SDL_SCANCODE_A;
+  event.key.key = SDLK_A;
+  event.key.scancode = SDL_SCANCODE_A;
   assert(HostInput_TryHandleStreamEvent(&event, false));
   event.type = SDL_EVENT_KEY_UP;
   assert(HostInput_TryHandleStreamEvent(&event, false));
@@ -623,12 +624,14 @@ int main(void) {
   const SDL_Keycode host_keys[] = {SDLK_ESCAPE, SDLK_P, SDLK_T, SDLK_F5,
       SDLK_F7, SDLK_F9, SDLK_D, SDLK_C, SDLK_PLUS};
   for (unsigned i = 0; i < sizeof(host_keys)/sizeof(host_keys[0]); ++i) {
-    event.type = SDL_EVENT_KEY_DOWN; event.key.key = host_keys[i];
+    event.type = SDL_EVENT_KEY_DOWN;
+    event.key.key = host_keys[i];
     assert(!HostInput_TryHandleStreamEvent(&event, false));
   }
   assert(s_keys == keys_before_stream + 2 && !HostInput_IsPaused() && !s_overlay);
   event.key.key = SDLK_A;
-  s_pads = 1; s_pad_active = true;
+  s_pads = 1;
+  s_pad_active = true;
   assert(HostInput_TryHandleStreamEvent(&event, false));
   assert(s_keys == keys_before_stream + 2); /* Suppressed presses stay suppressed. */
   event.type = SDL_EVENT_KEY_UP;

@@ -489,7 +489,8 @@ void SimBackgroundVoxelRenderer_Upload(ArRenderDevice *device) {
     for (int region = 0; region < region_count; region++)
       uploaded_bytes += (uint64_t)regions[region].w *
           (uint64_t)regions[region].h * sizeof(uint32_t);
-    const PerformanceScope atlas_performance = PerformanceMetrics_Begin(kPerformance_VoxelAtlasUpload);
+    const PerformanceScope atlas_performance =
+        PerformanceMetrics_Begin(kPerformance_VoxelAtlasUpload);
     const bool atlas_uploaded = Sim3DDepthPass_UploadMountainAtlasRegions(
             device, SimBackgroundVoxels_AtlasPixels(),
             kSimTownCanvasPixels, kSimTownCanvasPixels, pitch,
@@ -512,7 +513,8 @@ void SimBackgroundVoxelRenderer_Upload(ArRenderDevice *device) {
 
   uint32_t scene_serial = SimBackgroundVoxels_SceneSerial();
   if (scene_serial != g_renderer_state.uploaded_scene_serial) {
-    const PerformanceScope palette_performance = PerformanceMetrics_Begin(kPerformance_VoxelPalette);
+    const PerformanceScope palette_performance =
+        PerformanceMetrics_Begin(kPerformance_VoxelPalette);
     g_renderer_state.biome = SimBackgroundVoxelBiome_ForTown(scene->town);
     for (uint16_t i = 0; i < scene->object_count; i++) {
       if (scene->billboard_scenery && SimBackgroundVoxel_IsScenery(scene->objects[i].kind))
@@ -1114,7 +1116,8 @@ static void CollectSceneryBillboards(const SimBackgroundVoxelRenderParams *param
     const float center_x = ObjectFootprintWidth(object) * 0.5f;
     const float center_y = ObjectFootprintDepth(object) * 0.5f;
     const float ground = ObjectModelLiftPixels(object, params, center_x, center_y);
-    const float x = params->town_screen_x0 - (float)params->camera_x + ObjectOriginX(object) + center_x;
+    const float x =
+        params->town_screen_x0 - (float)params->camera_x + ObjectOriginX(object) + center_x;
     const float y = ObjectOriginY(object) + center_y - (float)params->camera_y;
     const float u = object->cell_x * (float)kSimBackgroundCellPixels;
     const float v = object->cell_y * (float)kSimBackgroundCellPixels;

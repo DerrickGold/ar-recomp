@@ -168,7 +168,8 @@ int SimBackgroundVoxelModel_Contacts(const SimBackgroundVoxelObject *object,
         return 2;
       }
       if (!(object->flags & kSimBackgroundVoxel_UnderConstruction) &&
-          SimBackgroundVoxelRegion_ObjectHouseStyle(object) == kSimBackgroundHouseStyle_MarahnaStilt) {
+          SimBackgroundVoxelRegion_ObjectHouseStyle(object) ==
+              kSimBackgroundHouseStyle_MarahnaStilt) {
         for (int post = 0; post < 4; post++) {
           float x = post & 1 ? 12.5f : 2.5f;
           float x1 = x + 1.0f, y = post & 2 ? 13.5f : 4.0f;
@@ -699,7 +700,9 @@ static void AddRafter(SimBackgroundVoxelModel *model, float x0, float z0,
     p[side * 4 + 3] = Point(x0 + nx, y + (side ? .4f : -.4f), z0 + nz);
   }
   if (across_y) for (int v = 0; v < 8; v++) {
-    float tmp = p[v].x; p[v].x = p[v].y; p[v].y = tmp;
+      float tmp = p[v].x;
+      p[v].x = p[v].y;
+      p[v].y = tmp;
   }
   AddFace(model, kSimVoxelMaterial_Wood, 232, p[0], p[1], p[2], p[3]);
   AddFace(model, kSimVoxelMaterial_Wood, 200, p[4], p[7], p[6], p[5]);
@@ -957,7 +960,10 @@ static void AddStrawCrest(SimBackgroundVoxelModel *model, bool partial) {
     SimBackgroundVoxelModelPoint b = StrawCrestPoint(x + .35f, .60f, false);
     SimBackgroundVoxelModelPoint c = StrawCrestPoint(x + .35f, 1, false);
     SimBackgroundVoxelModelPoint d = StrawCrestPoint(x - .35f, 1, false);
-    a.y += .025f; b.y += .025f; c.y += .025f; d.y += .025f;
+    a.y += .025f;
+    b.y += .025f;
+    c.y += .025f;
+    d.y += .025f;
     AddFace(model, kSimVoxelMaterial_Trim, 215, a, b, c, d);
   }
 }
@@ -975,10 +981,14 @@ static void AddStrawRoofPanel(SimBackgroundVoxelModel *model, int sector,
 
 static void AddStrawBundleMark(SimBackgroundVoxelModel *model, int sector,
                                float z0, float z1, float t, bool roof, bool alternate) {
-  SimBackgroundVoxelModelPoint a = roof ? StrawPoint(sector, z0, .035f, alternate) : StrawWallPoint(sector, z0, .025f);
-  SimBackgroundVoxelModelPoint b = roof ? StrawPoint(sector + 1, z0, .035f, alternate) : StrawWallPoint(sector + 1, z0, .025f);
-  SimBackgroundVoxelModelPoint c = roof ? StrawPoint(sector, z1, .035f, alternate) : StrawWallPoint(sector, z1, .025f);
-  SimBackgroundVoxelModelPoint d = roof ? StrawPoint(sector + 1, z1, .035f, alternate) : StrawWallPoint(sector + 1, z1, .025f);
+  SimBackgroundVoxelModelPoint a =
+      roof ? StrawPoint(sector, z0, .035f, alternate) : StrawWallPoint(sector, z0, .025f);
+  SimBackgroundVoxelModelPoint b =
+      roof ? StrawPoint(sector + 1, z0, .035f, alternate) : StrawWallPoint(sector + 1, z0, .025f);
+  SimBackgroundVoxelModelPoint c =
+      roof ? StrawPoint(sector, z1, .035f, alternate) : StrawWallPoint(sector, z1, .025f);
+  SimBackgroundVoxelModelPoint d =
+      roof ? StrawPoint(sector + 1, z1, .035f, alternate) : StrawWallPoint(sector + 1, z1, .025f);
   float u = t + (roof ? .065f : .045f);
   AddFace(model, roof ? kSimVoxelMaterial_RoofLight : kSimVoxelMaterial_WallLight, 222,
       Point(a.x + (b.x-a.x)*t, a.y + (b.y-a.y)*t, a.z + (b.z-a.z)*t),
@@ -1077,9 +1087,10 @@ static void BuildStrawShelter(SimBackgroundVoxelDetail detail, bool alternate,
   for (int row = 0; row < rows; row++) {
     float z = alternate ? 5.9f + row*.58f : 6.0f + row*1.5f;
     for (int sector = 0; sector < 8; sector++)
-      AddFace(model, kSimVoxelMaterial_Roof, 175,
-          StrawPoint(sector, z, .035f, alternate), StrawPoint(sector + 1, z, .035f, alternate),
-          StrawPoint(sector + 1, z+.14f, .035f, alternate), StrawPoint(sector, z+.14f, .035f, alternate));
+      AddFace(model, kSimVoxelMaterial_Roof, 175, StrawPoint(sector, z, .035f, alternate),
+              StrawPoint(sector + 1, z, .035f, alternate),
+              StrawPoint(sector + 1, z + .14f, .035f, alternate),
+              StrawPoint(sector, z + .14f, .035f, alternate));
   }
   if (detail >= kSimBackgroundVoxelDetail_Balanced) {
     int bundles = DetailChoice(detail, 0, 1, 2, 3);
@@ -1089,7 +1100,8 @@ static void BuildStrawShelter(SimBackgroundVoxelDetail detail, bool alternate,
         float shoulder = alternate ? 7.0f : 9.0f;
         float z1 = fminf(z0 + (alternate ? .5f : 1.15f), z0 < shoulder ? shoulder : height);
         AddStrawBundleMark(model, sector, z0, z1, .2f + (bundle & 1)*.35f, true, alternate);
-        AddStrawBundleMark(model, sector, z0+(z1-z0)*.15f, z1, bundle & 1 ? .12f : .68f, true, alternate);
+        AddStrawBundleMark(model, sector, z0 + (z1 - z0) * .15f, z1, bundle & 1 ? .12f : .68f, true,
+                           alternate);
         if (sector)
           AddStrawBundleMark(model, sector, .6f, 5.2f, .18f+bundle*.23f, false, alternate);
       }
@@ -1382,7 +1394,8 @@ static void AddHouseRoofCourses(SimBackgroundVoxelModel *model,
       continue;
     float low = FLT_MAX, high = -FLT_MAX, area = 0;
     for (int v = 0; v < 4; v++) {
-      low = fminf(low, roof.points[v].z); high = fmaxf(high, roof.points[v].z);
+      low = fminf(low, roof.points[v].z);
+      high = fmaxf(high, roof.points[v].z);
       int next = (v + 1) & 3;
       area += roof.points[v].x * roof.points[next].y - roof.points[next].x * roof.points[v].y;
     }
@@ -1436,11 +1449,13 @@ static void BuildHouse(const SimBackgroundVoxelObject *object,
     int phase = object->animation_phase > 0 ? 1 : 0;
     SimBackgroundVoxelHouseStyle family = SimBackgroundVoxelRegion_ObjectHouseStyle(object);
     if (family == kSimBackgroundHouseStyle_Yurt) {
-      BuildStrawShelter(detail, (object->flags & kSimBackgroundVoxel_AlternateFacing) != 0, phase, model);
+      BuildStrawShelter(detail, (object->flags & kSimBackgroundVoxel_AlternateFacing) != 0, phase,
+                        model);
       return;
     }
     if (family == kSimBackgroundHouseStyle_Tent || family == kSimBackgroundHouseStyle_WhiteTent) {
-      BuildCanvasShelter(detail, (object->flags & kSimBackgroundVoxel_AlternateFacing) != 0, phase, model);
+      BuildCanvasShelter(detail, (object->flags & kSimBackgroundVoxel_AlternateFacing) != 0, phase,
+                         model);
       return;
     }
     float wall_height = phase ? 5.5f : 2.5f;
@@ -1457,7 +1472,8 @@ static void BuildHouse(const SimBackgroundVoxelObject *object,
   }
   switch (SimBackgroundVoxelRegion_ObjectHouseStyle(object)) {
     case kSimBackgroundHouseStyle_Tent:
-      BuildCanvasShelter(detail, (object->flags & kSimBackgroundVoxel_AlternateFacing) != 0, -1, model);
+      BuildCanvasShelter(detail, (object->flags & kSimBackgroundVoxel_AlternateFacing) != 0, -1,
+                         model);
       break;
     case kSimBackgroundHouseStyle_Timber:
       BuildTimberHouse(detail, model);
@@ -1469,10 +1485,12 @@ static void BuildHouse(const SimBackgroundVoxelObject *object,
       BuildBloodpoolHouse(detail, model);
       break;
     case kSimBackgroundHouseStyle_Yurt:
-      BuildStrawShelter(detail, (object->flags & kSimBackgroundVoxel_AlternateFacing) != 0, -1, model);
+      BuildStrawShelter(detail, (object->flags & kSimBackgroundVoxel_AlternateFacing) != 0, -1,
+                        model);
       break;
     case kSimBackgroundHouseStyle_WhiteTent:
-      BuildCanvasShelter(detail, (object->flags & kSimBackgroundVoxel_AlternateFacing) != 0, -1, model);
+      BuildCanvasShelter(detail, (object->flags & kSimBackgroundVoxel_AlternateFacing) != 0, -1,
+                         model);
       break;
     case kSimBackgroundHouseStyle_Adobe:
       BuildAdobeHouse(detail, model);
@@ -1838,11 +1856,14 @@ static bool ResolveBranchFrame(SimBackgroundVoxelModelPoint start,
   float dx = end.x - start.x, dy = end.y - start.y, dz = end.z - start.z;
   float length = sqrtf(dx * dx + dy * dy + dz * dz);
   if (length < 0.01f) return false;
-  dx /= length; dy /= length; dz /= length;
+  dx /= length;
+  dy /= length;
+  dz /= length;
   float ux = dz, uy = 0.0f, uz = -dx;
   float ul = sqrtf(ux * ux + uz * uz);
   if (ul < 0.01f) { ux = 1; uz = 0; ul = 1; }
-  ux /= ul; uz /= ul;
+  ux /= ul;
+  uz /= ul;
   *frame = (BranchFrame){start, end, ux, uy, uz,
                          dy * uz, dz * ux - dx * uz, -dy * ux};
   return true;
@@ -1952,7 +1973,8 @@ static SimBackgroundVoxelModelPoint TreeCrownPoint(
   float ripple = 1.0f + .11f * cosf(angle * 6 + (profile->seed % 4u));
   return Point(profile->cx + cosf(angle) * profile->radius * radial * ripple,
                profile->cy + sinf(angle) * profile->radius * radial * ripple,
-               3.5f + (profile->height - 3.5f) * h - .35f * radial * cosf(angle * 6 + (profile->seed % 4u)));
+               3.5f + (profile->height - 3.5f) * h -
+                   .35f * radial * cosf(angle * 6 + (profile->seed % 4u)));
 }
 
 static SimBackgroundVoxelModelPoint ShrubPoint(float angle, float t) {
@@ -3374,7 +3396,8 @@ static void BuildAlternateFacingHouse(
       house_style == kSimBackgroundHouseStyle_Tent ||
       house_style == kSimBackgroundHouseStyle_WhiteTent) return;
 
-  if (house_style == kSimBackgroundHouseStyle_Adobe || house_style == kSimBackgroundHouseStyle_Stone) {
+  if (house_style == kSimBackgroundHouseStyle_Adobe ||
+      house_style == kSimBackgroundHouseStyle_Stone) {
     AddRoofedBox(model, 2.8f, 4.4f, 10.2f, 7.5f, 8.5f, 13.4f, kSimVoxelMaterial_WallLight);
     AddStandardBox(model, 2.4f, 4.0f, 13.4f, 7.9f, 9.0f, 14.2f, kSimVoxelMaterial_RoofLight);
     AddFrontBand(model, 3.6f, 6.7f, 8.54f, 11.0f, 12.6f, kSimVoxelMaterial_Dark);

@@ -240,7 +240,8 @@ static bool UpdateGpuTexture(ArSdlRenderBackend *backend, SDL_Texture *texture,
   const int width = (int)SDL_GetNumberProperty(props, SDL_PROP_TEXTURE_WIDTH_NUMBER, 0);
   const int height = (int)SDL_GetNumberProperty(props, SDL_PROP_TEXTURE_HEIGHT_NUMBER, 0);
   const SDL_Rect region = rect ? *rect : (SDL_Rect){0, 0, width, height};
-  SDL_GPUTexture *gpu_texture = SDL_GetPointerProperty(props, SDL_PROP_TEXTURE_GPU_TEXTURE_POINTER, NULL);
+  SDL_GPUTexture *gpu_texture =
+      SDL_GetPointerProperty(props, SDL_PROP_TEXTURE_GPU_TEXTURE_POINTER, NULL);
   /* Other SDL formats may have an internal converted texture. Let SDL own
    * that conversion, as well as its legacy clipping/error semantics. */
   if (!gpu_texture || (format != SDL_PIXELFORMAT_RGBA32 && format != SDL_PIXELFORMAT_BGRA32) ||
@@ -262,7 +263,8 @@ static bool UpdateGpuTexture(ArSdlRenderBackend *backend, SDL_Texture *texture,
     if (!upload) return SDL_SetError("out of memory creating texture upload");
     upload->device = backend->gpu_device;
     /* SDL owns this cleanup even when the renderer destroys a live texture. */
-    if (!SDL_SetPointerPropertyWithCleanup(props, AR_UPLOAD_PROPERTY, upload, DestroyTextureUpload, NULL))
+    if (!SDL_SetPointerPropertyWithCleanup(props, AR_UPLOAD_PROPERTY, upload, DestroyTextureUpload,
+                                           NULL))
       return false; /* SDL calls the cleanup callback on failure too. */
   }
   if (upload->capacity < size) {
@@ -292,7 +294,8 @@ static bool UpdateGpuTexture(ArSdlRenderBackend *backend, SDL_Texture *texture,
   SDL_GPUCopyPass *copy = backend->upload_copy;
   if (!commands) {
     if ((backend->upload_open && !DrainExternal(backend, NULL)) ||
-        !SDL_FlushRenderer(backend->renderer) || !SDL_RenderPresent(backend->renderer)) return false;
+        !SDL_FlushRenderer(backend->renderer) || !SDL_RenderPresent(backend->renderer))
+      return false;
     commands = SDL_AcquireGPUCommandBuffer(upload->device);
     if (!commands) return false;
     copy = SDL_BeginGPUCopyPass(commands);
@@ -736,7 +739,8 @@ static bool DrawTexture(void *context, ArRenderTexture texture,
   const bool resolve_bound = fallback && resolve &&
       BindSceneResolve(backend, native_texture, source_rect, destination_rect, single_pass);
   const bool rendered = smaa == kArRenderTargetBegin_Ready ||
-      (fallback && SDL_RenderTexture(backend->renderer, native_texture, source_rect, destination_rect));
+                        (fallback && SDL_RenderTexture(backend->renderer, native_texture,
+                                                       source_rect, destination_rect));
   const bool resolve_restored = !resolve_bound || SDL_SetGPURenderState(backend->renderer, NULL);
   const bool restored = RestoreTextureDrawState(native_texture, &saved);
   const bool address_restored = RestoreTextureAddressState(
@@ -1086,7 +1090,8 @@ bool ArSdlRenderBackend_FinishUnusedWindowImage(const ArRenderDevice *device) {
    * output if the ordinary draw bailed out before consuming the image. */
   BlitWindowImage(backend, image, WindowSourceTexture(backend));
   if (!SubmitWindowCommands(backend, image.commands, true))
-    SDL_LogError(SDL_LOG_CATEGORY_RENDER, "Couldn't retire a reserved Vulkan image: %s", SDL_GetError());
+    SDL_LogError(SDL_LOG_CATEGORY_RENDER, "Couldn't retire a reserved Vulkan image: %s",
+                 SDL_GetError());
   return true;
 }
 
@@ -1242,7 +1247,8 @@ SDL_GPUShader *ArSdlRenderBackend_FragmentShader(ArRenderDevice *device,
     Uint32 samplers, Uint32 uniform_buffers) {
   if (!device || device->ops != &kSdlRenderOps || !device->context || !blobs)
     return NULL;
-  return ArSdlRenderBackend_GetFragmentShader(device->context, blobs, label, samplers, uniform_buffers);
+  return ArSdlRenderBackend_GetFragmentShader(device->context, blobs, label, samplers,
+                                              uniform_buffers);
 }
 
 SDL_GPUShader *ArSdlRenderBackend_GetFragmentShader(ArSdlRenderBackend *backend,
@@ -1272,8 +1278,10 @@ static bool FinishPreparation(void *context) {
   if (!backend->gpu_device) return SDL_FlushRenderer(renderer);
   /* This adapter always provides scoped render targets (also advertised by
    * Bind). Reuse the portable save/restore helpers for the scratch draws. */
-  ArRenderDevice device = {.ops = &kSdlRenderOps, .context = backend,
-      .capabilities = {.flags = kArRenderCapability_RenderTargets | kArRenderCapability_ScopedRenderTargets}};
+  ArRenderDevice device = {.ops = &kSdlRenderOps,
+                           .context = backend,
+                           .capabilities = {.flags = kArRenderCapability_RenderTargets |
+                                                     kArRenderCapability_ScopedRenderTargets}};
   const Uint64 started = SDL_GetTicksNS();
   const SDL_PixelFormat sources[] = {SDL_PIXELFORMAT_ARGB8888, SDL_PIXELFORMAT_XRGB8888};
   const SDL_PixelFormat targets[] = {SDL_PIXELFORMAT_ARGB8888, SDL_PIXELFORMAT_ABGR8888};
@@ -1293,14 +1301,18 @@ static bool FinishPreparation(void *context) {
     ArRenderTargetState saved = {0};
     ArRenderTargetBeginResult begin = target ? ArRenderDevice_BeginTarget(
         &device, ArSdlRenderBackend_BorrowTexture(target), &saved) : kArRenderTargetBegin_Omitted;
-    ok = begin == kArRenderTargetBegin_Ready && ArRenderDevice_Clear(&device, (ArRenderColorF){0,0,0,0});
+    ok = begin == kArRenderTargetBegin_Ready &&
+         ArRenderDevice_Clear(&device, (ArRenderColorF){0, 0, 0, 0});
     /* Both RGB and RGBA sampling, plus untextured triangle geometry. The
      * portable line/rectangle helpers also use triangles, not native lines. */
-    for (int blend = kArRenderBlendMode_Opaque; ok && blend <= kArRenderBlendMode_Multiply; ++blend) {
-      const ArRenderDrawState state = {.flags = kArRenderDrawState_Blend, .blend = (ArRenderBlendMode)blend};
+    for (int blend = kArRenderBlendMode_Opaque; ok && blend <= kArRenderBlendMode_Multiply;
+         ++blend) {
+      const ArRenderDrawState state = {.flags = kArRenderDrawState_Blend,
+                                       .blend = (ArRenderBlendMode)blend};
       for (unsigned s = 0; ok && s < 3; ++s)
-        ok = ArRenderDevice_DrawGeometryWithState(&device,
-            ArSdlRenderBackend_BorrowTexture(s < 2 ? sample[s] : NULL), vertices, 3, indices, 3, &state);
+        ok = ArRenderDevice_DrawGeometryWithState(
+            &device, ArSdlRenderBackend_BorrowTexture(s < 2 ? sample[s] : NULL), vertices, 3,
+            indices, 3, &state);
     }
     if (ok && SDL_SetTextureBlendMode(sample[0], SDL_BLENDMODE_NONE) &&
         SDL_SetTextureScaleMode(sample[0], SDL_SCALEMODE_LINEAR)) {
@@ -1317,7 +1329,8 @@ static bool FinishPreparation(void *context) {
           SDL_PROP_TEXTURE_GPU_TEXTURE_POINTER, NULL);
       SDL_GPUTexture *destination = SDL_GetPointerProperty(SDL_GetTextureProperties(target),
           SDL_PROP_TEXTURE_GPU_TEXTURE_POINTER, NULL);
-      SDL_GPUCommandBuffer *commands = source && destination ? SDL_AcquireGPUCommandBuffer(backend->gpu_device) : NULL;
+      SDL_GPUCommandBuffer *commands =
+          source && destination ? SDL_AcquireGPUCommandBuffer(backend->gpu_device) : NULL;
       ok = commands != NULL;
       if (ok) {
         const SDL_GPUBlitInfo blit = {
@@ -1329,12 +1342,14 @@ static bool FinishPreparation(void *context) {
         ok = SDL_SubmitGPUCommandBuffer(commands);
       }
     }
-    if (begin == kArRenderTargetBegin_Ready && !ArRenderDevice_EndTarget(&device, &saved)) ok = false;
+    if (begin == kArRenderTargetBegin_Ready && !ArRenderDevice_EndTarget(&device, &saved))
+      ok = false;
     SDL_DestroyTexture(target);
   }
   for (unsigned i = 0; i < 2; ++i) SDL_DestroyTexture(sample[i]);
   if (ok) ok = ArSdlRenderBackend_SubmitPending(&device) && SDL_WaitForGPUIdle(backend->gpu_device);
-  GpuCompileLog_Record("SDL built-in drawing and blits", "preparation", SDL_GetTicksNS()-started, ok);
+  GpuCompileLog_Record("SDL built-in drawing and blits", "preparation", SDL_GetTicksNS() - started,
+                       ok);
   if (!ok) SDL_Log("[graphics-prepare] built-in pipeline preparation failed: %s", SDL_GetError());
   return ok;
 }

@@ -46,7 +46,8 @@ static bool PublishTrace(void *context, bool complete) {
 static void WriteStream(FILE *file, const void *data, size_t size) {
   (void)size;
   const FrameStreamTraceRow *r = data;
-  fprintf(file, "%" PRIu64 ",%" PRIu64 ",%" PRIu64 ",%.8f,%" PRIu64 ",%d,%" PRIu64 ",%d,%" PRIu64 "\n",
+  fprintf(file,
+          "%" PRIu64 ",%" PRIu64 ",%" PRIu64 ",%.8f,%" PRIu64 ",%d,%" PRIu64 ",%d,%" PRIu64 "\n",
           r->start_ns, r->complete_ns, r->endpoint_ns, r->alpha, r->target_ns, r->tick,
           r->interval_ns, r->interpolation, r->epoch);
 }

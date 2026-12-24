@@ -1,5 +1,7 @@
 #ifndef AR_ACTION_GLOW_FIELD_H
 #define AR_ACTION_GLOW_FIELD_H
+
+/* Glow source definitions and per-frame placement. */
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>

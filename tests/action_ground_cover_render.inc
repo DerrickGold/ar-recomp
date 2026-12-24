@@ -53,9 +53,11 @@ static void TestVoxelGroundCoverLightingAndClaims(void) {
   CHECK(!memcmp(&before,samples,sizeof(before))); /* Validate before partial tint. */
 
   /* Native bank indexes remain stable past the first64 authored instances. */
-  frame.authored_count=66;frame.authored[1]=(ActionEffectInstance){0};
+  frame.authored_count = 66;
+  frame.authored[1] = (ActionEffectInstance){0};
   bank->particle_count=24;
-  frame.authored[65]=*bank;frame.authored[65].world_x+=240;
+  frame.authored[65] = *bank;
+  frame.authored[65].world_x += 240;
   frame.authored[65].particle_style.seed+=317;
   static ActionEffectSourcePrimitive primitives[kActionSourceMaximumPrimitives];
   static ActionEffectSourceLightJob lights[kActionSourceMaxLightJobs];
@@ -66,12 +68,15 @@ static void TestVoxelGroundCoverLightingAndClaims(void) {
 #define CLAIM_BUILD(layer) do { source.count=source.light_count=0;source.failed=false; \
   CHECK(ActionSceneDecorationRender_Build(&frame,layer,false,true, \
       ActionEffectSource_ProjectPoint,NULL,&source,&batch)); } while(0)
-  CLAIM_BUILD(kActionEffectRenderLayer_Bg1Mist);const unsigned both=source.count;
+  CLAIM_BUILD(kActionEffectRenderLayer_Bg1Mist);
+  const unsigned both = source.count;
   CHECK(both>0);
   projection.voxel_ground_cover_claims[1]=UINT64_C(1)<<1;
-  CLAIM_BUILD(kActionEffectRenderLayer_Bg1Mist);CHECK(source.count*2==both);
+  CLAIM_BUILD(kActionEffectRenderLayer_Bg1Mist);
+  CHECK(source.count * 2 == both);
   projection.voxel_ground_cover_claims[0]=1;
-  CLAIM_BUILD(kActionEffectRenderLayer_Bg1Mist);CHECK(!source.count);
+  CLAIM_BUILD(kActionEffectRenderLayer_Bg1Mist);
+  CHECK(!source.count);
   memset(projection.voxel_ground_cover_claims,0,sizeof(projection.voxel_ground_cover_claims));
   /* Keep independent unclaimed packets for both original bank indexes.
    * Ambient grains use particle primitives; the dense front lip is triangles.
@@ -82,27 +87,36 @@ static void TestVoxelGroundCoverLightingAndClaims(void) {
   for(unsigned b=0;b<2;++b) {
     frame.authored[b?0:65].flags=0;
     CLAIM_BUILD(kActionEffectRenderLayer_WorldDust);
-    CHECK(source.count>0&&source.count<=512);counts[b]=source.count;
+    CHECK(source.count > 0 && source.count <= 512);
+    counts[b] = source.count;
     memcpy(reference[b],source.primitives,source.count*sizeof(*source.primitives));
     for(unsigned i=0;i<source.count;++i) {
-      CHECK(primitives[i].meta[0]==kActionSourceParticle||primitives[i].meta[0]==kActionSourceTriangle);
-      if(primitives[i].meta[0]==kActionSourceParticle)++grains[b];else ++dense[b];
+      CHECK(primitives[i].meta[0] == kActionSourceParticle ||
+            primitives[i].meta[0] == kActionSourceTriangle);
+      if (primitives[i].meta[0] == kActionSourceParticle)
+        ++grains[b];
+      else
+        ++dense[b];
     }
     CHECK(grains[b]>0&&dense[b]>0);
     frame.authored[b?0:65].flags=kActionEffectFlag_Visible;
   }
   for(unsigned staged=0;staged<2;++staged)for(unsigned mask=0;mask<4;++mask) {
     memset(projection.voxel_ground_cover_claims,0,sizeof(projection.voxel_ground_cover_claims));
-    memset(source.context.staged_ground_cover_claims,0,sizeof(source.context.staged_ground_cover_claims));
+    memset(source.context.staged_ground_cover_claims, 0,
+           sizeof(source.context.staged_ground_cover_claims));
     source.context.diorama_projection=staged?NULL:&projection;
-    uint64_t *claims=staged?source.context.staged_ground_cover_claims:projection.voxel_ground_cover_claims;
-    claims[0]=(mask&1)?UINT64_C(1):0;claims[1]=(mask&2)?UINT64_C(2):0;
+    uint64_t *claims =
+        staged ? source.context.staged_ground_cover_claims : projection.voxel_ground_cover_claims;
+    claims[0] = (mask & 1) ? UINT64_C(1) : 0;
+    claims[1] = (mask & 2) ? UINT64_C(2) : 0;
     CLAIM_BUILD(kActionEffectRenderLayer_WorldDust);
     unsigned expected=0;
     for(unsigned b=0;b<2;++b)for(unsigned i=0;i<counts[b];++i) {
       const ActionEffectSourcePrimitive *p=&reference[b][i];
       if((mask&(1u<<b))&&p->meta[0]==kActionSourceTriangle)continue;
-      CHECK(expected<source.count&&!memcmp(p,&source.primitives[expected],sizeof(*p)));++expected;
+      CHECK(expected < source.count && !memcmp(p, &source.primitives[expected], sizeof(*p)));
+      ++expected;
     }
     CHECK(source.count==expected);
     if(mask==3)CHECK(source.count==grains[0]+grains[1]);
@@ -116,6 +130,7 @@ static void TestVoxelGroundCoverLightingAndClaims(void) {
   CHECK(source.count==counts[0]+counts[1]);
   CHECK(!memcmp(source.primitives,reference[0],counts[0]*sizeof(*source.primitives)));
   CHECK(!memcmp(source.primitives+counts[0],reference[1],counts[1]*sizeof(*source.primitives)));
-  CLAIM_BUILD(kActionEffectRenderLayer_Bg1Mist);CHECK(source.count==both);
+  CLAIM_BUILD(kActionEffectRenderLayer_Bg1Mist);
+  CHECK(source.count == both);
 #undef CLAIM_BUILD
 }

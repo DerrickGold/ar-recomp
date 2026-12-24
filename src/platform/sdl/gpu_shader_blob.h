@@ -180,14 +180,20 @@ static inline SDL_GPUComputePipeline *GpuShaderBlob_CreateCompute(SDL_GPUDevice 
     .threadcount_x = threads_x, .threadcount_y = threads_y, .threadcount_z = 1};
   const SDL_GPUShaderFormat formats = SDL_GetGPUShaderFormats(device);
   if (formats & SDL_GPU_SHADERFORMAT_SPIRV) {
-    info.code = blobs->spv; info.code_size = blobs->spv_size;
-    info.format = SDL_GPU_SHADERFORMAT_SPIRV; info.entrypoint = "main";
+    info.code = blobs->spv;
+    info.code_size = blobs->spv_size;
+    info.format = SDL_GPU_SHADERFORMAT_SPIRV;
+    info.entrypoint = "main";
   } else if (formats & SDL_GPU_SHADERFORMAT_DXIL) {
-    info.code = blobs->dxil; info.code_size = blobs->dxil_size;
-    info.format = SDL_GPU_SHADERFORMAT_DXIL; info.entrypoint = "main";
+    info.code = blobs->dxil;
+    info.code_size = blobs->dxil_size;
+    info.format = SDL_GPU_SHADERFORMAT_DXIL;
+    info.entrypoint = "main";
   } else if (formats & SDL_GPU_SHADERFORMAT_MSL) {
-    info.code = blobs->msl; info.code_size = blobs->msl_size;
-    info.format = SDL_GPU_SHADERFORMAT_MSL; info.entrypoint = "main0";
+    info.code = blobs->msl;
+    info.code_size = blobs->msl_size;
+    info.format = SDL_GPU_SHADERFORMAT_MSL;
+    info.entrypoint = "main0";
   } else return NULL;
   GpuShaderBlobBuild build = {
       .create = GpuShaderBlob_CreateComputeBuild, .device = device, .info = &info};

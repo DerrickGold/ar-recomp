@@ -1,5 +1,5 @@
-#ifndef AR_HOST_GAMEPAD_POLL_H
-#define AR_HOST_GAMEPAD_POLL_H
+#ifndef AR_GAMEPAD_POLL_H
+#define AR_GAMEPAD_POLL_H
 
 #include <stdbool.h>
 #include <stdint.h>

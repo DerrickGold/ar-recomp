@@ -39,7 +39,8 @@ bool DioramaVoxelGuardUpload_Update(DioramaVoxelGuardUpload *cache, ArRenderDevi
       cache->cgadsub == frame->cgadsub && cache->fixed_color == frame->fixed_color) return true;
   cache->view.capture_generation = 0;
   for (unsigned i = 0; i < 3; ++i) {
-    if (!cache->pixels[i]) cache->pixels[i] = calloc(kDioramaVoxelGuardTexturePixels, sizeof(uint32_t));
+    if (!cache->pixels[i])
+      cache->pixels[i] = calloc(kDioramaVoxelGuardTexturePixels, sizeof(uint32_t));
     if (!cache->pixels[i]) { cache->unavailable = true; goto failed; }
     if (!ArRenderTexture_IsValid(cache->view.textures[i])) {
       const ArRenderTextureDesc desc = {.width = kDioramaVoxelGuardWidth,
@@ -47,7 +48,8 @@ bool DioramaVoxelGuardUpload_Update(DioramaVoxelGuardUpload *cache, ArRenderDevi
         .usage = kArRenderTextureUsage_Streaming, .filter = kArRenderFilter_Nearest,
         .blend = kArRenderBlendMode_Alpha};
       if (!ArRenderDevice_CreateTexture(device, &desc, &cache->view.textures[i])) {
-        cache->unavailable = true; goto failed;
+        cache->unavailable = true;
+        goto failed;
       }
     }
     memset(cache->pixels[i], 0, kDioramaVoxelGuardTexturePixels * sizeof(uint32_t));
@@ -82,8 +84,10 @@ bool DioramaVoxelGuardUpload_Update(DioramaVoxelGuardUpload *cache, ArRenderDevi
   cache->view.capture_generation = source->capture_generation;
   cache->view.source_revision = revision;
   memcpy(cache->source_pixels, source->pixels, sizeof(source->pixels));
-  cache->brightness = frame->brightness; cache->cgwsel = frame->cgwsel;
-  cache->cgadsub = frame->cgadsub; cache->fixed_color = frame->fixed_color;
+  cache->brightness = frame->brightness;
+  cache->cgwsel = frame->cgwsel;
+  cache->cgadsub = frame->cgadsub;
+  cache->fixed_color = frame->fixed_color;
   return true;
 failed:
   cache->view.capture_generation = 0;

@@ -205,10 +205,11 @@ bool DioramaSnapshot_Encode(const DioramaSnapshot *snapshot,
 }
 
 bool DioramaSnapshot_Decode(const uint8_t *packet, size_t size, DioramaSnapshot *out) {
-  if (!packet || !out || size < kDioramaSnapshotHeaderBytes ||
-      size > kDioramaSnapshotCapacity || Read32(packet) != SNAPSHOT_MAGIC ||
-      (Read32(packet+4) != 1 && Read32(packet+4) != kDioramaSnapshotVersion) || Read32(packet+8) != size ||
-      Read32(packet+12) != Hash(packet, size)) return false;
+  if (!packet || !out || size < kDioramaSnapshotHeaderBytes || size > kDioramaSnapshotCapacity ||
+      Read32(packet) != SNAPSHOT_MAGIC ||
+      (Read32(packet + 4) != 1 && Read32(packet + 4) != kDioramaSnapshotVersion) ||
+      Read32(packet + 8) != size || Read32(packet + 12) != Hash(packet, size))
+    return false;
   uint8_t header[kDioramaSnapshotHeaderBytes];
   memcpy(header, packet, sizeof(header));
   DioramaSnapshot s = {0};

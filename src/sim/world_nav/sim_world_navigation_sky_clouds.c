@@ -16,7 +16,9 @@ bool SimWorldNavigationSkyClouds_Bounds(const uint32_t *pixels,int pitch,
       (size_t)pitch>SIZE_MAX/sizeof(*pixels)/kSimSkyCloudAtlasHeight||
       bank<0||bank>=kSimSkyCloudBanks||slice<0||slice>kSimSkyCloudSlices)return false;
   CloudTexelBounds b;
-  if(!CloudMaterial_Bounds(pixels+Texel(bank,slice,pitch),pitch,kSimSkyCloudWidth,kSimSkyCloudHeight,&b))return false;
+  if (!CloudMaterial_Bounds(pixels + Texel(bank, slice, pitch), pitch, kSimSkyCloudWidth,
+                            kSimSkyCloudHeight, &b))
+    return false;
   *bounds=(SimSkyCloudBounds){b.x0,b.y0,b.x1,b.y1};
   return true;
 }
@@ -26,7 +28,8 @@ bool SimWorldNavigationSkyClouds_Bake(uint32_t *out,int pitch,const float light[
   const CloudSliceLight sun={.direction={light[0],light[1],light[2]},
       .ambient={.58f,.70f,.85f},.diffuse={.42f,.29f,.13f},
       .step=.1f,.extinction=8,.optical_step=.55f,.probes=6,.enabled=lighting};
-  const CloudSliceLayout layout={kSimSkyCloudWidth,kSimSkyCloudHeight,kSimSkyCloudSlices,kSimSkyCloudColumns};
+  const CloudSliceLayout layout = {kSimSkyCloudWidth, kSimSkyCloudHeight, kSimSkyCloudSlices,
+                                   kSimSkyCloudColumns};
   for(unsigned bank=0;bank<kSimSkyCloudBanks;++bank) {
     CloudVolumeMaterial material;
     CloudMaterial_Crown(bank,&material);

@@ -19,8 +19,10 @@ static void CheckSnapshotUnchanged(void) {
     int c;
     do { c = fgetc(a); assert(c == fgetc(b)); } while (c != EOF);
     assert(!ferror(a) && !ferror(b));
-    fclose(a); fclose(b);
-    remove(before); remove(after);
+    fclose(a);
+    fclose(b);
+    remove(before);
+    remove(after);
   }
 }
 
@@ -93,6 +95,7 @@ int main(int argc, char **argv) {
   assert(!ImportedGameSession_Step(0, (ArImportedGameView){0}, &frame));
   ImportedGameSession_EndSession();
   free(rom);
-  puts("all 14 entrances: asynchronous startup, cancellation, owner-thread stepping and refresh passed");
+  puts("all 14 entrances: asynchronous startup, cancellation, owner-thread stepping and refresh "
+       "passed");
   return 0;
 }

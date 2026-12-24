@@ -8,16 +8,22 @@
 #include "support/test_assert.h"
 
 static void Fill(SrPpuBgPacket *p, unsigned width, unsigned height, unsigned phase) {
-  memset(p, 0, sizeof(*p)); SrPpuBgPacket_Begin(p, width, height); p->words[2] = 3;
+  memset(p, 0, sizeof(*p));
+  SrPpuBgPacket_Begin(p, width, height);
+  p->words[2] = 3;
   for (unsigned bg = 0; bg < 2; ++bg) for (unsigned y = 0; y < height; ++y) {
     unsigned row = SrPpuBgPacket_Row(bg, y);
     uint32_t *meta = p->words + SR_PPU_BG_PACKET_HEADER_WORDS + row * SR_PPU_BG_PACKET_ROW_WORDS;
-    meta[0] = y % 4 + 1; meta[1] = 0xff345678; meta[2] = width / 4; meta[3] = width * 3 / 4;
+    meta[0] = y % 4 + 1;
+    meta[1] = 0xff345678;
+    meta[2] = width / 4;
+    meta[3] = width * 3 / 4;
     uint32_t colors[256];
     for (unsigned i = 0; i < 256; ++i) colors[i] =
         ((i & 1 ? 128u : 255u) << 24) | ((i * 543217u + y * 231u + bg * 999u + phase) & 0xffffff);
     assert(SrPpuBgPacket_SetPalette(p, bg, y, colors));
-    uint32_t *row_pixels = SrPpuBgPacket_AllocatePixels(p, bg, y); assert(row_pixels);
+    uint32_t *row_pixels = SrPpuBgPacket_AllocatePixels(p, bg, y);
+    assert(row_pixels);
     if (meta[0] >= 3) {
       meta[4] = (y + phase) & 7u;
       for (unsigned cell = 0; cell < (width + meta[4] + 7) / 8; ++cell) {
@@ -26,7 +32,8 @@ static void Fill(SrPpuBgPacket *p, unsigned width, unsigned height, unsigned pha
             (cell & 1 ? 32u : 0u) | (((cell * 717u + 93u) & 255u) << 8);
       }
       if (meta[0] == 4) {
-        uint32_t *edits = SrPpuBgPacket_AllocateEdits(p, meta); assert(edits);
+        uint32_t *edits = SrPpuBgPacket_AllocateEdits(p, meta);
+        assert(edits);
         for (unsigned cell = 0; cell < (width + 7) / 8; ++cell)
           for (unsigned band = 0; band < 3; ++band) {
             uint32_t *edit = edits + cell * 9 + band * 3;
@@ -74,7 +81,8 @@ static void FillFullAdd(SrPpuBgPacket *p, unsigned phase) {
             ((bg ? (i & 1 ? 8u : 5u) : (i & 1 ? 9u : 6u)) << 16);
       }
     }
-    uint32_t *row = SrPpuBgPacket_AllocateFullAdd(p, y); assert(row);
+    uint32_t *row = SrPpuBgPacket_AllocateFullAdd(p, y);
+    assert(row);
     row[0] = (y & 1 ? 0x1f00u : 0x0300u) | 0x10u | (1u + y % 3u);
     row[3] = y % 4u;
     row[1] = 0x8596u;
@@ -99,14 +107,18 @@ static void CheckCachedPixels(ArRenderDevice *device, SrPpuBgPacket *packet,
       {1, kDioramaPlane_Bg2Hi, kDioramaPlane_Bg2Far}};
   for (unsigned bg = 0; bg < 2; ++bg) for (unsigned band = 0; band < 3; ++band) {
     if (!(mask & (1u << planes[bg][band]))) continue;
-    assert(SDL_SetRenderTarget(renderer, ArSdlRenderBackend_UnwrapTexture(textures[planes[bg][band]])));
-    SDL_Surface *raw = SDL_RenderReadPixels(renderer, NULL); assert(raw);
-    SDL_Surface *pixels = SDL_ConvertSurface(raw, SDL_PIXELFORMAT_ARGB8888); assert(pixels);
+    assert(SDL_SetRenderTarget(renderer,
+                               ArSdlRenderBackend_UnwrapTexture(textures[planes[bg][band]])));
+    SDL_Surface *raw = SDL_RenderReadPixels(renderer, NULL);
+    assert(raw);
+    SDL_Surface *pixels = SDL_ConvertSurface(raw, SDL_PIXELFORMAT_ARGB8888);
+    assert(pixels);
     for (unsigned y = 0; y < packet->words[1]; ++y)
       for (unsigned x = 0; x < packet->words[0]; ++x)
         assert(((const uint32_t *)((const uint8_t *)pixels->pixels + y * pixels->pitch))[x] ==
             SrPpuBgPacket_Color(packet, bg, band, x, y));
-    SDL_DestroySurface(pixels); SDL_DestroySurface(raw);
+    SDL_DestroySurface(pixels);
+    SDL_DestroySurface(raw);
   }
   assert(SDL_SetRenderTarget(renderer, target));
 }
@@ -198,11 +210,14 @@ int main(void) {
   SDL_Window *window = SDL_CreateWindow("BG capture GPU parity", 64, 64, SDL_WINDOW_HIDDEN);
   ArRenderDevice device = {0};
   if (!ArSdlRenderBackend_CreateForWindow(&device, window, NULL)) {
-    SDL_DestroyWindow(window); SDL_Quit(); return 77;
+    SDL_DestroyWindow(window);
+    SDL_Quit();
+    return 77;
   }
   SDL_Renderer *renderer = ArSdlRenderBackend_Renderer(&device);
   SDL_Texture *base_target = SDL_GetRenderTarget(renderer);
-  SrPpuBgPacket *packet = malloc(sizeof(*packet)); assert(packet);
+  SrPpuBgPacket *packet = malloc(sizeof(*packet));
+  assert(packet);
   const unsigned planes[2][3] = {{0, kDioramaPlane_Bg1Hi, kDioramaPlane_Bg1Far},
       {1, kDioramaPlane_Bg2Hi, kDioramaPlane_Bg2Far}};
   const unsigned widths[] = {640, 17, 384}, heights[] = {352, 9, 224};
@@ -215,18 +230,25 @@ int main(void) {
     assert(DioramaBgGpu_Resolve(&device, packet, mask, textures, NULL, &changed) == mask);
     assert(changed == mask && SDL_GetRenderTarget(renderer) == base_target);
     for (unsigned bg = 0; bg < 2; ++bg) for (unsigned band = 0; band < 3; ++band) {
-      assert(SDL_SetRenderTarget(renderer, ArSdlRenderBackend_UnwrapTexture(textures[planes[bg][band]])));
-      SDL_Surface *raw = SDL_RenderReadPixels(renderer, NULL); assert(raw);
-      SDL_Surface *pixels = SDL_ConvertSurface(raw, SDL_PIXELFORMAT_ARGB8888); assert(pixels);
-      for (unsigned y = 0; y < 352; ++y) for (unsigned x = 0; x < 640; ++x) {
-        uint32_t expected = x < packet->words[0] && y < packet->words[1]
-            ? SrPpuBgPacket_Color(packet, bg, band, x, y) : 0;
-        uint32_t got = ((uint32_t *)((uint8_t *)pixels->pixels + y * pixels->pitch))[x];
-        if (got != expected) fprintf(stderr, "phase=%u bg=%u band=%u (%u,%u) %08x != %08x\n",
-            phase, bg, band, x, y, got, expected);
-        assert(got == expected);
-      }
-      SDL_DestroySurface(pixels); SDL_DestroySurface(raw);
+        assert(SDL_SetRenderTarget(renderer,
+                                   ArSdlRenderBackend_UnwrapTexture(textures[planes[bg][band]])));
+        SDL_Surface *raw = SDL_RenderReadPixels(renderer, NULL);
+        assert(raw);
+        SDL_Surface *pixels = SDL_ConvertSurface(raw, SDL_PIXELFORMAT_ARGB8888);
+        assert(pixels);
+        for (unsigned y = 0; y < 352; ++y)
+          for (unsigned x = 0; x < 640; ++x) {
+            uint32_t expected = x < packet->words[0] && y < packet->words[1]
+                                    ? SrPpuBgPacket_Color(packet, bg, band, x, y)
+                                    : 0;
+            uint32_t got = ((uint32_t *)((uint8_t *)pixels->pixels + y * pixels->pitch))[x];
+            if (got != expected)
+              fprintf(stderr, "phase=%u bg=%u band=%u (%u,%u) %08x != %08x\n", phase, bg, band, x,
+                      y, got, expected);
+            assert(got == expected);
+          }
+        SDL_DestroySurface(pixels);
+        SDL_DestroySurface(raw);
     }
     assert(SDL_SetRenderTarget(renderer, base_target));
     assert(DioramaBgGpu_Resolve(&device, packet, mask, textures, NULL, &changed) == mask);
@@ -250,38 +272,51 @@ int main(void) {
     const bool periodic = view == 1;
     if (view == 2) FillFullAdd(packet, 9); /* Aliases retain full-add ownership. */
     else Fill(packet, 384, 256, view + 8);
-    packet->words[2] |= 4; packet->words[4] = periodic ? 256 : 512;
-    packet->words[5] = 256; packet->words[6] = 1;
+    packet->words[2] |= 4;
+    packet->words[4] = periodic ? 256 : 512;
+    packet->words[5] = 256;
+    packet->words[6] = 1;
     for (unsigned y = 0; y < 256; ++y) {
       uint32_t *meta = SrPpuBgPacket_Meta(packet, 2, y);
-      meta[0] = 2; meta[1] = 0xff192b47; meta[3] = packet->words[4];
+      meta[0] = 2;
+      meta[1] = 0xff192b47;
+      meta[3] = packet->words[4];
       if (!periodic) { meta[4] = 16u | (200u << 16); meta[5] = ((y + 1) % 256) * 640 + 16; }
-      assert(SrPpuBgPacket_SetPalette(packet, 2, y, packet->words + SrPpuBgPacket_Meta(packet, 1, y)[6]));
-      uint32_t *cells = SrPpuBgPacket_AllocatePixels(packet, 2, y); assert(cells);
+      assert(SrPpuBgPacket_SetPalette(packet, 2, y,
+                                      packet->words + SrPpuBgPacket_Meta(packet, 1, y)[6]));
+      uint32_t *cells = SrPpuBgPacket_AllocatePixels(packet, 2, y);
+      assert(cells);
       for (unsigned x = 0; x < packet->words[4] / 8; ++x) {
         cells[x * 3] = 0x925ea318u ^ (y * 73819u + x * 39371u);
         cells[x * 3 + 1] = (x * 537199u) & 0xffffffu;
       }
     }
     ArRenderTexture planes[kDioramaPlane_Count] = {0}, skybox = {0}; uint32_t changed;
-    assert(DioramaBgGpu_Resolve(&device, packet, 0, planes, &skybox, &changed) == (1u << kDioramaPlane_Count));
+    assert(DioramaBgGpu_Resolve(&device, packet, 0, planes, &skybox, &changed) ==
+           (1u << kDioramaPlane_Count));
     SDL_Texture *texture = ArSdlRenderBackend_UnwrapTexture(skybox);
-    float w, h; assert(SDL_GetTextureSize(texture, &w, &h));
+    float w, h;
+    assert(SDL_GetTextureSize(texture, &w, &h));
     assert(w == (periodic ? 256 : 640) && h == (periodic ? 256 : 352));
     assert(SDL_SetRenderTarget(renderer, texture));
-    SDL_Surface *raw = SDL_RenderReadPixels(renderer, NULL); assert(raw);
-    SDL_Surface *pixels = SDL_ConvertSurface(raw, SDL_PIXELFORMAT_ARGB8888); assert(pixels);
+    SDL_Surface *raw = SDL_RenderReadPixels(renderer, NULL);
+    assert(raw);
+    SDL_Surface *pixels = SDL_ConvertSurface(raw, SDL_PIXELFORMAT_ARGB8888);
+    assert(pixels);
     for (unsigned y = 0; y < (unsigned)h; ++y) for (unsigned x = 0; x < (unsigned)w; ++x) {
       const uint32_t expected = x < packet->words[4] && y < packet->words[5]
           ? SrPpuBgPacket_Color(packet, 2, 0, x, y) : 0;
-      assert(((const uint32_t *)((const uint8_t *)pixels->pixels + y * pixels->pitch))[x] == expected);
+      assert(((const uint32_t *)((const uint8_t *)pixels->pixels + y * pixels->pitch))[x] ==
+             expected);
     }
-    SDL_DestroySurface(pixels); SDL_DestroySurface(raw);
+    SDL_DestroySurface(pixels);
+    SDL_DestroySurface(raw);
     assert(SDL_SetRenderTarget(renderer, base_target));
   }
   Fill(packet, 384, 224, 2);
   ArRenderTexture restored_planes[kDioramaPlane_Count] = {0}; uint32_t restored_changed;
-  assert(DioramaBgGpu_Resolve(&device, packet, mask, restored_planes, NULL, &restored_changed) == mask);
+  assert(DioramaBgGpu_Resolve(&device, packet, mask, restored_planes, NULL, &restored_changed) ==
+         mask);
   ArRenderTexture resolved[kDioramaPlane_Count] = {0};
   uint32_t changed = 0;
   const uint32_t bg2_mask = (1u << 1) | (1u << kDioramaPlane_Bg2Hi) | (1u << kDioramaPlane_Bg2Far);
@@ -289,7 +324,8 @@ int main(void) {
   /* One unsupported scanline rejects that entire source. The other source
    * stays cached, and restoring support refreshes only the rejected source. */
   packet->words[SR_PPU_BG_PACKET_HEADER_WORDS + row * SR_PPU_BG_PACKET_ROW_WORDS] = 0;
-  assert(DioramaBgGpu_Resolve(&device, packet, mask, resolved, NULL, &changed) == (mask & ~bg2_mask));
+  assert(DioramaBgGpu_Resolve(&device, packet, mask, resolved, NULL, &changed) ==
+         (mask & ~bg2_mask));
   assert(changed == 0);
   packet->words[SR_PPU_BG_PACKET_HEADER_WORDS + row * SR_PPU_BG_PACKET_ROW_WORDS] = 1;
   assert(DioramaBgGpu_Resolve(&device, packet, mask, resolved, NULL, &changed) == mask);
@@ -316,7 +352,8 @@ int main(void) {
   const unsigned palette = bad_row[6];
   bad_row[6] = packet->words[3] - 255;
   assert(DioramaBgGpu_Resolve(&device, packet, mask, resolved, NULL, &changed) == 0);
-  bad_row[6] = palette; bad_row[7] = UINT32_MAX;
+  bad_row[6] = palette;
+  bad_row[7] = UINT32_MAX;
   assert(DioramaBgGpu_Resolve(&device, packet, mask, resolved, NULL, &changed) == 0);
 
   /* Resolving inside a compositor pass must restore its target, logical
@@ -351,14 +388,17 @@ int main(void) {
   for (unsigned step = 0; step < 16; ++step) {
     Fill(packet, 32, 32, 20 + step);
     const unsigned plane = planes[0][step % 3];
-    assert(DioramaBgGpu_Resolve(&device, packet, 1u << plane, resolved, NULL, &changed) == (1u << plane));
+    assert(DioramaBgGpu_Resolve(&device, packet, 1u << plane, resolved, NULL, &changed) ==
+           (1u << plane));
     SDL_Texture *source = ArSdlRenderBackend_UnwrapTexture(resolved[plane]);
     const SDL_FRect from = {0, 0, 32, 32}, to = {(float)step * 32, 0, 32, 32};
     assert(SDL_SetTextureBlendMode(source, SDL_BLENDMODE_NONE));
     assert(SDL_RenderTexture(renderer, source, &from, &to));
   }
-  SDL_Surface *raw = SDL_RenderReadPixels(renderer, NULL); assert(raw);
-  SDL_Surface *pixels = SDL_ConvertSurface(raw, SDL_PIXELFORMAT_ARGB8888); assert(pixels);
+  SDL_Surface *raw = SDL_RenderReadPixels(renderer, NULL);
+  assert(raw);
+  SDL_Surface *pixels = SDL_ConvertSurface(raw, SDL_PIXELFORMAT_ARGB8888);
+  assert(pixels);
   for (unsigned step = 0; step < 16; ++step) {
     Fill(packet, 32, 32, 20 + step);
     for (unsigned y = 0; y < 32; ++y) for (unsigned x = 0; x < 32; ++x) {
@@ -366,14 +406,17 @@ int main(void) {
       assert(got == SrPpuBgPacket_Color(packet, 0, step % 3, x, y));
     }
   }
-  SDL_DestroySurface(pixels); SDL_DestroySurface(raw);
+  SDL_DestroySurface(pixels);
+  SDL_DestroySurface(raw);
   assert(SDL_SetRenderTarget(renderer, base_target));
   SDL_DestroyTexture(history);
   CheckPacketCache(&device, packet, mask);
   CheckSharedPacketLifetime(&device, packet, mask);
   DioramaBgGpu_Reset(&device);
-  free(packet); ArSdlRenderBackend_Destroy(&device);
-  SDL_DestroyWindow(window); SDL_Quit();
+  free(packet);
+  ArSdlRenderBackend_Destroy(&device);
+  SDL_DestroyWindow(window);
+  SDL_Quit();
   puts("live BG capture GPU parity passed (all six bands, changing palettes, padding and extents)");
   return 0;
 }

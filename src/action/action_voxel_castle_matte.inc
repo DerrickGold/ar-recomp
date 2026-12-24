@@ -5,7 +5,8 @@ static bool CastleTerminalVoidCell(const ActionVoxelGeometry *c,const ActionRoom
     const DioramaRoomOverride *terrain,const DioramaStampLayerOverride *stamps,
     const CastleMaterial native[256],const uint16_t palette[128],int cx,int cy,
     const uint16_t *tiles,size_t tile_pitch) {
-  CastleMaterial m;uint8_t id;
+  CastleMaterial m;
+  uint8_t id;
   if(!LookupMaterial(s,stamps,native,cx,cy,&m,&id,tiles,tile_pitch)||
       MaterialKey(&m,0)!=UINT64_C(0xabde6e24e3e445e5)||m.collision||
       SceneryBackingEdited(terrain,cx,cy))return false;
@@ -33,8 +34,12 @@ static void BuildCastleTerminalMatte(ActionVoxelGeometry *c,const ActionRoomScen
       c->height!=(int)ActionRoomScene_TileHeight(s,1)*8)return;
   const int right=c->width/16,bottom=c->height/16;
   int x=right,y=bottom;
-  while(x>0&&CastleTerminalVoidCell(c,s,terrain,stamps,native,palette,x-1,bottom-1,tiles,tile_pitch))--x;
-  while(y>0&&CastleTerminalVoidCell(c,s,terrain,stamps,native,palette,right-1,y-1,tiles,tile_pitch))--y;
+  while (x > 0 && CastleTerminalVoidCell(c, s, terrain, stamps, native, palette, x - 1, bottom - 1,
+                                         tiles, tile_pitch))
+    --x;
+  while (y > 0 && CastleTerminalVoidCell(c, s, terrain, stamps, native, palette, right - 1, y - 1,
+                                         tiles, tile_pitch))
+    --y;
   c->terminal_matte=(VoxelTerminalMatte){.world_right=c->width,.world_bottom=c->height,
     .bottom_start=x*16,.right_start=y*16,.bottom_opaque_black=x<right,.right_opaque_black=y<bottom};
 }

@@ -801,7 +801,8 @@ static void TempleMistComposition(bool authored) {
   };
   if (authored) {
     ActionEffectInstance e=frame.action_scene_effects.decorations[0];
-    e.kind=kActionEffect_AuthoredFloorMist;e.particle_lifetime=240;
+    e.kind = kActionEffect_AuthoredFloorMist;
+    e.particle_lifetime = 240;
     e.tuning=(ActionEffectTuning){.active=1,.intensity=1,.color=0x91bedf};
     frame.action_scene_effects=(ActionSceneEffectFrame){.authored_count=1,.authored={e},
       .authored_floor={{.count=1,.spans={{592,656,1680,26}}}}};
@@ -1254,7 +1255,8 @@ static void AuthoredOnlyComposition(void) {
   e->projection_plane=kActionEffectProjectionPlane_Bg2;
   e->render_layer=kActionEffectRenderLayer_Bg2Alpha;
   e->flags|=kActionEffectFlag_StaticAnchor;
-  memset(pixels,0xff,sizeof(pixels));pixels[0]=0xff000000u;
+  memset(pixels, 0xff, sizeof(pixels));
+  pixels[0] = 0xff000000u;
   assert(PresentActionEffects_UploadMask(&device,SR_PPU_OVERLAY_BG2,&frame,
       (const uint8_t *)pixels,256*4)==sizeof(pixels));
   assert(b.first_uploaded_pixel==0);
@@ -1266,7 +1268,8 @@ static void AuthoredOnlyComposition(void) {
   PresentActionEffects_DrawDioramaPlane(&context,SR_PPU_OVERLAY_BG2,&projection);
   assert(b.geometries==3&&b.geometry_blends[2]==kArRenderBlendMode_Alpha);
   projection.bg2_plane.valid=false;
-  projection.bg2_skybox=(DioramaSkyboxProjection){.count=1,.active_band=0,.bands={{0,0,256,224,0,1}}};
+  projection.bg2_skybox =
+      (DioramaSkyboxProjection){.count = 1, .active_band = 0, .bands = {{0, 0, 256, 224, 0, 1}}};
   PresentActionEffects_DrawDioramaPlane(&context,SR_PPU_OVERLAY_BG2,&projection);
   assert(b.geometries==4&&b.geometry_blends[3]==kArRenderBlendMode_Alpha);
   assert(b.created==resources&&!b.resolves&&!b.restores);
@@ -1279,7 +1282,8 @@ static void AuthoredOnlyComposition(void) {
 static void GroundCoverComposition(void) {
   Backend b;
   ArRenderDevice device;
-  Init(&b,&device);LavaFrame();
+  Init(&b, &device);
+  LavaFrame();
   frame.action_effect_lighting=frame.action_effect_particles=false;
   frame.action_bg1_mask_valid=true;
   frame.action_scene_effects=(ActionSceneEffectFrame){.authored_count=1};
@@ -1292,18 +1296,21 @@ static void GroundCoverComposition(void) {
       .field_style={.placement=2,.strands=2,.ground_depth=4,.ground_width=8,
           .point_count=2,.points={{-96,0},{96,0}}},
       .geometry={.kind=kActionEffectGeometry_Rect,.data.rect={-96,-32,96,32}}};
-  memset(pixels,0xff,sizeof(pixels));pixels[0]=0xff000000u;
+  memset(pixels, 0xff, sizeof(pixels));
+  pixels[0] = 0xff000000u;
   assert(PresentActionEffects_UploadMask(&device,SR_PPU_OVERLAY_BG1,&frame,
       (const uint8_t *)pixels,256*4)==sizeof(pixels));
   assert(b.first_uploaded_pixel==0); /* Winning actors exclude the broad top. */
   const unsigned resources=b.created;
-  device.capabilities.flags&=~(kArRenderCapability_RenderTargets|kArRenderCapability_ScopedRenderTargets);
+  device.capabilities.flags &=
+      ~(kArRenderCapability_RenderTargets | kArRenderCapability_ScopedRenderTargets);
   assert(PresentActionEffects_DrawFlatPlanes(&device,&frame,viewport));
   assert(b.geometries==1&&b.geometry_blends[0]==kArRenderBlendMode_Alpha);
   PresentActionEffects_Draw(&device,&frame,viewport,NULL);
   assert(b.geometries==2&&b.geometry_blends[1]==kArRenderBlendMode_Alpha); /* Shallow lip. */
   assert(b.created==resources&&!b.resolves&&!b.restores);
-  b.fail_update=true;pixels[1]=0xff000000u; /* Force a changed upload, not a mirror cache hit. */
+  b.fail_update = true;
+  pixels[1] = 0xff000000u; /* Force a changed upload, not a mirror cache hit. */
   assert(!PresentActionEffects_UploadMask(&device,SR_PPU_OVERLAY_BG1,&frame,
       (const uint8_t *)pixels,256*4));
   assert(PresentActionEffects_DrawFlatPlanes(&device,&frame,viewport));
@@ -1350,7 +1357,9 @@ static bool source_weather_only;
 static bool InspectSourcePacket(ArRenderDevice *device, const ActionEffectSourceBatch *batch,
     const DioramaProjection *projection, const ActionMoonlightOcclusion *scenery,
     ArRenderBlendMode blend, float brightness) {
-  (void)device; (void)scenery; (void)blend;
+  (void)device;
+  (void)scenery;
+  (void)blend;
   assert(!batch->failed && batch->context.diorama_projection == projection);
   if (!batch->count) return true;
   source_projection = projection;
@@ -1378,7 +1387,11 @@ static void HashStagedBytes(const void *data, size_t size) {
 static bool InspectStagedPacket(ArRenderDevice *device, const ActionEffectSourceBatch *batch,
     const DioramaProjection *projection, const ActionMoonlightOcclusion *scenery,
     ArRenderBlendMode blend, float brightness) {
-  (void)device; (void)projection; (void)scenery; (void)blend; (void)brightness;
+  (void)device;
+  (void)projection;
+  (void)scenery;
+  (void)blend;
+  (void)brightness;
   assert(!batch->failed);
   HashStagedBytes(&batch->packet_slot, sizeof(batch->packet_slot));
   HashStagedBytes(batch->primitives, batch->count * sizeof(*batch->primitives));
@@ -1394,7 +1407,8 @@ static uint64_t DrawStagingFixture(ArRenderDevice *device, const DioramaProjecti
   assert(PresentActionEffects_DrawSceneryLight(&context, projection));
   assert(PresentActionEffects_DrawActorLight(&context, projection, kActionReceiver_Player));
   assert(PresentActionEffects_DrawActorLight(&context, projection, kActionReceiver_Enemies));
-  const int planes[] = {SR_PPU_OVERLAY_BG1, kDioramaPlane_Bg1Hi, SR_PPU_OVERLAY_BG2, kDioramaPlane_Bg2Hi};
+  const int planes[] = {SR_PPU_OVERLAY_BG1, kDioramaPlane_Bg1Hi, SR_PPU_OVERLAY_BG2,
+                        kDioramaPlane_Bg2Hi};
   for (unsigned i = 0; i < sizeof(planes)/sizeof(planes[0]); ++i)
     PresentActionEffects_DrawDioramaPlane(&context, planes[i], projection);
   PresentActionEffects_DrawWithSource(device, &frame, viewport, projection, InspectStagedPacket);
@@ -1579,7 +1593,10 @@ static void DetachedFireballSmokeComposition(void) {
 }
 
 static void GroundCoverSourceOwnership(void) {
-  Backend b;ArRenderDevice device;Init(&b,&device);LavaFrame();
+  Backend b;
+  ArRenderDevice device;
+  Init(&b, &device);
+  LavaFrame();
   frame.diorama_active=true;
   frame.action_effects=(ActionEffectFrame){0};
   frame.action_scene_effects=(ActionSceneEffectFrame){.authored_count=66};
@@ -1597,31 +1614,43 @@ static void GroundCoverSourceOwnership(void) {
 #define DRAW_COVER_PACKET() do { source_count=0; \
   PresentActionEffects_DrawDioramaPlane(&context,SR_PPU_OVERLAY_BG1,&projection); } while(0)
   PresentActionEffects_InvalidateSourcePackets();
-  DRAW_COVER_PACKET();const unsigned both=source_count;assert(both>0);
+  DRAW_COVER_PACKET();
+  const unsigned both = source_count;
+  assert(both > 0);
   const uint64_t both_revision=source_revision;
   projection.voxel_ground_cover_claims[1]=UINT64_C(1)<<1;
-  DRAW_COVER_PACKET();assert(source_count*2==both&&source_revision!=both_revision);
+  DRAW_COVER_PACKET();
+  assert(source_count * 2 == both && source_revision != both_revision);
   const uint32_t one_hash=source_hash;
   const uint64_t one_revision=source_revision;
-  projection.matrix[0]=.8f;projection.matrix[8]=.2f;
-  DRAW_COVER_PACKET();assert(source_revision==one_revision&&source_hash==one_hash);
+  projection.matrix[0] = .8f;
+  projection.matrix[8] = .2f;
+  DRAW_COVER_PACKET();
+  assert(source_revision == one_revision && source_hash == one_hash);
   /* Eager staging retains ownership without a camera. Mutating an unclaimed
    * bank afterwards detects an unwanted second build on the draw deadline. */
-  ++frame.timestamp_ns;PresentActionEffects_PrepareSourcePackets(&frame,&frame);
+  ++frame.timestamp_ns;
+  PresentActionEffects_PrepareSourcePackets(&frame, &frame);
   frame.action_scene_effects.authored[0].world_x+=17;
-  DRAW_COVER_PACKET();assert(source_count*2==both&&source_hash==one_hash);
+  DRAW_COVER_PACKET();
+  assert(source_count * 2 == both && source_hash == one_hash);
   projection.voxel_ground_cover_claims[0]=1;
-  DRAW_COVER_PACKET();assert(!source_count);
+  DRAW_COVER_PACKET();
+  assert(!source_count);
   /* Turning the mode off restores both tops in this same immutable capture. */
   projection.voxel_scenery=false;
   memset(projection.voxel_ground_cover_claims,0,sizeof(projection.voxel_ground_cover_claims));
-  DRAW_COVER_PACKET();assert(source_count==both&&source_hash!=one_hash);
+  DRAW_COVER_PACKET();
+  assert(source_count == both && source_hash != one_hash);
   PresentActionEffects_Reset(&device);
 #undef DRAW_COVER_PACKET
 }
 
 static void GroundCoverLipSourceOwnership(void) {
-  Backend b;ArRenderDevice device;Init(&b,&device);LavaFrame();
+  Backend b;
+  ArRenderDevice device;
+  Init(&b, &device);
+  LavaFrame();
   frame.diorama_active=true;
   frame.action_effects=(ActionEffectFrame){0};
   frame.action_scene_effects=(ActionSceneEffectFrame){.authored_count=66};
@@ -1638,34 +1667,50 @@ static void GroundCoverLipSourceOwnership(void) {
   frame.action_scene_effects.authored[0]=frame.action_scene_effects.authored[1]=
       frame.action_scene_effects.authored[65]=bank;
   DioramaProjection projection={.valid=true,.voxel_scenery=true,.bg1_plane={.valid=true}};
-#define DRAW_LIP_PACKET() do { source_count=0; \
-  PresentActionEffects_DrawWithSource(&device,&frame,viewport,&projection,InspectSourcePacket); } while(0)
+#define DRAW_LIP_PACKET()                                                                          \
+  do {                                                                                             \
+    source_count = 0;                                                                              \
+    PresentActionEffects_DrawWithSource(&device, &frame, viewport, &projection,                    \
+                                        InspectSourcePacket);                                      \
+  } while (0)
   PresentActionEffects_InvalidateSourcePackets();
-  DRAW_LIP_PACKET();const unsigned all=source_count;assert(all>0&&all%3==0);
+  DRAW_LIP_PACKET();
+  const unsigned all = source_count;
+  assert(all > 0 && all % 3 == 0);
   const uint64_t all_revision=source_revision;
   projection.voxel_ground_cover_claims[1]=UINT64_C(1)<<1;
-  DRAW_LIP_PACKET();assert(source_count==all/3*2&&source_revision!=all_revision);
+  DRAW_LIP_PACKET();
+  assert(source_count == all / 3 * 2 && source_revision != all_revision);
   const uint64_t two_revision=source_revision;
   projection.voxel_ground_cover_claims[0]=1;
-  DRAW_LIP_PACKET();assert(source_count==all/3&&source_revision!=two_revision);
+  DRAW_LIP_PACKET();
+  assert(source_count == all / 3 && source_revision != two_revision);
   const uint32_t one_hash=source_hash;
   const uint64_t one_revision=source_revision;
-  projection.matrix[0]=.8f;projection.matrix[8]=.2f;
-  DRAW_LIP_PACKET();assert(source_count==all/3&&source_revision==one_revision&&source_hash==one_hash);
+  projection.matrix[0] = .8f;
+  projection.matrix[8] = .2f;
+  DRAW_LIP_PACKET();
+  assert(source_count == all / 3 && source_revision == one_revision && source_hash == one_hash);
   /* Both claim words must survive camera-free eager staging. A later source
    * mutation detects an unwanted rebuild at the presentation deadline. */
-  ++frame.timestamp_ns;PresentActionEffects_PrepareSourcePackets(&frame,&frame);
+  ++frame.timestamp_ns;
+  PresentActionEffects_PrepareSourcePackets(&frame, &frame);
   frame.action_scene_effects.authored[1].world_x+=17;
-  DRAW_LIP_PACKET();assert(source_count==all/3&&source_hash==one_hash);
+  DRAW_LIP_PACKET();
+  assert(source_count == all / 3 && source_hash == one_hash);
   const uint64_t staged_revision=source_revision;
-  DRAW_LIP_PACKET();assert(source_revision==staged_revision&&source_hash==one_hash);
+  DRAW_LIP_PACKET();
+  assert(source_revision == staged_revision && source_hash == one_hash);
   projection.voxel_ground_cover_claims[1]=0;
-  DRAW_LIP_PACKET();assert(source_count==all/3*2&&source_revision!=staged_revision);
+  DRAW_LIP_PACKET();
+  assert(source_count == all / 3 * 2 && source_revision != staged_revision);
   const uint64_t restored_second_revision=source_revision;
   projection.voxel_ground_cover_claims[0]=0;
-  DRAW_LIP_PACKET();assert(source_count==all&&source_revision!=restored_second_revision);
+  DRAW_LIP_PACKET();
+  assert(source_count == all && source_revision != restored_second_revision);
   projection.voxel_scenery=false;
-  DRAW_LIP_PACKET();assert(source_count==all);
+  DRAW_LIP_PACKET();
+  assert(source_count == all);
   source_count=0;
   PresentActionEffects_DrawWithSource(&device,&frame,viewport,NULL,InspectSourcePacket);
   assert(source_count==all);
@@ -1683,7 +1728,8 @@ int main(void) {
    * through the last authored slot, without rebuilding for pure reprojection. */
   const unsigned particle_slots[]={0,31,32,63,64,kActionAuthoredMaxInstances-1};
   for(unsigned i=0;i<sizeof(particle_slots)/sizeof(particle_slots[0]);++i)
-    for(unsigned weather=0;weather<2;++weather)SourceParticleViewLifetime(particle_slots[i],weather!=0);
+    for (unsigned weather = 0; weather < 2; ++weather)
+      SourceParticleViewLifetime(particle_slots[i], weather != 0);
   AuthoredOnlyComposition();
   GroundCoverComposition();
   TexturedCloudResources();

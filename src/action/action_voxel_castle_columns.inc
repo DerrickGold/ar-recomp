@@ -30,7 +30,8 @@ static bool BuildCastleColumns(ActionVoxelGeometry *c,const ActionRoomScene *s,
   const int width=c->width/16,height=c->height/16;
   for(int y=0;y<height;++y)for(int x=0;x<width;++x) {
     const int cx=x+x0,cy=y+y0;
-    CastleMaterial cap,below,shaft;uint8_t provenance;
+    CastleMaterial cap, below, shaft;
+    uint8_t provenance;
     if(!LookupMaterial(s,stamps,native,cx,cy,&cap,&provenance,tiles,tile_pitch) ||
         !LookupMaterial(s,stamps,native,cx,cy+1,&below,&provenance,tiles,tile_pitch) ||
         !PlatformCap(&cap,&below))continue;

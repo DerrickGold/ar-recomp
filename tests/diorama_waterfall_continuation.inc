@@ -96,16 +96,22 @@ static unsigned WaterfallContinuationFixture(unsigned scenario) {
   const uint8_t *pixels[kDioramaPlane_Count];
   const uint8_t present = 255;
   for (unsigned i = 0; i < kDioramaPlane_Count; ++i) {
-    assert(Create(&recorder, &(ArRenderTextureDesc){
-        .width = SR_PPU_SURFACE_MAX_WIDTH, .height = SR_PPU_SURFACE_MAX_HEIGHT,
-        .format = kArRenderPixelFormat_Argb8888, .usage = kArRenderTextureUsage_Streaming}, &textures[i]));
+    assert(Create(&recorder,
+                  &(ArRenderTextureDesc){.width = SR_PPU_SURFACE_MAX_WIDTH,
+                                         .height = SR_PPU_SURFACE_MAX_HEIGHT,
+                                         .format = kArRenderPixelFormat_Argb8888,
+                                         .usage = kArRenderTextureUsage_Streaming},
+                  &textures[i]));
     pixels[i] = &present;
   }
-  ActionVoxelGeometry *voxel = ActionVoxel_Create(); assert(voxel);
-  voxel->active_group = 4; voxel->active_room = room;
+  ActionVoxelGeometry *voxel = ActionVoxel_Create();
+  assert(voxel);
+  voxel->active_group = 4;
+  voxel->active_room = room;
   voxel->profile = kActionVoxelProfile_AitosMountains;
   voxel->settings = ActionVoxel_SettingsForRoom(4, room);
-  voxel->width = voxel->height = 1024; voxel->ready = true;
+  voxel->width = voxel->height = 1024;
+  voxel->ready = true;
   const int bands[] = {SR_PPU_OVERLAY_BG2, kDioramaPlane_Bg2Hi, kDioramaPlane_Bg2Far};
   const DioramaCapture capture = {.width = 624, .height = room == 2 ? 288 : 352,
       .authentic_y0 = room == 2 ? 32 : 64, .textures = textures, .pixels = pixels};
@@ -121,9 +127,11 @@ static unsigned WaterfallContinuationFixture(unsigned scenario) {
       .voxel = voxel_enabled};
   for (unsigned i = 0; i < 3; ++i) probe.textures[i] = textures[bands[i]];
   s_waterfall_continuation = &probe;
-  recorder.capture = &capture; recorder.projection = &projection;
+  recorder.capture = &capture;
+  recorder.projection = &projection;
   for (unsigned frame = 0; frame < 2; ++frame) {
-    assert(PresentationOutcome_IsUsable(Diorama_Composite(&device, &capture, &view, &scene, &projection)));
+    assert(PresentationOutcome_IsUsable(
+        Diorama_Composite(&device, &capture, &view, &scene, &projection)));
     const DioramaPlaneProjection *plane = &projection.bg2_plane;
     assert(plane->valid && plane->overflow_valid);
     assert(plane->overflow_height == 1);
@@ -137,7 +145,8 @@ static unsigned WaterfallContinuationFixture(unsigned scenario) {
   }
   /* A semantic section mismatch cannot activate either continuation. */
   scene.layer_section = kDioramaLayerSection_Room;
-  assert(PresentationOutcome_IsUsable(Diorama_Composite(&device, &capture, &view, &scene, &projection)));
+  assert(PresentationOutcome_IsUsable(
+      Diorama_Composite(&device, &capture, &view, &scene, &projection)));
   assert(!projection.bg2_plane.overflow_valid);
   for (unsigned i = 0; i < 3; ++i) assert(probe.meshes[i] == 2);
   s_waterfall_continuation = NULL;

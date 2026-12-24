@@ -34,11 +34,14 @@ int main(void) {
       for(unsigned i=0;i<na;++i) {
         assert(a[i].vertex.tex_coord.y<=seam);
         if(a[i].vertex.tex_coord.y==seam)for(unsigned j=0;j<nb;++j)
-          if(b[j].vertex.tex_coord.y==seam&&fabsf(a[i].vertex.tex_coord.x-b[j].vertex.tex_coord.x)<1.e-6f) {
-            Near(a[i].vertex.position.x,b[j].vertex.position.x);
-            Near(a[i].vertex.position.y,b[j].vertex.position.y);
-            Near(a[i].depth,b[j].depth);Near(a[i].clip_w,b[j].clip_w);++joins;
-          }
+            if (b[j].vertex.tex_coord.y == seam &&
+                fabsf(a[i].vertex.tex_coord.x - b[j].vertex.tex_coord.x) < 1.e-6f) {
+              Near(a[i].vertex.position.x, b[j].vertex.position.x);
+              Near(a[i].vertex.position.y, b[j].vertex.position.y);
+              Near(a[i].depth, b[j].depth);
+              Near(a[i].clip_w, b[j].clip_w);
+              ++joins;
+            }
       }
       assert(joins==2);
       for(unsigned j=0;j<nb;++j)assert(b[j].vertex.tex_coord.y>=seam);
@@ -50,18 +53,24 @@ int main(void) {
         const float want_y=perspective?6.f/1.5f:4.25f;
         bool found=false;
         for(unsigned i=0;i<na;++i)if(fabsf(a[i].vertex.tex_coord.x-10.f/640)<1.e-6f) {
-          Near(a[i].vertex.position.x,want_x);Near(a[i].vertex.position.y,want_y);found=true;
+            Near(a[i].vertex.position.x, want_x);
+            Near(a[i].vertex.position.y, want_y);
+            found = true;
         }
         assert(found);
       }
     }
   /* A cap parallel to the sampling cut is owned once, even if its physical
    * world Y is above/below the capture end. */
-  DioramaVoxelSourceVertex cap[3]={Vertex(-20,2,1,seam),Vertex(8,2,1,seam),Vertex(4,6,1,seam)},out[4];
+  DioramaVoxelSourceVertex cap[3] = {Vertex(-20, 2, 1, seam), Vertex(8, 2, 1, seam),
+                                     Vertex(4, 6, 1, seam)},
+                           out[4];
   assert(!DioramaVoxelSource_ClipTriangle(cap,seam,false,true,out));
   assert(DioramaVoxelSource_ClipTriangle(cap,seam,true,true,out)==3);
-  cap[0].clip_w=0;assert(!DioramaVoxelSource_ClipTriangle(cap,seam,true,true,out));
-  cap[0].clip_w=1;cap[0].vertex.tex_coord.y=NAN;
+  cap[0].clip_w = 0;
+  assert(!DioramaVoxelSource_ClipTriangle(cap, seam, true, true, out));
+  cap[0].clip_w = 1;
+  cap[0].vertex.tex_coord.y = NAN;
   assert(!DioramaVoxelSource_ClipTriangle(cap,seam,true,false,out));
   /* Finite capture ends clip coverage instead of stretching its last row.
    * This rectangle loses exactly its last quarter at the real source end. */
@@ -69,12 +78,14 @@ int main(void) {
     DioramaVoxelSourceVertex box[4]={Vertex(0,0,1,0),Vertex(20,0,1,0),
       Vertex(20,40,1,1),Vertex(0,40,1,1)},finite[8];
     const unsigned n=DioramaVoxelSource_ClipLimit(box,4,1,.75f,false,perspective,finite);
-    assert(n==4);Near((float)Area(finite,n),600);
+    assert(n == 4);
+    Near((float)Area(finite, n), 600);
     unsigned end_vertices=0;
     for(unsigned i=0;i<n;++i) {
       assert(finite[i].vertex.tex_coord.y<=.75f);
       if(finite[i].vertex.tex_coord.y==.75f) {
-        Near(finite[i].vertex.position.y,30);++end_vertices;
+        Near(finite[i].vertex.position.y, 30);
+        ++end_vertices;
       }
     }
     assert(end_vertices==2);

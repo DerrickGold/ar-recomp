@@ -13,7 +13,9 @@ static void CaptureCastleWater(ActionSceneEffectFrame *dst, const ActionEnvironm
   if (scene->camera_x[0] != scene->camera_x[1] ||
       scene->camera_y[0] != scene->camera_y[1]) return;
   for (unsigned q = 0; q < 4; q++)
-    if (ActionEnvironmentScene_Word(scene,1,(unsigned)f->WaterMaterial[0],q) != f->WaterMaterial[q+1]) return;
+    if (ActionEnvironmentScene_Word(scene, 1, (unsigned)f->WaterMaterial[0], q) !=
+        f->WaterMaterial[q + 1])
+      return;
   ActionEffectInstance effect = *castle;
   effect.kind = kActionEffect_CastleWater;
   effect.render_layer = kActionEffectRenderLayer_Bg1Plane;
@@ -37,14 +39,21 @@ static void CaptureCastleWater(ActionSceneEffectFrame *dst, const ActionEnvironm
 
 void ActionCastleField_Capture(const ActionEnvironmentScene *scene,ActionSceneEffectFrame *dst,
     const ActionCastleField *f,uint32_t source) {
-  if(!scene||!dst||!f||dst->decoration_overflow||dst->decoration_count>kActionSceneDecorationMaxInstances-4)return;
-  for(unsigned bg=0;bg<2;++bg)if((f->Dimensions[bg*2]&&scene->maps[bg].world_width!=f->Dimensions[bg*2])||
-    (f->Dimensions[bg*2+1]&&scene->maps[bg].world_height!=f->Dimensions[bg*2+1]))return;
+  if (!scene || !dst || !f || dst->decoration_overflow ||
+      dst->decoration_count > kActionSceneDecorationMaxInstances - 4)
+    return;
+  for (unsigned bg = 0; bg < 2; ++bg)
+    if ((f->Dimensions[bg * 2] && scene->maps[bg].world_width != f->Dimensions[bg * 2]) ||
+        (f->Dimensions[bg * 2 + 1] && scene->maps[bg].world_height != f->Dimensions[bg * 2 + 1]))
+      return;
   const float *witness[]={f->Witness1,f->Witness2};
   for(unsigned i=0;i<(unsigned)f->WitnessCount[0];++i){const float *w=witness[i];
     if(!CastleTileIs(&scene->maps[(unsigned)w[0]],w[1],w[2],(uint8_t)w[3]))return;}
-  for(unsigned q=0;q<4;++q)if(ActionEnvironmentScene_Word(scene,0,(unsigned)f->Material[0],q)!=f->Material[q+1])return;
-  dst->castle_field=*f;dst->castle_field_valid=true;
+  for (unsigned q = 0; q < 4; ++q)
+    if (ActionEnvironmentScene_Word(scene, 0, (unsigned)f->Material[0], q) != f->Material[q + 1])
+      return;
+  dst->castle_field = *f;
+  dst->castle_field_valid = true;
   const unsigned components=(unsigned)f->Components[0];
   const unsigned room=scene->room;
   const unsigned width=scene->maps[0].world_width,height=scene->maps[0].world_height;
@@ -63,8 +72,10 @@ void ActionCastleField_Capture(const ActionEnvironmentScene *scene,ActionSceneEf
     .geometry = {.kind = kActionEffectGeometry_Rect, .data.rect = {-384,0,384,544}},
     .clip_rect = {-x,-y,(float)width-x,(float)height-y},
   };
-  effect.tuning.dim_receivers_set=1;effect.tuning.light_receivers_set=f->Receivers[1]<8;
-  effect.tuning.dim_receivers=(uint8_t)f->Receivers[0];effect.tuning.light_receivers=(uint8_t)f->Receivers[1];
+  effect.tuning.dim_receivers_set = 1;
+  effect.tuning.light_receivers_set = f->Receivers[1] < 8;
+  effect.tuning.dim_receivers = (uint8_t)f->Receivers[0];
+  effect.tuning.light_receivers = (uint8_t)f->Receivers[1];
   unsigned index = 0;
   for (unsigned i = 0; i < (unsigned)f->SourceCount[0]; i++) {
     const ActionCastleSource *s = &f->sources[i];
@@ -83,10 +94,11 @@ void ActionCastleField_Capture(const ActionEnvironmentScene *scene,ActionSceneEf
   bool supported = (components&2u)&&floor[2] != 0;
   for (int fx = floor[0]; supported && fx < floor[1]; fx += 16) {
     uint8_t above, below;
-    supported = ActionBgMapView_LookupMetatile(&map,fx,floor[2]-1,&above) &&
-        ActionBgMapView_LookupMetatile(&map,fx,floor[2],&below) &&
-        scene->collision[below] == 15 && scene->collision[above] == 0 &&
-        above != f->FloorExclude[0] && above != f->FloorExclude[1] && above != f->FloorExclude[2] && above != f->FloorExclude[3];
+    supported = ActionBgMapView_LookupMetatile(&map, fx, floor[2] - 1, &above) &&
+                ActionBgMapView_LookupMetatile(&map, fx, floor[2], &below) &&
+                scene->collision[below] == 15 && scene->collision[above] == 0 &&
+                above != f->FloorExclude[0] && above != f->FloorExclude[1] &&
+                above != f->FloorExclude[2] && above != f->FloorExclude[3];
   }
   if (supported) {
     ActionEffectInstance mist = effect;
@@ -108,8 +120,11 @@ void ActionCastleField_Capture(const ActionEnvironmentScene *scene,ActionSceneEf
   effect.kind = kActionEffect_CastleSky;
   effect.render_layer = kActionEffectRenderLayer_Bg2Plane;
   effect.projection_plane = kActionEffectProjectionPlane_Bg2;
-  effect.world_x=(int16_t)f->SkyAnchor[0];effect.world_y=(int16_t)f->SkyAnchor[1];effect.source_mask=0;
-  effect.geometry.data.rect=(ActionEffectLocalRect){f->SkyWindow[0],f->SkyWindow[1],f->SkyWindow[2],f->SkyWindow[3]};
+  effect.world_x = (int16_t)f->SkyAnchor[0];
+  effect.world_y = (int16_t)f->SkyAnchor[1];
+  effect.source_mask = 0;
+  effect.geometry.data.rect =
+      (ActionEffectLocalRect){f->SkyWindow[0], f->SkyWindow[1], f->SkyWindow[2], f->SkyWindow[3]};
   effect.clip_rect=(ActionEffectLocalRect){f->SkyClip[0],f->SkyClip[1],f->SkyClip[2],f->SkyClip[3]};
   (void)SceneDecorationAppend(dst,&effect);
 }

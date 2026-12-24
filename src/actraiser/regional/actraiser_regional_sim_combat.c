@@ -60,9 +60,9 @@ RecompReturn ActRaiser_RegionalSimThreshold(CpuState *cpu) {
   if (!Snapshot(cpu, &snapshot) || !ActRaiserSimCombat_Threshold(cpu, snapshot))
     ActRaiserHleFatal("Invalid SIM threshold owner");
   if (s_trace)
-    RuntimeLog_Printf("[regional] SIM arrow species=%u actor=%04x damage=%u threshold=%u rules=%u\n",
-            cpu->X, cpu->Y, cpu_read8(cpu, 1, (uint16_t)(cpu->Y + 0x24)), (uint8_t)cpu->A,
-            snapshot);
+    RuntimeLog_Printf(
+        "[regional] SIM arrow species=%u actor=%04x damage=%u threshold=%u rules=%u\n", cpu->X,
+        cpu->Y, cpu_read8(cpu, 1, (uint16_t)(cpu->Y + 0x24)), (uint8_t)cpu->A, snapshot);
   return Tail(0x01b01c,0x01b018);
 }
 RecompReturn ActRaiser_RegionalSimContact(CpuState *cpu) {

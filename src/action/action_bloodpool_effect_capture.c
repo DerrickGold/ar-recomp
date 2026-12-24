@@ -7,8 +7,9 @@
 /* Merge scanline runs, then identical runs in adjacent rows. The 768x352
  * window includes the largest extended capture plus its horizontal apron.
  * Reads are bounded by the validated native map/definition table. */
-static bool CaptureMoonOccluders(ActionMoonlightOcclusion *dst,
-    const ActionBgMapView *map, const ActionEnvironmentScene *scene, unsigned mask, unsigned attributes) {
+static bool CaptureMoonOccluders(ActionMoonlightOcclusion *dst, const ActionBgMapView *map,
+                                 const ActionEnvironmentScene *scene, unsigned mask,
+                                 unsigned attributes) {
   const int camera_x = scene->camera_x[0];
   const int camera_y = scene->camera_y[0];
   const int x0 = camera_x > 256 ? (camera_x-256)&~7 : 0;
@@ -108,7 +109,8 @@ void CaptureBloodpoolMarshScene(const ActionEnvironmentScene *scene,ActionSceneE
 
 void CaptureBloodpoolCastleScene(const ActionEnvironmentScene *scene,ActionSceneEffectFrame *dst) {
   if(scene->group==kActRaiserMapGroup_Bloodpool&&!scene->suppress_default_castle_field)
-    ActionCastleField_Capture(scene,dst,ActionCastleField_Bundled(scene->room),0xCA000000u|scene->room);
+    ActionCastleField_Capture(scene, dst, ActionCastleField_Bundled(scene->room),
+                              0xCA000000u | scene->room);
 }
 
 bool IsBloodpoolMarsh(const uint8_t *wram, size_t size) {
@@ -153,6 +155,7 @@ void CaptureBloodpoolCastle(ActionEffectObserver *observer, ActionSceneEffectFra
   ActionEnvironmentScene scene;
   if (ActionEnvironmentScene_FromWram(&scene,ram,size,observer->scene_clock) &&
       observer->scene_map_number == scene.room) {
-    scene.suppress_default_castle_field=!native_castle;CaptureBloodpoolCastleScene(&scene,dst);
+    scene.suppress_default_castle_field = !native_castle;
+    CaptureBloodpoolCastleScene(&scene, dst);
   }
 }

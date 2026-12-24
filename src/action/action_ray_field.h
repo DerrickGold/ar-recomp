@@ -1,5 +1,7 @@
 #ifndef AR_ACTION_RAY_FIELD_H
 #define AR_ACTION_RAY_FIELD_H
+
+/* Light ray and fan definitions for action rooms. */
 #include "render/render_types.h"
 #include <stdbool.h>
 #include <stddef.h>
@@ -13,7 +15,10 @@ typedef enum ActionRayProperty {
 #undef RAY_PROPERTY
   kActionRay_PropertyCount
 } ActionRayProperty;
-typedef struct ActionRayOpening { float x, half_width, strength, shoulder; unsigned fan, profile; } ActionRayOpening;
+typedef struct ActionRayOpening {
+  float x, half_width, strength, shoulder;
+  unsigned fan, profile;
+} ActionRayOpening;
 typedef struct ActionRayProfile {
   float rows[kActionRayFieldRows];
   float front_start, front_range;

@@ -648,8 +648,9 @@ static void ExerciseDialogueButtonPaging(ArRenderDevice *device) {
     objects[i] = (ArLocalizationInlineObjectSnapshot){
         .kind = kArLocalizationInlineObject_Button,
         .end_utf8_byte = (uint32_t)(at - text),
-        .button = {kArButtonGlyphFamily_Generic,
-            i == 0 ? kArButtonGlyphSymbol_A : i == 1 ? kArButtonGlyphSymbol_X : kArButtonGlyphSymbol_Y}};
+        .button = {kArButtonGlyphFamily_Generic, i == 0   ? kArButtonGlyphSymbol_A
+                                                 : i == 1 ? kArButtonGlyphSymbol_X
+                                                          : kArButtonGlyphSymbol_Y}};
   }
   for (int size = 80; size <= 140; size += 60)
     for (int scale = 1; scale <= 3; scale += 2)
@@ -676,7 +677,8 @@ static void ExerciseDialogueButtonPaging(ArRenderDevice *device) {
         CHECK(PrepareButtonDialogue(device, &frame, screen, scale, &prepared));
         CHECK(prepared.inline_object_count == 3);
         if (prepared.inline_object_count != 3) continue;
-        for (unsigned i = 0; i < 3; ++i) sink->glyph_textures[i] = prepared.inline_objects[i].texture;
+        for (unsigned i = 0; i < 3; ++i)
+          sink->glyph_textures[i] = prepared.inline_objects[i].texture;
         sink->glyph_texture_count = 3;
         sink->glyph_viewport = prepared.texts[0].viewport;
         memset(sink->glyph_draws, 0, sizeof(sink->glyph_draws));

@@ -42,7 +42,8 @@ int RoomPreview_CameraX(void);
 int RoomPreview_Set3DMode(int mode);
 int RoomPreview_SetInspection(int mode);
 const char *RoomPreview_SceneryError(void);
-int RoomPreview_SetView(float distance, float yaw, float pitch, int aspect_mode, int dynamic_camera);
+int RoomPreview_SetView(float distance, float yaw, float pitch, int aspect_mode,
+                        int dynamic_camera);
 int RoomPreview_SetCameraPan(float x,float y);
 /* Five floats per opening in DioramaPreview_Input(): centre, width, power,
  * edge offset and reach, all relative to the authored region. */

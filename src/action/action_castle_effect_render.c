@@ -36,10 +36,12 @@ _Static_assert(11*((kCastleSoftWindowCells+kCastleGalleryStoneCells)*12+8*12)+7 
 _Static_assert(kCastleBossWindowCells*12+32*12+7 <= kActionSceneEffectRenderMaxVertices &&
                kCastleBossWindowCells*24+32*24 <= kActionSceneEffectRenderMaxIndices,
                "boss window geometry capacity");
-_Static_assert(5*(kCastleSoftWindowCells*12+14*12)+3*kCastleTorchVertices+
-                   kActionCastleWaterStripCount*(11+2*8)*12+7 <= kActionSceneEffectRenderMaxVertices &&
-               5*(kCastleSoftWindowCells*24+14*24)+3*kCastleTorchIndices+
-                   kActionCastleWaterStripCount*(11+2*8)*24 <= kActionSceneEffectRenderMaxIndices,
+_Static_assert(5 * (kCastleSoftWindowCells * 12 + 14 * 12) + 3 * kCastleTorchVertices +
+                           kActionCastleWaterStripCount * (11 + 2 * 8) * 12 + 7 <=
+                       kActionSceneEffectRenderMaxVertices &&
+                   5 * (kCastleSoftWindowCells * 24 + 14 * 24) + 3 * kCastleTorchIndices +
+                           kActionCastleWaterStripCount * (11 + 2 * 8) * 24 <=
+                       kActionSceneEffectRenderMaxIndices,
                "castle water and window geometry capacity");
 
 static bool CastleClip(const ActionEffectInstance *effect, ActionEffectClipBoundsFn clip_bounds,
@@ -76,10 +78,12 @@ static bool CastleDiamond(ActionEffectGeometryWriter *writer, const ActionEffect
   return true;
 }
 
-static bool CastleWaterGlint(const ActionCastleField *f, ActionEffectGeometryWriter *writer, const ActionEffectInstance *mesh,
-    const ActionEffectLocalRect *clip, float x, float y, float rx, float ry, float alpha,
-    ActionEffectProjectPointFn project_point, void *userdata) {
-  const ArRenderColorF clear = {f->WaterColor[0],f->WaterColor[1],f->WaterColor[2],0}, lit = {f->WaterColor[0],f->WaterColor[1],f->WaterColor[2],alpha};
+static bool CastleWaterGlint(const ActionCastleField *f, ActionEffectGeometryWriter *writer,
+                             const ActionEffectInstance *mesh, const ActionEffectLocalRect *clip,
+                             float x, float y, float rx, float ry, float alpha,
+                             ActionEffectProjectPointFn project_point, void *userdata) {
+  const ArRenderColorF clear = {f->WaterColor[0], f->WaterColor[1], f->WaterColor[2], 0},
+                       lit = {f->WaterColor[0], f->WaterColor[1], f->WaterColor[2], alpha};
   const ArRenderVertex2D vertices[] = {
     {{x-rx,y},clear,{0,0}},{{x,y-ry},lit,{0,0}},
     {{x+rx,y},clear,{0,0}},{{x,y+ry},lit,{0,0}},
@@ -92,9 +96,10 @@ static bool CastleWaterGlint(const ActionCastleField *f, ActionEffectGeometryWri
   return true;
 }
 
-static bool CastleWater(const ActionCastleField *f, ActionEffectGeometryWriter *writer, const ActionEffectInstance *mesh,
-    const ActionEffectLocalRect *clip, bool lighting, bool particles,
-    ActionEffectProjectPointFn project_point, void *userdata) {
+static bool CastleWater(const ActionCastleField *f, ActionEffectGeometryWriter *writer,
+                        const ActionEffectInstance *mesh, const ActionEffectLocalRect *clip,
+                        bool lighting, bool particles, ActionEffectProjectPointFn project_point,
+                        void *userdata) {
   for (unsigned strip = 0; strip < (unsigned)f->WaterSurface[3]; strip++) {
     if (!(mesh->source_mask&(1u<<strip))) continue;
     const float left = f->WaterSurface[0]+(int)strip*f->WaterSurface[2]-mesh->world_x;
@@ -109,27 +114,44 @@ static bool CastleWater(const ActionCastleField *f, ActionEffectGeometryWriter *
       const uint32_t cell = DeterministicHash_Mix32(seed+i*71u);
       const float t = ((mesh->phase_ticks+cell)&((unsigned)f->WaterMotion[0]-1))/f->WaterMotion[0];
       const float fade = sinf(t*3.14159265f);
-      const float x = left+(broad ? f->WaterBroad[0]+(i-9)*f->WaterBroad[1] : f->WaterFine[0]+i*f->WaterFine[1])+f->WaterMotion[1]*sinf(t*6.2831853f);
+      const float x = left +
+                      (broad ? f->WaterBroad[0] + (i - 9) * f->WaterBroad[1]
+                             : f->WaterFine[0] + i * f->WaterFine[1]) +
+                      f->WaterMotion[1] * sinf(t * 6.2831853f);
       const float y = f->WaterRows[0]+f->WaterRows[1]*HashUnit(cell^0x39u);
-      if (!CastleWaterGlint(f, writer,mesh,&region,x,y,broad ? f->WaterBroad[2] : f->WaterFine[2]+f->WaterFine[3]*HashUnit(cell),
-              broad ? f->WaterBroad[3] : f->WaterFine[4],(broad ? f->WaterBroad[4] : f->WaterFine[5])*fade*fade,
-              project_point,userdata)) return false;
+      if (!CastleWaterGlint(
+              f, writer, mesh, &region, x, y,
+              broad ? f->WaterBroad[2] : f->WaterFine[2] + f->WaterFine[3] * HashUnit(cell),
+              broad ? f->WaterBroad[3] : f->WaterFine[4],
+              (broad ? f->WaterBroad[4] : f->WaterFine[5]) * fade * fade, project_point, userdata))
+        return false;
     }
     if (!particles) continue;
     for (unsigned i = 0; i < 2; i++) {
       const uint32_t cell = DeterministicHash_Mix32(seed+i*197u);
-      const float age = ((mesh->phase_ticks+cell)&((unsigned)f->RippleTiming[0]-1))/f->RippleTiming[1];
+      const float age =
+          ((mesh->phase_ticks + cell) & ((unsigned)f->RippleTiming[0] - 1)) / f->RippleTiming[1];
       if (age >= 1) continue;
-      const float x = left+f->RipplePosition[0]+f->RipplePosition[1]*HashUnit(cell), y = f->RipplePosition[2]+f->RipplePosition[3]*HashUnit(cell^17u);
-      const float rx = f->RippleShape[0]+age*f->RippleShape[1], ry = f->RippleShape[2]+age*f->RippleShape[3];
-      const ArRenderColorF color = {f->RippleColor[0],f->RippleColor[1],f->RippleColor[2],f->RippleColor[3]*(1-age)*fminf(1,age*f->RippleFade[0])};
+      const float x = left + f->RipplePosition[0] + f->RipplePosition[1] * HashUnit(cell),
+                  y = f->RipplePosition[2] + f->RipplePosition[3] * HashUnit(cell ^ 17u);
+      const float rx = f->RippleShape[0] + age * f->RippleShape[1],
+                  ry = f->RippleShape[2] + age * f->RippleShape[3];
+      const ArRenderColorF color = {f->RippleColor[0], f->RippleColor[1], f->RippleColor[2],
+                                    f->RippleColor[3] * (1 - age) *
+                                        fminf(1, age * f->RippleFade[0])};
       for (unsigned segment = 0; segment < 32; segment += 4) {
         const unsigned end = (segment+4)&31;
         const ArRenderVertex2D vertices[] = {
-          {{x+kCircle32[segment][0]*rx,y+kCircle32[segment][1]*ry},color,{0,0}},
-          {{x+kCircle32[end][0]*rx,y+kCircle32[end][1]*ry},color,{0,0}},
-          {{x+kCircle32[end][0]*(rx+f->RippleShape[4]),y+kCircle32[end][1]*(ry+f->RippleShape[5])},color,{0,0}},
-          {{x+kCircle32[segment][0]*(rx+f->RippleShape[4]),y+kCircle32[segment][1]*(ry+f->RippleShape[5])},color,{0,0}},
+            {{x + kCircle32[segment][0] * rx, y + kCircle32[segment][1] * ry}, color, {0, 0}},
+            {{x + kCircle32[end][0] * rx, y + kCircle32[end][1] * ry}, color, {0, 0}},
+            {{x + kCircle32[end][0] * (rx + f->RippleShape[4]),
+              y + kCircle32[end][1] * (ry + f->RippleShape[5])},
+             color,
+             {0, 0}},
+            {{x + kCircle32[segment][0] * (rx + f->RippleShape[4]),
+              y + kCircle32[segment][1] * (ry + f->RippleShape[5])},
+             color,
+             {0, 0}},
         };
         int mapped[] = {-1,-1,-1,-1};
         const int triangles[] = {0,1,3,1,2,3};
@@ -151,7 +173,8 @@ typedef struct CastleScatter {
 
 enum { kCastleArchRayMaxReach = 42, kCastleArchTopPadding = 16 };
 
-static CastleScatter CastleWindowScatter(const ActionCastleField *f, const ActionCastleSource *s, bool upper) {
+static CastleScatter CastleWindowScatter(const ActionCastleField *f, const ActionCastleSource *s,
+                                         bool upper) {
   const CastleArchProfile *arch=upper?ActionCastleField_Arch(f,s->arch):NULL;
   return (CastleScatter){s->x,upper?s->y:s->sill,
     upper?-fminf(f->UpperShape[0],(s->sill-s->y)*f->UpperShape[1]):s->length,
@@ -167,13 +190,13 @@ static float CastleArchRow(const CastleArchProfile *arch, float offset) {
 }
 
 static float CastleWindowStrength(const ActionCastleField *f, const ActionCastleSource *s) {
-  (void)s;return f->Strength[0];
+  (void)s;
+  return f->Strength[0];
 }
 
-static const ActionCastleSource *CastleStackNeighbor(const ActionCastleField *f, const ActionEffectInstance *effect,
-                                                     const ActionCastleSource *s,
-                                                     const ActionCastleSource *sources,
-                                                     bool below) {
+static const ActionCastleSource *
+CastleStackNeighbor(const ActionCastleField *f, const ActionEffectInstance *effect,
+                    const ActionCastleSource *s, const ActionCastleSource *sources, bool below) {
   const ActionCastleSource *nearest = NULL;
   bool enabled = false;
   unsigned index = 0;
@@ -194,8 +217,10 @@ static const ActionCastleSource *CastleStackNeighbor(const ActionCastleField *f,
   const ActionCastleSource *top = below ? s : nearest;
   const ActionCastleSource *bottom = below ? nearest : s;
   const CastleScatter upper = CastleWindowScatter(f, bottom,true);
-  return top->sill < bottom->y &&
-      fminf(top->sill+top->length,top->bottom) >= bottom->y+upper.arch->min_row+upper.length ? nearest : NULL;
+  return top->sill < bottom->y && fminf(top->sill + top->length, top->bottom) >=
+                                      bottom->y + upper.arch->min_row + upper.length
+             ? nearest
+             : NULL;
 }
 
 typedef struct CastleWindowJoin {
@@ -240,9 +265,10 @@ static bool CastleGrid(ActionEffectGeometryWriter *writer, const ActionEffectIns
   return true;
 }
 
-static bool CastleOpening(const ActionCastleField *f, ActionEffectGeometryWriter *writer, const ActionEffectInstance *mesh,
-    const ActionCastleSource *s, const ActionEffectLocalRect *clip,
-    ActionEffectProjectPointFn project_point, void *userdata) {
+static bool CastleOpening(const ActionCastleField *f, ActionEffectGeometryWriter *writer,
+                          const ActionEffectInstance *mesh, const ActionCastleSource *s,
+                          const ActionEffectLocalRect *clip,
+                          ActionEffectProjectPointFn project_point, void *userdata) {
   const CastleScatter up = CastleWindowScatter(f, s,true);
   enum { cols = kCastleOpeningColumns, rows = kCastleOpeningRows };
   ArRenderVertex2D vertices[cols*rows];
@@ -255,8 +281,10 @@ static bool CastleOpening(const ActionCastleField *f, ActionEffectGeometryWriter
     const float y = top+(s->sill-f->Opening[3]-top)*depth;
     const float vertical = row == 0 || row == rows-1 ? 0 : 1;
     const int at = row*cols+col;
-    vertices[at] = (ArRenderVertex2D){{s->x+width*across-mesh->world_x,y-mesh->world_y},
-      {f->OpeningColor[0],f->OpeningColor[1],f->OpeningColor[2],gain*SceneSoftFalloff(across)*vertical},{0,0}};
+    vertices[at] = (ArRenderVertex2D){{s->x + width * across - mesh->world_x, y - mesh->world_y},
+                                      {f->OpeningColor[0], f->OpeningColor[1], f->OpeningColor[2],
+                                       gain * SceneSoftFalloff(across) * vertical},
+                                      {0, 0}};
     mapped[at] = -1;
   }
   if (!CastleGrid(writer,mesh,clip,vertices,mapped,cols,rows,project_point,userdata)) return false;
@@ -267,28 +295,34 @@ static bool CastleOpening(const ActionCastleField *f, ActionEffectGeometryWriter
   for (int row = 0; row < ledge_rows; row++) for (int col = 0; col < ledge_cols; col++) {
     const float across = col*.5f-1, down = (float)row-1;
     const int at = row*ledge_cols+col;
-    ledge[at] = (ArRenderVertex2D){{s->x+across*(s->width+f->Ledge[0])-mesh->world_x,
-      s->sill+f->Ledge[1]+down*f->Ledge[2]-mesh->world_y},
-      {f->LedgeColor[0],f->LedgeColor[1],f->LedgeColor[2],row == 1 ? f->Ledge[3]*SceneSoftFalloff(across) : 0},{0,0}};
+    ledge[at] = (ArRenderVertex2D){{s->x + across * (s->width + f->Ledge[0]) - mesh->world_x,
+                                    s->sill + f->Ledge[1] + down * f->Ledge[2] - mesh->world_y},
+                                   {f->LedgeColor[0], f->LedgeColor[1], f->LedgeColor[2],
+                                    row == 1 ? f->Ledge[3] * SceneSoftFalloff(across) : 0},
+                                   {0, 0}};
     indices[at] = -1;
   }
   return CastleGrid(writer,mesh,clip,ledge,indices,ledge_cols,ledge_rows,project_point,userdata);
 }
 
-static CastleScatter CastleLitScatter(const ActionCastleField *f, const CastleScatter *source, bool upper) {
+static CastleScatter CastleLitScatter(const ActionCastleField *f, const CastleScatter *source,
+                                      bool upper) {
   CastleScatter result = *source;
   result.length *= upper ? f->Scatter[0] : f->Scatter[1];
   if (!upper) result.spread = result.width+(result.spread-result.width)*f->Scatter[2];
   return result;
 }
 
-static bool CastleWindowFan(const ActionCastleField *f, ActionEffectGeometryWriter *writer, const ActionEffectInstance *mesh,
-    const ActionEffectLocalRect *clip, const CastleScatter *source,
-    float strength, unsigned identity, bool upper,
-    ActionEffectProjectPointFn project_point, void *userdata) {
+static bool CastleWindowFan(const ActionCastleField *f, ActionEffectGeometryWriter *writer,
+                            const ActionEffectInstance *mesh, const ActionEffectLocalRect *clip,
+                            const CastleScatter *source, float strength, unsigned identity,
+                            bool upper, ActionEffectProjectPointFn project_point, void *userdata) {
   const bool boss = f->Style[0] == 2;
   const CastleScatter scatter = CastleLitScatter(f, source,upper);
-  const float breath = f->Breath[2]+f->Breath[3]*sinf((mesh->phase_ticks&((unsigned)f->Breath[0]-1))*f->Breath[1]+identity);
+  const float breath =
+      f->Breath[2] +
+      f->Breath[3] *
+          sinf((mesh->phase_ticks & ((unsigned)f->Breath[0] - 1)) * f->Breath[1] + identity);
   strength *= breath*(upper ? f->Scatter[3] : f->Scatter[4]);
   const int cols = boss ? kCastleBossFanColumns : kCastleSoftFanColumns;
   enum { rows = kCastleFanRows };
@@ -312,16 +346,21 @@ static bool CastleWindowFan(const ActionCastleField *f, ActionEffectGeometryWrit
         f->FanPattern[6]*SceneSoftFalloff((across-f->FanPattern[7]-offset)/f->FanPattern[8]));
     const float envelope = f->FanFade[row];
     const int at = row*cols+col;
-    vertices[at] = (ArRenderVertex2D){point,{upper ? f->UpperColor[0] : f->LowerColor[0],upper ? f->UpperColor[1] : f->LowerColor[1],upper ? f->UpperColor[2] : f->LowerColor[2],
-        strength*envelope*SceneSoftFalloff(across)*pattern},{0,0}};
+    vertices[at] = (ArRenderVertex2D){point,
+                                      {upper ? f->UpperColor[0] : f->LowerColor[0],
+                                       upper ? f->UpperColor[1] : f->LowerColor[1],
+                                       upper ? f->UpperColor[2] : f->LowerColor[2],
+                                       strength * envelope * SceneSoftFalloff(across) * pattern},
+                                      {0, 0}};
     mapped[at] = -1;
   }
   return CastleGrid(writer,mesh,clip,vertices,mapped,cols,rows,project_point,userdata);
 }
 
-static bool CastleGalleryStone(const ActionCastleField *f, ActionEffectGeometryWriter *writer, const ActionEffectInstance *mesh,
-    const ActionCastleSource *s, const ActionEffectLocalRect *clip, unsigned identity,
-    ActionEffectProjectPointFn project_point, void *userdata) {
+static bool CastleGalleryStone(const ActionCastleField *f, ActionEffectGeometryWriter *writer,
+                               const ActionEffectInstance *mesh, const ActionCastleSource *s,
+                               const ActionEffectLocalRect *clip, unsigned identity,
+                               ActionEffectProjectPointFn project_point, void *userdata) {
   const uint32_t seed = DeterministicHash_Mix32(identity*157u+(unsigned)f->Seeds[1]);
   const float intensity = f->GalleryGain[0]+f->GalleryGain[1]*HashUnit(seed);
   /* These 40px-spaced arches meet the walkway at y=208. Each soft pool
@@ -332,8 +371,11 @@ static bool CastleGalleryStone(const ActionCastleField *f, ActionEffectGeometryW
   for (int row = 0; row < 3; row++) for (int col = 0; col < 5; col++) {
     const float across = col*.5f-1;
     const int at = row*5+col;
-    floor[at] = (ArRenderVertex2D){{s->x+across*radius[row]-mesh->world_x,s->sill+f->GalleryFloor[row]-mesh->world_y},
-        {f->GalleryColor[0],f->GalleryColor[1],f->GalleryColor[2],row == 1 ? intensity*SceneSoftFalloff(across) : 0},{0,0}};
+    floor[at] = (ArRenderVertex2D){{s->x + across * radius[row] - mesh->world_x,
+                                    s->sill + f->GalleryFloor[row] - mesh->world_y},
+                                   {f->GalleryColor[0], f->GalleryColor[1], f->GalleryColor[2],
+                                    row == 1 ? intensity * SceneSoftFalloff(across) : 0},
+                                   {0, 0}};
     mapped[at] = -1;
   }
   if (!CastleGrid(writer,mesh,clip,floor,mapped,5,3,project_point,userdata)) return false;
@@ -345,9 +387,12 @@ static bool CastleGalleryStone(const ActionCastleField *f, ActionEffectGeometryW
     const float x = s->x+side*f->GalleryEdges[0];
     for (int row = 0; row < 3; row++) for (int col = 0; col < 3; col++) {
       const int at = row*3+col;
-      edge[at] = (ArRenderVertex2D){{x+(col-1)*f->GalleryEdges[1]-mesh->world_x,
-          s->y+f->GalleryEdges[2]+row*f->GalleryEdges[3]-mesh->world_y},
-          {f->GalleryColor[0],f->GalleryColor[1],f->GalleryColor[2],row == 1 && col == 1 ? intensity*f->GalleryGain[2] : 0},{0,0}};
+      edge[at] =
+          (ArRenderVertex2D){{x + (col - 1) * f->GalleryEdges[1] - mesh->world_x,
+                              s->y + f->GalleryEdges[2] + row * f->GalleryEdges[3] - mesh->world_y},
+                             {f->GalleryColor[0], f->GalleryColor[1], f->GalleryColor[2],
+                              row == 1 && col == 1 ? intensity * f->GalleryGain[2] : 0},
+                             {0, 0}};
       indices[at] = -1;
     }
     if (!CastleGrid(writer,mesh,clip,edge,indices,3,3,project_point,userdata)) return false;
@@ -355,10 +400,11 @@ static bool CastleGalleryStone(const ActionCastleField *f, ActionEffectGeometryW
   return true;
 }
 
-static bool CastleDust(const ActionCastleField *f, ActionEffectGeometryWriter *writer, const ActionEffectInstance *mesh,
-    const ActionCastleSource *s, const ActionEffectLocalRect *clip, unsigned identity,
-    const CastleWindowJoin *join, const ActionCastleSource *above,
-    ActionEffectProjectPointFn project_point, void *userdata) {
+static bool CastleDust(const ActionCastleField *f, ActionEffectGeometryWriter *writer,
+                       const ActionEffectInstance *mesh, const ActionCastleSource *s,
+                       const ActionEffectLocalRect *clip, unsigned identity,
+                       const CastleWindowJoin *join, const ActionCastleSource *above,
+                       ActionEffectProjectPointFn project_point, void *userdata) {
   const CastleScatter up = above ? CastleMakeJoin(f, above,s).up : CastleWindowScatter(f, s,true);
   const CastleScatter down = join ? join->down : CastleWindowScatter(f, s,false);
   const unsigned count = (unsigned)f->DustCounts[s->kind != kActionCastleSource_Window];
@@ -367,9 +413,13 @@ static bool CastleDust(const ActionCastleField *f, ActionEffectGeometryWriter *w
     const unsigned period = (unsigned)f->DustPeriods[(seed&1u)?0:1];
     const float t = ((mesh->phase_ticks+seed)&(period-1))/(float)period;
     const float angle = t*6.2831853f;
-    const float depth = f->DustDepth[0]+(s->kind != kActionCastleSource_Window ? f->DustDepth[2] : f->DustDepth[1])*
-        HashUnit(seed^0xB1u)+f->DustDepth[3]*sinf(angle);
-    const float across = HashUnit(seed^0x72u)*f->DustAcross[0]-f->DustAcross[1]+f->DustAcross[2]*sinf(angle*f->DustAcross[3]+i);
+    const float depth =
+        f->DustDepth[0] +
+        (s->kind != kActionCastleSource_Window ? f->DustDepth[2] : f->DustDepth[1]) *
+            HashUnit(seed ^ 0xB1u) +
+        f->DustDepth[3] * sinf(angle);
+    const float across = HashUnit(seed ^ 0x72u) * f->DustAcross[0] - f->DustAcross[1] +
+                         f->DustAcross[2] * sinf(angle * f->DustAcross[3] + i);
     ArRenderPointF point;
     if (s->kind != kActionCastleSource_Window) {
       const float radius = s->width+(s->spread-s->width)*depth;
@@ -388,14 +438,17 @@ static bool CastleDust(const ActionCastleField *f, ActionEffectGeometryWriter *w
     const float fade = sinf(t*3.14159265f);
     if (x < clip->x0-1 || x > clip->x1+1 || y < clip->y0-1 || y > clip->y1+1) continue;
     const float alpha = (f->DustGain[0]+f->DustGain[1]*HashUnit(seed^0x33u))*fade*fade;
-    if (!CastleDiamond(writer,mesh,clip,x,y,f->DustSize[0]+f->DustSize[1]*HashUnit(seed),
-            (ArRenderColorF){f->DustColor[0],f->DustColor[1],f->DustColor[2],alpha},project_point,userdata)) return false;
+    if (!CastleDiamond(writer, mesh, clip, x, y, f->DustSize[0] + f->DustSize[1] * HashUnit(seed),
+                       (ArRenderColorF){f->DustColor[0], f->DustColor[1], f->DustColor[2], alpha},
+                       project_point, userdata))
+      return false;
   }
   return true;
 }
 
-bool AppendCastleEnvironment(const ActionCastleField *f, ActionEffectGeometryWriter *writer, const ActionEffectInstance *effect,
-                             const ActionNativeMembers *members, bool lighting, bool particles,
+bool AppendCastleEnvironment(const ActionCastleField *f, ActionEffectGeometryWriter *writer,
+                             const ActionEffectInstance *effect, const ActionNativeMembers *members,
+                             bool lighting, bool particles,
                              ActionEffectProjectPointFn project_point,
                              ActionEffectClipBoundsFn clip_bounds, void *userdata) {
   if(!f)return true;
@@ -409,19 +462,23 @@ bool AppendCastleEnvironment(const ActionCastleField *f, ActionEffectGeometryWri
     if (!lighting) return true;
     /* Sky receives light behind the native castle silhouette, so windows and
      * transparent stone cutouts remain open. No foreground-wide brightness. */
-    if (!AppendSceneSoftPatch(writer,&mesh,&clip,0,0,f->SkyShape[0],f->SkyShape[1],
-            (ArRenderColorF){f->SkyColor[0],f->SkyColor[1],f->SkyColor[2],f->SkyColor[3]},0,project_point,userdata)) return false;
+    if (!AppendSceneSoftPatch(
+            writer, &mesh, &clip, 0, 0, f->SkyShape[0], f->SkyShape[1],
+            (ArRenderColorF){f->SkyColor[0], f->SkyColor[1], f->SkyColor[2], f->SkyColor[3]}, 0,
+            project_point, userdata))
+      return false;
     /* In the boss chamber the same fan stays on BG2, behind the opaque BG1
      * back wall. Its actual window pixels reveal only the surviving portions;
      * the arch/sill scatter is still a separate BG1 contribution. */
-    return !f->SkyRays[0] ||
-        AppendBloodpoolSkyRays(&f->moon,f->SkyRays[1],writer,&mesh,project_point,clip_bounds,userdata);
+    return !f->SkyRays[0] || AppendBloodpoolSkyRays(&f->moon, f->SkyRays[1], writer, &mesh,
+                                                    project_point, clip_bounds, userdata);
   }
   if (effect->kind == kActionEffect_CastleMist) {
     if (!particles) return true;
     /* Keep each patch's bottom on the captured collision floor. Stable world
      * cells carry the variation; clipping does not reposition a patch. */
-    const int left = ((int)floorf((clip.x0+effect->world_x)/f->MistCells[0])-1)*(int)f->MistCells[0];
+    const int left =
+        ((int)floorf((clip.x0 + effect->world_x) / f->MistCells[0]) - 1) * (int)f->MistCells[0];
     const int right = (int)ceilf(clip.x1+effect->world_x);
     for (int x = left; x < right; x += (int)f->MistCells[0]) {
       const unsigned source_begin = writer->source ? writer->source->count : 0;
@@ -429,9 +486,12 @@ bool AppendCastleEnvironment(const ActionCastleField *f, ActionEffectGeometryWri
       const float t = ((effect->phase_ticks+seed)&((unsigned)f->MistCells[1]-1))*f->MistCells[2];
       const float ry = f->MistShape[0]+f->MistShape[1]*HashUnit(seed);
       const float opacity = f->MistColor[3];
-      if (!AppendSceneSoftPatch(writer,&mesh,&clip,x-effect->world_x+f->MistShape[2]*sinf(t),-ry,
-              f->MistShape[3]+f->MistShape[4]*HashUnit(seed^7u),ry,(ArRenderColorF){f->MistColor[0],f->MistColor[1],f->MistColor[2],opacity},
-              f->MistShape[5]*cosf(t),project_point,userdata)) return false;
+      if (!AppendSceneSoftPatch(
+              writer, &mesh, &clip, x - effect->world_x + f->MistShape[2] * sinf(t), -ry,
+              f->MistShape[3] + f->MistShape[4] * HashUnit(seed ^ 7u), ry,
+              (ArRenderColorF){f->MistColor[0], f->MistColor[1], f->MistColor[2], opacity},
+              f->MistShape[5] * cosf(t), project_point, userdata))
+        return false;
       /* The reference selects whole cells using the projected plane's clip
        * window, then clips each patch. Defer that same selection when the
        * window depends on GPU-resident motion; triangle clipping alone would
@@ -485,48 +545,66 @@ bool AppendCastleEnvironment(const ActionCastleField *f, ActionEffectGeometryWri
     int joined_start = -1, joined_end = -1;
     const bool enabled = (source_effect.source_mask & (1u << index++)) != 0;
     if (!enabled) continue;
-    const ActionCastleSource *above = s->kind != kActionCastleSource_Window
-                                          ? NULL
-                                          : CastleStackNeighbor(f, &source_effect, s, sources, false);
-    const ActionCastleSource *below = s->kind != kActionCastleSource_Window
-                                          ? NULL
-                                          : CastleStackNeighbor(f, &source_effect, s, sources, true);
+    const ActionCastleSource *above =
+        s->kind != kActionCastleSource_Window
+            ? NULL
+            : CastleStackNeighbor(f, &source_effect, s, sources, false);
+    const ActionCastleSource *below =
+        s->kind != kActionCastleSource_Window
+            ? NULL
+            : CastleStackNeighbor(f, &source_effect, s, sources, true);
     CastleWindowJoin join = {0};
     if (below) join = CastleMakeJoin(f, s,below);
     ActionEffectLocalRect region = clip;
     region.x0 = fmaxf(region.x0,s->left-effect->world_x);
     region.x1 = fminf(region.x1,s->right-effect->world_x);
-    region.y0 = fmaxf(region.y0,s->y-(s->kind == kActionCastleSource_Torch ? 92 : s->kind != kActionCastleSource_Window ? 8 :
-        f->UpperShape[0]+kCastleArchTopPadding)-effect->world_y);
-    region.y1 = fminf(region.y1,(below ? below->y+join.up.arch->max_row : s->bottom)-effect->world_y);
+    region.y0 = fmaxf(region.y0, s->y -
+                                     (s->kind == kActionCastleSource_Torch ? 92
+                                      : s->kind != kActionCastleSource_Window
+                                          ? 8
+                                          : f->UpperShape[0] + kCastleArchTopPadding) -
+                                     effect->world_y);
+    region.y1 =
+        fminf(region.y1, (below ? below->y + join.up.arch->max_row : s->bottom) - effect->world_y);
     if (region.x0 >= region.x1 || region.y0 >= region.y1) continue;
     const float x = s->x-effect->world_x, y = s->y-effect->world_y;
     if (lighting) {
       if (s->kind == kActionCastleSource_Torch) {
-        const float t = (effect->phase_ticks&((unsigned)f->TorchPulse[0]-1))*f->TorchPulse[1]+identity;
-        const float pulse = f->TorchPulse[2]+f->TorchPulse[3]*sinf(t)+f->TorchPulse[4]*sinf(t*f->TorchPulse[5]+f->TorchPulse[6]);
-        if (!AppendSceneSoftPatch(writer, &mesh, &region, x, y + f->TorchShape[0], s->spread,
-                                  f->TorchShape[1] * (float)s->length / f->sources[i].length,
-                                  (ArRenderColorF){f->TorchColor[0],f->TorchColor[1],f->TorchColor[2],f->TorchColor[3] * pulse},
-                                  f->TorchShape[2] * sinf((effect->phase_ticks & ((unsigned)f->TorchShape[3]-1)) * f->TorchShape[4] + identity),
-                                  project_point, userdata))
+        const float t =
+            (effect->phase_ticks & ((unsigned)f->TorchPulse[0] - 1)) * f->TorchPulse[1] + identity;
+        const float pulse = f->TorchPulse[2] + f->TorchPulse[3] * sinf(t) +
+                            f->TorchPulse[4] * sinf(t * f->TorchPulse[5] + f->TorchPulse[6]);
+        if (!AppendSceneSoftPatch(
+                writer, &mesh, &region, x, y + f->TorchShape[0], s->spread,
+                f->TorchShape[1] * (float)s->length / f->sources[i].length,
+                (ArRenderColorF){f->TorchColor[0], f->TorchColor[1], f->TorchColor[2],
+                                 f->TorchColor[3] * pulse},
+                f->TorchShape[2] * sinf((effect->phase_ticks & ((unsigned)f->TorchShape[3] - 1)) *
+                                            f->TorchShape[4] +
+                                        identity),
+                project_point, userdata))
           return false;
       } else if (s->kind != kActionCastleSource_Window) {
-        if (!AppendSceneSoftPatch(writer,&mesh,&region,x,y+s->length*f->AmbientShape[0],
-                s->spread,s->length*f->AmbientShape[1],(ArRenderColorF){f->AmbientColor[0],f->AmbientColor[1],f->AmbientColor[2],f->AmbientColor[3]},
-                s->lean,project_point,userdata)) return false;
+        if (!AppendSceneSoftPatch(writer, &mesh, &region, x, y + s->length * f->AmbientShape[0],
+                                  s->spread, s->length * f->AmbientShape[1],
+                                  (ArRenderColorF){f->AmbientColor[0], f->AmbientColor[1],
+                                                   f->AmbientColor[2], f->AmbientColor[3]},
+                                  s->lean, project_point, userdata))
+          return false;
       } else {
-        if (!CastleOpening(f, writer,&mesh,s,&region,project_point,userdata) ||
-            (s->style == 1 && !CastleGalleryStone(f, writer,&mesh,s,&region,identity,project_point,userdata)))
+        if (!CastleOpening(f, writer, &mesh, s, &region, project_point, userdata) ||
+            (s->style == 1 &&
+             !CastleGalleryStone(f, writer, &mesh, s, &region, identity, project_point, userdata)))
           return false;
         const float strength = CastleWindowStrength(f, s);
         const CastleScatter upper = CastleWindowScatter(f, s,true);
         const CastleScatter lower = CastleWindowScatter(f, s,false);
-        if (!above && !CastleWindowFan(f, writer,&mesh,&region,&upper,strength*f->Strength[1],identity,true,
-                project_point,userdata)) return false;
+        if (!above && !CastleWindowFan(f, writer, &mesh, &region, &upper, strength * f->Strength[1],
+                                       identity, true, project_point, userdata))
+          return false;
         if (below) {
-          if (!CastleWindowFan(f, writer, &mesh, &region, &join.down, strength * f->Strength[2], identity, false,
-                               project_point, userdata))
+          if (!CastleWindowFan(f, writer, &mesh, &region, &join.down, strength * f->Strength[2],
+                               identity, false, project_point, userdata))
             return false;
           joined_start = writer->vertex_count;
           if (!CastleWindowFan(f, writer, &mesh, &region, &join.up,
@@ -534,8 +612,9 @@ bool AppendCastleEnvironment(const ActionCastleField *f, ActionEffectGeometryWri
                                true, project_point, userdata))
             return false;
           joined_end = writer->vertex_count;
-        } else if (!CastleWindowFan(f, writer,&mesh,&region,&lower,strength*f->Strength[2],identity,false,
-                project_point,userdata)) return false;
+        } else if (!CastleWindowFan(f, writer, &mesh, &region, &lower, strength * f->Strength[2],
+                                    identity, false, project_point, userdata))
+          return false;
       }
     }
     if (particles && s->kind != kActionCastleSource_Torch &&

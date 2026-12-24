@@ -4,7 +4,8 @@
 static unsigned NativeInwardSpanFixture(unsigned scenario) {
   const unsigned family=(scenario%6)/2;
   const bool depth_sink=scenario>=6,negative=scenario&1;
-  s_count=0;static NativeAffineProbe probe,plain;
+  s_count = 0;
+  static NativeAffineProbe probe, plain;
   memset(&probe,0,sizeof(probe));
   Recorder r={.width=960,.height=600,.bound_effect=-1,.native_affine=&probe};
   ArRenderDevice device;
@@ -17,13 +18,17 @@ static unsigned NativeInwardSpanFixture(unsigned scenario) {
         .usage=kArRenderTextureUsage_Streaming},&textures[i]));pixels[i]=&present;
   }
   probe.native_texture=textures[family==0?kDioramaPlane_Bg1Hi:kDioramaPlane_Bg1Far];
-  probe.rear_texture=textures[SR_PPU_OVERLAY_BG1];r.actor_texture=textures[kDioramaPlane_Obj2];
-  ActionVoxelGeometry *voxel=ActionVoxel_Create();assert(voxel);
+  probe.rear_texture = textures[SR_PPU_OVERLAY_BG1];
+  r.actor_texture = textures[kDioramaPlane_Obj2];
+  ActionVoxelGeometry *voxel = ActionVoxel_Create();
+  assert(voxel);
   voxel->active_group=family==0?5:family==1?4:2;
   voxel->active_room=family==2?2:4;
   voxel->profile=ActionVoxel_ProfileForRoom(voxel->active_group,voxel->active_room);
   voxel->settings=(ActionVoxelSettings){.depth=.24f,.play_recess=.08f};
-  voxel->width=1024;voxel->height=768;voxel->ready=true;
+  voxel->width = 1024;
+  voxel->height = 768;
+  voxel->ready = true;
   if(family==2) {
     voxel->column_curve_count=1;
     voxel->column_curves[0]=(VoxelTrunkCurve){.top_y=64,.base_y=160};
@@ -42,7 +47,9 @@ static unsigned NativeInwardSpanFixture(unsigned scenario) {
   const DioramaDepthSink sink={.submit=DepthGeometry,.userdata=&r};
   const DioramaScene scene={.render=&options,.depth_sink=depth_sink?&sink:NULL,
       .map_group=voxel->active_group,.map_number=voxel->active_room,.voxel_geometry=voxel};
-  DioramaProjection projection;r.projection=&projection;r.capture=&capture;
+  DioramaProjection projection;
+  r.projection = &projection;
+  r.capture = &capture;
   unsigned all_cut_joins=0,curved_y_samples=0,collapsed_endpoints=0;
   for(unsigned frame=0;frame<(family==2?7u:5u);++frame) {
     const bool conventional=frame==3&&family!=0;
@@ -54,7 +61,8 @@ static unsigned NativeInwardSpanFixture(unsigned scenario) {
     if(family==2)voxel->column_curves[0].base_y=frame>=5?112:160;
     if(frame!=2)ReviseVoxelFixture(voxel);
     voxel->authored_cap_art_count=mode?1:0;
-    memset(voxel->pass_counts,0,sizeof(voxel->pass_counts));voxel->edge_count=0;
+    memset(voxel->pass_counts, 0, sizeof(voxel->pass_counts));
+    voxel->edge_count = 0;
     for(unsigned side=family==0?1:0;side<4;++side) {
       const unsigned i=voxel->edge_count++,high=family==0;
       voxel->pass_edges[high][voxel->pass_counts[high]++]=i;
@@ -64,9 +72,12 @@ static unsigned NativeInwardSpanFixture(unsigned scenario) {
           .surface_texture=mode,.surface_derived=mode==kVoxelSurfaceTextureNativeInward,
           .top_sample_x=80,.top_sample_y=96,.top_sample_size=mode?16:0,.top_owned_art=mode?1:0};
     }
-    probe.count=0;memset(probe.submitted,0,sizeof(probe.submitted));r.actor_seen=false;
+    probe.count = 0;
+    memset(probe.submitted, 0, sizeof(probe.submitted));
+    r.actor_seen = false;
     const unsigned creates=r.creates,uploads=r.uploads;
-    assert(PresentationOutcome_IsUsable(Diorama_Composite(&device,&capture,&view,&scene,&projection)));
+    assert(PresentationOutcome_IsUsable(
+        Diorama_Composite(&device, &capture, &view, &scene, &projection)));
     assert(projection.valid&&probe.count&&r.actor_seen);
     for(unsigned f=0;f<probe.count;++f)assert(probe.submitted[f]);
     if(!mode){plain=probe;continue;}
@@ -87,7 +98,8 @@ static unsigned NativeInwardSpanFixture(unsigned scenario) {
         float near=family==0?.18f:.06f;
         if(family==2) {
           const float t=fmaxf(0,fminf(1,(y-64)/(frame>=5?48:96)));
-          near=.24f*t*t*(3-2*t);++curved_y_samples;
+          near = .24f * t * t * (3 - 2 * t);
+          ++curved_y_samples;
         }
         assert(z>=-.0001f&&z<=.2401f);
         if(z<near-.0001f) {
@@ -115,16 +127,20 @@ static unsigned NativeInwardSpanFixture(unsigned scenario) {
         }
         for(unsigned other=0;other<f;++other)if(probe.after_actor[other]!=probe.after_actor[f]&&
             probe.faces[other].kind==face->kind)
-          for(unsigned k=0;k<4;++k)if(CapPointEqual(v->position,probe.vertices[other][k].position)) {
-            assert(CapUvEqual(v->tex_coord,probe.vertices[other][k].tex_coord));++all_cut_joins;
-          }
+            for (unsigned k = 0; k < 4; ++k)
+              if (CapPointEqual(v->position, probe.vertices[other][k].position)) {
+                assert(CapUvEqual(v->tex_coord, probe.vertices[other][k].tex_coord));
+                ++all_cut_joins;
+              }
       }
     }
     assert(near_endpoints&&far_endpoints);
   }
   if(family==1)assert(all_cut_joins);
   if(family==2)assert(curved_y_samples&&collapsed_endpoints);
-  ActionVoxel_Release(voxel);Diorama_ResetCompositorResources(&device);
+  ActionVoxel_Release(voxel);
+  Diorama_ResetCompositorResources(&device);
   for(unsigned i=0;i<kDioramaPlane_Count;++i)Destroy(&r,textures[i]);
-  assert(!r.live);return s_count;
+  assert(!r.live);
+  return s_count;
 }

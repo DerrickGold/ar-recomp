@@ -354,7 +354,8 @@ int MusicReplacements_LoadWithOverlay(const char *manifest_path,
   if (g_settings.music_replacements) PrepareEncodedCache();
   int cached = 0;
   for (int i = 0; i < g_music_replacement_count; ++i) cached += s_encoded[i].data != NULL;
-  RuntimeLog_Printf("[music-manifest] %d entries, %d with audio; %d memory-backed (%zu bytes), %d file-backed\n",
+  RuntimeLog_Printf(
+      "[music-manifest] %d entries, %d with audio; %d memory-backed (%zu bytes), %d file-backed\n",
       g_music_replacement_count, with_audio, cached, s_encoded_bytes, with_audio - cached);
   return g_music_replacement_count;
 }

@@ -1,5 +1,7 @@
 #ifndef AR_ACTION_MOON_FIELD_H
 #define AR_ACTION_MOON_FIELD_H
+
+/* Moonlight definitions and column placement for action rooms. */
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>

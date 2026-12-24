@@ -175,7 +175,8 @@ static void CheckExternalSubmission(void) {
   probe.recurse=false;
 
   probe.pending=true;
-  memset(&s_test,0,sizeof(s_test));s_test.fail_flush=true;
+  memset(&s_test, 0, sizeof(s_test));
+  s_test.fail_flush = true;
   assert(!ArSdlRenderBackend_SubmitPending(&device));
   assert(probe.certified && s_test.flushed==1 && !s_test.producers);
   assert(!backend.external_sdl_idle);
@@ -206,7 +207,8 @@ static void CheckExternalSubmission(void) {
   CheckPending(&device,true,1,0); /* Legacy Flush-only contract is unchanged. */
   assert(!probe.certified);
   assert(ArSdlRenderBackend_SetExternalFlush(&device,NULL,&probe));
-  memset(&s_test,0,sizeof(s_test));s_clock=0;
+  memset(&s_test, 0, sizeof(s_test));
+  s_clock = 0;
 }
 
 static void CheckPresentFencePolling(void) {

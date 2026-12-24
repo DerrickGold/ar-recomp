@@ -108,7 +108,9 @@ bool ActionSceneryShadow_Prepare(ActionSceneryShadow *s, ActionSceneryShadowCach
   if (cacheable) {
     cache->occlusion.count = o->count;
     memcpy(cache->occlusion.rectangles, o->rectangles, o->count * sizeof(o->rectangles[0]));
-    cache->x = s->x; cache->y = s->y; cache->step = s->step;
+    cache->x = s->x;
+    cache->y = s->y;
+    cache->step = s->step;
     ActionEffectProjection_Remember(&cache->projection, context);
     cache->ready = true;
   }
@@ -126,8 +128,8 @@ static float Coverage(const ActionSceneryShadow *s, float x, float y) {
   return (a + (b - a) * fy) / 255;
 }
 void ActionSceneryShadow_Apply(ActionEffectGeometryWriter *w, int begin,
-                               const ActionEffectInstance *e, float x, float y, bool multiply, float strength,
-                               ActionEffectProjectPointFn project, void *context) {
+                               const ActionEffectInstance *e, float x, float y, bool multiply,
+                               float strength, ActionEffectProjectPointFn project, void *context) {
   if (w->source) {
     ActionEffectSource_Shadow(w->source, (unsigned)begin, x, y, multiply, strength);
     return;

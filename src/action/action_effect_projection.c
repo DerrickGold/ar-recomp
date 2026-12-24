@@ -109,8 +109,10 @@ static void AddRequiredBgPlanes(
   for (uint8_t i = 0; i < count; i++) {
     const ActionEffectInstance *effect = &effects[i];
     if (!(effect->flags & kActionEffectFlag_Visible)) continue;
-    if(effect->tuning.light_receivers_set && (effect->tuning.light_receivers&kActionReceiver_Scenery) &&
-        ActionLightKind_Supported(effect->kind) && effect->render_layer==kActionEffectRenderLayer_WorldOverlay)
+    if (effect->tuning.light_receivers_set &&
+        (effect->tuning.light_receivers & kActionReceiver_Scenery) &&
+        ActionLightKind_Supported(effect->kind) &&
+        effect->render_layer == kActionEffectRenderLayer_WorldOverlay)
       *mask |= 1u << SR_PPU_OVERLAY_BG1;
     if (effect->kind == kActionEffect_BloodpoolMoonlight)
       *mask |= 1u << SR_PPU_OVERLAY_BG1;
@@ -273,7 +275,8 @@ bool ActionEffectProjection_ViewBounds(const ActionEffectProjectionContext *cont
       visible.y1 -= context->ws_extra_top + screen_y;
     } else {
       DioramaPlaneProjection atmosphere;
-      const DioramaPlaneProjection *plane = ProjectionPlaneForEffect(projection, effect, &atmosphere);
+      const DioramaPlaneProjection *plane =
+          ProjectionPlaneForEffect(projection, effect, &atmosphere);
       if (!Diorama_PlaneCaptureBounds(projection, plane,
               &visible.x0, &visible.y0, &visible.x1, &visible.y1))
         return false;
@@ -289,10 +292,12 @@ bool ActionEffectProjection_ViewBounds(const ActionEffectProjectionContext *cont
         ActionEffectVolume_Range(effect,&rear,&front)) {
       const float depths[]={rear,front};
       for(unsigned i=0;i<2;++i) {
-        ActionEffectProjectionContext air;DioramaProjection volume;
+        ActionEffectProjectionContext air;
+        DioramaProjection volume;
         ActionEffectLocalRect near;
-        if(ActionEffectProjection_VolumeContext(context,depths[i],&air,&volume) &&
-            Diorama_PlaneCaptureBounds(&volume,&volume.bg1_plane,&near.x0,&near.y0,&near.x1,&near.y1)) {
+        if (ActionEffectProjection_VolumeContext(context, depths[i], &air, &volume) &&
+            Diorama_PlaneCaptureBounds(&volume, &volume.bg1_plane, &near.x0, &near.y0, &near.x1,
+                                       &near.y1)) {
           visible.x0=fminf(visible.x0,near.x0-context->ws_extra-screen_x);
           visible.x1=fmaxf(visible.x1,near.x1-context->ws_extra-screen_x);
           visible.y0=fminf(visible.y0,near.y0-context->ws_extra_top-screen_y);
@@ -353,12 +358,14 @@ bool ActionEffectProjection_BillboardBounds(const ActionEffectProjectionContext 
     if (!ActionEffectProjection_ViewBounds(context,effect,bounds)) return false;
     if (context->diorama_projection && !EffectUsesSkybox(context->diorama_projection,effect)) {
       DioramaPlaneProjection atmosphere;
-      const DioramaPlaneProjection *plane = ProjectionPlaneForEffect(context->diorama_projection,effect,&atmosphere);
+      const DioramaPlaneProjection *plane =
+          ProjectionPlaneForEffect(context->diorama_projection, effect, &atmosphere);
       if (plane && plane->overflow_valid) bounds->y1 = 1e9f;
     }
   }
   if ((effect->flags & kActionEffectFlag_ClipToRect) &&
-      !(effect->flags & kActionEffectFlag_ClippedMesh)) IntersectClipRect(bounds,&effect->clip_rect);
+      !(effect->flags & kActionEffectFlag_ClippedMesh))
+    IntersectClipRect(bounds, &effect->clip_rect);
   return ClipRectIsValid(bounds);
 }
 
@@ -372,9 +379,16 @@ bool ActionEffectProjection_VolumeContext(const ActionEffectProjectionContext *c
   *projection = *source;
   DioramaPlaneProjection *plane = &projection->bg1_plane;
 #define BLEND(member) plane->member = rear->member + (front->member - rear->member) * depth
-  BLEND(u0); BLEND(v0); BLEND(u1); BLEND(v1);
-  BLEND(z_world); BLEND(rake); BLEND(bow); BLEND(world_y_offset);
-  BLEND(capture_offset.x); BLEND(capture_offset.y);
+  BLEND(u0);
+  BLEND(v0);
+  BLEND(u1);
+  BLEND(v1);
+  BLEND(z_world);
+  BLEND(rake);
+  BLEND(bow);
+  BLEND(world_y_offset);
+  BLEND(capture_offset.x);
+  BLEND(capture_offset.y);
 #undef BLEND
   plane->overflow_valid = false; /* Air has no folded floor continuation. */
   *out = *context;

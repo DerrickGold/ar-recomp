@@ -371,7 +371,8 @@ bool ActionSceneDecorationRender_Build(
  * source texture for subtle lower-screen heat refraction. The outer edge is
  * pinned exactly, so the mesh cannot sample beyond the scene target or pull
  * letterbox pixels into the game image. */
-bool ActionHeatRender_BuildWithField(const ActionSurfaceField *,uint16_t,ArRenderRectI,int,int,int,ActionHeatRenderMesh *);
+bool ActionHeatRender_BuildWithField(const ActionSurfaceField *, uint16_t, ArRenderRectI, int, int,
+                                     int, ActionHeatRenderMesh *);
 bool ActionHeatRender_Build(uint16_t game_frame,
                             ArRenderRectI output_viewport,
                             int target_width, int target_height,

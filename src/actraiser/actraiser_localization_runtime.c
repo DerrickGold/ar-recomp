@@ -1625,7 +1625,8 @@ static bool ResolveReadOnlyValue(void *context,const char *name,ArLanguagePlaceh
     ArDialogueValue *value,char *error,size_t capacity) {
   const ReadOnlyValues *captured=context;
   if (ArAbilityName_Find(name)) {
-    memset(value,0,sizeof(*value)); value->kind=kind;
+    memset(value, 0, sizeof(*value));
+    value->kind = kind;
     return kind==kArLanguagePlaceholder_LocalizedText && ArAbilityName_Copy(
         captured->selected,captured->fallback,name,value->text,sizeof(value->text));
   }
@@ -1636,8 +1637,10 @@ static bool ResolveReadOnlyValue(void *context,const char *name,ArLanguagePlaceh
     return false;
   }
   const ArButtonPrompts *prompts=&captured->buttons;
-  memset(value,0,sizeof(*value)); value->kind=kind;
-  snprintf(value->text,sizeof(value->text),"%s",icon?prompts->buttons[index].icon:prompts->buttons[index].label);
+  memset(value, 0, sizeof(*value));
+  value->kind = kind;
+  snprintf(value->text, sizeof(value->text), "%s",
+           icon ? prompts->buttons[index].icon : prompts->buttons[index].label);
   return true;
 }
 
@@ -1651,8 +1654,10 @@ bool ActRaiserLocalizationRuntime_BeginReadOnlyDialogue(
   ReadOnlyValues values={.selected=s_runtime.presentation?s_runtime.pack:NULL,
       .fallback=s_runtime.native_pack.content_revision?&s_runtime.native_pack:NULL};
   CaptureButtons(&values.buttons);
-  ArDialogueValueResolver resolver={.struct_size=sizeof(resolver),
-    .abi_version=AR_DIALOGUE_VALUE_RESOLVER_ABI_VERSION,.context=&values,.resolve=ResolveReadOnlyValue};
+  ArDialogueValueResolver resolver = {.struct_size = sizeof(resolver),
+                                      .abi_version = AR_DIALOGUE_VALUE_RESOLVER_ABI_VERSION,
+                                      .context = &values,
+                                      .resolve = ResolveReadOnlyValue};
   if (configured && s_runtime.presentation) {
     const ArLanguageMessage *message=ArLanguagePack_FindMessage(&s_runtime.selected_pack,id);
     if (message) {

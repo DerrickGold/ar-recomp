@@ -32,19 +32,24 @@ static ArRenderTexture Make(ArRenderDevice *device,bool target,uint32_t color) {
       .format=target?kArRenderPixelFormat_Abgr8888:kArRenderPixelFormat_Argb8888,
       .usage=target?kArRenderTextureUsage_Target:kArRenderTextureUsage_Streaming,
       .filter=kArRenderFilter_Nearest,.blend=kArRenderBlendMode_Alpha};
-  ArRenderTexture texture;assert(ArRenderDevice_CreateTexture(device,&desc,&texture));
+  ArRenderTexture texture;
+  assert(ArRenderDevice_CreateTexture(device, &desc, &texture));
   if(!target)assert(ArRenderDevice_UpdateTexture(device,texture,NULL,&color,4));
   return texture;
 }
 static SDL_Surface *ReadTarget(ArRenderDevice *device,ArRenderTexture target) {
   assert(ArRenderDevice_SetRenderTarget(device,target));
   assert(ArSdlRenderBackend_SubmitPending(device));
-  SDL_Surface *raw=SDL_RenderReadPixels(ArSdlRenderBackend_Renderer(device),NULL);assert(raw);
-  SDL_Surface *rgba=SDL_ConvertSurface(raw,SDL_PIXELFORMAT_ARGB8888);assert(rgba);
-  SDL_DestroySurface(raw);return rgba;
+  SDL_Surface *raw = SDL_RenderReadPixels(ArSdlRenderBackend_Renderer(device), NULL);
+  assert(raw);
+  SDL_Surface *rgba = SDL_ConvertSurface(raw, SDL_PIXELFORMAT_ARGB8888);
+  assert(rgba);
+  SDL_DestroySurface(raw);
+  return rgba;
 }
 static void CheckPixel(const SDL_Surface *rgba,int x,int y,uint32_t expected) {
-  uint32_t actual;memcpy(&actual,(uint8_t *)rgba->pixels+y*rgba->pitch+x*4,4);
+  uint32_t actual;
+  memcpy(&actual, (uint8_t *)rgba->pixels + y * rgba->pitch + x * 4, 4);
   for(unsigned shift=0;shift<32;shift+=8) {
     const int delta=(int)((actual>>shift)&255)-(int)((expected>>shift)&255);
     if(abs(delta)>1)fprintf(stderr,"pixel %d,%d actual=%08x expected=%08x\n",x,y,actual,expected);
@@ -54,16 +59,19 @@ static void CheckPixel(const SDL_Surface *rgba,int x,int y,uint32_t expected) {
 }
 static void Check(ArRenderDevice *device,ArRenderTexture target,int x,int y,uint32_t expected) {
   SDL_Surface *rgba=ReadTarget(device,target);
-  CheckPixel(rgba,x,y,expected);SDL_DestroySurface(rgba);
+  CheckPixel(rgba, x, y, expected);
+  SDL_DestroySurface(rgba);
 }
 static bool hybrid;
 static const DioramaDepthSink *Begin(ArSdlDioramaDepthSink *state,ArRenderDevice *device,
     ArRenderTexture target) {
   assert(ArRenderDevice_SetRenderTarget(device,target));
   assert(ArRenderDevice_Clear(device,(ArRenderColorF){0,0,0,1}));
-  const DioramaDepthSink *sink=hybrid ? ArSdlDioramaDepthSink_BeginHybrid(state,device) :
-      ArSdlDioramaDepthSink_Begin(state,device);assert(sink);
-  assert(sink->clear(sink->userdata,device));return sink;
+  const DioramaDepthSink *sink = hybrid ? ArSdlDioramaDepthSink_BeginHybrid(state, device)
+                                        : ArSdlDioramaDepthSink_Begin(state, device);
+  assert(sink);
+  assert(sink->clear(sink->userdata, device));
+  return sink;
 }
 static bool QuadW(const DioramaDepthSink *sink,ArRenderDevice *device,ArRenderTexture texture,
     float x,float y,float width,float height,float z,ArRenderColorF color,bool actor,
@@ -71,20 +79,25 @@ static bool QuadW(const DioramaDepthSink *sink,ArRenderDevice *device,ArRenderTe
   ArRenderVertex2D vertices[]={{{x,y},color,{0,0}},{{x+width,y},color,{1,0}},
       {{x+width,y+height},color,{1,1}},{{x,y+height},color,{0,1}}};
   float depths[]={z,z,z,z};int32_t indices[]={0,1,2,0,2,3};
-  float copied_w[4];if(clip_w)memcpy(copied_w,clip_w,sizeof(copied_w));
+  float copied_w[4];
+  if (clip_w) memcpy(copied_w, clip_w, sizeof(copied_w));
   const DioramaDepthSubmission draw={.texture=texture,.vertices=vertices,.depths=depths,
       .indices=indices,.vertex_count=4,.index_count=6,.native_actor=actor,
       .blend=kArRenderBlendMode_Alpha,.lighting=material,.clip_w=clip_w?copied_w:NULL};
   const bool ok=sink->submit(sink->userdata,device,&draw);
-  memset(vertices,0,sizeof(vertices));memset(depths,0,sizeof(depths));memset(indices,0,sizeof(indices));
+  memset(vertices, 0, sizeof(vertices));
+  memset(depths, 0, sizeof(depths));
+  memset(indices, 0, sizeof(indices));
   memset(copied_w,0,sizeof(copied_w));
   return ok;
 }
-static bool Quad(const DioramaDepthSink *sink,ArRenderDevice *device,ArRenderTexture texture,
-    float x,float y,float z,ArRenderColorF color,bool actor,const DioramaSceneryLightEffectParams *material) {
+static bool Quad(const DioramaDepthSink *sink, ArRenderDevice *device, ArRenderTexture texture,
+                 float x, float y, float z, ArRenderColorF color, bool actor,
+                 const DioramaSceneryLightEffectParams *material) {
   return QuadW(sink,device,texture,x,y,8,8,z,color,actor,material,NULL);
 }
-static bool Overlay(ArRenderDevice *device,ArRenderTexture white,float x,float y,ArRenderColorF color) {
+static bool Overlay(ArRenderDevice *device, ArRenderTexture white, float x, float y,
+                    ArRenderColorF color) {
   const ArRenderRectF rect={x,y,8,8};
   const ArRenderDrawState state={.flags=kArRenderDrawState_Blend|kArRenderDrawState_Tint,
       .blend=kArRenderBlendMode_Opaque,.tint=color};
@@ -117,7 +130,8 @@ static void TextureBankChecks(ArSdlDioramaDepthSink *state,ArRenderDevice *devic
         .indices=indices,.vertex_count=12,.index_count=18,.blend=kArRenderBlendMode_Alpha,
         .binary_texture_alpha=true,.texture_bank=&bank};
     assert(sink->submit(sink->userdata,device,&draw));
-    memset(slots,0,sizeof(slots));bank=(DioramaDepthTextureBank){0};
+    memset(slots, 0, sizeof(slots));
+    bank = (DioramaDepthTextureBank){0};
     if(fractional)
       assert(Quad(sink,device,white,28,4,.2f,(ArRenderColorF){1,0,0,.5f},false,NULL));
     assert(sink->finish(sink->userdata,device,true));
@@ -144,14 +158,17 @@ static SDL_GPUCommandBuffer *NativeOverlaySnapshot(ArRenderDevice *device,
       SDL_GetTextureProperties(ArSdlRenderBackend_UnwrapTexture(color)),
       SDL_PROP_TEXTURE_GPU_TEXTURE_POINTER,NULL);
   assert(destination && source);
-  SDL_GPUCommandBuffer *cmd=SDL_AcquireGPUCommandBuffer(gpu);assert(cmd);
+  SDL_GPUCommandBuffer *cmd = SDL_AcquireGPUCommandBuffer(gpu);
+  assert(cmd);
   const SDL_GPUBlitInfo blit={.source={.texture=source,.w=1,.h=1},
       .destination={.texture=destination,.x=x,.y=4,.w=8,.h=8},
       .load_op=SDL_GPU_LOADOP_LOAD,.filter=SDL_GPU_FILTER_NEAREST};
   SDL_BlitGPUTexture(cmd,&blit);
-  SDL_GPUCopyPass *copy=SDL_BeginGPUCopyPass(cmd);assert(copy);
+  SDL_GPUCopyPass *copy = SDL_BeginGPUCopyPass(cmd);
+  assert(copy);
   const SDL_GPUTextureRegion from={.texture=destination,.w=W,.h=H,.d=1};
-  const SDL_GPUTextureTransferInfo to={.transfer_buffer=download,.pixels_per_row=W,.rows_per_layer=H};
+  const SDL_GPUTextureTransferInfo to = {
+      .transfer_buffer = download, .pixels_per_row = W, .rows_per_layer = H};
   SDL_DownloadFromGPUTexture(copy,&from,&to);
   SDL_EndGPUCopyPass(copy);
   return cmd;
@@ -163,7 +180,8 @@ static void ExternalSubmissionChecks(ArSdlDioramaDepthSink *state,ArRenderDevice
   SDL_GPUDevice *gpu=ArSdlRenderBackend_GpuDevice(device);
   ArRenderTexture blue=Make(device,false,0xff0000ff),green=Make(device,false,0xff00ff00);
   SDL_GPUTransferBuffer *download[2];
-  const SDL_GPUTransferBufferCreateInfo info={.usage=SDL_GPU_TRANSFERBUFFERUSAGE_DOWNLOAD,.size=W*H*4};
+  const SDL_GPUTransferBufferCreateInfo info = {.usage = SDL_GPU_TRANSFERBUFFERUSAGE_DOWNLOAD,
+                                                .size = W * H * 4};
   for(unsigned i=0;i<2;++i){download[i]=SDL_CreateGPUTransferBuffer(gpu,&info);assert(download[i]);}
   const DioramaDepthSink *sink=Begin(state,device,target);
   /* First native submission must close this queued SDL draw before collecting
@@ -188,11 +206,14 @@ static void ExternalSubmissionChecks(ArSdlDioramaDepthSink *state,ArRenderDevice
   assert(ArSdlRenderBackend_SubmitPending(device));
   assert(state->stats.submissions==1);
   cmd=NativeOverlaySnapshot(device,target,green,12,download[1]);
-  SDL_GPUFence *fence=SDL_SubmitGPUCommandBufferAndAcquireFence(cmd);assert(fence);
-  assert(SDL_WaitForGPUFences(gpu,true,&fence,1));SDL_ReleaseGPUFence(gpu,fence);
+  SDL_GPUFence *fence = SDL_SubmitGPUCommandBufferAndAcquireFence(cmd);
+  assert(fence);
+  assert(SDL_WaitForGPUFences(gpu, true, &fence, 1));
+  SDL_ReleaseGPUFence(gpu, fence);
   assert(sink->finish(sink->userdata,device,true));
   for(unsigned snapshot=0;snapshot<2;++snapshot) {
-    const uint8_t *pixels=SDL_MapGPUTransferBuffer(gpu,download[snapshot],false);assert(pixels);
+    const uint8_t *pixels = SDL_MapGPUTransferBuffer(gpu, download[snapshot], false);
+    assert(pixels);
     uint64_t hash=UINT64_C(14695981039346656037);
     for(unsigned i=0;i<W*H*4;++i)hash=(hash^pixels[i])*UINT64_C(1099511628211);
     for(int y=0;y<H;++y)for(int x=0;x<W;++x) {
@@ -211,9 +232,11 @@ static void ExternalSubmissionChecks(ArSdlDioramaDepthSink *state,ArRenderDevice
     }
     printf("external-submit-snapshot=%u hybrid=%u rgba-fnv=%016llx\n",snapshot,
         hybrid?1u:0u,(unsigned long long)hash);
-    SDL_UnmapGPUTransferBuffer(gpu,download[snapshot]);SDL_ReleaseGPUTransferBuffer(gpu,download[snapshot]);
+    SDL_UnmapGPUTransferBuffer(gpu, download[snapshot]);
+    SDL_ReleaseGPUTransferBuffer(gpu, download[snapshot]);
   }
-  ArRenderDevice_DestroyTexture(device,blue);ArRenderDevice_DestroyTexture(device,green);
+  ArRenderDevice_DestroyTexture(device, blue);
+  ArRenderDevice_DestroyTexture(device, green);
 }
 
 static uint32_t GrainColor(unsigned x) {
@@ -246,7 +269,8 @@ static void PerspectiveChecks(ArSdlDioramaDepthSink *state,ArRenderDevice *devic
         .filter=linear?kArRenderFilter_Linear:kArRenderFilter_Nearest,
         .blend=kArRenderBlendMode_Alpha},&texture));
     assert(ArRenderDevice_UpdateTexture(device,texture,NULL,art,width*4));
-    DioramaDepthVertex legacy_vertices[4];SDL_Surface *legacy=NULL;
+    DioramaDepthVertex legacy_vertices[4];
+    SDL_Surface *legacy = NULL;
     for(unsigned mode=0;mode<3;++mode) {
       const DioramaDepthSink *sink=Begin(state,device,target);
       assert(QuadW(sink,device,texture,16,16,96,64,.5f,full,false,NULL,
@@ -268,12 +292,14 @@ static void PerspectiveChecks(ArSdlDioramaDepthSink *state,ArRenderDevice *devic
          * Rational interpolation gives u=(s/4)/((1-s)+s/4). */
         const double u=mode==2?(s/4)/((1-s)+s/4):s;
         const uint32_t expected=GrainSample(u,linear);
-        CheckPixel(pixels,x,y,expected);differs+=expected!=GrainSample(s,linear);
+        CheckPixel(pixels, x, y, expected);
+        differs += expected != GrainSample(s, linear);
       }
       if(mode==2)assert(differs>24); /* This oracle cannot pass with affine UVs. */
       if(mode)SDL_DestroySurface(pixels);
     }
-    SDL_DestroySurface(legacy);ArRenderDevice_DestroyTexture(device,texture);
+    SDL_DestroySurface(legacy);
+    ArRenderDevice_DestroyTexture(device, texture);
   }
   /* Invalid opt-ins cannot alter a queued valid draw or an actor's native
    * priority contract. The W array is borrowed only until submit returns. */
@@ -284,7 +310,8 @@ static void PerspectiveChecks(ArSdlDioramaDepthSink *state,ArRenderDevice *devic
     assert(Quad(sink,device,white,4,4,.2f,green,false,NULL));
     assert(!QuadW(sink,device,white,4,4,8,8,.1f,red,i==4,NULL,w));
     assert(state->count==1 && state->vertex_count==4);
-    assert(sink->finish(sink->userdata,device,true));Check(device,target,8,8,0xff00ff00);
+    assert(sink->finish(sink->userdata, device, true));
+    Check(device, target, 8, 8, 0xff00ff00);
   }
   /* Identical screen depth still uses later native order, including equal-
    * depth fractional coverage in the hybrid transparency path. */
@@ -345,7 +372,8 @@ static void CheckWarmTargetSwitch(ArRenderDevice *device) {
   const DioramaDepthPreparation cold = DioramaDepthGpu_Request(device, kDioramaDepthTarget_Output);
   backend->output_target = original;
   assert(cold == kDioramaDepthPreparation_Pending);
-  assert(DioramaDepthGpu_Request(device, kDioramaDepthTarget_Output) == kDioramaDepthPreparation_Ready);
+  assert(DioramaDepthGpu_Request(device, kDioramaDepthTarget_Output) ==
+         kDioramaDepthPreparation_Ready);
   DioramaDepthPreparation worker;
   const Uint64 deadline = SDL_GetTicks() + 5000;
   while ((worker = DioramaDepthGpu_Poll(device)) == kDioramaDepthPreparation_Pending) {
@@ -401,7 +429,8 @@ int main(int argc,char **argv) {
   ArSdlDioramaDepthSink state={0};
   SDL_Texture *bound=SDL_GetRenderTarget(ArSdlRenderBackend_Renderer(&device));
   assert(!ArSdlDioramaDepthSink_PrepareTarget(&state,&device,white,1024,1536));
-  assert(!ArSdlDioramaDepthSink_PrepareTarget(&state,&device,target,kDioramaDepthMaximumVertices+1,1536));
+  assert(!ArSdlDioramaDepthSink_PrepareTarget(&state, &device, target,
+                                              kDioramaDepthMaximumVertices + 1, 1536));
   assert(ArSdlDioramaDepthSink_PrepareTarget(&state,&device,target,2048,3072));
   assert(ArSdlDioramaDepthSink_PrepareTarget(&state,&device,other,1024,1536));
   assert(ArSdlDioramaDepthSink_PrepareTarget(&state,&device,ArRenderTexture_Invalid(),1024,1536));
@@ -409,7 +438,8 @@ int main(int argc,char **argv) {
   assert(state.targets[0].pass.resources == state.targets[1].pass.resources);
   assert(state.targets[0].pass.depth != state.targets[1].pass.depth);
   assert(SDL_GetRenderTarget(ArSdlRenderBackend_Renderer(&device))==bound);
-  const ArGpuDioramaDepthPass prepared[3]={state.targets[0].pass,state.targets[1].pass,state.targets[2].pass};
+  const ArGpuDioramaDepthPass prepared[3] = {state.targets[0].pass, state.targets[1].pass,
+                                             state.targets[2].pass};
   const DioramaDepthVertex *prepared_vertices=state.vertices;
   const int32_t *prepared_indices=state.indices;
   assert(ArSdlDioramaDepthSink_PrepareTarget(&state,&device,target,1024,1536));
@@ -431,7 +461,8 @@ int main(int argc,char **argv) {
   assert(Overlay(&device,white,4,4,blue));
   assert(state.count==0 && state.stats.submissions==1 && state.stats.largest_batch==80);
   assert(submit_scopes==1 && submit_ends==1);
-  assert(sink->finish(sink->userdata,&device,true));assert(!state.owner);
+  assert(sink->finish(sink->userdata, &device, true));
+  assert(!state.owner);
   for(unsigned i=0;i<80;++i)Check(&device,target,8+i%10*10,8+i/10*10,
       i==0?0xff0000ff:i%2?0xff00ff00:0xffff0000);
 
@@ -442,7 +473,8 @@ int main(int argc,char **argv) {
   assert(state.stats.submissions==1);
   assert(Quad(sink,&device,mutable,24,4,.3f,full,false,NULL));
   assert(sink->finish(sink->userdata,&device,true));
-  Check(&device,target,8,8,0xffff0000);Check(&device,target,28,8,0xff00ff00);
+  Check(&device, target, 8, 8, 0xffff0000);
+  Check(&device, target, 28, 8, 0xff00ff00);
 
   sink=Begin(&state,&device,target);
   assert(Quad(sink,&device,white,4,4,.2f,red,false,NULL));
@@ -453,20 +485,24 @@ int main(int argc,char **argv) {
   assert(ArRenderDevice_SetRenderTarget(&device,target));
   assert(Quad(sink,&device,white,4,4,.8f,blue,false,NULL));
   assert(sink->finish(sink->userdata,&device,true));
-  Check(&device,target,8,8,0xffff0000);Check(&device,other,8,8,0xff00ff00);
+  Check(&device, target, 8, 8, 0xffff0000);
+  Check(&device, other, 8, 8, 0xff00ff00);
 
   sink=Begin(&state,&device,target);
   assert(Quad(sink,&device,white,4,4,.2f,red,false,NULL));
   assert(ArRenderDevice_Clear(&device,(ArRenderColorF){0,0,0,1}));
   assert(sink->clear(sink->userdata,&device));
   assert(Quad(sink,&device,white,4,4,.8f,blue,false,NULL));
-  assert(sink->finish(sink->userdata,&device,true));Check(&device,target,8,8,0xff0000ff);
+  assert(sink->finish(sink->userdata, &device, true));
+  Check(&device, target, 8, 8, 0xff0000ff);
 
   sink=Begin(&state,&device,target);
   assert(Quad(sink,&device,mutable,4,4,.2f,full,false,NULL));
-  ArRenderDevice_DestroyTexture(&device,mutable);mutable=ArRenderTexture_Invalid();
+  ArRenderDevice_DestroyTexture(&device, mutable);
+  mutable = ArRenderTexture_Invalid();
   assert(state.stats.submissions==1);
-  assert(sink->finish(sink->userdata,&device,true));Check(&device,target,8,8,0xff00ff00);
+  assert(sink->finish(sink->userdata, &device, true));
+  Check(&device, target, 8, 8, 0xff00ff00);
 
   if (hybrid) {
     /* The reported overlap with filtered coverage: a nearer partial world
@@ -515,12 +551,14 @@ int main(int argc,char **argv) {
   assert(Quad(sink,&device,white,4,4,.8f,blue,true,NULL));
   assert(Quad(sink,&device,white,4,4,.9f,green,false,NULL));
   assert(sink->finish(sink->userdata,&device,true));
-  assert(state.stats.submissions==1);Check(&device,target,8,8,0xff00ff00);
+  assert(state.stats.submissions == 1);
+  Check(&device, target, 8, 8, 0xff00ff00);
 
   sink=Begin(&state,&device,target);
   assert(Quad(sink,&device,white,4,4,.2f,red,false,NULL));
   assert(sink->finish(sink->userdata,&device,false));
-  assert(state.stats.submissions==0);Check(&device,target,8,8,0xff000000);
+  assert(state.stats.submissions == 0);
+  Check(&device, target, 8, 8, 0xff000000);
 
   sink=Begin(&state,&device,target);
   assert(Quad(sink,&device,white,4,4,.2f,red,false,NULL));
@@ -531,7 +569,8 @@ int main(int argc,char **argv) {
   Check(&device,target,8,8,0xff000000);
   sink=Begin(&state,&device,target);
   assert(Quad(sink,&device,white,4,4,.2f,green,false,NULL));
-  assert(sink->finish(sink->userdata,&device,true));Check(&device,target,8,8,0xff00ff00);
+  assert(sink->finish(sink->userdata, &device, true));
+  Check(&device, target, 8, 8, 0xff00ff00);
 
   /* The logical output uses the swapchain's format (BGRA on Metal), unlike
    * the RGBA offscreen targets; preparation must retain the right pipelines. */
@@ -557,8 +596,15 @@ int main(int argc,char **argv) {
   ArSdlDioramaDepthSink_Reset(&state);
   assert(ArRenderDevice_SetRenderTarget(&device,ArRenderTexture_Invalid()));
   const ArRenderTexture resources[]={target,other,white,black};
-  for(unsigned i=0;i<sizeof(resources)/sizeof(*resources);++i)ArRenderDevice_DestroyTexture(&device,resources[i]);
-  ArSdlRenderBackend_Destroy(&device);SDL_DestroyWindow(window);SDL_Quit();
-  printf("Deferred depth: %u independent pixel checks; perspective UVs with native/crisp4x art, invalid W and affine parity, prepared resources, copied draw/material state, SDL overlay, texture update/destruction, targets, clears, capacity, native priority, measured drains and failure recovery passed\n",checks);
+  for (unsigned i = 0; i < sizeof(resources) / sizeof(*resources); ++i)
+    ArRenderDevice_DestroyTexture(&device, resources[i]);
+  ArSdlRenderBackend_Destroy(&device);
+  SDL_DestroyWindow(window);
+  SDL_Quit();
+  printf("Deferred depth: %u independent pixel checks; perspective UVs with native/crisp4x art, "
+         "invalid W and affine parity, prepared resources, copied draw/material state, SDL "
+         "overlay, texture update/destruction, targets, clears, capacity, native priority, "
+         "measured drains and failure recovery passed\n",
+         checks);
   return 0;
 }

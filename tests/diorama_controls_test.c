@@ -25,7 +25,8 @@ void HostDisplay_EndVoxelCameraReset(uint64_t token) {
 }
 uint64_t HostClock_Milliseconds(void) { return now_ms; }
 char *UserDataFile(char *buf, size_t size, const char *leaf) {
-  snprintf(buf, size, "%s", leaf); return buf;
+  snprintf(buf, size, "%s", leaf);
+  return buf;
 }
 bool Settings_SaveDeferred(const char *path) { (void)path; ++saves; return true; }
 const SettingDesc *Settings_Find(const char *key) {
@@ -41,11 +42,17 @@ SettingChangeResult Settings_Reset(const SettingDesc *desc) {
 }
 const DioramaLayerOrderTable *DioramaLayerManifest_Table(void) { return NULL; }
 bool DioramaRomSkyboxResource_Init(const uint8_t *rom, size_t size) {
-  (void)rom; (void)size; return false;
+  (void)rom;
+  (void)size;
+  return false;
 }
 ArRenderTexture DioramaRomSkyboxResource_Resolve(ArRenderDevice *device,
     int source, bool fill, uint32_t color, bool *failed) {
-  (void)device; (void)source; (void)fill; (void)color; (void)failed;
+  (void)device;
+  (void)source;
+  (void)fill;
+  (void)color;
+  (void)failed;
   return (ArRenderTexture){0};
 }
 void DioramaRomSkyboxResource_Reset(ArRenderDevice *device) { (void)device; }

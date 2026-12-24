@@ -79,7 +79,8 @@ int main(void) {
       kSimBackgroundVoxelDetail_Ultra, kSimVoxelMaterial_LeavesDark, &horizontal) ==
       kSimVoxelMaterial_LeavesDark);
   SimBackgroundVoxelModelPoint swap = horizontal.points[1];
-  horizontal.points[1] = horizontal.points[3]; horizontal.points[3] = swap;
+  horizontal.points[1] = horizontal.points[3];
+  horizontal.points[3] = swap;
   CHECK(SimBackgroundVoxelBiome_SurfaceMaterial(kSimBackgroundVoxelBiome_Snow,
       kSimBackgroundVoxelDetail_Ultra, kSimVoxelMaterial_Leaves, &horizontal) ==
       kSimVoxelMaterial_Leaves);

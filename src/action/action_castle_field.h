@@ -1,5 +1,7 @@
 #ifndef AR_ACTION_CASTLE_FIELD_H
 #define AR_ACTION_CASTLE_FIELD_H
+
+/* Castle effect definitions and placement in action rooms. */
 #include "action_moon_field.h"
 #include "action_castle_sources.h"
 enum { kActionCastleFieldMaxDefinitions=24, kActionCastleFieldMaxSources=16 };
@@ -22,6 +24,9 @@ bool ActionCastleField_Valid(const ActionCastleField *);
 void ActionCastleField_Prepare(ActionCastleField *);
 size_t ActionCastleField_Write(const ActionCastleField *,char *,size_t);
 const ActionCastleField *ActionCastleField_Bundled(unsigned room);
-static inline const ActionCastleArchProfile *ActionCastleField_Arch(const ActionCastleField *f,unsigned index){return &f->arches[index];}
+static inline const ActionCastleArchProfile *ActionCastleField_Arch(const ActionCastleField *f,
+                                                                    unsigned index) {
+  return &f->arches[index];
+}
 void ActionCastleField_UpgradeExposure(ActionCastleField *,unsigned group,unsigned room);
 #endif

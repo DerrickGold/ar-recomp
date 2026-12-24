@@ -18,10 +18,14 @@ static bool BossLightningPathFor(const ActionEffectInstance *effect,const Action
     const float **path,unsigned *count){
   if(!effect||!f||!count)return false;
   unsigned index=effect->visual;
-  if(effect->kind==kActionEffect_CentaurLightning){if(index<0x19||index>0x20)return false;index-=0x19;}
-  else if(index>5)return false;
+  if (effect->kind == kActionEffect_CentaurLightning) {
+    if (index < 0x19 || index > 0x20) return false;
+    index -= 0x19;
+  } else if (index > 5)
+    return false;
   *count=(unsigned)f->PathCounts[index];if(*count<2||*count>25)return false;
-  if(path)*path=f->paths[index];return true;
+  if (path) *path = f->paths[index];
+  return true;
 }
 
 static bool BossLightningPathPoint(const ActionEffectInstance *effect, const ActionArcField *f,
@@ -139,8 +143,10 @@ static bool AppendBossLightningRibbon(
     ActionEffectProjectPointFn project_point, void *userdata) {
   if (effect->phase != kActionEffectPhase_BossLightningStrike) return true;
   const float pulse = ArcPulse(effect,f);
-  ArRenderColorF corona=ArcColor(f->Corona);corona.a*=pulse;
-  ArRenderColorF filament=ArcColor(f->Filament);filament.a*=pulse;
+  ArRenderColorF corona = ArcColor(f->Corona);
+  corona.a *= pulse;
+  ArRenderColorF filament = ArcColor(f->Filament);
+  filament.a *= pulse;
   return AppendBossLightningRibbonLayer(writer, effect, f, f->Ribbon[0], corona,
                                         project_point, userdata) &&
          AppendBossLightningRibbonLayer(writer, effect, f, f->Ribbon[1], filament,
@@ -464,7 +470,8 @@ bool AppendSwordBeamParticles(ActionEffectGeometryWriter *writer,
     color.a = 0.0f;
     for (unsigned j = 0; j < kActionSceneEffectSwordMoteSegments; ++j) {
       const float radius = glint && (j & 1u) ? size * 0.22f : size;
-      const unsigned circle_index = j * (kActionEffectGlowSegments / kActionSceneEffectSwordMoteSegments);
+      const unsigned circle_index =
+          j * (kActionEffectGlowSegments / kActionSceneEffectSwordMoteSegments);
       vertices[j + 1] = (ArRenderVertex2D){
           {x + kCircle32[circle_index][0] * radius, y + kCircle32[circle_index][1] * radius},
           color, {0.0f, 0.0f}};
@@ -472,8 +479,9 @@ bool AppendSwordBeamParticles(ActionEffectGeometryWriter *writer,
       indices[j * 3 + 1] = (int)j + 1;
       indices[j * 3 + 2] = (int)((j + 1u) % kActionSceneEffectSwordMoteSegments) + 1;
     }
-    if (!AppendSwordMesh(writer, effect, vertices, kActionSceneEffectSwordMoteVertices,
-                          indices, kActionSceneEffectSwordMoteIndices, project, userdata)) return false;
+    if (!AppendSwordMesh(writer, effect, vertices, kActionSceneEffectSwordMoteVertices, indices,
+                         kActionSceneEffectSwordMoteIndices, project, userdata))
+      return false;
   }
   return true;
 }
@@ -504,7 +512,8 @@ bool AppendSwordBeamLighting(ActionEffectGeometryWriter *writer,
                   project, userdata) ||
       !AppendGlow(writer, effect, &body, pulse, cx, cy, project, userdata)) return false;
   for (int layer = 0; layer < kSwordBeamStrip_Count; ++layer)
-    if (!AppendSwordBeamStrip(writer, effect, (SwordBeamStrip)layer, project, userdata)) return false;
+    if (!AppendSwordBeamStrip(writer, effect, (SwordBeamStrip)layer, project, userdata))
+      return false;
   return true;
 }
 
@@ -838,8 +847,10 @@ bool AppendLightningTrapParticles(
   const unsigned visual_ticks =
       (unsigned)f->Clock[0]*effect->pulse_ticks;
   for (unsigned i = 0; i < count; ++i) {
-    const SceneParticleClock clock =
-        SceneParticleClockAt(effect, visual_ticks, i, (SceneParticleLifetime){(unsigned)f->Particles[1],(unsigned)f->Particles[2],(unsigned)f->Particles[3]});
+    const SceneParticleClock clock = SceneParticleClockAt(
+        effect, visual_ticks, i,
+        (SceneParticleLifetime){(unsigned)f->Particles[1], (unsigned)f->Particles[2],
+                                (unsigned)f->Particles[3]});
     const uint32_t seed = clock.seed;
     const float t = clock.t, previous_t = clock.previous_t;
     float x = 0.0f, y = 0.0f, previous_x = 0.0f, previous_y = 0.0f;
@@ -878,7 +889,8 @@ bool AppendLightningTrapParticles(
 }
 
 bool AppendLightningTrapLighting(ActionEffectGeometryWriter *writer,
-    const ActionEffectInstance *effect,const ActionArcField *f,ActionEffectProjectPointFn project_point,void *userdata){
+                                 const ActionEffectInstance *effect, const ActionArcField *f,
+                                 ActionEffectProjectPointFn project_point, void *userdata) {
   if(!((unsigned)f->Components[0]&1))return true;
   const ActionEffectLocalRect *r=&effect->geometry.data.rect;
   const float x=(r->x0+r->x1)*.5f,y=(r->y0+r->y1)*.5f,pulse=ArcPulse(effect,f);
@@ -887,7 +899,8 @@ bool AppendLightningTrapLighting(ActionEffectGeometryWriter *writer,
   spill.radius_y=fmaxf(spill.radius_y,(r->y1-r->y0)*f->StrikeSpill[3]);
   body.radius_x=fmaxf(body.radius_x,(r->x1-r->x0)*f->StrikeBody[2]);
   body.radius_y=fmaxf(body.radius_y,(r->y1-r->y0)*f->StrikeBody[3]);
-  spill.seed=effect->record_address;body.seed=effect->pulse_generation;
+  spill.seed = effect->record_address;
+  body.seed = effect->pulse_generation;
   const unsigned ticks=(unsigned)f->Clock[0]*effect->pulse_ticks;
   return AppendGlowAtTicks(writer,effect,&spill,pulse,x,y,project_point,userdata,ticks)&&
       AppendGlowAtTicks(writer,effect,&body,pulse,x,y,project_point,userdata,ticks);
@@ -909,8 +922,10 @@ bool AppendBossLightningParticles(ActionEffectGeometryWriter *writer,
   const unsigned visual_ticks =
       (unsigned)f->Clock[0]*effect->pulse_ticks;
   for (unsigned i = 0; i < count; ++i) {
-    const SceneParticleClock clock =
-        SceneParticleClockAt(effect, visual_ticks, i, (SceneParticleLifetime){(unsigned)f->Particles[1],(unsigned)f->Particles[2],(unsigned)f->Particles[3]});
+    const SceneParticleClock clock = SceneParticleClockAt(
+        effect, visual_ticks, i,
+        (SceneParticleLifetime){(unsigned)f->Particles[1], (unsigned)f->Particles[2],
+                                (unsigned)f->Particles[3]});
     const uint32_t seed = clock.seed;
     const float t = clock.t, previous_t = clock.previous_t;
     float x = 0.0f, y = 0.0f, previous_x = 0.0f, previous_y = 0.0f;
@@ -998,8 +1013,10 @@ bool AppendBossLightningLighting(ActionEffectGeometryWriter *writer,
          * OAM bends while its surrounding body agrees with their angle. */
         const float ax=path_y/path_length,ay=-path_x/path_length;
         const float spill_x=spill.axis_x,body_x=body.axis_x;
-        spill.axis_x=spill_x*ax-spill.axis_y*ay;spill.axis_y=spill_x*ay+spill.axis_y*ax;
-        body.axis_x=body_x*ax-body.axis_y*ay;body.axis_y=body_x*ay+body.axis_y*ax;
+        spill.axis_x = spill_x * ax - spill.axis_y * ay;
+        spill.axis_y = spill_x * ay + spill.axis_y * ax;
+        body.axis_x = body_x * ax - body.axis_y * ay;
+        body.axis_y = body_x * ay + body.axis_y * ax;
       }
     }
   } else {
@@ -1011,7 +1028,8 @@ bool AppendBossLightningLighting(ActionEffectGeometryWriter *writer,
     body.radius_x=fmaxf(body.radius_x,(rect->x1-rect->x0)*f->BurstBody[2]);
     body.radius_y=fmaxf(body.radius_y,(rect->y1-rect->y0)*f->BurstBody[3]);
     body.seed = (unsigned)effect->pulse_generation;
-    spill_y = body_y = effect->kind == kActionEffect_CentaurLightning ? mid_y : rect->y1 + f->BurstMotion[3];
+    spill_y = body_y =
+        effect->kind == kActionEffect_CentaurLightning ? mid_y : rect->y1 + f->BurstMotion[3];
     if (effect->phase == kActionEffectPhase_CentaurStaffCharge) {
       spill.radius_x = spill.radius_y = f->StaffRadius[0];
       body.radius_x = body.radius_y = f->StaffRadius[1];

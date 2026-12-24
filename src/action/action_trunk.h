@@ -1,5 +1,7 @@
 #ifndef AR_ACTION_TRUNK_H
 #define AR_ACTION_TRUNK_H
+
+/* Geometry and mask rows for the hollow tree trunk. */
 #include "action_room_scene.h"
 #include "diorama/diorama_trunk_settings.h"
 
@@ -98,13 +100,16 @@ static inline float ActionTrunk_SideClearance(const ActionTrunkAssets *a,float x
   const unsigned pitch=kActionTrunkSideWidth/8+1;
   const int cx=(int)fminf(floorf(x/8),a->side_width/8-1),cy=(int)fminf(floorf(y/8),a->height/8-1);
   if(cx<0||cy<0)return 0;
-  float tx=x/8-cx,ty=y/8-cy;tx=tx*tx*(3-2*tx);ty=ty*ty*(3-2*ty);
+  float tx = x / 8 - cx, ty = y / 8 - cy;
+  tx = tx * tx * (3 - 2 * tx);
+  ty = ty * ty * (3 - 2 * ty);
   const uint8_t *g=a->side_clearance_grid+cy*pitch+cx;
   return ((g[0]*(1-tx)+g[1]*tx)*(1-ty)+(g[pitch]*(1-tx)+g[pitch+1]*tx)*ty)/255.f;
 }
 /* A four-pixel standing lip returns over four pixels into the recessed body. Owner coordinates
  * keep a real depth step where a one-way shelf meets an overhead solid bank. */
-static inline float ActionTrunk_SideFrontFraction(const ActionTrunkAssets *a,int x,int y,float vertex_x,float vertex_y) {
+static inline float ActionTrunk_SideFrontFraction(const ActionTrunkAssets *a, int x, int y,
+                                                  float vertex_x, float vertex_y) {
   if(!a||!a->side_clearance||!ActionTrunk_SideSolid(a,x,y,kActionTrunkSideSolid)||
       ActionTrunk_SideSolid(a,x,y,kActionTrunkSidePriority))return 0;
   for(int d=0;d<8;++d)if(ActionTrunk_SideContact(a,x,y-d)) {
@@ -118,7 +123,9 @@ static inline int ActionTrunk_BranchBottom(const ActionTrunkAssets *a,int x,int 
   for(int y=feet-2;y<=feet+3;++y)
     if(ActionTrunk_Solid(a,x,y,1)&&!ActionTrunk_Solid(a,x,y-3,1))
       for(int b=y;b<y+24;++b)
-        if(!ActionTrunk_Solid(a,x,b,1)&&!ActionTrunk_Solid(a,x,b+1,1)&&!ActionTrunk_Solid(a,x,b+2,1))return b;
+        if (!ActionTrunk_Solid(a, x, b, 1) && !ActionTrunk_Solid(a, x, b + 1, 1) &&
+            !ActionTrunk_Solid(a, x, b + 2, 1))
+          return b;
   return -1;
 }
 void ActionTrunk_Split(const ActionTrunkAssets *, int origin_x, int origin_y,

@@ -19,17 +19,25 @@ static bool DrawCastleTerminalMatte(ArRenderDevice *device,const DioramaCapture 
     const float sx=(i==1||i==2)?1+2.f/g->width:-2.f/g->width;
     const float sy=i>=2?1+2.f/g->height:-2.f/g->height;
     float x,y;
-    if(!DioramaSkyboxWorldPoint(g->matrix,z,g->aspect_x*scale,g->height_scale*scale,sx,sy,&x,&y))return true;
+    if (!DioramaSkyboxWorldPoint(g->matrix, z, g->aspect_x * scale, g->height_scale * scale, sx, sy,
+                                 &x, &y))
+      return true;
     x=ox+(g->u0+x*du)*SR_PPU_SURFACE_MAX_WIDTH;
     y=oy+(g->v0+y*dv)*SR_PPU_SURFACE_MAX_HEIGHT;
     if(!isfinite(x)||!isfinite(y))return true;
-    view.x0=fminf(view.x0,x);view.x1=fmaxf(view.x1,x);
-    view.y0=fminf(view.y0,y);view.y1=fmaxf(view.y1,y);
+    view.x0 = fminf(view.x0, x);
+    view.x1 = fmaxf(view.x1, x);
+    view.y0 = fminf(view.y0, y);
+    view.y1 = fmaxf(view.y1, y);
   }
-  const CastleTerminalMatteRuns run={source->world_right,source->world_bottom,
-    source->bottom_start,source->right_start,source->bottom_opaque_black,source->right_opaque_black};
-  const unsigned count=CastleTerminalMatte_Resolve(scene->map_group,scene->map_number,true,run,view,rects);
-  ArRenderVertex2D vertices[8];float depths[8],clip_w[8];int32_t indices[12];
+  const CastleTerminalMatteRuns run = {source->world_right,         source->world_bottom,
+                                       source->bottom_start,        source->right_start,
+                                       source->bottom_opaque_black, source->right_opaque_black};
+  const unsigned count =
+      CastleTerminalMatte_Resolve(scene->map_group, scene->map_number, true, run, view, rects);
+  ArRenderVertex2D vertices[8];
+  float depths[8], clip_w[8];
+  int32_t indices[12];
   for(unsigned i=0;i<count;++i) {
     const CastleTerminalMatteRect r=rects[i];
     const float x[4]={r.x0,r.x1,r.x1,r.x0},y[4]={r.y0,r.y0,r.y1,r.y1};
@@ -39,11 +47,17 @@ static bool DrawCastleTerminalMatte(ArRenderDevice *device,const DioramaCapture 
       const float wx=((u-g->u0)/du-.5f)*g->aspect_x*scale;
       const float wy=(.5f-(v-g->v0)/dv)*g->height_scale*scale;
       Scene3DClipPoint p;
-      if(!Scene3D_TransformToClip(g->matrix,wx,wy,z,&p)||p.w<=kScene3DMinimumProjectionDepth)return true;
-      const float inv=1.f/p.w;clip_w[at]=p.w;depths[at]=p.z*inv*.5f+.5f;
+      if (!Scene3D_TransformToClip(g->matrix, wx, wy, z, &p) ||
+          p.w <= kScene3DMinimumProjectionDepth)
+        return true;
+      const float inv = 1.f / p.w;
+      clip_w[at] = p.w;
+      depths[at] = p.z * inv * .5f + .5f;
       vertices[at]=(ArRenderVertex2D){.position={(p.x*inv*.5f+.5f)*g->width,
         (1-(p.y*inv*.5f+.5f))*g->height},.color={0,0,0,1}};
-      if(!isfinite(depths[at])||!isfinite(vertices[at].position.x)||!isfinite(vertices[at].position.y))return true;
+      if (!isfinite(depths[at]) || !isfinite(vertices[at].position.x) ||
+          !isfinite(vertices[at].position.y))
+        return true;
     }
     const int tri[]={0,1,2,0,2,3};
     for(unsigned j=0;j<6;++j)indices[i*6+j]=(int)i*4+tri[j];

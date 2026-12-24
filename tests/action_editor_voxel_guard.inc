@@ -13,7 +13,8 @@ static unsigned EditorVoxelGuardCompare(EditorRoomScene *room,
       (surface->pitch_pixels - 256) / 2);
   assert(strip->atlas_y == 0 && strip->width == surface->pitch_pixels);
   assert(!EditorRoomScene_TrunkGuard(room));
-  EditorRoomScene *other = EditorRoomScene_Create(assets); assert(other);
+  EditorRoomScene *other = EditorRoomScene_Create(assets);
+  assert(other);
   assert(EditorRoomScene_Configure(other, ini));
   const int reference_y = strip->world_y - 64 > y + 64 ? strip->world_y - 64 : y + 64;
   assert(EditorRoomScene_Render(other, x, reference_y, clock, 52, 64, NULL));
@@ -21,7 +22,8 @@ static unsigned EditorVoxelGuardCompare(EditorRoomScene *room,
   const SrSceneSurfaces *reference_surface = EditorRoomScene_Surfaces(other);
   const int ox = reference_capture->voxel_frame->layer_camera_x[0] -
       (reference_surface->pitch_pixels - 256) / 2;
-  const int oy = reference_capture->voxel_frame->layer_camera_y[0] + 1 - reference_capture->authentic_y0;
+  const int oy =
+      reference_capture->voxel_frame->layer_camera_y[0] + 1 - reference_capture->authentic_y0;
   unsigned pixels = 0, ink = 0;
   for (int py = 0; py < 64; ++py) for (int px = 0; px < strip->width; ++px) {
     const bool valid = px >= strip->valid.x && py >= strip->valid.y &&
@@ -30,14 +32,18 @@ static unsigned EditorVoxelGuardCompare(EditorRoomScene *room,
       const uint32_t actual = guard->pixels[band][(size_t)py * guard->pitch_pixels + px];
       if (!valid) { assert(!actual); continue; }
       const int sx = strip->world_x + px - ox, sy = strip->world_y + py - oy;
-      assert(sx >= 0 && sx < reference_surface->pitch_pixels && sy >= 0 && sy < reference_surface->height);
-      const uint32_t expected = reference_surface->bands[0][band][(size_t)sy * reference_surface->pitch_pixels + sx];
+      assert(sx >= 0 && sx < reference_surface->pitch_pixels && sy >= 0 &&
+             sy < reference_surface->height);
+      const uint32_t expected =
+          reference_surface->bands[0][band][(size_t)sy * reference_surface->pitch_pixels + sx];
       if (actual != expected)
-        fprintf(stderr, "guard/primary room=%02x/%02x terrain=%u world=%d,%d band=%u %08x != %08x\n",
-            assets->scene.group, assets->scene.map, assets->terrain_profile,
-            strip->world_x + px, strip->world_y + py, band, actual, expected);
+        fprintf(stderr,
+                "guard/primary room=%02x/%02x terrain=%u world=%d,%d band=%u %08x != %08x\n",
+                assets->scene.group, assets->scene.map, assets->terrain_profile,
+                strip->world_x + px, strip->world_y + py, band, actual, expected);
       assert(actual == expected);
-      ++pixels; ink += !!(actual >> 24);
+      ++pixels;
+      ink += !!(actual >> 24);
     }
   }
   assert(pixels && ink);
@@ -60,7 +66,8 @@ static void EditorVoxelGuardFixtures(EditorRoomScene *room,
     assert(!EditorRoomScene_TrunkGuard(room));
     if (guard) {
       assert(guard->layout.source.x < 0 && guard->layout.source.y < 0);
-      assert(guard->layout.source.y + guard->layout.source.height == (assets->scene.map == 2 ? 832 : 352));
+      assert(guard->layout.source.y + guard->layout.source.height ==
+             (assets->scene.map == 2 ? 832 : 352));
       compared += EditorVoxelGuardCompare(room, assets, ini, x, y, clock);
       const uint64_t generation = guard->capture_generation;
       const unsigned rasters = EditorRoomScene_RasterCount(room);
@@ -99,13 +106,18 @@ static void EditorVoxelGuardFixtures(EditorRoomScene *room,
       for (int col = 116; col < 372 && !found; ++col)
         if (native->bands[0][0][(size_t)row * native->pitch_pixels + col] >> 24) {
           const int wx = col - 116, wy = 17 - native_capture->authentic_y0 + row;
-          if (wy >= 0) found = environment->tile_edit(environment->tile_edit_context, 0, wx / 8, wy / 8, &source);
+          if (wy >= 0)
+            found =
+                environment->tile_edit(environment->tile_edit_context, 0, wx / 8, wy / 8, &source);
         }
     assert(found);
     const unsigned word = source.entry | 0x2000;
     char edited[1024];
-    snprintf(edited, sizeof(edited), "%sbg1-stamp:us+jp+eu = cell:-3,25 metatile:00 words:%04X,%04X,%04X,%04X bands:0,0,0,0\n"
-        "bg1-pixels:us+jp+eu = cell:-3,25 black:FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF\n",
+    snprintf(
+        edited, sizeof(edited),
+        "%sbg1-stamp:us+jp+eu = cell:-3,25 metatile:00 words:%04X,%04X,%04X,%04X bands:0,0,0,0\n"
+        "bg1-pixels:us+jp+eu = cell:-3,25 "
+        "black:FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF\n",
         workspace, word, word, word, word);
     assert(EditorRoomScene_Configure(room, edited));
     assert(EditorRoomScene_Render(room, 0, 16, 0, 52, 64, NULL));
@@ -121,7 +133,8 @@ static void EditorVoxelGuardFixtures(EditorRoomScene *room,
       assert(guard->pixels[1][at] >> 24);
     }
     const uint64_t old_generation = guard->capture_generation;
-    char *black = strstr(edited, "black:"); assert(black);
+    char *black = strstr(edited, "black:");
+    assert(black);
     memmove(black + 12, black + 6, strlen(black + 6) + 1);
     memcpy(black, "transparent:", 12);
     assert(EditorRoomScene_Configure(room, edited));
@@ -137,6 +150,7 @@ static void EditorVoxelGuardFixtures(EditorRoomScene *room,
     assert(!EditorRoomScene_VoxelGuard(room));
   }
   assert(EditorRoomScene_Configure(room, ini));
-  printf("voxel lower guard %02x/%02x terrain=%u compared=%u native lane pixels; modes, finite bounds and edits PASS\n",
-      assets->scene.group, assets->scene.map, assets->terrain_profile, compared);
+  printf("voxel lower guard %02x/%02x terrain=%u compared=%u native lane pixels; modes, finite "
+         "bounds and edits PASS\n",
+         assets->scene.group, assets->scene.map, assets->terrain_profile, compared);
 }

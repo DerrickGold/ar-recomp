@@ -14,7 +14,8 @@ static DevToolsCaptureResult WriteFramebuffer(FILE *file,const DevToolsContext *
 
 DevToolsCaptureResult DevTools_WriteFramebufferPng(
     FILE *file,const DevToolsContext *context,bool require_composite) {
-  return WriteFramebuffer(file,context,require_composite,kPresentationFrameGenerationPhaseNone,NULL,true);
+  return WriteFramebuffer(file, context, require_composite, kPresentationFrameGenerationPhaseNone,
+                          NULL, true);
 }
 DevToolsCaptureResult DevTools_WriteFramebufferPngAtPhase(FILE *file,const DevToolsContext *context,
     bool require_composite,float phase,const FrameSlot *uploaded_frame) {
@@ -103,10 +104,12 @@ static DevToolsCaptureResult WriteFramebuffer(FILE *file,const DevToolsContext *
       (int64_t)(visible_x + (int64_t)visible_width) * 4 > context->framebuffer_pitch)
     return (DevToolsCaptureResult){0};
   if(png) {
-    const bool ok=ArImage_WritePng(file,context->framebuffer_pixels+(size_t)visible_x*kArgbBytesPerPixel,
-        visible_width,context->snes_height,context->framebuffer_pitch,kArImageXrgb8888);
-    return ok?(DevToolsCaptureResult){visible_width,context->snes_height,kDevToolsCapture_NativeFramebuffer}:
-        (DevToolsCaptureResult){0};
+    const bool ok = ArImage_WritePng(
+        file, context->framebuffer_pixels + (size_t)visible_x * kArgbBytesPerPixel, visible_width,
+        context->snes_height, context->framebuffer_pitch, kArImageXrgb8888);
+    return ok ? (DevToolsCaptureResult){visible_width, context->snes_height,
+                                        kDevToolsCapture_NativeFramebuffer}
+              : (DevToolsCaptureResult){0};
   }
   fprintf(file, "P6\n%d %d\n255\n", visible_width, context->snes_height);
   for (int y = 0; y < context->snes_height; y++) {

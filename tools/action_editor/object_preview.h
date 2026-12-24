@@ -1,5 +1,5 @@
-#ifndef AR_EDITOR_OBJECT_PREVIEW_H
-#define AR_EDITOR_OBJECT_PREVIEW_H
+#ifndef AR_OBJECT_PREVIEW_H
+#define AR_OBJECT_PREVIEW_H
 #include "diorama/diorama.h"
 #include "diorama/diorama_object_snapshot.h"
 

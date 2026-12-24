@@ -132,7 +132,8 @@ bool RunDirInit(int argc, char **argv, const char *destination) {
 #ifndef _WIN32
     /* Never unlink a user-created regular file named latest. */
     char relative[64];
-    if (!sr_path_exists("runs/latest") || readlink("runs/latest", relative, sizeof(relative)) >= 0) {
+    if (!sr_path_exists("runs/latest") ||
+        readlink("runs/latest", relative, sizeof(relative)) >= 0) {
       unlink("runs/latest");
       symlink(directory + strlen(kRunsRoot) + 1, "runs/latest");
     }

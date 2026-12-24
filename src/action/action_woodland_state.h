@@ -1,5 +1,7 @@
 #ifndef AR_ACTION_WOODLAND_STATE_H
 #define AR_ACTION_WOODLAND_STATE_H
+
+/* Woodland event storage and cooldowns measured in game ticks. */
 #include <stdbool.h>
 #include <stdint.h>
 enum {kActionWoodlandMaxEvents=16,kActionFlowerPetals=2,

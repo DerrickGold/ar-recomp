@@ -45,7 +45,9 @@ static bool PacketWordsEqual(const uint32_t *a, const uint32_t *b, unsigned coun
     uint32_t difference = 0;
     for (unsigned i = 0; i < 16; ++i) difference |= a[i] ^ b[i];
     if (difference) return false;
-    a += 16; b += 16; count -= 16;
+    a += 16;
+    b += 16;
+    count -= 16;
   }
   for (unsigned i = 0; i < count; ++i) if (a[i] != b[i]) return false;
   return true;
@@ -101,7 +103,10 @@ static void ReleaseNative(void) {
   if (s_bg.decode) SDL_ReleaseGPUComputePipeline(s_bg.gpu, s_bg.decode);
   if (s_bg.packet) SDL_ReleaseGPUBuffer(s_bg.gpu, s_bg.packet);
   if (s_bg.upload) SDL_ReleaseGPUTransferBuffer(s_bg.gpu, s_bg.upload);
-  s_bg.gpu = NULL; s_bg.decode = NULL; s_bg.packet = NULL; s_bg.upload = NULL;
+  s_bg.gpu = NULL;
+  s_bg.decode = NULL;
+  s_bg.packet = NULL;
+  s_bg.upload = NULL;
   memset(s_bg.native_planes, 0, sizeof(s_bg.native_planes));
 }
 
@@ -151,8 +156,10 @@ static bool EnsureNativePlane(unsigned bg, unsigned band, int width, int height)
   float old_width = 0, old_height = 0;
   if (*output && (!SDL_GetTextureSize(*output, &old_width, &old_height) ||
       old_width != width || old_height != height)) {
-    SDL_DestroyTexture(*output); *output = NULL;
-    SDL_ReleaseGPUTexture(s_bg.gpu, *texture); *texture = NULL;
+    SDL_DestroyTexture(*output);
+    *output = NULL;
+    SDL_ReleaseGPUTexture(s_bg.gpu, *texture);
+    *texture = NULL;
     s_bg.valid_mask &= ~SourceMask(bg);
   }
   if (*texture) return true;
@@ -165,18 +172,24 @@ static bool EnsureNativePlane(unsigned bg, unsigned band, int width, int height)
   *texture = SDL_CreateGPUTexture(s_bg.gpu, &info);
   if (!*texture) return false;
   SDL_PropertiesID props = SDL_CreateProperties();
-  bool ok = props && SDL_SetPointerProperty(props, SDL_PROP_TEXTURE_CREATE_GPU_TEXTURE_POINTER, *texture) &&
+  bool ok =
+      props &&
+      SDL_SetPointerProperty(props, SDL_PROP_TEXTURE_CREATE_GPU_TEXTURE_POINTER, *texture) &&
       SDL_SetNumberProperty(props, SDL_PROP_TEXTURE_CREATE_FORMAT_NUMBER, SDL_PIXELFORMAT_RGBA32) &&
-      SDL_SetNumberProperty(props, SDL_PROP_TEXTURE_CREATE_ACCESS_NUMBER, SDL_TEXTUREACCESS_TARGET) &&
+      SDL_SetNumberProperty(props, SDL_PROP_TEXTURE_CREATE_ACCESS_NUMBER,
+                            SDL_TEXTUREACCESS_TARGET) &&
       SDL_SetNumberProperty(props, SDL_PROP_TEXTURE_CREATE_WIDTH_NUMBER, width) &&
       SDL_SetNumberProperty(props, SDL_PROP_TEXTURE_CREATE_HEIGHT_NUMBER, height);
   if (ok) *output = SDL_CreateTextureWithProperties(s_bg.renderer, props);
   SDL_DestroyProperties(props);
-  ok = *output && SDL_SetTextureBlendMode(*output, bg == 2 ? SDL_BLENDMODE_NONE : SDL_BLENDMODE_BLEND) &&
-      SDL_SetTextureScaleMode(*output, bg == 2 ? SDL_SCALEMODE_LINEAR : SDL_SCALEMODE_NEAREST);
+  ok = *output &&
+       SDL_SetTextureBlendMode(*output, bg == 2 ? SDL_BLENDMODE_NONE : SDL_BLENDMODE_BLEND) &&
+       SDL_SetTextureScaleMode(*output, bg == 2 ? SDL_SCALEMODE_LINEAR : SDL_SCALEMODE_NEAREST);
   if (!ok) {
-    SDL_DestroyTexture(*output); *output = NULL;
-    SDL_ReleaseGPUTexture(s_bg.gpu, *texture); *texture = NULL;
+    SDL_DestroyTexture(*output);
+    *output = NULL;
+    SDL_ReleaseGPUTexture(s_bg.gpu, *texture);
+    *texture = NULL;
   }
   return ok;
 }
@@ -200,7 +213,8 @@ static bool SourceChanged(const SrPpuBgPacket *p, unsigned bg) {
   const unsigned height = p->words[bg == 2 ? 5 : 1];
   unsigned palette = 0, old_palette = 0;
   for (unsigned y = 0; y < height; ++y) {
-    const unsigned index = SR_PPU_BG_PACKET_HEADER_WORDS + SrPpuBgPacket_Row(bg, y) * SR_PPU_BG_PACKET_ROW_WORDS;
+    const unsigned index =
+        SR_PPU_BG_PACKET_HEADER_WORDS + SrPpuBgPacket_Row(bg, y) * SR_PPU_BG_PACKET_ROW_WORDS;
     const uint32_t *now = p->words + index, *before = old->words + index;
     if (!PacketWordsEqual(now, before, 6)) return true;
     if (!now[0]) continue;
@@ -210,7 +224,8 @@ static bool SourceChanged(const SrPpuBgPacket *p, unsigned bg) {
      * per row. Never compare offsets alone across successive packets. */
     if (!s_bg.reuse_equal_data || now[6] != palette || before[6] != old_palette) {
       if (!PacketWordsEqual(p->words + now[6], old->words + before[6], 256)) return true;
-      palette = now[6]; old_palette = before[6];
+      palette = now[6];
+      old_palette = before[6];
     }
     if (!!now[7] != !!before[7]) return true;
     if (now[7] && !PacketWordsEqual(p->words + now[7], old->words + before[7],
@@ -223,7 +238,8 @@ static bool SourceChanged(const SrPpuBgPacket *p, unsigned bg) {
 
 static bool FullAddChanged(const SrPpuBgPacket *p) {
   const SrPpuBgPacket *old = s_bg.previous_owner ? &s_bg.previous_owner->packet : s_bg.previous;
-  if (!!p->words[7] != !!old->words[7] || p->words[0] != old->words[0] || p->words[1] != old->words[1])
+  if (!!p->words[7] != !!old->words[7] || p->words[0] != old->words[0] ||
+      p->words[1] != old->words[1])
     return true;
   if (!p->words[7]) return false;
   for (unsigned y = 0; y < p->words[1]; ++y) {
@@ -254,7 +270,8 @@ static bool Ensure(ArRenderDevice *device) {
   SDL_Renderer *renderer = ArSdlRenderBackend_Renderer(device);
   if (!renderer || (s_bg.renderer && s_bg.renderer != renderer)) return false;
   if (s_bg.attempted) return s_bg.ready;
-  s_bg.attempted = true; s_bg.renderer = renderer;
+  s_bg.attempted = true;
+  s_bg.renderer = renderer;
   const char *cache = getenv("AR_GPU_BG_PACKET_CACHE");
   s_bg.reuse_equal_data = !cache || strcmp(cache, "0");
   s_bg.previous = calloc(1, sizeof(*s_bg.previous));
@@ -353,7 +370,8 @@ static uint32_t ResolveNative(ArRenderDevice *device, const SrPpuBgPacket *p,
     for (unsigned bg = 0; bg < 3; ++bg) {
       if (!bands[bg]) continue;
       SDL_GPUStorageTextureReadWriteBinding outputs[3] = {0};
-      for (unsigned band = 0; band < 3; ++band) outputs[band].texture = s_bg.native_planes[bg][band];
+      for (unsigned band = 0; band < 3; ++band)
+        outputs[band].texture = s_bg.native_planes[bg][band];
       SDL_GPUComputePass *pass = SDL_BeginGPUComputePass(cmd, outputs, 3, NULL, 0);
       if (!pass) { SDL_CancelGPUCommandBuffer(cmd); return 0; }
       const Uint32 uniform[4] = {bg, bands[bg], widths[bg], heights[bg]};
@@ -395,7 +413,8 @@ static uint32_t Resolve(ArRenderDevice *device, const SrPpuBgPacket *p, OwnedBgP
   for (unsigned bg = 0; bg < 3; ++bg) {
     if (!(p->words[2] & (1u << bg))) continue;
     const unsigned width = p->words[bg == 2 ? 4 : 0], height = p->words[bg == 2 ? 5 : 1];
-    bool complete = width && width <= SR_PPU_BG_PACKET_WIDTH && height && height <= SR_PPU_BG_PACKET_HEIGHT;
+    bool complete =
+        width && width <= SR_PPU_BG_PACKET_WIDTH && height && height <= SR_PPU_BG_PACKET_HEIGHT;
     for (unsigned y = 0; complete && y < height; ++y)
       complete &= p->words[SR_PPU_BG_PACKET_HEADER_WORDS +
           SrPpuBgPacket_Row(bg, y) * SR_PPU_BG_PACKET_ROW_WORDS] != 0;
@@ -408,7 +427,8 @@ static uint32_t Resolve(ArRenderDevice *device, const SrPpuBgPacket *p, OwnedBgP
   for (unsigned bg = 0; bg < 3; ++bg)
     if (SourceChanged(p, bg)) dirty_mask |= SourceMask(bg);
   /* A BG or OBJ change can alter the other BG's winning pixels. */
-  const SrPpuBgPacket *previous = s_bg.previous_owner ? &s_bg.previous_owner->packet : s_bg.previous;
+  const SrPpuBgPacket *previous =
+      s_bg.previous_owner ? &s_bg.previous_owner->packet : s_bg.previous;
   if ((p->words[7] || previous->words[7]) &&
       ((dirty_mask & (SourceMask(0) | SourceMask(1))) || FullAddChanged(p)))
     dirty_mask |= SourceMask(0) | SourceMask(1);
@@ -429,10 +449,12 @@ static uint32_t Resolve(ArRenderDevice *device, const SrPpuBgPacket *p, OwnedBgP
     return resolved;
   }
   if (dirty) {
-    void *data = NULL; int pitch = 0;
+    void *data = NULL;
+    int pitch = 0;
     const unsigned words = p->words[3];
     if (words < SR_PPU_BG_PACKET_ARENA_BASE || words > SR_PPU_BG_PACKET_WORDS) return 0;
-    const SDL_Rect upload = {0, 0, kTextureWidth, (int)((words + kTextureWidth - 1) / kTextureWidth)};
+    const SDL_Rect upload = {0, 0, kTextureWidth,
+                             (int)((words + kTextureWidth - 1) / kTextureWidth)};
     if (!SDL_LockTexture(s_bg.input, &upload, &data, &pitch)) return 0;
     for (unsigned y = 0; y < (unsigned)upload.h; ++y) {
       uint32_t *out = (uint32_t *)((uint8_t *)data + y * pitch);
@@ -462,20 +484,25 @@ static uint32_t Resolve(ArRenderDevice *device, const SrPpuBgPacket *p, OwnedBgP
       float old_width = 0, old_height = 0;
       if (*output && (!SDL_GetTextureSize(*output, &old_width, &old_height) ||
           old_width != output_width || old_height != output_height)) {
-        SDL_DestroyTexture(*output); *output = NULL; s_bg.valid_mask &= ~bit;
+        SDL_DestroyTexture(*output);
+        *output = NULL;
+        s_bg.valid_mask &= ~bit;
       }
       if (!*output) {
         *output = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_RGBA32,
             SDL_TEXTUREACCESS_TARGET, output_width, output_height);
-        if (!*output || !SDL_SetTextureBlendMode(*output, bg == 2 ? SDL_BLENDMODE_NONE : SDL_BLENDMODE_BLEND) ||
-            !SDL_SetTextureScaleMode(*output, bg == 2 ? SDL_SCALEMODE_LINEAR : SDL_SCALEMODE_NEAREST)) {
+        if (!*output ||
+            !SDL_SetTextureBlendMode(*output, bg == 2 ? SDL_BLENDMODE_NONE : SDL_BLENDMODE_BLEND) ||
+            !SDL_SetTextureScaleMode(*output,
+                                     bg == 2 ? SDL_SCALEMODE_LINEAR : SDL_SCALEMODE_NEAREST)) {
           SDL_DestroyTexture(*output);
           *output = NULL;
           continue;
         }
       }
       if (!(s_bg.valid_mask & bit)) {
-        const float uniform[4] = {(float)bg, (float)band, (float)output_width, (float)output_height};
+        const float uniform[4] = {(float)bg, (float)band, (float)output_width,
+                                  (float)output_height};
         bool ok = SDL_SetRenderTarget(renderer, *output) &&
             SDL_SetRenderLogicalPresentation(renderer, 0, 0, SDL_LOGICAL_PRESENTATION_DISABLED) &&
             SDL_SetRenderViewport(renderer, NULL) && SDL_SetRenderClipRect(renderer, NULL) &&
@@ -507,7 +534,8 @@ uint32_t DioramaBgGpu_ResolveOwned(ArRenderDevice *device, const SrPpuBgPacket *
     uint32_t requested, ArRenderTexture textures[kDioramaPlane_Count],
     ArRenderTexture *skybox, uint32_t *changed, OwnedBgPacket **retained) {
   const PerformanceScope scope = PerformanceMetrics_Begin(kPerformance_BgResolve);
-  const uint32_t resolved = Resolve(device, p, owned, requested, textures, skybox, changed, retained);
+  const uint32_t resolved =
+      Resolve(device, p, owned, requested, textures, skybox, changed, retained);
   PerformanceMetrics_End(scope);
   return resolved;
 }

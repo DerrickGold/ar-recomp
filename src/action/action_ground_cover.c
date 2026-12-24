@@ -34,9 +34,10 @@ static uint64_t KeyBytes(uint64_t key,const void *data,size_t length) {
 bool ActionGroundCover_Prepare(const ActionEffectInstance *e,ActionGroundCoverBank *out) {
   if(!out)return false;
   memset(out,0,sizeof(*out));
-  if(!e||e->kind!=kActionEffect_AuthoredCloud||!(e->flags&kActionEffectFlag_Visible)||
-      e->render_layer!=kActionEffectRenderLayer_WorldDust||
-      e->projection_plane!=kActionEffectProjectionPlane_Bg1||e->field_style.placement!=2)return false;
+  if (!e || e->kind != kActionEffect_AuthoredCloud || !(e->flags & kActionEffectFlag_Visible) ||
+      e->render_layer != kActionEffectRenderLayer_WorldDust ||
+      e->projection_plane != kActionEffectProjectionPlane_Bg1 || e->field_style.placement != 2)
+    return false;
   const ActionEffectFieldStyle *s=&e->field_style;
   if(s->point_count<2||s->point_count>kActionContourMaxPoints||
       !isfinite(s->ground_depth)||s->ground_depth<=0||s->ground_depth>12||
@@ -63,7 +64,8 @@ bool ActionGroundCover_Prepare(const ActionEffectInstance *e,ActionGroundCoverBa
     ++b.point_count;
   }
   for(unsigned i=0;i<b.point_count;++i) {
-    b.points[i].x+=e->world_x;b.points[i].y+=e->world_y;
+    b.points[i].x += e->world_x;
+    b.points[i].y += e->world_y;
     if(!isfinite(b.points[i].x)||!isfinite(b.points[i].y)||
         (i&&b.points[i].x<=b.points[i-1].x))return false;
     b.height_noise[i]=DeterministicHash_Unit32(e->particle_style.seed^i*71);
@@ -71,10 +73,19 @@ bool ActionGroundCover_Prepare(const ActionEffectInstance *e,ActionGroundCoverBa
   /* Explicit fields, never padding or borrowed pointers, form this value key. */
   uint64_t key=UINT64_C(14695981039346656037);
 #define KEY(field) key=KeyBytes(key,&b.field,sizeof(b.field))
-  KEY(point_count);KEY(points);KEY(height_noise);KEY(depth);KEY(painted_width);
-  KEY(intensity);KEY(wake);KEY(body);KEY(crest);
+  KEY(point_count);
+  KEY(points);
+  KEY(height_noise);
+  KEY(depth);
+  KEY(painted_width);
+  KEY(intensity);
+  KEY(wake);
+  KEY(body);
+  KEY(crest);
 #undef KEY
-  b.content_key=key;*out=b;return true;
+  b.content_key = key;
+  *out = b;
+  return true;
 }
 
 bool ActionGroundCover_SameSupport(const ActionGroundCoverBank *a,const ActionGroundCoverBank *b) {
@@ -125,7 +136,8 @@ bool ActionGroundCover_PreparePressure(const ActionGroundCoverBank *b,
 bool ActionGroundCover_PrepareSupportPressure(const ActionGroundCoverBank *b,
     const ActionSceneEffectFrame *f,ActionGroundCoverPoint from,ActionGroundCoverPoint to,
     ActionGroundCoverPressure *out) {
-  if(!isfinite(from.x)||!isfinite(from.y)||!isfinite(to.x)||!isfinite(to.y)||fabsf(to.x-from.x)<.00001f) {
+  if (!isfinite(from.x) || !isfinite(from.y) || !isfinite(to.x) || !isfinite(to.y) ||
+      fabsf(to.x - from.x) < .00001f) {
     if(out)*out=(ActionGroundCoverPressure){0};return false;
   }
   return PreparePressure(b,f,&from,&to,out);
@@ -156,7 +168,8 @@ static ActionGroundCoverFoot MappedFoot(const ActionGroundCoverBank *b,
 bool ActionGroundCover_PrepareMappedPressure(const ActionGroundCoverBank *b,
     const ActionSceneEffectFrame *f,const ActionGroundCoverContactTrace *traces,unsigned count,
     ActionGroundCoverPressure *out) {
-  if(!out)return false;*out=(ActionGroundCoverPressure){0};
+  if (!out) return false;
+  *out = (ActionGroundCoverPressure){0};
   if(!BankValid(b)||count>2||(count&&!traces))return false;
   for(unsigned i=0;i<count;++i) {
     const ActionGroundCoverContactTrace t=traces[i];
@@ -166,7 +179,8 @@ bool ActionGroundCover_PrepareMappedPressure(const ActionGroundCoverBank *b,
   if(!f||!count)return true;
   if(f->actor_count>kActionEffectActorMax)return false;
   for(unsigned i=0;i<f->actor_count;++i) {
-    const ActionEffectActor *actor=&f->actors[i];if(!actor->visible||!actor->body_radius)continue;
+    const ActionEffectActor *actor = &f->actors[i];
+    if (!actor->visible || !actor->body_radius) continue;
     const float radius=fmaxf(6,fminf(12,actor->body_radius));
     ActionGroundCoverFoot foot=MappedFoot(b,traces,count,actor->x,actor->feet_y,radius);
     if(foot.strength<=0&&actor->wake.age<kActionActorWakeTicks) {
@@ -188,7 +202,8 @@ bool ActionGroundCover_ClipSupport(const ActionGroundCoverBank *b,
   if(!BankValid(b)||!isfinite(from.x)||!isfinite(from.y)||!isfinite(to.x)||!isfinite(to.y)||
       !isfinite(tolerance)||tolerance<0||tolerance>ACTION_GROUND_COVER_MAX_CONTACT_TOLERANCE||
       fabsf(to.x-from.x)<.00001f)return false;
-  ActionGroundCoverInterval intervals[kActionGroundCoverMaxIntervals];unsigned n=0;
+  ActionGroundCoverInterval intervals[kActionGroundCoverMaxIntervals];
+  unsigned n = 0;
   const float dx=to.x-from.x,dy=to.y-from.y;
   for(unsigned i=1;i<b->point_count;++i) {
     const ActionGroundCoverPoint a=b->points[i-1],z=b->points[i];
@@ -202,7 +217,8 @@ bool ActionGroundCover_ClipSupport(const ActionGroundCoverBank *b,
     else {
       float ea=(-tolerance-error)/rate,eb=(tolerance-error)/rate;
       if(ea>eb){const float tmp=ea;ea=eb;eb=tmp;}
-      lo=fmaxf(lo,ea);hi=fminf(hi,eb);
+      lo = fmaxf(lo, ea);
+      hi = fminf(hi, eb);
       if(hi<=lo)continue;
     }
     intervals[n++]=(ActionGroundCoverInterval){lo,hi};
@@ -223,22 +239,31 @@ bool ActionGroundCover_ContactCuts(const ActionGroundCoverPressure *pressure,
   float cuts[kActionGroundCoverMaxContactCuts]={support.t0,support.t1};unsigned n=2;
   if(pressure)for(unsigned i=0;i<kActionFieldWakeCount;++i) {
     const ActionGroundCoverFoot p=pressure->feet[i];
-    if(!isfinite(p.x)||!isfinite(p.radius)||!isfinite(p.strength)||p.radius<=0||p.strength<=0)continue;
+    if (!isfinite(p.x) || !isfinite(p.radius) || !isfinite(p.strength) || p.radius <= 0 ||
+        p.strength <= 0)
+      continue;
     for(int offset=-1;offset<=1;++offset) {
       const float t=(p.x+offset*p.radius-from_x)/(to_x-from_x);
       if(t<=support.t0||t>=support.t1)continue;
-      unsigned at=0;while(at<n&&cuts[at]<t)++at;
+      unsigned at = 0;
+      while (at < n && cuts[at] < t)
+        ++at;
       if((at<n&&fabsf(cuts[at]-t)<.00001f)||(at&&fabsf(cuts[at-1]-t)<.00001f))continue;
       for(unsigned j=n;j>at;--j)cuts[j]=cuts[j-1];
-      cuts[at]=t;++n;
+      cuts[at] = t;
+      ++n;
     }
   }
   if(n>capacity||!out)return false;
-  memcpy(out,cuts,n*sizeof(*out));*count=n;return true;
+  memcpy(out, cuts, n * sizeof(*out));
+  *count = n;
+  return true;
 }
 
-bool ActionGroundCover_Sample(const ActionGroundCoverBank *b,const ActionGroundCoverPressure *pressure,
-    float x,float depth_fraction,float contact_weight,ActionGroundCoverSample *out) {
+bool ActionGroundCover_Sample(const ActionGroundCoverBank *b,
+                              const ActionGroundCoverPressure *pressure, float x,
+                              float depth_fraction, float contact_weight,
+                              ActionGroundCoverSample *out) {
   if(!out)return false;
   *out=(ActionGroundCoverSample){0};
   if(!BankValid(b)||!isfinite(x)||!isfinite(depth_fraction)||depth_fraction<0||depth_fraction>1||
@@ -252,7 +277,9 @@ bool ActionGroundCover_Sample(const ActionGroundCoverBank *b,const ActionGroundC
   float compression=0;
   if(pressure)for(unsigned j=0;j<kActionFieldWakeCount;++j) {
     const ActionGroundCoverFoot p=pressure->feet[j];
-    if(!isfinite(p.x)||!isfinite(p.radius)||!isfinite(p.strength)||p.radius<=0||p.strength<=0)continue;
+    if (!isfinite(p.x) || !isfinite(p.radius) || !isfinite(p.strength) || p.radius <= 0 ||
+        p.strength <= 0)
+      continue;
     compression=fmaxf(compression,p.strength*Falloff((x-p.x)/p.radius));
   }
   compression=fminf(1,compression)*contact_weight;
@@ -267,7 +294,8 @@ bool ActionGroundCover_Sample(const ActionGroundCoverBank *b,const ActionGroundC
   return true;
 }
 
-ActionGroundCoverClaim ActionGroundCover_ResolveClaim(bool ready,bool prepared,bool ok,unsigned count) {
+ActionGroundCoverClaim ActionGroundCover_ResolveClaim(bool ready, bool prepared, bool ok,
+                                                      unsigned count) {
   if(!ready||!prepared)return kActionGroundCoverUnsupported;
   if(!ok)return kActionGroundCoverFailure;
   return count?kActionGroundCoverClaimedGeometry:kActionGroundCoverClaimedEmpty;

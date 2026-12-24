@@ -18,7 +18,9 @@ static void TestCadence(void) {
     uint64_t target = HostFramePlayout_Target(p, now);
     while (next + 12000000 <= now &&
            HostFramePlayout_NeedsEndpoint(p, endpoint, target)) {
-      endpoint = next; next += period; ++uploads;
+      endpoint = next;
+      next += period;
+      ++uploads;
     }
     float phase = HostFramePlayout_Phase(p, endpoint, target);
     double timeline = (double)(endpoint - period) + phase * period;
@@ -47,13 +49,15 @@ static void TestPrepareAhead(void) {
           HostFramePlayout_PreparationTime(p, now, deadline));
       while (early_next + 12000000 <= now &&
           HostFramePlayout_NeedsEndpoint(p, early_endpoint, preparation_target)) {
-        early_endpoint = early_next; early_next += period;
+        early_endpoint = early_next;
+        early_next += period;
         if (now < deadline) ++early_uploads;
       }
     }
     while (ordinary_next + 12000000 <= deadline &&
         HostFramePlayout_NeedsEndpoint(p, ordinary_endpoint, target)) {
-      ordinary_endpoint = ordinary_next; ordinary_next += period;
+      ordinary_endpoint = ordinary_next;
+      ordinary_next += period;
     }
     assert(early_endpoint == ordinary_endpoint);
     assert(HostFramePlayout_Phase(p, early_endpoint, target) ==
@@ -129,7 +133,9 @@ static void TestNativeTimeline(void) {
       for (;;) {
         const uint64_t cost = 3000000 + (next / period * 7919) % 6500000;
         if (next + cost <= now && HostFramePlayout_AcceptsPacket(p, next, target)) {
-          endpoint = next; next += period; ++produced;
+          endpoint = next;
+          next += period;
+          ++produced;
           continue;
         }
         break;
@@ -147,8 +153,10 @@ static void TestNativeTimeline(void) {
     if (output_period > period) assert(drops > 0 && holds == 0);
     else assert(holds > 0 && drops == 0);
   }
-  assert(!HostFramePlayout_AwaitEndpoint(p, origin, origin + period, origin + 2 * period, origin + 2 * period));
-  HostFramePlayout latest = p; latest.delay_ns = 0;
+  assert(!HostFramePlayout_AwaitEndpoint(p, origin, origin + period, origin + 2 * period,
+                                         origin + 2 * period));
+  HostFramePlayout latest = p;
+  latest.delay_ns = 0;
   assert(HostFramePlayout_AcceptsPacket(latest, origin + period, origin));
   HostFrameRefreshClock clock = {0};
   assert(HostFrameRefreshClock_Next(clock, origin) == origin);
@@ -195,7 +203,8 @@ static void TestMatchingOutputUsesNewestReadyCapture(void) {
   const HostFramePlayout interpolated = HostFramePlayout_Create(period, true, 1750);
   const uint64_t native_refresh[] = {16666667, 16683333}; /* 60 and 59.94 Hz */
   for (unsigned i = 0; i < sizeof(native_refresh) / sizeof(native_refresh[0]); ++i) {
-    const HostFramePlayout latest = HostFramePlayout_ForMatchingOutputRate(native, native_refresh[i]);
+    const HostFramePlayout latest =
+        HostFramePlayout_ForMatchingOutputRate(native, native_refresh[i]);
     const uint64_t target = HostFramePlayout_Target(latest, now);
     assert(target == now);
     assert(HostFramePlayout_AcceptsPacket(latest, now - 1000000, target));
@@ -205,7 +214,8 @@ static void TestMatchingOutputUsesNewestReadyCapture(void) {
   }
   const uint64_t other_refresh[] = {0, 8333333, 11111111, 13333333, 20000000, 33333333};
   for (unsigned i = 0; i < sizeof(other_refresh) / sizeof(other_refresh[0]); ++i)
-    assert(HostFramePlayout_ForMatchingOutputRate(native, other_refresh[i]).delay_ns == native.delay_ns);
+    assert(HostFramePlayout_ForMatchingOutputRate(native, other_refresh[i]).delay_ns ==
+           native.delay_ns);
 }
 
 static void TestLateSelectionAnchorsToCompletedRefresh(void) {

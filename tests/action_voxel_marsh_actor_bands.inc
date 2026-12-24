@@ -1,7 +1,8 @@
 /* Reviewed pass-through beams retain every physical contour and native actor
  * priority, including their walking tops and matte-carved grain seams. */
 static const VoxelEdge *MarshActorBandEdge(const ActionVoxelGeometry *g,int x,int y,unsigned side) {
-  unsigned count;const VoxelEdge *edges=ActionVoxel_Edges(g,&count);
+  unsigned count;
+  const VoxelEdge *edges = ActionVoxel_Edges(g, &count);
   for(unsigned i=0;i<count;++i) {
     const VoxelEdge *e=edges+i;
     if(e->side!=side)continue;
@@ -10,7 +11,8 @@ static const VoxelEdge *MarshActorBandEdge(const ActionVoxelGeometry *g,int x,in
   }
   return NULL;
 }
-static void MarshActorBandCheck(const ActionVoxelGeometry *g,int x,int y,unsigned side,bool native_priority) {
+static void MarshActorBandCheck(const ActionVoxelGeometry *g, int x, int y, unsigned side,
+                                bool native_priority) {
   const VoxelEdge *e=MarshActorBandEdge(g,x,y,side);
   if(!e)fprintf(stderr,"missing marsh actor-band edge at (%d,%d), side%u\n",x,y,side);
   assert(e);
@@ -25,9 +27,12 @@ static void MarshActorBandCheck(const ActionVoxelGeometry *g,int x,int y,unsigne
 }
 static void MarshActorBandGeometry(const ActionVoxelGeometry *g) {
   const float depth=ActionVoxel_Depth(g),contact=ActionVoxel_PlayRecess(g)-.01f;
-  unsigned count,low=0,high=0;const VoxelEdge *edges=ActionVoxel_Edges(g,&count);
+  unsigned count, low = 0, high = 0;
+  const VoxelEdge *edges = ActionVoxel_Edges(g, &count);
   for(unsigned i=0;i<count;++i) {
-    const VoxelEdge *e=edges+i;VoxelEdge original=*e;original.native_actor_priority=0;
+    const VoxelEdge *e = edges + i;
+    VoxelEdge original = *e;
+    original.native_actor_priority = 0;
     VoxelEdgeSpan a,b;
     /* The priority tag must not move or remove the full physical interval. */
     const bool have_a=ActionVoxel_ResolveEdgeSpan(g,e,kVoxelEdgeNative,0,depth,&a);
@@ -52,8 +57,10 @@ static void MarshActorBandGeometry(const ActionVoxelGeometry *g) {
   assert(earth && !earth->native_actor_priority && earth->colliding);
 }
 static void MarshActorBandFixture(const ActionRoomScene *s) {
-  ActionVoxelGeometry *g=ActionVoxel_Create(),*changed=ActionVoxel_Create();assert(g && changed);
-  static ActionRoomScene saved;saved=*s;
+  ActionVoxelGeometry *g = ActionVoxel_Create(), *changed = ActionVoxel_Create();
+  assert(g && changed);
+  static ActionRoomScene saved;
+  saved = *s;
   assert(ActionVoxel_Build(g,s,NULL,ActionVoxel_SettingsForRoom(2,1)));
   assert(!memcmp(s,&saved,sizeof(saved)));
   MarshActorBandGeometry(g);
@@ -71,7 +78,8 @@ static void MarshActorBandFixture(const ActionRoomScene *s) {
       assert(pixel==(y==4 || y==7?0:kVoxelSolid|kVoxelColliding));
     }
   }
-  static DioramaRoomOverride terrain;memset(&terrain,0,sizeof(terrain));
+  static DioramaRoomOverride terrain;
+  memset(&terrain, 0, sizeof(terrain));
   terrain.pixel_layers[0].count=1;
   DioramaPixelEdit *paint=terrain.pixel_layers[0].edits;
   *paint=(DioramaPixelEdit){.by_cell=true,.x=240,.y=26};paint->transparent[0]=0x8000;
@@ -81,13 +89,25 @@ static void MarshActorBandFixture(const ActionRoomScene *s) {
   MarshActorBandCheck(changed,3841,416,0,true);
   MarshActorBandCheck(changed,3840,421,0,true);
   DioramaLayerOrder_ClearRoom(&terrain);
-  static VoxelGroupCell members[kVoxelSemanticGroupMaxCells];VoxelSemanticGroup group;
-  assert(ActionVoxel_SemanticGroup(g,240,26,&group,members,kVoxelSemanticGroupMaxCells)==kActionVoxelGroup_Complete);
+  static VoxelGroupCell members[kVoxelSemanticGroupMaxCells];
+  VoxelSemanticGroup group;
+  assert(ActionVoxel_SemanticGroup(g, 240, 26, &group, members, kVoxelSemanticGroupMaxCells) ==
+         kActionVoxelGroup_Complete);
   assert(group.count<=sizeof(terrain.voxel.cells)/sizeof(*terrain.voxel.cells));
   terrain.voxel.cell_count=group.count;
   for(unsigned i=0;i<group.count;++i)
-    terrain.voxel.cells[i]=(DioramaVoxelCell){.x=members[i].x,.y=members[i].y,.fields=kDioramaVoxelCell_Transform,
-        .transform={.px=3840,.py=416,.pz=.1f,.dx=4,.dy=2,.dz=.01f,.sx=1,.sy=1,.sz=.8f}};
+    terrain.voxel.cells[i] = (DioramaVoxelCell){.x = members[i].x,
+                                                .y = members[i].y,
+                                                .fields = kDioramaVoxelCell_Transform,
+                                                .transform = {.px = 3840,
+                                                              .py = 416,
+                                                              .pz = .1f,
+                                                              .dx = 4,
+                                                              .dy = 2,
+                                                              .dz = .01f,
+                                                              .sx = 1,
+                                                              .sy = 1,
+                                                              .sz = .8f}};
   assert(ActionVoxel_Build(changed,s,&terrain,ActionVoxel_SettingsForRoom(2,1)));
   const VoxelAuthoredCell *a=ActionVoxel_AuthoredCellAt(changed,240,26);
   assert(a && a->native_transform);
@@ -108,26 +128,36 @@ static void MarshActorBandFixture(const ActionRoomScene *s) {
         assert(ActionRoomScene_LookupTile(s,1,480+(q&1),52+(q>>1),&edit->top_art.words[q],NULL));
     }
     assert(ActionVoxel_Build(changed,s,&terrain,ActionVoxel_SettingsForRoom(2,1)));
-    a=ActionVoxel_AuthoredCellAt(changed,240,26);assert(a && a->surface && a->width==12);
+    a = ActionVoxel_AuthoredCellAt(changed, 240, 26);
+    assert(a && a->surface && a->width == 12);
     assert(a->native_actor_priority[0] && a->native_actor_priority[1]);
     assert(!a->priority[0] && !a->priority[1]);
-    const VoxelAuthoredCell *earth=ActionVoxel_AuthoredCellAt(changed,11,28);assert(earth && earth->surface);
+    const VoxelAuthoredCell *earth = ActionVoxel_AuthoredCellAt(changed, 11, 28);
+    assert(earth && earth->surface);
     for(unsigned q=0;q<4;++q)assert(!earth->native_actor_priority[q]);
   }
   DioramaLayerOrder_ClearRoom(&terrain);
-  ActionVoxel_Release(g);ActionVoxel_Release(changed);
+  ActionVoxel_Release(g);
+  ActionVoxel_Release(changed);
 }
 static void MarshActorBandFixtures(const char *directory) {
   if(!directory || !*directory)return;
-  static ActionSceneSnapshot fixture;static ActionRoomScene remapped;
+  static ActionSceneSnapshot fixture;
+  static ActionRoomScene remapped;
   static uint8_t bytes[kActionSceneSnapshotMaxBytes];
   for(unsigned region=0;region<3;++region) {
-    char path[1024];snprintf(path,sizeof(path),"%s/%u/0201.arscene",directory,region);
-    FILE *file=fopen(path,"rb");assert(file);
-    const size_t size=fread(bytes,1,sizeof(bytes),file);assert(!ferror(file));fclose(file);
+    char path[1024];
+    snprintf(path, sizeof(path), "%s/%u/0201.arscene", directory, region);
+    FILE *file = fopen(path, "rb");
+    assert(file);
+    const size_t size = fread(bytes, 1, sizeof(bytes), file);
+    assert(!ferror(file));
+    fclose(file);
     assert(ActionSceneSnapshot_Decode(bytes,size,&fixture));
     MarshActorBandFixture(&fixture.scene);
-    remapped=fixture.scene;Renumber(&remapped);MarshActorBandFixture(&remapped);
+    remapped = fixture.scene;
+    Renumber(&remapped);
+    MarshActorBandFixture(&remapped);
     printf("marsh actor bands terrain %u: native-priority beam tops and grain\n",region);
   }
 }

@@ -875,7 +875,8 @@ static void TestSessionWindowMode(void) {
   CHECK(FileContains(path, "window_mode = Fullscreen"));
   CHECK(FileContains(path, "audio_master_volume = 40%"));
 
-  CHECK(Settings_SetLong(Settings_Find("window_mode"), kWindowMode_Windowed) == kSettingChange_Applied);
+  CHECK(Settings_SetLong(Settings_Find("window_mode"), kWindowMode_Windowed) ==
+        kSettingChange_Applied);
   CHECK(g_settings.window_mode == kWindowMode_Windowed);
   CHECK(Settings_Save(path));
   CHECK(FileContains(path, "window_mode = Fullscreen"));
@@ -886,7 +887,8 @@ static void TestSessionWindowMode(void) {
   ClearSettingsEnv();
   Settings_InitWithFile(path);
   CHECK(g_settings.window_mode == kWindowMode_Exclusive);
-  CHECK(Settings_SetLong(Settings_Find("window_mode"), kWindowMode_Windowed) == kSettingChange_Applied);
+  CHECK(Settings_SetLong(Settings_Find("window_mode"), kWindowMode_Windowed) ==
+        kSettingChange_Applied);
   CHECK(Settings_Save(path));
   CHECK(FileContains(path, "window_mode = Windowed"));
   remove(path);
@@ -1403,7 +1405,8 @@ static void TestInputBindingHints(void) {
 }
 
 static void TestButtonPrompts(void) {
-  Settings_Init(); InputMap_Clear();
+  Settings_Init();
+  InputMap_Clear();
   const SettingDesc *mode=Settings_Find("localization_button_prompts");
   CHECK(mode && g_settings.localization_button_prompts==0);
   CHECK(Settings_SetText(mode,"Button glyphs")==kSettingChange_Applied);
@@ -1419,23 +1422,31 @@ static void TestButtonPrompts(void) {
   CHECK(!strcmp(prompt.label,"Cross") && !strcmp(prompt.icon,"button.glyph.playstation.cross"));
   InputMap_FormatButtonPrompt(&prompt,north,SDL_GAMEPAD_TYPE_NINTENDO_SWITCH_PRO);
   CHECK(!strcmp(prompt.label,"X") && !strcmp(prompt.icon,"button.glyph.nintendo.x"));
-  InputMap_FormatButtonPrompt(&prompt,INPUT_BIND_MAKE(kInputBind_PadAxis,SDL_GAMEPAD_AXIS_LEFT_TRIGGER,false),SDL_GAMEPAD_TYPE_PS4);
+  InputMap_FormatButtonPrompt(
+      &prompt, INPUT_BIND_MAKE(kInputBind_PadAxis, SDL_GAMEPAD_AXIS_LEFT_TRIGGER, false),
+      SDL_GAMEPAD_TYPE_PS4);
   CHECK(!strcmp(prompt.icon,"button.glyph.playstation.l2"));
-  InputMap_FormatButtonPrompt(&prompt,INPUT_BIND_MAKE(kInputBind_PadAxis,SDL_GAMEPAD_AXIS_RIGHT_TRIGGER,false),SDL_GAMEPAD_TYPE_NINTENDO_SWITCH_PRO);
+  InputMap_FormatButtonPrompt(
+      &prompt, INPUT_BIND_MAKE(kInputBind_PadAxis, SDL_GAMEPAD_AXIS_RIGHT_TRIGGER, false),
+      SDL_GAMEPAD_TYPE_NINTENDO_SWITCH_PRO);
   CHECK(!strcmp(prompt.icon,"button.glyph.nintendo.zr"));
-  InputMap_FormatButtonPrompt(&prompt,INPUT_BIND_MAKE(kInputBind_Key,SDL_SCANCODE_F1,false),SDL_GAMEPAD_TYPE_STANDARD);
+  InputMap_FormatButtonPrompt(&prompt, INPUT_BIND_MAKE(kInputBind_Key, SDL_SCANCODE_F1, false),
+                              SDL_GAMEPAD_TYPE_STANDARD);
   CHECK(!strcmp(prompt.label,"F1") && !strcmp(prompt.icon,"text:F1"));
   InputMap_FormatButtonPrompt(&prompt,0,SDL_GAMEPAD_TYPE_STANDARD);
   CHECK(!strcmp(prompt.icon,"text:—"));
   ArButtonPrompts prompts;
   g_settings.input_device=kInputDevice_Keyboard;
-  g_settings.input_bind[kInputClass_Keyboard][kInputAction_B]=INPUT_BIND_MAKE(kInputBind_Key,SDL_SCANCODE_F2,false);
+  g_settings.input_bind[kInputClass_Keyboard][kInputAction_B] =
+      INPUT_BIND_MAKE(kInputBind_Key, SDL_SCANCODE_F2, false);
   InputMap_CaptureButtonPrompts(NULL,&prompts);
   CHECK(!strcmp(prompts.buttons[kInputAction_B].label,"F2"));
   CHECK(!strcmp(prompts.buttons[kInputAction_B].icon,"text:F2"));
   CHECK(!strcmp(prompts.buttons[12].label,"S"));
-  for(unsigned i=0;i<kArButtonPromptCount;++i) CHECK(prompts.buttons[i].label[0] && prompts.buttons[i].icon[0]);
-  Settings_Init(); InputMap_Clear();
+  for (unsigned i = 0; i < kArButtonPromptCount; ++i)
+    CHECK(prompts.buttons[i].label[0] && prompts.buttons[i].icon[0]);
+  Settings_Init();
+  InputMap_Clear();
 }
 
 static void TestInputHintDeviceRetention(void) {
@@ -2158,7 +2169,8 @@ static void TestEffectAvailabilityFollowsRendererSupport(void) {
 
 static void TestAction3DMode(void) {
   const char *path="actraiser-action-3d-mode-test.ini";
-  ClearSettingsEnv();Settings_Init();
+  ClearSettingsEnv();
+  Settings_Init();
   const SettingDesc *mode=Settings_Find("diorama_mode");
   CHECK(mode&&mode->type==kSettingType_Enum&&mode->enum_count==3&&mode->apply==kApply_Callback);
   if(!mode)return;
@@ -2166,11 +2178,15 @@ static void TestAction3DMode(void) {
   for(int i=0;i<kAction3D_Count;++i){
     CHECK(Settings_SetText(mode,names[i])!=kSettingChange_Rejected);
     CHECK(g_settings.diorama_mode==i&&Diorama_ModeIsOn()==(i!=0));
-    CHECK(Settings_Save(path));Settings_InitWithFile(path);
+    CHECK(Settings_Save(path));
+    Settings_InitWithFile(path);
     CHECK(g_settings.diorama_mode==i);
-    char value[32];Settings_FormatValue(mode,value,sizeof(value));CHECK(!strcmp(value,names[i]));
+    char value[32];
+    Settings_FormatValue(mode, value, sizeof(value));
+    CHECK(!strcmp(value, names[i]));
   }
-  CHECK(WriteTextFile(path,"diorama_mode = On\n"));Settings_InitWithFile(path);
+  CHECK(WriteTextFile(path, "diorama_mode = On\n"));
+  Settings_InitWithFile(path);
   CHECK(g_settings.diorama_mode==kAction3D_Diorama);
   CHECK(Settings_SetText(mode,"false")==kSettingChange_Applied);
   CHECK(g_settings.diorama_mode==kAction3D_Off);

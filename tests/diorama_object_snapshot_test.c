@@ -25,7 +25,10 @@ static void Rejected(size_t size,DioramaObjectSnapshot *owned) {
   assert(memcmp(&old,owned,sizeof(old))==0 && owned->view.obj[0][0]==pixel);
 }
 static void BadWord(size_t size,size_t offset,uint32_t word,DioramaObjectSnapshot *owned) {
-  memcpy(packet,original,size);Put(offset,word);Rehash(size);Rejected(size,owned);
+  memcpy(packet, original, size);
+  Put(offset, word);
+  Rehash(size);
+  Rejected(size, owned);
 }
 
 static DioramaObjectSnapshotView Fixture(void) {
@@ -34,8 +37,10 @@ static DioramaObjectSnapshotView Fixture(void) {
     .owner_tags=true,.additive_priority_mask=15,.actor_count=2,
     .atlas=atlas,.atlas_pitch=kVoxelSpriteAtlasWidth,.atlas_height=kVoxelSpriteCellHeight};
   for(unsigned p=0;p<4;++p) {
-    v.obj[p]=&color[p][0][0];v.obj_pitch[p]=17;
-    v.attributes[p]=&attributes[p][0][0];v.attribute_pitch[p]=19;
+    v.obj[p] = &color[p][0][0];
+    v.obj_pitch[p] = 17;
+    v.attributes[p] = &attributes[p][0][0];
+    v.attribute_pitch[p] = 19;
     for(unsigned y=0;y<7;++y)for(unsigned x=0;x<13;++x)if((x+y+p)%2==0) {
       color[p][y][x]=0xff000000u|(p<<20)|(y<<8)|x;
       attributes[p][y][x]=((5u+p)<<24)|0x00010203u;
@@ -73,8 +78,12 @@ static DioramaObjectSnapshotView Fixture(void) {
 
 static void CheckAccents(void) {
   DioramaObjectSnapshotView source={.map_group=2,.map_number=1,.width=1,.height=1};
-  source.accents=(DioramaActorAccentSnapshot){.captured=true,.clock=127,
-    .effect_count=1,.dust_count=1,.smoke={.count=1,.clock=127,.camera_delta_x=-33,.camera_delta_y=7}};
+  source.accents = (DioramaActorAccentSnapshot){
+      .captured = true,
+      .clock = 127,
+      .effect_count = 1,
+      .dust_count = 1,
+      .smoke = {.count = 1, .clock = 127, .camera_delta_x = -33, .camera_delta_y = 7}};
   source.accents.effects[0]=(ActionEffectInstance){
     .kind=kActionEffect_SwordBeam,.phase=kActionEffectPhase_SwordBeamFlight,
     .flags=kActionEffectFlag_Visible|kActionEffectFlag_FlipHorizontal,.obj_priority=2,
@@ -100,7 +109,8 @@ static void CheckAccents(void) {
   assert(a->effects[0].kind==kActionEffect_SwordBeam && a->effects[0].world_x==-11 &&
       a->effects[0].generation==12345 && a->effects[0].geometry.data.rect.y0==-33 &&
       a->effects[0].obj_priority==2 && a->effects[0].pulse_ticks==22);
-  assert(a->dust[0].projection_plane==kActionEffectProjectionPlane_Bg1 && a->dust[0].dust_strength==31);
+  assert(a->dust[0].projection_plane == kActionEffectProjectionPlane_Bg1 &&
+         a->dust[0].dust_strength == 31);
   assert(a->smoke.count==1 && a->smoke.clock==127 && a->smoke.camera_delta_x==-33 &&
       a->smoke.puffs[0].frozen && a->smoke.puffs[0].age==33 && a->smoke.puffs[0].y==-12);
   memcpy(original,packet,size);
@@ -133,8 +143,10 @@ int main(void) {
   }
   assert(v->voxel_sprites.count==2 && v->voxel_sprites.sprites[1].rows[31]==UINT64_MAX);
   assert(v->voxel_sprites.sprites[1].owner_tag==128 && v->voxel_sprites.sprites[1].x==-10);
-  assert(v->voxel_sprites.sprites[0].source==0xe2d1 && v->voxel_sprites.sprites[0].parent_source==0xa686);
-  assert(v->voxel_sprites.sprites[0].depth_offset==-.1f && v->voxel_sprites.sprites[0].width_scale==.5f);
+  assert(v->voxel_sprites.sprites[0].source == 0xe2d1 &&
+         v->voxel_sprites.sprites[0].parent_source == 0xa686);
+  assert(v->voxel_sprites.sprites[0].depth_offset == -.1f &&
+         v->voxel_sprites.sprites[0].width_scale == .5f);
   assert(v->voxel_sprites.sprites[0].join_top==5 && v->voxel_sprites.sprites[0].join_bottom==7);
   assert(v->voxel_sprites.sprites[0].generation==0xfedcba98);
   assert(v->atlas_height==136 && v->atlas_pitch==264);
@@ -144,8 +156,10 @@ int main(void) {
   assert(DioramaObjectSnapshot_Encode(v,packet,sizeof(packet),&again) && again==size);
   assert(!memcmp(packet,original,size));
   /* Successful replacement owns its pixels independently of input and packet. */
-  color[0][0][0]^=123;packet[size-1]^=1;
-  assert(v->obj[0][0]!=color[0][0][0]);color[0][0][0]^=123;
+  color[0][0][0] ^= 123;
+  packet[size - 1] ^= 1;
+  assert(v->obj[0][0] != color[0][0][0]);
+  color[0][0][0] ^= 123;
   Rejected(size,&owned);
   memcpy(packet,original,size);
   for(size_t n=0;n<size;n+=113)Rejected(n,&owned);
@@ -165,7 +179,8 @@ int main(void) {
   };
   for(unsigned i=0;i<sizeof(bad)/sizeof(bad[0]);++i)BadWord(size,bad[i].offset,bad[i].value,&owned);
   memcpy(packet,original,size);
-  Put(4,4);Rehash(size);
+  Put(4, 4);
+  Rehash(size);
   assert(DioramaObjectSnapshot_Decode(packet,size,&owned) && !owned.view.accents.captured);
   memcpy(packet,original,size);
   assert(DioramaObjectSnapshot_Decode(packet,size,&owned));
@@ -199,7 +214,9 @@ int main(void) {
   }
   memcpy(packet+128+2*368,original+128+2*372,size-128-2*372);
   for(unsigned version=2;version<=3;++version) {
-    Put(4,version);Put(8,size-8);Rehash(size-8);
+    Put(4, version);
+    Put(8, size - 8);
+    Rehash(size - 8);
     assert(DioramaObjectSnapshot_Decode(packet,size-8,&owned));
     assert(!owned.view.voxel_sprites.sprites[0].retraction);
   }
@@ -213,24 +230,32 @@ int main(void) {
   }
   memcpy(packet+128+2*316,original+128+2*372,size-128-2*372);
   const size_t legacy_size=size-112;
-  Put(4,1);Put(8,legacy_size);Rehash(legacy_size);
+  Put(4, 1);
+  Put(8, legacy_size);
+  Rehash(legacy_size);
   assert(DioramaObjectSnapshot_Decode(packet,legacy_size,&owned));
-  assert(!owned.view.voxel_sprites.sprites[0].source && owned.view.voxel_sprites.sprites[0].width_scale==1);
+  assert(!owned.view.voxel_sprites.sprites[0].source &&
+         owned.view.voxel_sprites.sprites[0].width_scale == 1);
   assert(!owned.view.voxel_sprites.sprites[0].generation);
   assert(owned.view.voxel_sprites.sprites[1].rows[31]==UINT64_MAX);
   assert(owned.view.actors[0].generation==source.actors[0].generation);
 
   /* All validation failures are transactional on the encoder too. */
-  memset(packet,0xa5,32);again=9;
+  memset(packet, 0xa5, 32);
+  again = 9;
   assert(!DioramaObjectSnapshot_Encode(&source,packet,32,&again) && !again);
   for(unsigned i=0;i<32;++i)assert(packet[i]==0xa5);
   DioramaObjectSnapshotView bad_source=source;
-  bad_source.width=0;assert(!DioramaObjectSnapshot_Encode(&bad_source,packet,sizeof(packet),&again));
-  bad_source=source;bad_source.obj_pitch[0]=12;
+  bad_source.width = 0;
+  assert(!DioramaObjectSnapshot_Encode(&bad_source, packet, sizeof(packet), &again));
+  bad_source = source;
+  bad_source.obj_pitch[0] = 12;
   assert(!DioramaObjectSnapshot_Encode(&bad_source,packet,sizeof(packet),&again));
-  bad_source=source;bad_source.voxel_sprites.sprites[0].rows[0]|=8;
+  bad_source = source;
+  bad_source.voxel_sprites.sprites[0].rows[0] |= 8;
   assert(!DioramaObjectSnapshot_Encode(&bad_source,packet,sizeof(packet),&again));
-  bad_source=source;bad_source.actors[0].wake.strength=NAN;
+  bad_source = source;
+  bad_source.actors[0].wake.strength = NAN;
   assert(!DioramaObjectSnapshot_Encode(&bad_source,packet,sizeof(packet),&again));
   atlas[kVoxelSpriteAtlasWidth+1]=0;
   assert(!DioramaObjectSnapshot_Encode(&source,packet,sizeof(packet),&again));
@@ -251,13 +276,18 @@ int main(void) {
     .camera_x=1000,.camera_y=300,.extra_x=128,.extra_top=96,.obj_apron=64,
     .world_x=808,.world_y=204,.width=640,.height=352};
   for(unsigned i=0;i<640*352;++i)dense[i]=0xff000001u+i;
-  for(unsigned p=0;p<4;++p){full.obj[p]=full.attributes[p]=dense;full.obj_pitch[p]=full.attribute_pitch[p]=640;}
+  for (unsigned p = 0; p < 4; ++p) {
+    full.obj[p] = full.attributes[p] = dense;
+    full.obj_pitch[p] = full.attribute_pitch[p] = 640;
+  }
   assert(DioramaObjectSnapshot_Encode(&full,packet,sizeof(packet),&again));
   assert(again==128+8*352*(640*4+8) && again<kDioramaObjectSnapshotCapacity);
   assert(DioramaObjectSnapshot_Decode(packet,again,&owned));
   assert(owned.view.obj[3][640*352-1]==dense[640*352-1]);
-  DioramaObjectSnapshot_Release(&owned);assert(!owned.storage && !owned.view.width);
   DioramaObjectSnapshot_Release(&owned);
-  puts("object snapshots: sparse/dense lossless roundtrip, native actors/props, bounds and transactional rejection passed");
+  assert(!owned.storage && !owned.view.width);
+  DioramaObjectSnapshot_Release(&owned);
+  puts("object snapshots: sparse/dense lossless roundtrip, native actors/props, bounds and "
+       "transactional rejection passed");
   return 0;
 }

@@ -59,7 +59,8 @@ static bool BeginSceneResolution(ArRenderRectI viewport, bool scene_3d) {
       &g_render_device, viewport, g_settings.render_resolution,
       scene_3d && g_settings.scene_supersampling, aa);
   if (result != kArRenderTargetBegin_StateLost) return true;
-  SessionFatal_Request("The renderer could not restore its output while setting up render resolution.");
+  SessionFatal_Request(
+      "The renderer could not restore its output while setting up render resolution.");
   return false;
 }
 
@@ -67,8 +68,9 @@ static void EndSceneResolution(void) {
   if ((g_settings.render_resolution != kRenderResolution_Native ||
        g_settings.scene_antialiasing != kSceneAntiAliasing_Off) &&
       !ArRenderSceneScale_Cancel(&g_render_device))
-    SessionFatal_Request("The renderer could not restore its output after drawing the game scene (%s).",
-                         ArRenderDevice_LastError(&g_render_device));
+    SessionFatal_Request(
+        "The renderer could not restore its output after drawing the game scene (%s).",
+        ArRenderDevice_LastError(&g_render_device));
 }
 
 static bool AuthenticFrameSynchronized(const FrameSlot *slot) {

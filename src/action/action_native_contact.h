@@ -8,7 +8,8 @@
 static inline bool ActionNativeContact_IsRamp(unsigned collision) {
   return collision==6||collision==9;
 }
-static inline unsigned ActionNativeContact_Top(unsigned collision,unsigned left,unsigned right,unsigned x) {
+static inline unsigned ActionNativeContact_Top(unsigned collision, unsigned left, unsigned right,
+                                               unsigned x) {
   x&=15;
   if(ActionNativeContact_IsRamp(collision)) {
     const unsigned phase=collision==6?(x&14):((~x)&14);

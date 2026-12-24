@@ -64,7 +64,8 @@ static bool Flush(void *context) {
     batch->draws[i].vertices=s->vertices+va;
     batch->draws[i].indices=s->indices+ia;
     batch->materials[i].scenery=batch->sources[i]?&batch->params[i]:NULL;
-    va+=batch->draws[i].vertex_count;ia+=batch->draws[i].index_count;
+    va += batch->draws[i].vertex_count;
+    ia += batch->draws[i].index_count;
   }
   SDL_GPUCommandBuffer *cmd=SDL_AcquireGPUCommandBuffer(s->device);
   const bool encoded=cmd && (s->hybrid ? ArGpuDioramaDepthPass_EncodeHybridMaterials :
@@ -118,11 +119,14 @@ void ArSdlDioramaDepthSink_Reset(ArSdlDioramaDepthSink *s) {
   for (unsigned i = 0; i < SDL_arraysize(s->formats); ++i)
     ArGpuDioramaDepthResources_Destroy(s->formats[i]);
   if(s->batch) {
-    free(s->batch->draws);free(s->batch->sources);
-    free(s->batch->materials);free(s->batch->params);
+    free(s->batch->draws);
+    free(s->batch->sources);
+    free(s->batch->materials);
+    free(s->batch->params);
     free(s->batch);
   }
-  free(s->vertices);free(s->indices);
+  free(s->vertices);
+  free(s->indices);
   *s=(ArSdlDioramaDepthSink){0};
 }
 
@@ -141,8 +145,10 @@ static unsigned Capacity(unsigned count,unsigned maximum) {
 }
 static bool Reserve(ArSdlDioramaDepthSink *s,unsigned nd,unsigned nv,unsigned ni) {
   const unsigned max_draws=s->hybrid?kDioramaDepthHybridMaximumDraws:kDioramaDepthMaximumDraws;
-  const unsigned max_vertices=s->hybrid?kDioramaDepthHybridMaximumVertices:kDioramaDepthMaximumVertices;
-  const unsigned max_indices=s->hybrid?kDioramaDepthHybridMaximumIndices:kDioramaDepthMaximumIndices;
+  const unsigned max_vertices =
+      s->hybrid ? kDioramaDepthHybridMaximumVertices : kDioramaDepthMaximumVertices;
+  const unsigned max_indices =
+      s->hybrid ? kDioramaDepthHybridMaximumIndices : kDioramaDepthMaximumIndices;
   if(nd>max_draws || nv>max_vertices || ni>max_indices) return false;
   if (!s->batch && !(s->batch=calloc(1,sizeof(*s->batch)))) return false;
   ArSdlDioramaDepthBatch *batch=s->batch;
@@ -166,13 +172,15 @@ static bool Reserve(ArSdlDioramaDepthSink *s,unsigned nd,unsigned nv,unsigned ni
     const unsigned capacity=Capacity(nv,max_vertices);
     DioramaDepthVertex *vertices=realloc(s->vertices,capacity*sizeof(*vertices));
     if (!vertices) return false;
-    s->vertices=vertices;s->capacity=capacity;
+    s->vertices = vertices;
+    s->capacity = capacity;
   }
   if (ni>s->index_capacity) {
     const unsigned capacity=Capacity(ni,max_indices);
     int32_t *indices=realloc(s->indices,capacity*sizeof(*indices));
     if (!indices) return false;
-    s->indices=indices;s->index_capacity=capacity;
+    s->indices = indices;
+    s->index_capacity = capacity;
   }
   return true;
 }
@@ -227,7 +235,8 @@ static bool ReadDepthTarget(SDL_Texture *target, DepthTargetInfo *out) {
   const Sint64 width = SDL_GetNumberProperty(properties, SDL_PROP_TEXTURE_WIDTH_NUMBER, 0);
   const Sint64 height = SDL_GetNumberProperty(properties, SDL_PROP_TEXTURE_HEIGHT_NUMBER, 0);
   if (!attachment || width <= 0 || height <= 0 || width > 16384 || height > 16384 ||
-      SDL_GetNumberProperty(properties, SDL_PROP_TEXTURE_ACCESS_NUMBER, -1) != SDL_TEXTUREACCESS_TARGET)
+      SDL_GetNumberProperty(properties, SDL_PROP_TEXTURE_ACCESS_NUMBER, -1) !=
+          SDL_TEXTUREACCESS_TARGET)
     return false;
   *out = (DepthTargetInfo){
     .attachment = attachment,
@@ -239,8 +248,9 @@ static bool ReadDepthTarget(SDL_Texture *target, DepthTargetInfo *out) {
   return true;
 }
 
-static bool PrepareTarget(ArSdlDioramaDepthSink *s, ArRenderDevice *device,
-    SDL_Texture *target, unsigned vertices, unsigned indices, bool hybrid, DepthTargetInfo *prepared) {
+static bool PrepareTarget(ArSdlDioramaDepthSink *s, ArRenderDevice *device, SDL_Texture *target,
+                          unsigned vertices, unsigned indices, bool hybrid,
+                          DepthTargetInfo *prepared) {
   SDL_GPUDevice *gpu = ArSdlRenderBackend_GpuDevice(device);
   if (!s || !gpu || s->owner || (s->device && s->device != gpu) ||
       vertices > kDioramaDepthMaximumVertices || indices > kDioramaDepthMaximumIndices)
@@ -272,7 +282,8 @@ bool ArSdlDioramaDepthSink_PrepareHybridTarget(ArSdlDioramaDepthSink *s, ArRende
   return PrepareTarget(s, device, ExplicitTarget(device, handle), vertices, indices, true, NULL);
 }
 
-static bool SubmitDepthDraw(ArSdlDioramaDepthSink *s,ArRenderDevice *device,const DioramaDepthSubmission *draw) {
+static bool SubmitDepthDraw(ArSdlDioramaDepthSink *s, ArRenderDevice *device,
+                            const DioramaDepthSubmission *draw) {
   if (s->failed || s->owner!=device || !draw) return false;
   SDL_Renderer *renderer=ArSdlRenderBackend_Renderer(device);
   SDL_Texture *target=Target(device), *art=ArSdlRenderBackend_UnwrapTexture(draw->texture);
@@ -282,13 +293,14 @@ static bool SubmitDepthDraw(ArSdlDioramaDepthSink *s,ArRenderDevice *device,cons
   SDL_GPUTexture *destination, *source=Texture(art);
   SDL_Rect viewport,clip;
   float scale_x,scale_y;
-  if (!renderer || !target || s->device!=ArSdlRenderBackend_GpuDevice(device) ||
-      !draw->vertices || !draw->depths || !draw->indices || draw->vertex_count<=0 ||
-      draw->vertex_count>kDioramaDepthMaximumVertices || draw->index_count<=0 ||
-      draw->index_count>kDioramaDepthMaximumIndices ||
+  if (!renderer || !target || s->device != ArSdlRenderBackend_GpuDevice(device) ||
+      !draw->vertices || !draw->depths || !draw->indices || draw->vertex_count <= 0 ||
+      draw->vertex_count > kDioramaDepthMaximumVertices || draw->index_count <= 0 ||
+      draw->index_count > kDioramaDepthMaximumIndices ||
       (ArRenderTexture_IsValid(draw->texture) && !source) ||
-      !SDL_GetRenderViewport(renderer,&viewport) || !SDL_GetRenderScale(renderer,&scale_x,&scale_y) ||
-      scale_x!=1 || scale_y!=1) return false;
+      !SDL_GetRenderViewport(renderer, &viewport) ||
+      !SDL_GetRenderScale(renderer, &scale_x, &scale_y) || scale_x != 1 || scale_y != 1)
+    return false;
   if (draw->clip_w) {
     if (draw->native_actor) return false;
     for (int i=0;i<draw->vertex_count;++i)
@@ -298,7 +310,9 @@ static bool SubmitDepthDraw(ArSdlDioramaDepthSink *s,ArRenderDevice *device,cons
   unsigned slot;
   if(same_target) {
     destination=s->batch->target;
-    width=(int)s->batch->width;height=(int)s->batch->height;slot=s->batch->slot;
+    width = (int)s->batch->width;
+    height = (int)s->batch->height;
+    slot = s->batch->slot;
   } else if (target == s->prepared.target && s->targets[s->prepared.slot].target == target) {
     if (s->count && !Flush(s)) return false;
     destination = s->prepared.attachment;
@@ -319,7 +333,8 @@ static bool SubmitDepthDraw(ArSdlDioramaDepthSink *s,ArRenderDevice *device,cons
   if (SDL_RenderClipEnabled(renderer)) {
     SDL_Rect local;
     if (!SDL_GetRenderClipRect(renderer,&local)) return false;
-    local.x+=viewport.x;local.y+=viewport.y;
+    local.x += viewport.x;
+    local.y += viewport.y;
     if (!SDL_GetRectIntersection(&clip,&local,&clip)) return true;
   }
   const SDL_Rect bounds={0,0,width,height};
@@ -370,7 +385,8 @@ static bool SubmitDepthDraw(ArSdlDioramaDepthSink *s,ArRenderDevice *device,cons
     params.grade=(DioramaSceneryGrade){0};params.heat=(DioramaHeat){0};
     params.cloud_light=(DioramaCloudLight){0};params.shade=(ArRenderColorF){1,1,1,1};
     if (material.actor && params.rim_strength>0) {
-      params.blur_radius=0;params.texel_width=1.f/SR_PPU_SURFACE_MAX_WIDTH;
+      params.blur_radius = 0;
+      params.texel_width = 1.f / SR_PPU_SURFACE_MAX_WIDTH;
       params.texel_height=1.f/SR_PPU_SURFACE_MAX_HEIGHT;
     }
   }
@@ -380,7 +396,10 @@ static bool SubmitDepthDraw(ArSdlDioramaDepthSink *s,ArRenderDevice *device,cons
    * The backend drains this batch before the next ordinary draw or mutation. */
   if (!s->count && !ArSdlRenderBackend_SubmitPending(device)) return false;
   ArSdlDioramaDepthBatch *batch=s->batch;
-  batch->target=destination;batch->slot=slot;batch->width=width;batch->height=height;
+  batch->target = destination;
+  batch->slot = slot;
+  batch->width = width;
+  batch->height = height;
   bool cutout=draw->binary_texture_alpha && source && filter==SDL_SCALEMODE_NEAREST &&
       !draw->native_actor && draw->blend==kArRenderBlendMode_Alpha && params.mode<=.5f;
   for (int i=0;i<draw->vertex_count;++i) {
@@ -395,17 +414,25 @@ static bool SubmitDepthDraw(ArSdlDioramaDepthSink *s,ArRenderDevice *device,cons
             draw->heat_world_xy?draw->heat_world_xy[i]:(ArRenderPointF){0}};
   }
   memcpy(s->indices+s->index_count,draw->indices,(size_t)draw->index_count*sizeof(*s->indices));
-  batch->draws[s->count]=(DioramaDepthDraw){
-      .vertex_count=(unsigned)draw->vertex_count,.index_count=(unsigned)draw->index_count,
-      .depth_mode=draw->native_actor?kDioramaDepth_NativeActor:
-          (draw->read_only_depth || draw->blend==kArRenderBlendMode_Add)?kDioramaDepth_Read:kDioramaDepth_Write,
-      .blend=draw->blend,.textured=source!=NULL,.nearest=filter==SDL_SCALEMODE_NEAREST,
-      .cutout=cutout,
-      .clip_enabled=true,.clip={clip.x,clip.y,clip.w,clip.h}};
+  batch->draws[s->count] = (DioramaDepthDraw){
+      .vertex_count = (unsigned)draw->vertex_count,
+      .index_count = (unsigned)draw->index_count,
+      .depth_mode = draw->native_actor ? kDioramaDepth_NativeActor
+                    : (draw->read_only_depth || draw->blend == kArRenderBlendMode_Add)
+                        ? kDioramaDepth_Read
+                        : kDioramaDepth_Write,
+      .blend = draw->blend,
+      .textured = source != NULL,
+      .nearest = filter == SDL_SCALEMODE_NEAREST,
+      .cutout = cutout,
+      .clip_enabled = true,
+      .clip = {clip.x, clip.y, clip.w, clip.h}};
   batch->params[s->count]=params;
   batch->materials[s->count]=material;
   batch->sources[s->count]=source;
-  ++s->count;s->vertex_count+=(unsigned)draw->vertex_count;s->index_count+=(unsigned)draw->index_count;
+  ++s->count;
+  s->vertex_count += (unsigned)draw->vertex_count;
+  s->index_count += (unsigned)draw->index_count;
   return true;
 }
 
@@ -416,11 +443,14 @@ static bool Submit(void *context, ArRenderDevice *device, const DioramaDepthSubm
   return false;
 }
 
-const DioramaDepthSink *ArSdlDioramaDepthSink_Begin(ArSdlDioramaDepthSink *s,ArRenderDevice *device) {
+const DioramaDepthSink *ArSdlDioramaDepthSink_Begin(ArSdlDioramaDepthSink *s,
+                                                    ArRenderDevice *device) {
   SDL_GPUDevice *gpu=ArSdlRenderBackend_GpuDevice(device);
   if (!s || !gpu || s->owner || (s->device && s->device!=gpu)) return NULL;
   if (!ArSdlRenderBackend_SetExternalFlush(device,Flush,s)) return NULL;
-  s->device=gpu;s->owner=device;s->failed=false;
+  s->device = gpu;
+  s->owner = device;
+  s->failed = false;
   s->hybrid=false;
   s->sink=(DioramaDepthSink){.submit=Submit,.userdata=s,.texture_banks=true,.clear=Clear,
       .finish=Finish,.flush=FlushOrderedDraws};
@@ -429,7 +459,8 @@ const DioramaDepthSink *ArSdlDioramaDepthSink_Begin(ArSdlDioramaDepthSink *s,ArR
   return &s->sink;
 }
 
-const DioramaDepthSink *ArSdlDioramaDepthSink_BeginHybrid(ArSdlDioramaDepthSink *s,ArRenderDevice *device) {
+const DioramaDepthSink *ArSdlDioramaDepthSink_BeginHybrid(ArSdlDioramaDepthSink *s,
+                                                          ArRenderDevice *device) {
   const DioramaDepthSink *sink=ArSdlDioramaDepthSink_Begin(s,device);
   if (sink) s->hybrid=true;
   return sink;
@@ -562,9 +593,11 @@ const DioramaDepthSink *DioramaDepthGpu_Begin(ArRenderDevice *device, bool needs
   if (s_draw_failed) return NULL;
   SDL_Texture *target = Target(device);
   DepthTargetInfo info;
-  if (PrepareTarget(&s_production_depth, device, target, kRoomVertices, kRoomIndices, true, &info) &&
-      (!needs_subscreen || PrepareFormat(ResourcesForFormat(&s_production_depth,
-          SDL_GetGPUTextureFormatFromPixelFormat(SDL_PIXELFORMAT_ARGB8888))))) {
+  if (PrepareTarget(&s_production_depth, device, target, kRoomVertices, kRoomIndices, true,
+                    &info) &&
+      (!needs_subscreen ||
+       PrepareFormat(ResourcesForFormat(&s_production_depth, SDL_GetGPUTextureFormatFromPixelFormat(
+                                                                 SDL_PIXELFORMAT_ARGB8888))))) {
     const DioramaDepthSink *sink = ArSdlDioramaDepthSink_BeginHybrid(&s_production_depth, device);
     if (sink) {
       s_production_depth.prepared.target = target;

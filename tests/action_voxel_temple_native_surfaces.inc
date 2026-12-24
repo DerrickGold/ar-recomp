@@ -4,7 +4,8 @@
 #include "temple-native-key-arrays.inc"
 static unsigned TempleNativeRole(const ActionRoomScene *s,int x,int y,
     uint16_t *word,unsigned *ink) {
-  uint16_t words[4];unsigned collision;
+  uint16_t words[4];
+  unsigned collision;
   const int cx=(int)floorf(x/16.f),cy=(int)floorf(y/16.f);
   if(!TombCapWords(s,NULL,cx,cy,words,&collision))return 0;
   unsigned role=0;
@@ -22,7 +23,8 @@ static unsigned TempleNativeRole(const ActionRoomScene *s,int x,int y,
 static uint64_t TempleNativeTopHash(const ActionVoxelGeometry *g) {
   uint64_t sum=0;
   for(unsigned i=0;i<g->edge_count;++i) {
-    const VoxelEdge *e=&g->edges[i];if(e->side)continue;
+    const VoxelEdge *e = &g->edges[i];
+    if (e->side) continue;
     assert(e->surface_texture!=2);
     const uint16_t *art=e->top_owned_art?ActionVoxel_AuthoredArt(g,e->top_owned_art-1):NULL;
     const uint64_t ink=art?ForestBackingHash(art,256*sizeof(*art)):0;
@@ -40,7 +42,8 @@ static unsigned TempleNativeSurfaceCheck(const ActionRoomScene *s,const ActionVo
   for(unsigned i=0;i<g->edge_count;++i) {
     const VoxelEdge *e=&g->edges[i];
     if(!e->side){assert(e->surface_texture!=2);continue;}
-    uint16_t reference;unsigned ink;
+    uint16_t reference;
+    unsigned ink;
     const unsigned role=TempleNativeRole(s,e->x,e->y,&reference,&ink);
     const bool eligible=s->group==5&&s->map>=4&&s->map<=7&&role&&
         (role==1?e->far_rank==1:e->far_rank==2)&&
@@ -55,15 +58,18 @@ static unsigned TempleNativeSurfaceCheck(const ActionRoomScene *s,const ActionVo
     assert(e->top_sample_x==(int)floorf(e->x/16.f)*16);
     assert(e->top_sample_y==(int)floorf(e->y/16.f)*16);
     if(role==1)assert(e->high_priority&&!e->colliding);
-    const uint16_t *art=ActionVoxel_AuthoredArt(g,e->top_owned_art-1);assert(art);
+    const uint16_t *art = ActionVoxel_AuthoredArt(g, e->top_owned_art - 1);
+    assert(art);
     static const int dx[]={0,-1,0,1},dy[]={1,0,-1,0};
     for(int along=0;along<e->length;++along) {
       const int x=e->x+((e->side&1)?0:along),y=e->y+((e->side&1)?along:0);
-      uint16_t colors[16],first_word;unsigned first_ink;
+      uint16_t colors[16], first_word;
+      unsigned first_ink;
       assert(TempleNativeRole(s,x,y,&first_word,&first_ink)==role&&first_ink&&first_ink!=13);
       unsigned count=0;
       for(unsigned d=0;d<16;++d) {
-        uint16_t word;unsigned p;
+        uint16_t word;
+        unsigned p;
         if(TempleNativeRole(s,x+dx[e->side]*(int)d,y+dy[e->side]*(int)d,&word,&p)!=role||
             !p||p==13||((word^first_word)&0x3c00))break;
         assert(SurfaceFixtureStaticWord(s,word));
@@ -87,38 +93,58 @@ static void TempleNativeSurfaceFixtures(const char *directory) {
   const char *write_path=getenv("AR_VOXEL_TEMPLE_NATIVE_SURFACE_WRITE_BASELINE");
   const char *read_path=getenv("AR_VOXEL_TEMPLE_NATIVE_SURFACE_BASELINE");
   assert(write_path||read_path);
-  FILE *baseline=fopen(write_path?write_path:read_path,write_path?"w":"r");assert(baseline);
-  static ActionSceneSnapshot fixture;static ActionRoomScene original,renumbered;
+  FILE *baseline = fopen(write_path ? write_path : read_path, write_path ? "w" : "r");
+  assert(baseline);
+  static ActionSceneSnapshot fixture;
+  static ActionRoomScene original, renumbered;
   static uint8_t bytes[kActionSceneSnapshotMaxBytes];
   const unsigned groups[]={5,5,5,5,5,7},rooms[]={4,5,6,7,8,6};
   for(unsigned region=0;region<3;++region)for(unsigned c=0;c<6;++c) {
-    char path[1024];snprintf(path,sizeof(path),"%s/%u/%02x%02x.arscene",directory,region,groups[c],rooms[c]);
-    FILE *f=fopen(path,"rb");assert(f);const size_t n=fread(bytes,1,sizeof(bytes),f);
-    assert(!ferror(f));fclose(f);assert(ActionSceneSnapshot_Decode(bytes,n,&fixture));
-    ActionRoomScene *s=&fixture.scene;original=*s;
-    const ActionVoxelSettings settings=ActionVoxel_SettingsForRoom(s->group,s->map);
-    ActionVoxelGeometry *g=ActionVoxel_Create(),*copy=ActionVoxel_Create();assert(g&&copy);
-    assert(ActionVoxel_Build(g,s,NULL,settings));
-    const uint64_t geometry=TombCapGeometryHash(g),front=ForestBackingHash(g->front,(size_t)g->width*g->height),
-        tops=TempleNativeTopHash(g);
-    if(write_path)fprintf(baseline,"%u %u %u %016llx %016llx %016llx\n",region,groups[c],rooms[c],
-        (unsigned long long)geometry,(unsigned long long)front,(unsigned long long)tops);
-    else {
-      unsigned rr,gg,mm;unsigned long long gg_hash,ff_hash,tt_hash;
-      assert(fscanf(baseline,"%u %u %u %llx %llx %llx",&rr,&gg,&mm,&gg_hash,&ff_hash,&tt_hash)==6);
-      assert(rr==region&&gg==groups[c]&&mm==rooms[c]);
-      assert(geometry==gg_hash&&front==ff_hash&&tops==tt_hash);
-      const unsigned count=TempleNativeSurfaceCheck(s,g);
-      assert(c<4?count>0:count==0);
-      renumbered=*s;Renumber(&renumbered);
-      assert(ActionVoxel_Build(copy,&renumbered,NULL,settings));SameGeometry(g,copy);
-      assert(TempleNativeSurfaceCheck(&renumbered,copy)==count);
-      assert(!memcmp(g->front,copy->front,(size_t)g->width*g->height));
-    }
+      char path[1024];
+      snprintf(path, sizeof(path), "%s/%u/%02x%02x.arscene", directory, region, groups[c],
+               rooms[c]);
+      FILE *f = fopen(path, "rb");
+      assert(f);
+      const size_t n = fread(bytes, 1, sizeof(bytes), f);
+      assert(!ferror(f));
+      fclose(f);
+      assert(ActionSceneSnapshot_Decode(bytes, n, &fixture));
+      ActionRoomScene *s = &fixture.scene;
+      original = *s;
+      const ActionVoxelSettings settings = ActionVoxel_SettingsForRoom(s->group, s->map);
+      ActionVoxelGeometry *g = ActionVoxel_Create(), *copy = ActionVoxel_Create();
+      assert(g && copy);
+      assert(ActionVoxel_Build(g, s, NULL, settings));
+      const uint64_t geometry = TombCapGeometryHash(g),
+                     front = ForestBackingHash(g->front, (size_t)g->width * g->height),
+                     tops = TempleNativeTopHash(g);
+      if (write_path)
+        fprintf(baseline, "%u %u %u %016llx %016llx %016llx\n", region, groups[c], rooms[c],
+                (unsigned long long)geometry, (unsigned long long)front, (unsigned long long)tops);
+      else {
+        unsigned rr, gg, mm;
+        unsigned long long gg_hash, ff_hash, tt_hash;
+        assert(fscanf(baseline, "%u %u %u %llx %llx %llx", &rr, &gg, &mm, &gg_hash, &ff_hash,
+                      &tt_hash) == 6);
+        assert(rr == region && gg == groups[c] && mm == rooms[c]);
+        assert(geometry == gg_hash && front == ff_hash && tops == tt_hash);
+        const unsigned count = TempleNativeSurfaceCheck(s, g);
+        assert(c < 4 ? count > 0 : count == 0);
+        renumbered = *s;
+        Renumber(&renumbered);
+        assert(ActionVoxel_Build(copy, &renumbered, NULL, settings));
+        SameGeometry(g, copy);
+        assert(TempleNativeSurfaceCheck(&renumbered, copy) == count);
+        assert(!memcmp(g->front, copy->front, (size_t)g->width * g->height));
+      }
     assert(!memcmp(s,&original,sizeof(original)));
-    ActionVoxel_Release(g);ActionVoxel_Release(copy);
-    printf("Temple native side source %02u/%02u region%u: %s\n",groups[c],rooms[c],region,
-        write_path?"original geometry/front/Top baseline recorded":"boundary ink, complete inward profile, native geometry/front/Top and renumbering preserved");
+    ActionVoxel_Release(g);
+    ActionVoxel_Release(copy);
+    printf("Temple native side source %02u/%02u region%u: %s\n", groups[c], rooms[c], region,
+           write_path ? "original geometry/front/Top baseline recorded"
+                      : "boundary ink, complete inward profile, native geometry/front/Top and "
+                        "renumbering preserved");
   }
-  assert(!ferror(baseline));fclose(baseline);
+  assert(!ferror(baseline));
+  fclose(baseline);
 }

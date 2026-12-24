@@ -94,8 +94,11 @@ static void TestNativeBloom(ArRenderDevice *device, SDL_Renderer *renderer) {
   ArRenderTexture texture={0};
   const ArRenderTextureDesc desc={8,8,kArRenderPixelFormat_Argb8888,
       kArRenderTextureUsage_Static,kArRenderFilter_Nearest,kArRenderBlendMode_Opaque};
-  uint32_t pixels[64];for(unsigned i=0;i<64;++i)pixels[i]=0xff000000u;
-  pixels[2*8+2]=0xff102030u;pixels[4*8+4]=0xff20a0ffu;
+  uint32_t pixels[64];
+  for (unsigned i = 0; i < 64; ++i)
+    pixels[i] = 0xff000000u;
+  pixels[2 * 8 + 2] = 0xff102030u;
+  pixels[4 * 8 + 4] = 0xff20a0ffu;
   CHECK(ArRenderDevice_CreateTexture(device,&desc,&texture));
   CHECK(ArRenderDevice_UpdateTexture(device,texture,NULL,pixels,8*4));
   const ArRenderRectF dest={0,0,8,8};
@@ -104,13 +107,15 @@ static void TestNativeBloom(ArRenderDevice *device, SDL_Renderer *renderer) {
     CHECK(DioramaEffectBackend_BindNativeBloom(device,&p));
     CHECK(ArRenderDevice_DrawTexture(device,texture,NULL,&dest));
     CHECK(DioramaEffectBackend_Unbind(device));
-    SDL_Surface *image=SDL_RenderReadPixels(renderer,NULL);CHECK(image!=NULL);
+    SDL_Surface *image = SDL_RenderReadPixels(renderer, NULL);
+    CHECK(image != NULL);
     if(image) for(unsigned i=0;i<64;++i) {
-      Uint8 r,g,b,a;CHECK(SDL_ReadSurfacePixel(image,i%8,i/8,&r,&g,&b,&a));
-      const uint32_t expected=mode==0&&i==18?0xff000000u:pixels[i];
-      CHECK(abs((int)r-(int)((expected>>16)&255))<=1);
-      CHECK(abs((int)g-(int)((expected>>8)&255))<=1);
-      CHECK(abs((int)b-(int)(expected&255))<=1);
+        Uint8 r, g, b, a;
+        CHECK(SDL_ReadSurfacePixel(image, i % 8, i / 8, &r, &g, &b, &a));
+        const uint32_t expected = mode == 0 && i == 18 ? 0xff000000u : pixels[i];
+        CHECK(abs((int)r - (int)((expected >> 16) & 255)) <= 1);
+        CHECK(abs((int)g - (int)((expected >> 8) & 255)) <= 1);
+        CHECK(abs((int)b - (int)(expected & 255)) <= 1);
     }
     SDL_DestroySurface(image);
   }
@@ -121,15 +126,18 @@ static void TestNativeBloom(ArRenderDevice *device, SDL_Renderer *renderer) {
     CHECK(DioramaEffectBackend_BindNativeBloom(device,&p));
     CHECK(ArRenderDevice_DrawTexture(device,texture,NULL,&dest));
     CHECK(DioramaEffectBackend_Unbind(device));
-    SDL_Surface *image=SDL_RenderReadPixels(renderer,NULL);CHECK(image!=NULL);
+    SDL_Surface *image = SDL_RenderReadPixels(renderer, NULL);
+    CHECK(image != NULL);
     if(image) for(unsigned i=0;i<64;++i) {
-      Uint8 r,g,b,a;CHECK(SDL_ReadSurfacePixel(image,i%8,i/8,&r,&g,&b,&a));
-      const unsigned channels[3]={(pixels[i]>>16)&255,(pixels[i]>>8)&255,pixels[i]&255};
-      const unsigned actual[3]={r,g,b};
-      for(unsigned c=0;c<3;++c) {
-        const unsigned expected=channels[c]*gain>255?255:channels[c]*gain;
-        CHECK(abs((int)actual[c]-(int)expected)<=1);
-      }
+        Uint8 r, g, b, a;
+        CHECK(SDL_ReadSurfacePixel(image, i % 8, i / 8, &r, &g, &b, &a));
+        const unsigned channels[3] = {(pixels[i] >> 16) & 255, (pixels[i] >> 8) & 255,
+                                      pixels[i] & 255};
+        const unsigned actual[3] = {r, g, b};
+        for (unsigned c = 0; c < 3; ++c) {
+          const unsigned expected = channels[c] * gain > 255 ? 255 : channels[c] * gain;
+          CHECK(abs((int)actual[c] - (int)expected) <= 1);
+        }
     }
     SDL_DestroySurface(image);
   }
@@ -186,11 +194,12 @@ static void TestRimExposure(ArRenderDevice *device, SDL_Renderer *renderer) {
         }
         SDL_DestroySurface(image);
       }
-      for (unsigned point = 0; point < 3; ++point) for (unsigned channel = 0; channel < 4; ++channel) {
-        CHECK(samples[dim][0][point][channel] == samples[dim][1][point][channel]);
-        if (point || channel == 3) // only edge RGB may change
-          CHECK(samples[dim][0][point][channel] == samples[dim][2][point][channel]);
-      }
+      for (unsigned point = 0; point < 3; ++point)
+        for (unsigned channel = 0; channel < 4; ++channel) {
+          CHECK(samples[dim][0][point][channel] == samples[dim][1][point][channel]);
+          if (point || channel == 3) // only edge RGB may change
+            CHECK(samples[dim][0][point][channel] == samples[dim][2][point][channel]);
+        }
       for (unsigned channel = 0; channel < 3; ++channel) {
         const int base = samples[dim][0][0][channel], rim = samples[dim][2][0][channel];
         CHECK(rim >= base);
@@ -203,14 +212,19 @@ static void TestRimExposure(ArRenderDevice *device, SDL_Renderer *renderer) {
   }
   ArRenderDevice_DestroyTexture(device, texture);
   DioramaEffectBackend_Reset(device);
-  printf("rim exposure: dimming, warm/cool tint, black, partial alpha and disabled parity checked\n");
+  printf(
+      "rim exposure: dimming, warm/cool tint, black, partial alpha and disabled parity checked\n");
 }
 
 /* Projected incoming light is sampled at the fragment, independent of the
  * object's hotpoint/UV. Move the same art through a thin diagonal light map. */
 static void TestActorIllumination(ArRenderDevice *device,SDL_Renderer *renderer) {
-  const ArRenderTextureDesc desc={.width=32,.height=32,.format=kArRenderPixelFormat_Argb8888,
-      .usage=kArRenderTextureUsage_Streaming,.filter=kArRenderFilter_Nearest,.blend=kArRenderBlendMode_Alpha};
+  const ArRenderTextureDesc desc = {.width = 32,
+                                    .height = 32,
+                                    .format = kArRenderPixelFormat_Argb8888,
+                                    .usage = kArRenderTextureUsage_Streaming,
+                                    .filter = kArRenderFilter_Nearest,
+                                    .blend = kArRenderBlendMode_Alpha};
   ArRenderTexture art={0},attributes={0},light={0},dark={0};
   CHECK(ArRenderDevice_CreateTexture(device,&desc,&art));
   CHECK(ArRenderDevice_CreateTexture(device,&desc,&attributes));
@@ -219,7 +233,8 @@ static void TestActorIllumination(ArRenderDevice *device,SDL_Renderer *renderer)
   uint32_t pixels[1024],roles[1024],rays[1024],black[1024];
   for(unsigned y=0;y<32;++y)for(unsigned x=0;x<32;++x) {
     const unsigned i=y*32+x;
-    pixels[i]=0xff806040;black[i]=0xff000000;
+    pixels[i] = 0xff806040;
+    black[i] = 0xff000000;
     rays[i]=x+y>=26&&x+y<32?0xff302418:0xff000000;
   }
   CHECK(ArRenderDevice_UpdateTexture(device,art,NULL,pixels,128));
@@ -229,29 +244,39 @@ static void TestActorIllumination(ArRenderDevice *device,SDL_Renderer *renderer)
     for(unsigned i=0;i<1024;++i)roles[i]=0xff100000|(role==1?0xff00:role==2?0xff:0);
     CHECK(ArRenderDevice_UpdateTexture(device,attributes,NULL,roles,128));
     CHECK(ArRenderDevice_Clear(device,(ArRenderColorF){0,0,0,0}));
-    const DioramaSceneryLightEffectParams p={.attributes=attributes,.illumination=light,.enemy_illumination=dark,
-        .attributes_uv={0,0,1,1},.texel_width=1.f/32,.texel_height=1.f/32};
+    const DioramaSceneryLightEffectParams p = {.attributes = attributes,
+                                               .illumination = light,
+                                               .enemy_illumination = dark,
+                                               .attributes_uv = {0, 0, 1, 1},
+                                               .texel_width = 1.f / 32,
+                                               .texel_height = 1.f / 32};
     CHECK(DioramaEffectBackend_BindSceneryLight(device,&p));
     const ArRenderRectF dst={moved?8:0,0,moved?16:32,32};
     const ArRenderDrawState state={.flags=kArRenderDrawState_Blend,.blend=kArRenderBlendMode_Alpha};
     CHECK(ArRenderDevice_DrawTextureWithState(device,art,NULL,&dst,&state));
     CHECK(DioramaEffectBackend_Unbind(device));
-    SDL_Surface *image=SDL_RenderReadPixels(renderer,NULL);CHECK(image!=NULL);
+    SDL_Surface *image = SDL_RenderReadPixels(renderer, NULL);
+    CHECK(image != NULL);
     if(image)for(unsigned y=1;y<31;y+=3)for(unsigned x=9;x<23;x+=3) {
-      Uint8 actual[4];CHECK(SDL_ReadSurfacePixel(image,x,y,actual,actual+1,actual+2,actual+3));
-      const uint32_t ray=role==1?rays[y*32+x]:0;
-      for(unsigned c=0;c<3;++c) {
-        const unsigned shift=16-8*c;
-        const int expected=(int)lroundf(((pixels[0]>>shift)&255)*(.25f+4*((ray>>shift)&255)/255.f));
-        CHECK(abs(actual[c]-expected)<=2);
-      }
+          Uint8 actual[4];
+          CHECK(SDL_ReadSurfacePixel(image, x, y, actual, actual + 1, actual + 2, actual + 3));
+          const uint32_t ray = role == 1 ? rays[y * 32 + x] : 0;
+          for (unsigned c = 0; c < 3; ++c) {
+            const unsigned shift = 16 - 8 * c;
+            const int expected = (int)lroundf(((pixels[0] >> shift) & 255) *
+                                              (.25f + 4 * ((ray >> shift) & 255) / 255.f));
+            CHECK(abs(actual[c] - expected) <= 2);
+          }
     }
     SDL_DestroySurface(image);
   }
   DioramaEffectBackend_Reset(device);
-  ArRenderDevice_DestroyTexture(device,art);ArRenderDevice_DestroyTexture(device,attributes);
-  ArRenderDevice_DestroyTexture(device,light);ArRenderDevice_DestroyTexture(device,dark);
-  puts("actor illumination: diagonal per-pixel light, moving art, ambient and receiver isolation passed");
+  ArRenderDevice_DestroyTexture(device, art);
+  ArRenderDevice_DestroyTexture(device, attributes);
+  ArRenderDevice_DestroyTexture(device, light);
+  ArRenderDevice_DestroyTexture(device, dark);
+  puts("actor illumination: diagonal per-pixel light, moving art, ambient and receiver isolation "
+       "passed");
 }
 
 static void TestActorBlurExposure(ArRenderDevice *device, SDL_Renderer *renderer) {
@@ -270,13 +295,19 @@ static void TestActorBlurExposure(ArRenderDevice *device, SDL_Renderer *renderer
     for(unsigned i=0;i<1024;++i)roles[i]=pixels[i]?(dim?0xff10ff00:0xff40ff00):0;
     CHECK(ArRenderDevice_UpdateTexture(device,attributes,NULL,roles,128));
     CHECK(ArRenderDevice_Clear(device,(ArRenderColorF){0,0,0,0}));
-    const DioramaSceneryLightEffectParams p={.attributes=attributes,.illumination=dark,.enemy_illumination=dark,
-        .texel_width=1.f/32,.texel_height=1.f/32,.blur_radius=2,.mode=1};
+    const DioramaSceneryLightEffectParams p = {.attributes = attributes,
+                                               .illumination = dark,
+                                               .enemy_illumination = dark,
+                                               .texel_width = 1.f / 32,
+                                               .texel_height = 1.f / 32,
+                                               .blur_radius = 2,
+                                               .mode = 1};
     CHECK(DioramaEffectBackend_BindSceneryLight(device,&p));
     const ArRenderRectF dst={0,0,32,32};
     CHECK(ArRenderDevice_DrawTexture(device,art,NULL,&dst));
     CHECK(DioramaEffectBackend_Unbind(device));
-    SDL_Surface *image=SDL_RenderReadPixels(renderer,NULL);CHECK(image);
+    SDL_Surface *image = SDL_RenderReadPixels(renderer, NULL);
+    CHECK(image);
     if(image)for(unsigned i=0;i<3;++i) {
       Uint8 *sample=samples[dim][i];
       CHECK(SDL_ReadSurfacePixel(image,12+3*i,16,sample,sample+1,sample+2,sample+3));
@@ -424,7 +455,8 @@ static void TestSceneryHeat(ArRenderDevice *device, SDL_Renderer *renderer) {
         .heat=reference,.attributes_uv={0,0,1,1}};
     if(compact) {
       p.attributes_uv=(ArRenderRectF){.125f,.25f,.5f,.5f};
-      p.heat.source[0]=992;p.heat.source[1]=1984;
+      p.heat.source[0] = 992;
+      p.heat.source[1] = 1984;
       p.heat.source[2]=p.heat.source[3]=64;
     }
     CHECK(ArRenderDevice_Clear(device,(ArRenderColorF){0,0,0,0}));
@@ -553,13 +585,18 @@ static void TestCloudLighting(ArRenderDevice *device,SDL_Renderer *renderer) {
   DioramaEffectBackend_Reset(device);
   ArRenderDevice_DestroyTexture(device,art);
   ArRenderDevice_DestroyTexture(device,black);
-  puts("Cloud material: GPU/C parity, dim-before-light, dimming-only/zero intensity, feathered overlap, warm/dark scattering, compact mapping and alpha passed.");
+  puts("Cloud material: GPU/C parity, dim-before-light, dimming-only/zero intensity, feathered "
+       "overlap, warm/dark scattering, compact mapping and alpha passed.");
 }
 
 static void TestSceneryIllumination(ArRenderDevice *device, SDL_Renderer *renderer) {
   CHECK(DioramaEffectBackend_PrepareSceneryLight(device));
-  const ArRenderTextureDesc desc = {.width=2,.height=2,.format=kArRenderPixelFormat_Argb8888,
-      .usage=kArRenderTextureUsage_Streaming,.filter=kArRenderFilter_Nearest,.blend=kArRenderBlendMode_Alpha};
+  const ArRenderTextureDesc desc = {.width = 2,
+                                    .height = 2,
+                                    .format = kArRenderPixelFormat_Argb8888,
+                                    .usage = kArRenderTextureUsage_Streaming,
+                                    .filter = kArRenderFilter_Nearest,
+                                    .blend = kArRenderBlendMode_Alpha};
   ArRenderTexture art=ArRenderTexture_Invalid(),light=ArRenderTexture_Invalid();
   CHECK(ArRenderDevice_CreateTexture(device,&desc,&art));
   CHECK(ArRenderDevice_CreateTexture(device,&desc,&light));
@@ -624,7 +661,8 @@ static void TestSceneryIllumination(ArRenderDevice *device, SDL_Renderer *render
   DioramaEffectBackend_Reset(device);
   ArRenderDevice_DestroyTexture(device,light);
   ArRenderDevice_DestroyTexture(device,art);
-  puts("scenery illumination: original palette restoration, colored light, zero ambient, saturation and transparency checked");
+  puts("scenery illumination: original palette restoration, colored light, zero ambient, "
+       "saturation and transparency checked");
 }
 
 /* Compare filtered priority bands with a native per-pixel priority resolve.

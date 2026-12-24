@@ -52,7 +52,8 @@ void CaptureFillmoreCaveScene(const ActionEnvironmentScene *scene, ActionSceneEf
   if(room==2&&!scene->suppress_default_water_field)
     ActionWaterField_Capture(scene,dst,ActionWaterField_Bundled(),0xC2000200u);
   if(!scene->suppress_default_atmosphere_field)
-    ActionAtmosphereField_Capture(scene,dst,ActionAtmosphereField_Bundled(room),0xC2000000u|(room<<8));
+    ActionAtmosphereField_Capture(scene, dst, ActionAtmosphereField_Bundled(room),
+                                  0xC2000000u | (room << 8));
 }
 
 void CaptureFillmoreCaveFiltered(ActionEffectObserver *observer, ActionSceneEffectFrame *dst,
@@ -61,13 +62,15 @@ void CaptureFillmoreCaveFiltered(ActionEffectObserver *observer, ActionSceneEffe
   if (!ActionEnvironmentScene_FromWram(&scene,ram,size,observer->scene_clock) ||
       !FillmoreCaveRoom(ram,size) || observer->scene_map_number != scene.room ||
       !CaveMapReady(&scene.maps[0],scene.room)) {
-    memset(&observer->landing_dust,0,sizeof(observer->landing_dust)); return;
+    memset(&observer->landing_dust, 0, sizeof(observer->landing_dust));
+    return;
   }
   if (scene.room == 2) {
     uint8_t pool, fall;
     if (!ActionBgMapView_LookupMetatile(&scene.maps[1],0,896,&pool) || pool != 1 ||
         !ActionBgMapView_LookupMetatile(&scene.maps[1],720,0,&fall) || fall != 2) {
-      memset(&observer->landing_dust,0,sizeof(observer->landing_dust)); return;
+      memset(&observer->landing_dust, 0, sizeof(observer->landing_dust));
+      return;
     }
   }
   ActionLandingDust_Capture(&observer->landing_dust,dst,ram,size,&scene.maps[0],

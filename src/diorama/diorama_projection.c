@@ -75,8 +75,10 @@ bool Diorama_ResolveVoxelFootprint(const DioramaProjection *projection,
       const double py = capture.y + (0.5 - y / (projection->height_scale * scale)) *
           capture.h - capture_offset.y;
       if (!isfinite(px) || !isfinite(py)) return false;
-      left = fmin(left, px); right = fmax(right, px);
-      top = fmin(top, py); bottom = fmax(bottom, py);
+      left = fmin(left, px);
+      right = fmax(right, px);
+      top = fmin(top, py);
+      bottom = fmax(bottom, py);
     }
   }
   const double x0 = fmax(world.x, floor(left / 8) * 8);

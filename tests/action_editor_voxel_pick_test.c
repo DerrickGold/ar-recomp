@@ -18,9 +18,11 @@ static DioramaVoxelPickFace Quad(void) {
 }
 
 static void CompleteOutline(const ArRenderPointF *observed,unsigned count) {
-  ArRenderPointF points[32],hull[64];assert(count<=32);
+  ArRenderPointF points[32], hull[64];
+  assert(count <= 32);
   memcpy(points,observed,count*sizeof(*points));
-  const unsigned n=EditorVoxelPick_Hull(points,count,hull);assert(n>=3);
+  const unsigned n = EditorVoxelPick_Hull(points, count, hull);
+  assert(n >= 3);
   for(unsigned p=0;p<count;++p)for(unsigned i=0;i<n;++i) {
     const ArRenderPointF a=hull[i],b=hull[(i+1)%n],c=observed[p];
     const double cross=((double)b.x-a.x)*((double)c.y-a.y)-((double)b.y-a.y)*((double)c.x-a.x);
@@ -61,13 +63,20 @@ int main(void) {
   EditorVoxelPickHit hit = {0};
   /* Both triangles, outer edges, and their shared diagonal remain selectable. */
   assert(EditorVoxelPick_Hit(&face, 85, 45, &hit));
-  Near(hit.world_x, 44); Near(hit.world_y, 52); Near(hit.depth, .4f);
+  Near(hit.world_x, 44);
+  Near(hit.world_y, 52);
+  Near(hit.depth, .4f);
   assert(EditorVoxelPick_Hit(&face, 35, 95, &hit));
-  Near(hit.world_x, 36); Near(hit.world_y, 60); Near(hit.depth, .6f);
+  Near(hit.world_x, 36);
+  Near(hit.world_y, 60);
+  Near(hit.depth, .6f);
   assert(EditorVoxelPick_Hit(&face, 60, 70, &hit));
-  Near(hit.world_x, 40); Near(hit.world_y, 56); Near(hit.depth, .5f);
+  Near(hit.world_x, 40);
+  Near(hit.world_y, 56);
+  Near(hit.depth, .5f);
   assert(EditorVoxelPick_Hit(&face, 10, 20, &hit));
-  Near(hit.world_x, 32); Near(hit.world_y, 48);
+  Near(hit.world_x, 32);
+  Near(hit.world_y, 48);
   assert(EditorVoxelPick_Hit(&face, 110, 120, &hit));
   assert(!EditorVoxelPick_Hit(&face, 111, 80, &hit));
   assert(!EditorVoxelPick_Hit(&face, 50, 19, &hit));
@@ -76,33 +85,42 @@ int main(void) {
    * inverse, but using it for NDC depth would yield a wrong occlusion order. */
   face.clip_w[2] = 4;
   assert(EditorVoxelPick_Hit(&face, 60, 70, &hit));
-  Near(hit.world_x, 35.2f); Near(hit.world_y, 51.2f); Near(hit.depth, .5f);
+  Near(hit.world_x, 35.2f);
+  Near(hit.world_y, 51.2f);
+  Near(hit.depth, .5f);
 
   /* Mirrored views reverse winding without reversing native source mapping. */
   for (int i = 0; i < 4; ++i) face.screen_xy[i * 2] = 120 - face.screen_xy[i * 2];
   assert(EditorVoxelPick_Hit(&face, 60, 70, &hit));
-  Near(hit.world_x, 35.2f); Near(hit.world_y, 51.2f);
+  Near(hit.world_x, 35.2f);
+  Near(hit.world_y, 51.2f);
 
   /* A cap can occupy screen area while mapping to a constant native row. */
   face = Quad();
   for (int i = 0; i < 4; ++i) face.world_xy[i * 2 + 1] = 64;
   assert(EditorVoxelPick_Hit(&face, 35, 95, &hit));
-  Near(hit.world_x, 36); Near(hit.world_y, 64);
+  Near(hit.world_x, 36);
+  Near(hit.world_y, 64);
   /* Narrow but noncollapsed geometry must not disappear from picking. */
   for (int i = 0; i < 4; ++i) face.screen_xy[i * 2 + 1] *= .00001f;
   assert(EditorVoxelPick_Hit(&face, 35, .00095f, &hit));
 
   const EditorVoxelPickHit unchanged = {123, 456, .75f};
   hit = unchanged;
-  face = Quad(); face.clip_w[3] = 0;
+  face = Quad();
+  face.clip_w[3] = 0;
   assert(!EditorVoxelPick_Hit(&face, 85, 45, &hit));
-  face = Quad(); face.clip_w[3] = -1;
+  face = Quad();
+  face.clip_w[3] = -1;
   assert(!EditorVoxelPick_Hit(&face, 85, 45, &hit));
-  face = Quad(); face.world_xy[7] = NAN;
+  face = Quad();
+  face.world_xy[7] = NAN;
   assert(!EditorVoxelPick_Hit(&face, 85, 45, &hit));
-  face = Quad(); face.screen_xy[6] = INFINITY;
+  face = Quad();
+  face.screen_xy[6] = INFINITY;
   assert(!EditorVoxelPick_Hit(&face, 85, 45, &hit));
-  face = Quad(); face.depth[0] = NAN;
+  face = Quad();
+  face.depth[0] = NAN;
   assert(!EditorVoxelPick_Hit(&face, 85, 45, &hit));
   face = Quad();
   for (int i = 0; i < 4; ++i) face.screen_xy[i * 2 + 1] = 20;
@@ -111,7 +129,8 @@ int main(void) {
   assert(!EditorVoxelPick_Hit(&face, NAN, 45, &hit));
   assert(!EditorVoxelPick_Hit(NULL, 85, 45, &hit));
   assert(!EditorVoxelPick_Hit(&face, 85, 45, NULL));
-  Near(hit.world_x, unchanged.world_x); Near(hit.world_y, unchanged.world_y);
+  Near(hit.world_x, unchanged.world_x);
+  Near(hit.world_y, unchanged.world_y);
   Near(hit.depth, unchanged.depth);
   puts("action editor voxel picking: passed");
   return 0;

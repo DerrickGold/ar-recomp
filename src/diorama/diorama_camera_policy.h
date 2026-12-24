@@ -52,7 +52,8 @@ static inline void DioramaCameraPolicy_HorizontalMargins(const ActionBgPlan *pla
   *after = extent->mode == kActionBgExtent_Fixed && extent->right < extra ? extent->right : extra;
   int start, width;
   DioramaScenery_AxisExtent(room, 0, plan->layer[0].world_width, false, &start, &width);
-  ActionCameraAxisBounds_ApplySceneryPadding(plan->layer[0].world_width, start, width, before, after);
+  ActionCameraAxisBounds_ApplySceneryPadding(plan->layer[0].world_width, start, width, before,
+                                             after);
 }
 
 static inline void DioramaCameraPolicy_VerticalMargins(
@@ -83,14 +84,20 @@ static inline DioramaCapture DioramaCameraPolicy_Capture(const ActionBgPlan *pla
   if (ActionBgPlan_PrimaryLayer(plan) < 0) budget = 0;
   DioramaCameraPolicy_VerticalMargins(y - y0, height, budget, &top, &bottom);
   const bool playfield = ActionBgPlan_PlayfieldLayer(plan) == 0;
-  return (DioramaCapture){.width = 256 + 2 * extra, .height = 224 + top + bottom,
-    .authentic_y0 = top, .obj_apron = 64, .bg_apron_mask = apron_mask,
-    .horizontal_bounds = playfield && DioramaCameraPolicy_FiniteLayer(layer)
-        ? DioramaHorizontalBounds_Resolve(0, x, x0, width, 256 + 2 * extra, (apron_mask & 1) ? 64 : 0)
-        : (DioramaHorizontalBounds){0},
-    .vertical_bounds = playfield
-        ? DioramaVerticalBounds_Resolve(0, y - y0, height, top, 224 + top + bottom)
-        : (DioramaVerticalBounds){0},
-    .framing_x = room ? room->framing[0].x : 0, .framing_y = room ? room->framing[0].y : 0};
+  return (DioramaCapture){
+      .width = 256 + 2 * extra,
+      .height = 224 + top + bottom,
+      .authentic_y0 = top,
+      .obj_apron = 64,
+      .bg_apron_mask = apron_mask,
+      .horizontal_bounds = playfield && DioramaCameraPolicy_FiniteLayer(layer)
+                               ? DioramaHorizontalBounds_Resolve(0, x, x0, width, 256 + 2 * extra,
+                                                                 (apron_mask & 1) ? 64 : 0)
+                               : (DioramaHorizontalBounds){0},
+      .vertical_bounds =
+          playfield ? DioramaVerticalBounds_Resolve(0, y - y0, height, top, 224 + top + bottom)
+                    : (DioramaVerticalBounds){0},
+      .framing_x = room ? room->framing[0].x : 0,
+      .framing_y = room ? room->framing[0].y : 0};
 }
 #endif

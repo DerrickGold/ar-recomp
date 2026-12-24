@@ -601,7 +601,8 @@ static void TestVirtualTilemapPresentationBandsPreserveFlatOutput(void) {
 }
 
 static uint32_t packet_edit(void *context, int32_t x, int32_t y, SrPpuCaptureTile *tile) {
-  (void)context; (void)y;
+  (void)context;
+  (void)y;
   *tile = (SrPpuCaptureTile){.entry = (uint16_t)(3 | (3 << 10) | 0xc000),
       .band = (uint8_t)((unsigned)x % 3),
       .flags = (x & 1) ? SR_PPU_CAPTURE_TILE_REPLACE : 0};
@@ -614,8 +615,10 @@ static uint32_t packet_edit(void *context, int32_t x, int32_t y, SrPpuCaptureTil
 
 static void TestBackgroundPacketScanlineHistory(void) {
   enum { width = 288, height = 16 };
-  Ppu *ppu = ppu_init(); CHECK(ppu != NULL);
-  SrPpuBgPacket *packet = calloc(1, sizeof(*packet)); CHECK(packet != NULL);
+  Ppu *ppu = ppu_init();
+  CHECK(ppu != NULL);
+  SrPpuBgPacket *packet = calloc(1, sizeof(*packet));
+  CHECK(packet != NULL);
   static uint32_t fb[width * kH], bands[3][width * height];
   VirtualTilemapFixture map = {.min_x = -20, .max_x = 80, .min_y = -20, .max_y = 80,
       .even_entry = (2 | (2 << 10)), .odd_entry = (3 | (3 << 10) | 0xe000)};
@@ -632,12 +635,16 @@ static void TestBackgroundPacketScanlineHistory(void) {
     CHECK(PpuBindOverlaySurfaceSized(ppu, 0, (uint8_t *)bands[0], width * 4, height));
     for (unsigned band = 1; band < 3; ++band)
       CHECK(PpuBindOverlayPrioSurface(ppu, 0, band, (uint8_t *)bands[band]));
-    CHECK(PpuSetOverlayCapture(ppu, 0, -16, 0, width, height, policies[policy] | (tile_mode && policy < 3 ? kPpuOverlayFlag_RemoveFromGame : 0)));
+    CHECK(PpuSetOverlayCapture(ppu, 0, -16, 0, width, height,
+                               policies[policy] |
+                                   (tile_mode && policy < 3 ? kPpuOverlayFlag_RemoveFromGame : 0)));
     ppu->captureTiles[0] = (SrPpuCaptureTileBinding){.lookup = packet_edit};
     ppu->fixedColor = bgr555(3, 2, 1);
     memset(packet, 0, sizeof(*packet));
-    packet->request_flags = tile_mode ? SR_PPU_BG_PACKET_TILES | SR_PPU_BG_PACKET_VALIDATE_TILES : 0;
-    packet->words[0] = width; packet->words[1] = height;
+    packet->request_flags =
+        tile_mode ? SR_PPU_BG_PACKET_TILES | SR_PPU_BG_PACKET_VALIDATE_TILES : 0;
+    packet->words[0] = width;
+    packet->words[1] = height;
     ppu->backgroundPacket = packet;
     ppu_runLine(ppu, 0);
     for (unsigned y = 0; y < height; ++y) {
@@ -655,7 +662,8 @@ static void TestBackgroundPacketScanlineHistory(void) {
       ppu->hScroll[0] = (uint16_t)y;
       ppu->screenWindowed[0] = y & 1;
       ppu->windowsel = kWindow1Enabled;
-      ppu->window1left = 20; ppu->window1right = 39;
+      ppu->window1left = 20;
+      ppu->window1right = 39;
       ppu_runLine(ppu, (int)y + 1);
     }
     for (unsigned y = 0; y < height; ++y) {
@@ -665,20 +673,25 @@ static void TestBackgroundPacketScanlineHistory(void) {
       if (policy >= 3) continue; /* Winner-dependent output stays on CPU. */
       for (unsigned band = 0; band < 3; ++band) for (unsigned x = 0; x < width; ++x)
         if (SrPpuBgPacket_Color(packet, 0, band, x, y) != bands[band][y * width + x]) {
-          fprintf(stderr, "tile=%u policy=%u band=%u (%u,%u) got=%08x expected=%08x\n",
-              tile_mode, policy, band, x, y, SrPpuBgPacket_Color(packet, 0, band, x, y), bands[band][y * width + x]);
-          CHECK(false); return;
+          fprintf(stderr, "tile=%u policy=%u band=%u (%u,%u) got=%08x expected=%08x\n", tile_mode,
+                  policy, band, x, y, SrPpuBgPacket_Color(packet, 0, band, x, y),
+                  bands[band][y * width + x]);
+          CHECK(false);
+          return;
         }
     }
     ppu->backgroundPacket = NULL;
   }
-  free(packet); ppu_free(ppu);
+  free(packet);
+  ppu_free(ppu);
 }
 
 static void TestBackgroundPacketOwnershipAndFallback(void) {
   enum { width = 320, capture_width = 288, height = 16 };
-  Ppu *ppu = ppu_init(); CHECK(ppu);
-  SrPpuBgPacket *packet = calloc(1, sizeof(*packet)); CHECK(packet);
+  Ppu *ppu = ppu_init();
+  CHECK(ppu);
+  SrPpuBgPacket *packet = calloc(1, sizeof(*packet));
+  CHECK(packet);
   static uint32_t fb[width * kH], bands[3][width * height], expected[3][width * height];
   /* Both owners, window splits, edits/aprons and mid-row provider fallback
    * must agree with full CPU rendering through every fine-scroll phase. */
@@ -686,68 +699,85 @@ static void TestBackgroundPacketOwnershipAndFallback(void) {
   for (unsigned window = 0; window < 2; ++window)
   for (unsigned edits = 0; edits < 2; ++edits)
   for (unsigned apron = 0; apron <= 16; apron += 16)
-  for (unsigned fallback = 0; fallback < 2; ++fallback) for (unsigned owner = 0; owner < 2; ++owner) {
-    setup_virtual_bg(ppu, 16, (uint8_t *)fb, width * 4);
-    CHECK(PpuBeginDrawingSized(ppu, (uint8_t *)fb, width * 4, kH, 0));
-    ppu->screenEnabled[0] = screen == 0 ? 1u : 0u;
-    ppu->screenEnabled[1] = screen == 1 ? 1u : 0u;
-    if (window) {
-      ppu->screenWindowed[screen] = 1u;
-      ppu->windowsel = kWindow1Enabled;
-      ppu->window1left = 23; ppu->window1right = 38;
-    }
-    VirtualTilemapFixture map = {.min_x = -20, .max_x = 80, .min_y = -20, .max_y = 80,
-        .even_entry = (2 | (2 << 10)), .odd_entry = (3 | (3 << 10) | 0xe000), .fallback = fallback != 0};
-    const PpuVirtualTilemapBinding binding = {.lookup = lookup_virtual_tile,
-        .band_lookup = lookup_virtual_band, .context = &map,
-        .flags = kPpuVirtualTilemapFlag_IncludeAuthentic};
-    CHECK(PpuSetVirtualTilemap(ppu, 0, &binding));
-    CHECK(PpuBindOverlaySurfaceSized(ppu, 0, (uint8_t *)bands[0], width * 4, height));
-    for (unsigned band = 1; band < 3; ++band)
-      CHECK(PpuBindOverlayPrioSurface(ppu, 0, band, (uint8_t *)bands[band]));
-    CHECK(PpuSetOverlayCapture(ppu, 0, -16, 0, capture_width, height, kPpuOverlayFlag_RemoveFromGame));
-    ppu->captureTiles[0] = (SrPpuCaptureTileBinding){.lookup = edits ? packet_edit : NULL, .apron = apron};
-    packet->request_flags = owner ? SR_PPU_BG_PACKET_TILES : 0;
-    SrPpuBgPacket_Begin(packet, width, height); ppu->backgroundPacket = packet;
-    memset(bands, 0xa5, sizeof(bands));
-    ppu_runLine(ppu, 0);
-    for (unsigned y = 0; y < height; ++y) {
-      /* Asymmetric live VRAM and palettes exercise both flips and prevent
-       * accidentally reusing a prior row's packet data across HBlank. */
-      ppu->hScroll[0] = (uint16_t)y;
-      const uint16_t color = bgr555(31 - y, y, 7);
-      ppu_write(ppu, 0x21, 0x21);
-      ppu_write(ppu, 0x22, (uint8_t)color);
-      ppu_write(ppu, 0x22, (uint8_t)(color >> 8));
-      ppu_write(ppu, 0x15, 0x80);
-      ppu_write(ppu, 0x17, 0);
-      ppu_write(ppu, 0x16, (uint8_t)(2 * 16 + ((y + 1) & 7u)));
-      ppu_write(ppu, 0x18, (uint8_t)(0x81u | (1u << (y & 7u))));
-      ppu_write(ppu, 0x19, 0);
-      ppu_write(ppu, 0x16, (uint8_t)(3 * 16 + (7u - ((y + 1) & 7u))));
-      ppu_write(ppu, 0x18, (uint8_t)(0x42u | (1u << ((y + 3) & 7u))));
-      ppu_write(ppu, 0x19, 0);
-      ppu_runLine(ppu, (int)y + 1);
-    }
-    if (!owner) memcpy(expected, bands, sizeof(expected));
-    else {
-      CHECK(packet->owned_sources == (fallback ? 0u : 1u));
-      if (!fallback) CHECK(SrPpuBgPacket_Meta(packet, 0, 0)[0] == (edits || apron ? 4u : 3u));
-      for (unsigned band = 0; band < 3; ++band) for (unsigned y = 0; y < height; ++y)
-        for (unsigned x = 0; x < width; ++x) {
-          CHECK(SrPpuBgPacket_Color(packet, 0, band, x, y) == expected[band][y * width + x]);
-          CHECK(bands[band][y * width + x] == (fallback ? expected[band][y * width + x] : 0xa5a5a5a5u));
+    for (unsigned fallback = 0; fallback < 2; ++fallback)
+      for (unsigned owner = 0; owner < 2; ++owner) {
+        setup_virtual_bg(ppu, 16, (uint8_t *)fb, width * 4);
+        CHECK(PpuBeginDrawingSized(ppu, (uint8_t *)fb, width * 4, kH, 0));
+        ppu->screenEnabled[0] = screen == 0 ? 1u : 0u;
+        ppu->screenEnabled[1] = screen == 1 ? 1u : 0u;
+        if (window) {
+          ppu->screenWindowed[screen] = 1u;
+          ppu->windowsel = kWindow1Enabled;
+          ppu->window1left = 23;
+          ppu->window1right = 38;
         }
-    }
-    ppu->backgroundPacket = NULL;
-  }
-  free(packet); ppu_free(ppu);
+        VirtualTilemapFixture map = {.min_x = -20,
+                                     .max_x = 80,
+                                     .min_y = -20,
+                                     .max_y = 80,
+                                     .even_entry = (2 | (2 << 10)),
+                                     .odd_entry = (3 | (3 << 10) | 0xe000),
+                                     .fallback = fallback != 0};
+        const PpuVirtualTilemapBinding binding = {.lookup = lookup_virtual_tile,
+                                                  .band_lookup = lookup_virtual_band,
+                                                  .context = &map,
+                                                  .flags = kPpuVirtualTilemapFlag_IncludeAuthentic};
+        CHECK(PpuSetVirtualTilemap(ppu, 0, &binding));
+        CHECK(PpuBindOverlaySurfaceSized(ppu, 0, (uint8_t *)bands[0], width * 4, height));
+        for (unsigned band = 1; band < 3; ++band)
+          CHECK(PpuBindOverlayPrioSurface(ppu, 0, band, (uint8_t *)bands[band]));
+        CHECK(PpuSetOverlayCapture(ppu, 0, -16, 0, capture_width, height,
+                                   kPpuOverlayFlag_RemoveFromGame));
+        ppu->captureTiles[0] =
+            (SrPpuCaptureTileBinding){.lookup = edits ? packet_edit : NULL, .apron = apron};
+        packet->request_flags = owner ? SR_PPU_BG_PACKET_TILES : 0;
+        SrPpuBgPacket_Begin(packet, width, height);
+        ppu->backgroundPacket = packet;
+        memset(bands, 0xa5, sizeof(bands));
+        ppu_runLine(ppu, 0);
+        for (unsigned y = 0; y < height; ++y) {
+          /* Asymmetric live VRAM and palettes exercise both flips and prevent
+           * accidentally reusing a prior row's packet data across HBlank. */
+          ppu->hScroll[0] = (uint16_t)y;
+          const uint16_t color = bgr555(31 - y, y, 7);
+          ppu_write(ppu, 0x21, 0x21);
+          ppu_write(ppu, 0x22, (uint8_t)color);
+          ppu_write(ppu, 0x22, (uint8_t)(color >> 8));
+          ppu_write(ppu, 0x15, 0x80);
+          ppu_write(ppu, 0x17, 0);
+          ppu_write(ppu, 0x16, (uint8_t)(2 * 16 + ((y + 1) & 7u)));
+          ppu_write(ppu, 0x18, (uint8_t)(0x81u | (1u << (y & 7u))));
+          ppu_write(ppu, 0x19, 0);
+          ppu_write(ppu, 0x16, (uint8_t)(3 * 16 + (7u - ((y + 1) & 7u))));
+          ppu_write(ppu, 0x18, (uint8_t)(0x42u | (1u << ((y + 3) & 7u))));
+          ppu_write(ppu, 0x19, 0);
+          ppu_runLine(ppu, (int)y + 1);
+        }
+        if (!owner)
+          memcpy(expected, bands, sizeof(expected));
+        else {
+          CHECK(packet->owned_sources == (fallback ? 0u : 1u));
+          if (!fallback) CHECK(SrPpuBgPacket_Meta(packet, 0, 0)[0] == (edits || apron ? 4u : 3u));
+          for (unsigned band = 0; band < 3; ++band)
+            for (unsigned y = 0; y < height; ++y)
+              for (unsigned x = 0; x < width; ++x) {
+                CHECK(SrPpuBgPacket_Color(packet, 0, band, x, y) == expected[band][y * width + x]);
+                CHECK(bands[band][y * width + x] ==
+                      (fallback ? expected[band][y * width + x] : 0xa5a5a5a5u));
+              }
+        }
+        ppu->backgroundPacket = NULL;
+      }
+  free(packet);
+  ppu_free(ppu);
 }
 
 static void TestBackgroundPacketAuthenticCameraIsolation(void) {
   enum { margin = 120, apron = 64, top = 64, width = 624, height = kH + 2 * top };
-  Ppu *ppu = ppu_init(); CHECK(ppu);
-  SrPpuBgPacket *packet = calloc(1, sizeof(*packet)); CHECK(packet);
+  Ppu *ppu = ppu_init();
+  CHECK(ppu);
+  SrPpuBgPacket *packet = calloc(1, sizeof(*packet));
+  CHECK(packet);
   static uint32_t fb[width * height], bands[3][width * height];
   static uint32_t expected[3][width * height];
   static uint32_t authentic[width * height], expected_authentic[width * height];
@@ -778,7 +808,9 @@ static void TestBackgroundPacketAuthenticCameraIsolation(void) {
         height, kPpuOverlayFlag_RemoveFromGame));
     ppu->captureTiles[layer] = (SrPpuCaptureTileBinding){.apron = apron};
     for (unsigned y = 0; y < kH; ++y)
-      native_scroll[y] = (uint16_t)(camera == 0 ? 0 : camera == 1 ? 253 - (y & 7) : margin + (y & 7));
+      native_scroll[y] = (uint16_t)(camera == 0   ? 0
+                                    : camera == 1 ? 253 - (y & 7)
+                                                  : margin + (y & 7));
     CHECK(PpuBindAuthenticSurfaceSized(ppu, (uint8_t *)authentic, width * 4, height));
     CHECK(PpuSetAuthenticCameraFrame(ppu, (uint8_t)(1u << layer),
         layer == 0 ? native_scroll : NULL, layer == 1 ? native_scroll : NULL,
@@ -806,9 +838,11 @@ static void TestBackgroundPacketAuthenticCameraIsolation(void) {
       for (unsigned band = 0; band < 3; ++band)
         for (unsigned y = 0; y < height; ++y) for (unsigned x = 0; x < width; ++x) {
           if (SrPpuBgPacket_Color(packet, layer, band, x, y) != expected[band][y * width + x]) {
-            fprintf(stderr, "authentic isolation layer=%u camera=%u renderer=%u band=%u x=%u y=%u got=%08x expected=%08x\n",
-                layer, camera, renderer, band, x, y,
-                SrPpuBgPacket_Color(packet, layer, band, x, y), expected[band][y * width + x]);
+            fprintf(stderr,
+                    "authentic isolation layer=%u camera=%u renderer=%u band=%u x=%u y=%u got=%08x "
+                    "expected=%08x\n",
+                    layer, camera, renderer, band, x, y,
+                    SrPpuBgPacket_Color(packet, layer, band, x, y), expected[band][y * width + x]);
             CHECK(false);
             goto done;
           }
@@ -820,13 +854,16 @@ static void TestBackgroundPacketAuthenticCameraIsolation(void) {
   }
 done:
   ppu->backgroundPacket = NULL;
-  free(packet); ppu_free(ppu);
+  free(packet);
+  ppu_free(ppu);
 }
 
 static void TestVramBackgroundPacketOwnership(void) {
   enum { width = 320, extra = 16, height = kH + extra * 2 };
-  Ppu *ppu = ppu_init(); CHECK(ppu);
-  SrPpuBgPacket *packet = calloc(1, sizeof(*packet)); CHECK(packet);
+  Ppu *ppu = ppu_init();
+  CHECK(ppu);
+  SrPpuBgPacket *packet = calloc(1, sizeof(*packet));
+  CHECK(packet);
   static uint32_t fb[width * height], bands[3][width * height], expected[3][width * height];
   static uint32_t expected_fb[width * height];
   uint32_t owned_words = 0;
@@ -883,7 +920,8 @@ static void TestVramBackgroundPacketOwnership(void) {
     CHECK(PpuSetOverlayCapture(ppu, layer, -extra, -extra, kW + extra * 2, height, flags));
     packet->request_flags = owner ? SR_PPU_BG_PACKET_TILES : 0;
     if (owner == 2) packet->request_flags |= SR_PPU_BG_PACKET_VALIDATE_TILES;
-    SrPpuBgPacket_Begin(packet, width, height); ppu->backgroundPacket = packet;
+    SrPpuBgPacket_Begin(packet, width, height);
+    ppu->backgroundPacket = packet;
     memset(bands, 0xa5, sizeof(bands));
     ppu_runLine(ppu, 0);
     for (unsigned y = 0; y < height; ++y) {
@@ -904,7 +942,8 @@ static void TestVramBackgroundPacketOwnership(void) {
       ppu_write(ppu, 0x19, (uint8_t)(y * 19));
       ppu->screenWindowed[screen] = y & 1u ? 1u << layer : 0;
       ppu->windowsel = kWindow1Enabled << (layer * 4);
-      ppu->window1left = 23; ppu->window1right = 38;
+      ppu->window1left = 23;
+      ppu->window1right = 38;
       if (screen_y < 0 || screen_y >= kH) ppu_runMarginLine(ppu, screen_y + 1);
       else ppu_runLine(ppu, screen_y + 1);
     }
@@ -934,21 +973,31 @@ static void TestVramBackgroundPacketOwnership(void) {
            * fallback rows when any unsupported row rejects the whole source. */
           const uint32_t got = fallback && !format ? bands[band][y * width + x] :
               SrPpuBgPacket_Color(packet, layer, band, x, y);
-          if (got != want || bands[band][y * width + x] != (owned && !fallback ? 0xa5a5a5a5u : want)) {
-            fprintf(stderr, "VRAM layer=%u screen=%u scenario=%u owner=%u band=%u (%u,%u) packet=%08x CPU=%08x expected=%08x\n",
-                layer, screen, scenario, owner, band, x, y, got, bands[band][y * width + x], want);
-            CHECK(false); ppu->backgroundPacket = NULL; free(packet); ppu_free(ppu); return;
+          if (got != want ||
+              bands[band][y * width + x] != (owned && !fallback ? 0xa5a5a5a5u : want)) {
+            fprintf(stderr,
+                    "VRAM layer=%u screen=%u scenario=%u owner=%u band=%u (%u,%u) packet=%08x "
+                    "CPU=%08x expected=%08x\n",
+                    layer, screen, scenario, owner, band, x, y, got, bands[band][y * width + x],
+                    want);
+            CHECK(false);
+            ppu->backgroundPacket = NULL;
+            free(packet);
+            ppu_free(ppu);
+            return;
           }
         }
       }
     }
     ppu->backgroundPacket = NULL;
   }
-  free(packet); ppu_free(ppu);
+  free(packet);
+  ppu_free(ppu);
 }
 
 static uint32_t margin_stamp(void *context, int32_t x, int32_t y, SrPpuCaptureTile *tile) {
-  (void)context; (void)y;
+  (void)context;
+  (void)y;
   if (x != 0 && x != -4) return 0;
   *tile = (SrPpuCaptureTile){.entry = 3 | (3 << 10), .band = 1,
       .flags = SR_PPU_CAPTURE_TILE_REPLACE};
@@ -956,7 +1005,8 @@ static uint32_t margin_stamp(void *context, int32_t x, int32_t y, SrPpuCaptureTi
 }
 
 static uint32_t native_black_cover(void *context, int32_t x, int32_t y, SrPpuCaptureTile *tile) {
-  (void)context; (void)y;
+  (void)context;
+  (void)y;
   if (x != 0 && x != 1 && x != -2) return 0;
   *tile = (SrPpuCaptureTile){.entry = 3 | (3 << 10), .band = 1,
       .flags = x == 1 ? SR_PPU_CAPTURE_TILE_REPLACE : 0};
@@ -970,8 +1020,10 @@ static uint32_t native_black_cover(void *context, int32_t x, int32_t y, SrPpuCap
 
 static void TestNativeBg2OpaqueBlackCover(void) {
   enum { width = 288, height = 16, origin = 16 };
-  Ppu *ppu = ppu_init(); CHECK(ppu);
-  SrPpuBgPacket *packet = calloc(1, sizeof(*packet)); CHECK(packet);
+  Ppu *ppu = ppu_init();
+  CHECK(ppu);
+  SrPpuBgPacket *packet = calloc(1, sizeof(*packet));
+  CHECK(packet);
   static uint32_t fb[width * kH], bands[3][width * height];
   /* Death Heim's narrow BG2 retains live native scanout. Both painted black
    * over transparent art and pasted opaque-black art must cover the skybox;
@@ -994,7 +1046,8 @@ static void TestNativeBg2OpaqueBlackCover(void) {
     ppu->captureTiles[1] = (SrPpuCaptureTileBinding){.lookup = native_black_cover};
     if (renderer == 2) {
       packet->request_flags = SR_PPU_BG_PACKET_TILES;
-      SrPpuBgPacket_Begin(packet, width, height); ppu->backgroundPacket = packet;
+      SrPpuBgPacket_Begin(packet, width, height);
+      ppu->backgroundPacket = packet;
     }
     memset(bands, 0xa5, sizeof(bands));
     ppu_runLine(ppu, 0);
@@ -1011,7 +1064,8 @@ static void TestNativeBg2OpaqueBlackCover(void) {
     }
     ppu->backgroundPacket = NULL;
   }
-  free(packet); ppu_free(ppu);
+  free(packet);
+  ppu_free(ppu);
 }
 
 static uint32_t policy_capture_tile(void *context, int32_t x, int32_t y, SrPpuCaptureTile *tile) {
@@ -1029,8 +1083,10 @@ static uint32_t policy_capture_tile(void *context, int32_t x, int32_t y, SrPpuCa
 
 static void TestNativeCaptureEditsRespectPolicy(void) {
   enum { width = 320, margin = 16, apron = 16, extra_y = 8, height = kH + 2 * extra_y };
-  Ppu *ppu = ppu_init(); CHECK(ppu);
-  SrPpuBgPacket *packet = calloc(1, sizeof(*packet)); CHECK(packet);
+  Ppu *ppu = ppu_init();
+  CHECK(ppu);
+  SrPpuBgPacket *packet = calloc(1, sizeof(*packet));
+  CHECK(packet);
   static uint32_t fb[width * height], bands[3][width * height];
   const unsigned fills[] = {kPpuWidescreenBandFill_Mirror, kPpuWidescreenBandFill_Repeat,
       kPpuWidescreenBandFill_Clamp};
@@ -1046,7 +1102,8 @@ static void TestNativeCaptureEditsRespectPolicy(void) {
     PpuSetExtraVerticalSpace(ppu, extra_y, extra_y);
     CHECK(PpuBeginDrawingSized(ppu, (uint8_t *)fb, width * 4, height,
         renderer == 0 ? kPpuRenderFlags_ReferencePixelRenderer : 0));
-    ppu->screenEnabled[0] = 2; ppu->bgXsc[1] = 0x30;
+    ppu->screenEnabled[0] = 2;
+    ppu->bgXsc[1] = 0x30;
     ppu->hScroll[1] = (uint16_t)scrolls[scroll];
     ppu->vScroll[1] = (uint16_t)scrolls[scroll];
     for (unsigned i = 0; i < 1024; ++i) ppu->vram[0x3000 + i] = 2 | (2 << 10);
@@ -1067,7 +1124,8 @@ static void TestNativeCaptureEditsRespectPolicy(void) {
         .lookup = policy_capture_tile, .user_data = (void *)&classified, .apron = apron};
     if (renderer == 2) {
       packet->request_flags = SR_PPU_BG_PACKET_TILES | SR_PPU_BG_PACKET_VALIDATE_TILES;
-      SrPpuBgPacket_Begin(packet, width, height); ppu->backgroundPacket = packet;
+      SrPpuBgPacket_Begin(packet, width, height);
+      ppu->backgroundPacket = packet;
     }
     memset(bands, 0xa5, sizeof(bands));
     ppu_runLine(ppu, 0);
@@ -1099,23 +1157,32 @@ static void TestNativeCaptureEditsRespectPolicy(void) {
           const uint32_t gpu = renderer == 2 ? SrPpuBgPacket_Color(packet, 1, band,
               x + margin + apron, y + extra_y) : actual;
           if (actual != want || gpu != want) {
-            fprintf(stderr, "native edit policy fill=%u scroll=%u motion=%u class=%u renderer=%u band=%u at %d,%d: %08x/%08x != %08x\n",
-                fills[fill], scrolls[scroll], motions[motion], mode, renderer, band, x, y, actual, gpu, want);
+            fprintf(stderr,
+                    "native edit policy fill=%u scroll=%u motion=%u class=%u renderer=%u band=%u "
+                    "at %d,%d: %08x/%08x != %08x\n",
+                    fills[fill], scrolls[scroll], motions[motion], mode, renderer, band, x, y,
+                    actual, gpu, want);
             CHECK(false);
-            ppu->backgroundPacket = NULL; free(packet); ppu_free(ppu); return;
+            ppu->backgroundPacket = NULL;
+            free(packet);
+            ppu_free(ppu);
+            return;
           }
         }
       }
     }
     ppu->backgroundPacket = NULL;
   }
-  free(packet); ppu_free(ppu);
+  free(packet);
+  ppu_free(ppu);
 }
 
 static void TestAuthoredTilesBeyondNativeVerticalClip(void) {
   enum { width = 320, extra = 8, height = kH + extra * 2 };
-  Ppu *ppu = ppu_init(); CHECK(ppu);
-  SrPpuBgPacket *packet = calloc(1, sizeof(*packet)); CHECK(packet);
+  Ppu *ppu = ppu_init();
+  CHECK(ppu);
+  SrPpuBgPacket *packet = calloc(1, sizeof(*packet));
+  CHECK(packet);
   static uint32_t fb[width * height], pixels[width * height], expected[width * height];
   /* Bloodpool has a painted row below the native map. The camera correctly
    * includes that row, so discarding it at the native clip exposes the skybox
@@ -1124,7 +1191,8 @@ static void TestAuthoredTilesBeyondNativeVerticalClip(void) {
    * mirror/repeat/clamp fill must not remap or discard those painted columns.
    * GPU tile packets must agree with both CPU rendering implementations. */
   const unsigned fills[] = {kPpuWidescreenBandFill_RawWrap, kPpuWidescreenBandFill_Mirror,
-      kPpuWidescreenBandFill_Repeat, kPpuWidescreenBandFill_Clamp, kPpuWidescreenBandFill_Transparent};
+                            kPpuWidescreenBandFill_Repeat, kPpuWidescreenBandFill_Clamp,
+                            kPpuWidescreenBandFill_Transparent};
   for (unsigned fill = 0; fill < sizeof(fills)/sizeof(fills[0]); ++fill)
   for (unsigned renderer = 0; renderer < 3; ++renderer) {
     setup_virtual_bg(ppu, 16, (uint8_t *)fb, width * 4);
@@ -1143,7 +1211,8 @@ static void TestAuthoredTilesBeyondNativeVerticalClip(void) {
     ppu->captureTiles[0] = (SrPpuCaptureTileBinding){.lookup = margin_stamp, .apron = 16};
     if (renderer == 2) {
       packet->request_flags = SR_PPU_BG_PACKET_TILES;
-      SrPpuBgPacket_Begin(packet, width, height); ppu->backgroundPacket = packet;
+      SrPpuBgPacket_Begin(packet, width, height);
+      ppu->backgroundPacket = packet;
     }
     memset(pixels, 0xa5, sizeof(pixels));
     ppu_runLine(ppu, 0);
@@ -1156,7 +1225,8 @@ static void TestAuthoredTilesBeyondNativeVerticalClip(void) {
       for (unsigned y = 0; y < height; ++y) {
         CHECK(pixels[y * width] == 0xff00ff00u); /* authored apron */
         CHECK(pixels[y * width + 32] == 0xff00ff00u); /* authored centre */
-        CHECK(pixels[y * width + 8] == (fill >= 3 || y < extra || y >= extra + kH ? 0u : 0xff0000ffu));
+        CHECK(pixels[y * width + 8] ==
+              (fill >= 3 || y < extra || y >= extra + kH ? 0u : 0xff0000ffu));
         CHECK(pixels[y * width + 40] == (y < extra || y >= extra + kH ? 0u : 0xff0000ffu));
       }
     } else if (renderer == 1) CHECK(!memcmp(expected, pixels, sizeof(expected)));
@@ -1171,7 +1241,8 @@ static void TestAuthoredTilesBeyondNativeVerticalClip(void) {
     }
     ppu->backgroundPacket = NULL;
   }
-  free(packet); ppu_free(ppu);
+  free(packet);
+  ppu_free(ppu);
 }
 
 static void TestVirtualTilemapVerticalMargin(void) {
@@ -2300,7 +2371,9 @@ static uint32_t apron_test_tile(const void *context, int32_t x, int32_t y, uint1
  * Use identical art on either side so the main capture is the pixel oracle. */
 static void TestFullAddCaptureAprons(void) {
   enum { margin = 120, apron = 64, width = 624, top = 8, height = kH + 16 };
-  Ppu *ppu = ppu_init(); CHECK(ppu); if (!ppu) return;
+  Ppu *ppu = ppu_init();
+  CHECK(ppu);
+  if (!ppu) return;
   Snes snes = {.ppu = ppu, .abiLifetimeGeneration = 7};
   sr_runner_bind_ppu_owner(&snes, ppu, true);
   const SnesRunnerApi *api = sr_runner_get_api(SR_RUNNER_ABI_VERSION);
@@ -2312,10 +2385,15 @@ static void TestFullAddCaptureAprons(void) {
     const unsigned sources[2] = {variant == 4 ? 2u : 0u, 1};
     const unsigned priority = variant == 4 ? 1 : 2;
     ppu_reset(ppu);
-    memset(bg, 0, sizeof(bg)); memset(obj, 0, sizeof(obj)); memset(attrs, 0, sizeof(attrs));
-    ppu->inidisp = 15; ppu->bgmode = 9;
-    ppu->screenEnabled[0] = 2; ppu->screenEnabled[1] = 0x11;
-    ppu->cgwsel = 2; ppu->cgadsub = variant == 1 ? 0x43 : 3;
+    memset(bg, 0, sizeof(bg));
+    memset(obj, 0, sizeof(obj));
+    memset(attrs, 0, sizeof(attrs));
+    ppu->inidisp = 15;
+    ppu->bgmode = 9;
+    ppu->screenEnabled[0] = 2;
+    ppu->screenEnabled[1] = 0x11;
+    ppu->cgwsel = 2;
+    ppu->cgadsub = variant == 1 ? 0x43 : 3;
     ppu->cgram[0x11] = bgr555(31, 0, 0);
     ppu->cgram[0x21] = bgr555(0, 0, 31);
     ppu->cgram[0x81] = bgr555(0, 31, 0);
@@ -2323,7 +2401,9 @@ static void TestFullAddCaptureAprons(void) {
     if (variant == 4) {
       /* Mode 2 uses VRAM rather than the Mode-1 virtual tile provider. Keep
        * its art identical and its BG3 scroll-offset table empty. */
-      ppu->bgXsc[0] = 0x40; ppu->bgXsc[1] = 0x44; ppu->bgXsc[2] = 0x48;
+      ppu->bgXsc[0] = 0x40;
+      ppu->bgXsc[1] = 0x44;
+      ppu->bgXsc[2] = 0x48;
       for (unsigned i = 0; i < 0x400; ++i) {
         ppu->vram[0x4000 + i] = 1 | (1 << 10);
         ppu->vram[0x4400 + i] = 1 | (2 << 10);
@@ -2331,12 +2411,15 @@ static void TestFullAddCaptureAprons(void) {
     }
     for (unsigned slot = 0; slot < 128; ++slot) ppu->oam[slot * 2] = 0xe000;
     /* Exact coordinates are necessary at both extended edges. */
-    ppu->oam[0] = (uint16_t)(-128 & 255); ppu->oam[1] = priority << 12;
-    ppu->oam[2] = 368 & 255; ppu->oam[3] = priority << 12;
+    ppu->oam[0] = (uint16_t)(-128 & 255);
+    ppu->oam[1] = priority << 12;
+    ppu->oam[2] = 368 & 255;
+    ppu->oam[3] = priority << 12;
     ppu->highOam[0] = 0x0f; /* both large, both high X bit */
     PpuSetObjExactPosition(ppu, 0, -128, 0);
     PpuSetObjExactPosition(ppu, 1, 368, 0);
-    PpuSetExtraSpace(ppu, margin); PpuSetExtraVerticalSpace(ppu, top, top);
+    PpuSetExtraSpace(ppu, margin);
+    PpuSetExtraVerticalSpace(ppu, top, top);
     CHECK(PpuBeginDrawingSized(ppu, (uint8_t *)fb, width * 4, height,
         reference ? kPpuRenderFlags_ReferencePixelRenderer : 0));
     for (unsigned source = 0; source < 2; ++source) {
@@ -2346,15 +2429,19 @@ static void TestFullAddCaptureAprons(void) {
       CHECK(PpuBindOverlaySurfaceSized(ppu, source, (uint8_t *)bg[source][0], width * 4, height));
       for (unsigned band = 1; band < 3; ++band)
         CHECK(PpuBindOverlayPrioSurface(ppu, source, band, (uint8_t *)bg[source][band]));
-      CHECK(PpuSetOverlayCapture(ppu, source, -margin, -top, kW + 2 * margin, height,
-          kPpuOverlayFlag_RemoveFromGame | (!source && variant != 1 ? kPpuOverlayFlag_MarkFullAddSubscreen : 0)));
+      CHECK(PpuSetOverlayCapture(
+          ppu, source, -margin, -top, kW + 2 * margin, height,
+          kPpuOverlayFlag_RemoveFromGame |
+              (!source && variant != 1 ? kPpuOverlayFlag_MarkFullAddSubscreen : 0)));
       ppu->captureTiles[source].apron = apron;
     }
-    CHECK(PpuBindOverlaySurfaceSized(ppu, kPpuOverlaySource_Obj, (uint8_t *)obj[0], width * 4, height));
+    CHECK(PpuBindOverlaySurfaceSized(ppu, kPpuOverlaySource_Obj, (uint8_t *)obj[0], width * 4,
+                                     height));
     for (unsigned band = 1; band < 4; ++band)
       CHECK(PpuBindOverlayPrioSurface(ppu, kPpuOverlaySource_Obj, band, (uint8_t *)obj[band]));
     CHECK(PpuSetOverlayCapture(ppu, kPpuOverlaySource_Obj, -margin, -top, kW + 2 * margin, height,
-        kPpuOverlayFlag_RemoveFromGame | (variant != 1 ? kPpuOverlayFlag_MarkFullAddSubscreen : 0)));
+                               kPpuOverlayFlag_RemoveFromGame |
+                                   (variant != 1 ? kPpuOverlayFlag_MarkFullAddSubscreen : 0)));
     CHECK(PpuSetOverlayOamRange(ppu, 0, 2));
     for (unsigned band = 0; band < 4; ++band) {
       ppu->objAttributes.pixels[band] = (uint8_t *)attrs[band];
@@ -2368,9 +2455,14 @@ static void TestFullAddCaptureAprons(void) {
       if (variant == 3) {
         /* Window hides only right-edge OBJ on the latter scanlines. */
         ppu->screenWindowed[1] = y < 8 ? 0 : 0x10;
-        ppu->windowsel = 2u << 16; ppu->window1left = 255; ppu->window1right = 255;
+        ppu->windowsel = 2u << 16;
+        ppu->window1left = 255;
+        ppu->window1right = 255;
       }
-      if (y < 0 || y >= kH) ppu_runMarginLine(ppu, y + 1); else ppu_runLine(ppu, y + 1);
+      if (y < 0 || y >= kH)
+        ppu_runMarginLine(ppu, y + 1);
+      else
+        ppu_runLine(ppu, y + 1);
     }
     /* Model the completed first-writer OBJ guard channel. Resolution must not
      * let a later sprite become visible when this winning one is underwater. */
@@ -2378,21 +2470,28 @@ static void TestFullAddCaptureAprons(void) {
       const int columns[] = {apron - 8 + dx, width - apron + dx};
       for (unsigned side = 0; side < 2; ++side) {
         const int index = (y + top) * width + columns[side];
-        obj[priority][index] = 0xff00ff00u; attrs[priority][index] = 0x804020ffu;
+        obj[priority][index] = 0xff00ff00u;
+        attrs[priority][index] = 0x804020ffu;
       }
     }
-    memcpy(before_bg, bg, sizeof(bg)); memcpy(before_obj, obj, sizeof(obj));
+    memcpy(before_bg, bg, sizeof(bg));
+    memcpy(before_obj, obj, sizeof(obj));
     const int edge = top * width + width - apron;
     CHECK(bg[0][0][edge] == 0xffff0000u && obj[priority][edge] == 0xff00ff00u);
     /* Change the live registers after scanout: late resolve must use each
      * rendered row, not this unrelated end-of-frame state. */
-    ppu->bgmode = 0; ppu->screenEnabled[0] = ppu->screenEnabled[1] = 0; ppu->cgadsub = 0;
-    SrPpuCaptureApronResolveRequest request = {.struct_size = sizeof(request), .lifetime_generation = 8};
-    CHECK(api->resolve_ppu_capture_aprons(sr_runner_handle(&snes), &request) == SR_RESULT_STALE_VIEW);
+    ppu->bgmode = 0;
+    ppu->screenEnabled[0] = ppu->screenEnabled[1] = 0;
+    ppu->cgadsub = 0;
+    SrPpuCaptureApronResolveRequest request = {.struct_size = sizeof(request),
+                                               .lifetime_generation = 8};
+    CHECK(api->resolve_ppu_capture_aprons(sr_runner_handle(&snes), &request) ==
+          SR_RESULT_STALE_VIEW);
     CHECK(!memcmp(before_bg, bg, sizeof(bg)) && !memcmp(before_obj, obj, sizeof(obj)));
     request.lifetime_generation = 7;
     request.flags = 1;
-    CHECK(api->resolve_ppu_capture_aprons(sr_runner_handle(&snes), &request) == SR_RESULT_UNSUPPORTED);
+    CHECK(api->resolve_ppu_capture_aprons(sr_runner_handle(&snes), &request) ==
+          SR_RESULT_UNSUPPORTED);
     CHECK(!memcmp(before_bg, bg, sizeof(bg)) && !memcmp(before_obj, obj, sizeof(obj)));
     request.flags = 0;
     CHECK(api->resolve_ppu_capture_aprons(sr_runner_handle(&snes), &request) == SR_RESULT_OK);
@@ -2404,8 +2503,9 @@ static void TestFullAddCaptureAprons(void) {
       for (int y = 0; y < 16; ++y) for (unsigned side = 0; side < 2; ++side) {
         const int guard = (y + top) * width + (side ? width - apron : apron - 1);
         const int interior = guard + (side ? -1 : 1);
-        for (unsigned bg_index = 0; bg_index < 2; ++bg_index) for (unsigned band = 0; band < 3; ++band)
-          CHECK(bg[bg_index][band][guard] == bg[bg_index][band][interior]);
+        for (unsigned bg_index = 0; bg_index < 2; ++bg_index)
+          for (unsigned band = 0; band < 3; ++band)
+            CHECK(bg[bg_index][band][guard] == bg[bg_index][band][interior]);
         for (unsigned band = 0; band < 4; ++band) {
           CHECK(obj[band][guard] == obj[band][interior]);
           if (!obj[band][guard]) CHECK(attrs[band][guard] == 0);
@@ -2414,8 +2514,9 @@ static void TestFullAddCaptureAprons(void) {
     }
     for (unsigned y = 0; y < height; ++y) {
       for (unsigned source = 0; source < 2; ++source) for (unsigned band = 0; band < 3; ++band)
-        CHECK(!memcmp(bg[source][band] + y * width + apron,
-            before_bg + (source * 3 + band) * width * height + y * width + apron, (width - 2 * apron) * 4));
+          CHECK(!memcmp(bg[source][band] + y * width + apron,
+                        before_bg + (source * 3 + band) * width * height + y * width + apron,
+                        (width - 2 * apron) * 4));
       for (unsigned band = 0; band < 4; ++band)
         CHECK(!memcmp(obj[band] + y * width + apron,
             before_obj + band * width * height + y * width + apron, (width - 2 * apron) * 4));
@@ -2464,8 +2565,15 @@ static void TestFullAddPaintedScenery(void) {
   static uint32_t fb[width * kH], bg[2][3][width * height], obj[4][width * height];
   static uint32_t authentic[width * kH], baseline[width * kH];
   static uint32_t expected_bg[sizeof(bg) / 4], expected_obj[sizeof(obj) / 4];
-  Ppu *ppu = ppu_init(); CHECK(ppu); if (!ppu) return;
-  SrPpuBgPacket *packet = calloc(1, sizeof(*packet)); CHECK(packet); if (!packet) { ppu_free(ppu); return; }
+  Ppu *ppu = ppu_init();
+  CHECK(ppu);
+  if (!ppu) return;
+  SrPpuBgPacket *packet = calloc(1, sizeof(*packet));
+  CHECK(packet);
+  if (!packet) {
+    ppu_free(ppu);
+    return;
+  }
   const unsigned sources[2] = {0, 1};
   /* Reordering export by source must preserve windows, both addend BGs,
    * absent priority surfaces, backing, and the unmodified authentic frame. */
@@ -2473,23 +2581,32 @@ static void TestFullAddPaintedScenery(void) {
   for (unsigned reference = 0; reference < 5; ++reference)
   for (unsigned painted = 0; painted < 2; ++painted) {
     ppu_reset(ppu);
-    memset(bg, 0, sizeof(bg)); memset(obj, 0, sizeof(obj));
-    ppu->inidisp = 15; ppu->bgmode = 9;
-    ppu->screenEnabled[0] = 2; ppu->screenEnabled[1] = 0x11;
-    ppu->cgwsel = 2; ppu->cgadsub = 3;
+    memset(bg, 0, sizeof(bg));
+    memset(obj, 0, sizeof(obj));
+    ppu->inidisp = 15;
+    ppu->bgmode = 9;
+    ppu->screenEnabled[0] = 2;
+    ppu->screenEnabled[1] = 0x11;
+    ppu->cgwsel = 2;
+    ppu->cgadsub = 3;
     if (scenario == 1 || scenario == 5) {
       ppu->windowsel = 0x3333;
-      ppu->screenWindowed[0] = 2; ppu->screenWindowed[1] = 0x11;
-      ppu->window1left = 49; ppu->window1right = 63;
+      ppu->screenWindowed[0] = 2;
+      ppu->screenWindowed[1] = 0x11;
+      ppu->window1left = 49;
+      ppu->window1right = 63;
     }
     if (scenario == 2) ppu->screenEnabled[0] = ppu->screenEnabled[1] = 0x13;
     if (scenario == 3) {
-      ppu->screenEnabled[0] = 1; ppu->screenEnabled[1] = 0x12;
+      ppu->screenEnabled[0] = 1;
+      ppu->screenEnabled[1] = 0x12;
     }
     if (scenario == 7) { /* Uniform inverted windows are still GPU eligible. */
       ppu->windowsel = 0x3333;
-      ppu->screenWindowed[0] = 2; ppu->screenWindowed[1] = 0x11;
-      ppu->window1left = 0; ppu->window1right = 255;
+      ppu->screenWindowed[0] = 2;
+      ppu->screenWindowed[1] = 0x11;
+      ppu->window1left = 0;
+      ppu->window1right = 255;
     }
     ppu->cgram[0x11] = bgr555(31, 0, 0);
     ppu->cgram[0x21] = bgr555(0, 0, 31);
@@ -2524,14 +2641,21 @@ static void TestFullAddPaintedScenery(void) {
           .flags = kPpuVirtualTilemapFlag_IncludeAuthentic};
       CHECK(PpuSetVirtualTilemap(ppu, source, &binding));
       CHECK(PpuBindOverlaySurfaceSized(ppu, source, (uint8_t *)bg[source][0], width * 4, height));
-      if (scenario == 5 || scenario == 6) CHECK(PpuSetOverlayTransparentFill(ppu, (PpuOverlaySource)source,
-          kPpuOverlayTransparentFill_Black, 0));
-      for (unsigned band = 1; scenario != 4 && band < (scenario == 9 || (scenario == 8 && source) ? 2u : 3u); ++band)
+      if (scenario == 5 || scenario == 6)
+        CHECK(PpuSetOverlayTransparentFill(ppu, (PpuOverlaySource)source,
+                                           kPpuOverlayTransparentFill_Black, 0));
+      for (unsigned band = 1;
+           scenario != 4 && band < (scenario == 9 || (scenario == 8 && source) ? 2u : 3u); ++band)
         CHECK(PpuBindOverlayPrioSurface(ppu, source, band, (uint8_t *)bg[source][band]));
       CHECK(PpuSetOverlayCapture(ppu, source, -margin, 0, kW + 2 * margin, height,
-          kPpuOverlayFlag_RemoveFromGame | ((!source || scenario == 2 || scenario == 3) ? kPpuOverlayFlag_MarkFullAddSubscreen : 0)));
-      ppu->captureTiles[source] = (SrPpuCaptureTileBinding){.lookup = painted ? painted_add_tile : NULL,
-          .user_data = (void *)&sources[source], .apron = apron};
+                                 kPpuOverlayFlag_RemoveFromGame |
+                                     ((!source || scenario == 2 || scenario == 3)
+                                          ? kPpuOverlayFlag_MarkFullAddSubscreen
+                                          : 0)));
+      ppu->captureTiles[source] =
+          (SrPpuCaptureTileBinding){.lookup = painted ? painted_add_tile : NULL,
+                                    .user_data = (void *)&sources[source],
+                                    .apron = apron};
     }
     CHECK(PpuBindOverlaySurfaceSized(ppu, 4, (uint8_t *)obj[0], width * 4, height));
     for (unsigned band = 1; band < 4; ++band)
@@ -2569,27 +2693,32 @@ static void TestFullAddPaintedScenery(void) {
         uint32_t color = SrPpuBgPacket_Color(packet, source, band, x, y);
         if (reference == 2 || reference == 4) bg[source][band][y * width + x] = color;
         else if (color != bg[source][band][y * width + x]) {
-          fprintf(stderr, "full-add packet scenario=%u bg=%u band=%u xy=%u,%u got=%08x expected=%08x\n",
-              scenario, source, band, x, y, color, bg[source][band][y * width + x]);
-          CHECK(false); goto full_add_done;
+          fprintf(stderr,
+                  "full-add packet scenario=%u bg=%u band=%u xy=%u,%u got=%08x expected=%08x\n",
+                  scenario, source, band, x, y, color, bg[source][band][y * width + x]);
+          CHECK(false);
+          goto full_add_done;
         }
       }
     }
-    if (scenario == 0) for (int y = 0; y < height; ++y) for (unsigned location = 0; location < 2; ++location)
-    for (int dx = 0; dx < 12; ++dx) {
-      const int x = (location ? 372 : 52) + dx, at = y * width + origin + x;
-      const unsigned pattern = (unsigned)y / 8;
-      const bool high = pattern == 1, no_main = pattern == 2;
-      CHECK(obj[2][at] == (high || no_main ? 0 : 0xff00ff00u));
-      CHECK(bg[0][0][at] == 0);
-      CHECK(bg[0][1][at] == (high ? 0xffff0000u : 0));
-      CHECK(bg[1][0][at] == (no_main ? 0 : pattern == 3 ? 0xff000000u : 0xff0000ffu));
-    }
+    if (scenario == 0)
+      for (int y = 0; y < height; ++y)
+        for (unsigned location = 0; location < 2; ++location)
+          for (int dx = 0; dx < 12; ++dx) {
+            const int x = (location ? 372 : 52) + dx, at = y * width + origin + x;
+            const unsigned pattern = (unsigned)y / 8;
+            const bool high = pattern == 1, no_main = pattern == 2;
+            CHECK(obj[2][at] == (high || no_main ? 0 : 0xff00ff00u));
+            CHECK(bg[0][0][at] == 0);
+            CHECK(bg[0][1][at] == (high ? 0xffff0000u : 0));
+            CHECK(bg[1][0][at] == (no_main ? 0 : pattern == 3 ? 0xff000000u : 0xff0000ffu));
+          }
     /* Indexed GPU exports must agree with the corrected CPU captures too. */
     if (!reference) for (unsigned source = 0; source < 2; ++source)
     for (unsigned y = 0; y < height; ++y) {
       const unsigned row = SrPpuBgPacket_Row(source, y);
-      if (!packet->words[SR_PPU_BG_PACKET_HEADER_WORDS + row * SR_PPU_BG_PACKET_ROW_WORDS]) continue;
+      if (!packet->words[SR_PPU_BG_PACKET_HEADER_WORDS + row * SR_PPU_BG_PACKET_ROW_WORDS])
+        continue;
       for (unsigned band = 0; band < 3; ++band) for (unsigned x = apron; x < width - apron; ++x)
         CHECK(SrPpuBgPacket_Color(packet, source, band, x, y) == bg[source][band][y * width + x]);
     }
@@ -2600,14 +2729,16 @@ static void TestFullAddPaintedScenery(void) {
           fprintf(stderr, "full-add renderer=%u scenario=%u BG index=%u got=%08x expected=%08x\n",
               reference, scenario, i, ((uint32_t *)bg)[i], expected_bg[i]); break;
         }
-        CHECK(false); goto full_add_done;
+        CHECK(false);
+        goto full_add_done;
       }
       CHECK(!memcmp(expected_obj, obj, sizeof(obj)));
     }
   }
 full_add_done:
   ppu->backgroundPacket = NULL;
-  free(packet); ppu_free(ppu);
+  free(packet);
+  ppu_free(ppu);
 }
 
 /* A BG2-stage host effect needs the final main-screen winner, not merely the
@@ -3716,7 +3847,8 @@ static void TestCapturedPaddingReachesBudget(void) {
     CHECK(PpuSetOverlayCapture(ppu, kPpuOverlaySource_Bg2, -kBudget, 0, kCaptureWidth, 2,
                                kPpuOverlayFlag_RemoveFromGame));
     memset(&packet, 0, sizeof(packet));
-    packet.words[0] = kCaptureWidth; packet.words[1] = 2;
+    packet.words[0] = kCaptureWidth;
+    packet.words[1] = 2;
     ppu->backgroundPacket = &packet;
     ppu_runLine(ppu, 1);
 
@@ -4090,52 +4222,92 @@ static void TestObjReceiverTransforms(void) {
   enum {width=384,rows=352};
   static uint32_t main_pixels[width*rows],authentic[width*rows],overlay[width*rows];
   uint32_t native_main=0,native_overlay=0;
-  Ppu *ppu=ppu_init();CHECK(ppu!=NULL);if(!ppu)return;
-  const SnesRunnerApi *api=sr_runner_get_api(SR_RUNNER_ABI_VERSION);SrRunnerHandle *runner=TestRunnerForPpu(ppu);
+  Ppu *ppu = ppu_init();
+  CHECK(ppu != NULL);
+  if (!ppu) return;
+  const SnesRunnerApi *api = sr_runner_get_api(SR_RUNNER_ABI_VERSION);
+  SrRunnerHandle *runner = TestRunnerForPpu(ppu);
   for(unsigned rotated=0;rotated<2;++rotated)for(unsigned reference=0;reference<2;++reference) {
-    ppu_reset(ppu);memset(main_pixels,0,sizeof(main_pixels));memset(authentic,0,sizeof(authentic));memset(overlay,0,sizeof(overlay));
-    ppu->inidisp=15;ppu->bgmode=1;ppu->screenEnabled[0]=1u<<kPpuOverlaySource_Obj;
-    ppu->cgram[0x81]=bgr555(31,0,0);ppu->cgram[0x82]=bgr555(0,0,31);
-    ppu->cgram[0x83]=bgr555(7,7,7);set_solid_4bpp_tile(ppu,2,3);
-    set_solid_4bpp_tile(ppu,0,1);set_solid_4bpp_tile(ppu,1,2);
-    for(unsigned i=0;i<128;++i)ppu->oam[i*2]=0xe000;
-    ppu->oam[0]=24|(20<<8);ppu->oam[1]=2<<12;
-    ppu->oam[2]=24|(20<<8);ppu->oam[3]=1|(2<<12);
-    ppu->oam[4]=0;ppu->oam[5]=2|(2<<12);
-    if(rotated){ppu->oamaddh=0x80;ppu->oamaddl=2;}
+      ppu_reset(ppu);
+      memset(main_pixels, 0, sizeof(main_pixels));
+      memset(authentic, 0, sizeof(authentic));
+      memset(overlay, 0, sizeof(overlay));
+      ppu->inidisp = 15;
+      ppu->bgmode = 1;
+      ppu->screenEnabled[0] = 1u << kPpuOverlaySource_Obj;
+      ppu->cgram[0x81] = bgr555(31, 0, 0);
+      ppu->cgram[0x82] = bgr555(0, 0, 31);
+      ppu->cgram[0x83] = bgr555(7, 7, 7);
+      set_solid_4bpp_tile(ppu, 2, 3);
+      set_solid_4bpp_tile(ppu, 0, 1);
+      set_solid_4bpp_tile(ppu, 1, 2);
+      for (unsigned i = 0; i < 128; ++i)
+        ppu->oam[i * 2] = 0xe000;
+      ppu->oam[0] = 24 | (20 << 8);
+      ppu->oam[1] = 2 << 12;
+      ppu->oam[2] = 24 | (20 << 8);
+      ppu->oam[3] = 1 | (2 << 12);
+      ppu->oam[4] = 0;
+      ppu->oam[5] = 2 | (2 << 12);
+      if (rotated) {
+        ppu->oamaddh = 0x80;
+        ppu->oamaddl = 2;
+      }
     PpuSetExtraSpace(ppu,64);
-    CHECK(PpuBeginDrawingSized(ppu,(uint8_t *)main_pixels,width*4,rows,reference?kPpuRenderFlags_ReferencePixelRenderer:0));
-    SrPpuFramePolicyRequest policy={.struct_size=sizeof(policy),.lifetime_generation=1,
-      .policy={.struct_size=sizeof(SrPpuFramePolicy),.margin_budget_pixels=64,.margin_left_pixels=64,.margin_right_pixels=64,.margin_top_pixels=64,.margin_bottom_pixels=64}};
+    CHECK(PpuBeginDrawingSized(ppu, (uint8_t *)main_pixels, width * 4, rows,
+                               reference ? kPpuRenderFlags_ReferencePixelRenderer : 0));
+    SrPpuFramePolicyRequest policy = {.struct_size = sizeof(policy),
+                                      .lifetime_generation = 1,
+                                      .policy = {.struct_size = sizeof(SrPpuFramePolicy),
+                                                 .margin_budget_pixels = 64,
+                                                 .margin_left_pixels = 64,
+                                                 .margin_right_pixels = 64,
+                                                 .margin_top_pixels = 64,
+                                                 .margin_bottom_pixels = 64}};
     CHECK(api->apply_ppu_frame_policy(runner,&policy)==SR_RESULT_OK);
     CHECK(PpuBindAuthenticSurfaceSized(ppu,(uint8_t *)authentic,width*4,rows));
     CHECK(PpuBindOverlaySurfaceSized(ppu,kPpuOverlaySource_Obj,(uint8_t *)overlay,width*4,rows));
     CHECK(PpuSetOverlayCapture(ppu,kPpuOverlaySource_Obj,-64,-64,width,rows,0));
-    CHECK(PpuSetOverlayOamRange(ppu,0,128));PpuSetObjExactPosition(ppu,2,-12,-48);
+    CHECK(PpuSetOverlayOamRange(ppu, 0, 128));
+    PpuSetObjExactPosition(ppu, 2, -12, -48);
     SrPpuObjColorTransform transforms[128];
     for(unsigned i=0;i<128;++i)transforms[i]=(SrPpuObjColorTransform){.multiply={256,256,256}};
     transforms[0]=(SrPpuObjColorTransform){.multiply={128,256,256},.add={0,64,0}};
     transforms[1]=(SrPpuObjColorTransform){.multiply={256,256,64},.add={32,0,0}};
     transforms[2]=(SrPpuObjColorTransform){.multiply={1024,768,256}};
-    SrPpuObjCaptureRequest request={.struct_size=sizeof(request),.lifetime_generation=1,
-      .flags=SR_PPU_OBJ_CAPTURE_COLOR_TRANSFORMS,.color_transforms=transforms,.color_transform_count=128};
-    CHECK(api->configure_ppu_obj_capture(runner,&request)==SR_RESULT_OK&&ppu->objColorTransformsActive);
-    transforms[0].multiply[0]=SR_PPU_OBJ_COLOR_MULTIPLY_MAX+1;request.flags|=SR_PPU_OBJ_CAPTURE_RELOCATED;request.relocated_first=3;request.relocated_count=1;
+    SrPpuObjCaptureRequest request = {.struct_size = sizeof(request),
+                                      .lifetime_generation = 1,
+                                      .flags = SR_PPU_OBJ_CAPTURE_COLOR_TRANSFORMS,
+                                      .color_transforms = transforms,
+                                      .color_transform_count = 128};
+    CHECK(api->configure_ppu_obj_capture(runner, &request) == SR_RESULT_OK &&
+          ppu->objColorTransformsActive);
+    transforms[0].multiply[0] = SR_PPU_OBJ_COLOR_MULTIPLY_MAX + 1;
+    request.flags |= SR_PPU_OBJ_CAPTURE_RELOCATED;
+    request.relocated_first = 3;
+    request.relocated_count = 1;
     CHECK(api->configure_ppu_obj_capture(runner,&request)==SR_RESULT_INVALID_ARGUMENT);
     CHECK(ppu->objColorTransforms[0].multiply[0]==128&&ppu->overlayObjRelocatedCount==0);
-    request.flags=SR_PPU_OBJ_CAPTURE_COLOR_TRANSFORMS;request.struct_size=SR_PPU_OBJ_CAPTURE_REQUEST_V2_SIZE;
+    request.flags = SR_PPU_OBJ_CAPTURE_COLOR_TRANSFORMS;
+    request.struct_size = SR_PPU_OBJ_CAPTURE_REQUEST_V2_SIZE;
     CHECK(api->configure_ppu_obj_capture(runner,&request)==SR_RESULT_INVALID_ARGUMENT);
-    ppu_runLine(ppu,0);for(int line=-63;line<=0;++line)ppu_runMarginLine(ppu,line);
+    ppu_runLine(ppu, 0);
+    for (int line = -63; line <= 0; ++line)
+      ppu_runMarginLine(ppu, line);
     ppu_runLine(ppu,21);
     const size_t at=(20+64)*width+64+24;
     const uint32_t wanted=rotated?0x0020003fu:0x007f4000u;
-    CHECK((overlay[at]&0xffffff)==wanted);CHECK((main_pixels[at]&0xffffff)==wanted);
+    CHECK((overlay[at] & 0xffffff) == wanted);
+    CHECK((main_pixels[at] & 0xffffff) == wanted);
     CHECK((overlay[(16)*width+52]&0xffffff)==0xe4ab39u); /* 4x/3x/1x on extended OBJ */
     if(!reference){native_main=main_pixels[at];native_overlay=overlay[at];}
     else {CHECK(native_main==main_pixels[at]);CHECK(native_overlay==overlay[at]);}
     CHECK((authentic[at]&0xffffff)==(rotated?0xffu:0xff0000u));
-    PpuClearOverlayCaptures(ppu);CHECK(!ppu->objColorTransformsActive);
-    request=(SrPpuObjCaptureRequest){.struct_size=sizeof(request),.lifetime_generation=1,.flags=SR_PPU_OBJ_CAPTURE_COLOR_TRANSFORMS};
+    PpuClearOverlayCaptures(ppu);
+    CHECK(!ppu->objColorTransformsActive);
+    request = (SrPpuObjCaptureRequest){.struct_size = sizeof(request),
+                                       .lifetime_generation = 1,
+                                       .flags = SR_PPU_OBJ_CAPTURE_COLOR_TRANSFORMS};
     CHECK(api->configure_ppu_obj_capture(runner,&request)==SR_RESULT_OK);
   }
   ppu_free(ppu);

@@ -1022,9 +1022,9 @@ static void DrawStickTester(void) {
                                                  plot_size, plot_size},
                                   sample, kAccent);
     SettingsOverlay_FormatStickPosition(position, sizeof(position), sample);
-    DrawFitted((ArRenderRectI){x, position_y, cell, Dp(24)}, Sp(14), kTextDim,
-               kArUiTextAlignment_Center,
-               sample->available ? position : OverlayTouch_Text("overlay.stick_tester.unavailable"));
+    DrawFitted(
+        (ArRenderRectI){x, position_y, cell, Dp(24)}, Sp(14), kTextDim, kArUiTextAlignment_Center,
+        sample->available ? position : OverlayTouch_Text("overlay.stick_tester.unavailable"));
   }
   if (*help)
     DrawWrapped(left, position_y + Dp(26), inner, Sp(14), kTextDim, kArUiTextAlignment_Left,

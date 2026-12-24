@@ -52,7 +52,9 @@ static inline float ActionStorm_GroundEnd(const ActionEnvironmentScene *scene,
 }
 
 static inline void ActionStorm_CaptureGround(const ActionEnvironmentScene *scene,
-    const ActionRoomSceneFrameState *frame, const float *depth, ActionEffectInstance *e, uint32_t seed) {
+                                             const ActionRoomSceneFrameState *frame,
+                                             const float *depth, ActionEffectInstance *e,
+                                             uint32_t seed) {
   e->storm_contact.valid = 0;
   if (!scene || !scene->vram || !frame) { e->flags &= (uint8_t)~kActionEffectFlag_Visible; return; }
   const int source_row=(int)floorf(e->world_y+ActionStorm_SourceY(e)-scene->camera_y[1]);
@@ -63,7 +65,8 @@ static inline void ActionStorm_CaptureGround(const ActionEnvironmentScene *scene
   }
   ActionStormChannel path;
   ActionStorm_Path(e, seed, &path);
-  e->storm_contact.end[0] = ActionStorm_GroundEnd(scene, frame, depth, e, path.main, kActionStormMainSegments);
+  e->storm_contact.end[0] =
+      ActionStorm_GroundEnd(scene, frame, depth, e, path.main, kActionStormMainSegments);
   if (e->storm_contact.end[0] <= 0 || e->storm_contact.end[0] >= kActionStormMainSegments) {
     /* A terrain strike with no receiver must not turn into a floating spark. */
     e->flags &= (uint8_t)~kActionEffectFlag_Visible;

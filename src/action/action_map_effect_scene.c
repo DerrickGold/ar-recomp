@@ -7,15 +7,21 @@
 static uint32_t SurfaceIdentity(const ActionSurfaceField *f,unsigned offset){
   return ((uint32_t)f->Identity[offset]<<16)|(uint32_t)f->Identity[offset+1];
 }
-static bool AppendSurface(ActionSceneEffectFrame *dst,const ActionSurfaceField *f,ActionEffectInstance *e){
-  e->render_layer=(uint8_t)f->Projection[1];e->projection_plane=(uint8_t)f->Projection[0];
-  if(f->Receivers[0]<8){e->tuning.light_receivers_set=1;e->tuning.light_receivers=(uint8_t)f->Receivers[0];}
+static bool AppendSurface(ActionSceneEffectFrame *dst, const ActionSurfaceField *f,
+                          ActionEffectInstance *e) {
+  e->render_layer = (uint8_t)f->Projection[1];
+  e->projection_plane = (uint8_t)f->Projection[0];
+  if (f->Receivers[0] < 8) {
+    e->tuning.light_receivers_set = 1;
+    e->tuning.light_receivers = (uint8_t)f->Receivers[0];
+  }
   return SceneDecorationAppend(dst,e);
 }
 
 static void CaptureWallTorches(ActionSceneEffectFrame *dst,const ActionEnvironmentScene *scene){
   if(!scene->suppress_default_glow_field)
-    ActionGlowField_Capture(scene,dst,ActionGlowField_Bundled(scene->group,scene->room),0x54000000u);
+    ActionGlowField_Capture(scene, dst, ActionGlowField_Bundled(scene->group, scene->room),
+                            0x54000000u);
 }
 
 static void CaptureAitosLavaPits(ActionSceneEffectFrame *dst,
@@ -26,7 +32,8 @@ static void CaptureAitosLavaPits(ActionSceneEffectFrame *dst,
   const int camera_x = scene->camera_x[0];
   const int camera_y = scene->camera_y[0];
   SceneBgScanBounds bounds;
-  if (!SceneBgScanBounds_InitWindow(&bounds,&map,camera_x,camera_y,(int)f->Scan[0],(int)f->Scan[1],false))
+  if (!SceneBgScanBounds_InitWindow(&bounds, &map, camera_x, camera_y, (int)f->Scan[0],
+                                    (int)f->Scan[1], false))
     return;
   for (unsigned y = bounds.y0; y < bounds.y1;
        y += kActionBgMetatilePixels) {
@@ -63,8 +70,8 @@ static void CaptureAitosLavaPits(ActionSceneEffectFrame *dst,
       const uint8_t kBubbleRows[] = {
         (unsigned)f->MapRule[3], (unsigned)f->MapRule[4],
       };
-      const bool has_second_bubble_row =
-          map.world_height >= 3u * kActionBgMetatilePixels && y <= map.world_height - 3u * kActionBgMetatilePixels;
+      const bool has_second_bubble_row = map.world_height >= 3u * kActionBgMetatilePixels &&
+                                         y <= map.world_height - 3u * kActionBgMetatilePixels;
       if (has_second_bubble_row) bubble_rows++;
       for (unsigned row = 0; row < bubble_rows; row++) {
         for (unsigned cell = 0; cell < total_cells; cell++) {
@@ -144,7 +151,8 @@ static void CaptureAitosSideLavaReservoirs(
   const int camera_x = scene->camera_x[0];
   const int camera_y = scene->camera_y[0];
   SceneBgScanBounds bounds;
-  if (!SceneBgScanBounds_InitWindow(&bounds,&map,camera_x,camera_y,(int)f->Scan[0],(int)f->Scan[1],false))
+  if (!SceneBgScanBounds_InitWindow(&bounds, &map, camera_x, camera_y, (int)f->Scan[0],
+                                    (int)f->Scan[1], false))
     return;
 
   for (unsigned y = bounds.y0; y < bounds.y1;
@@ -300,8 +308,9 @@ static bool AitosSplashStructureWidth(
   return false;
 }
 
-static void CaptureAitosWater(ActionSceneEffectFrame *dst,
-                              const ActionEnvironmentScene *scene, ActionEnvironmentWaterfallTrace *trace,const ActionSurfaceField *const fields[5]) {
+static void CaptureAitosWater(ActionSceneEffectFrame *dst, const ActionEnvironmentScene *scene,
+                              ActionEnvironmentWaterfallTrace *trace,
+                              const ActionSurfaceField *const fields[5]) {
   const ActionSurfaceField *f=fields[2]?fields[2]:ActionSurfaceField_Bundled(2);
   if(!dst||(!fields[2]&&!fields[3]&&!fields[4]))return;
   const ActionBgMapView map = scene->maps[0];
@@ -374,34 +383,58 @@ static void CaptureAitosWater(ActionSceneEffectFrame *dst,
   /* The BG1 splash witness selects the waterfall section once for all three
    * fields. Display profiles never change the native page/section proof. */
   for(unsigned index=3;index<5;++index){
-    f=fields[index];if(!f||f->Mode[0])continue;
-    ActionEffectInstance effect={
-      .generation=SurfaceIdentity(f,0)^scene->room,.pulse_generation=SurfaceIdentity(f,2)^scene->room,
-      .world_x=(int16_t)(scene->camera_x[1]+(int)f->Anchor[0]),
-      .world_y=(int16_t)(scene->camera_y[1]+(int)f->Anchor[1]),
-      .left_extent=(uint16_t)fmaxf(0,-f->Bounds[0]),.top_extent=(uint16_t)fmaxf(0,-f->Bounds[1]),
-      .right_extent=(uint16_t)fmaxf(0,f->Bounds[2]),.bottom_extent=(uint16_t)fmaxf(0,f->Bounds[3]),
-      .age_ticks=scene->clock,.phase_ticks=scene->clock,.pulse_ticks=scene->clock,
-      .kind=index==3?kActionEffect_AitosWaterfall:kActionEffect_AitosWaterfallMist,
-      .phase=index==3?kActionEffectPhase_AitosWaterfallFlow:kActionEffectPhase_AitosWaterfallMist,
-      .role=kActionEffectRole_Body,.flags=kActionEffectFlag_Visible,
-      .geometry={.kind=kActionEffectGeometry_Rect,.data.rect={f->Bounds[0],f->Bounds[1],f->Bounds[2],f->Bounds[3]}}
-    };
+    f = fields[index];
+    if (!f || f->Mode[0]) continue;
+    ActionEffectInstance effect = {
+        .generation = SurfaceIdentity(f, 0) ^ scene->room,
+        .pulse_generation = SurfaceIdentity(f, 2) ^ scene->room,
+        .world_x = (int16_t)(scene->camera_x[1] + (int)f->Anchor[0]),
+        .world_y = (int16_t)(scene->camera_y[1] + (int)f->Anchor[1]),
+        .left_extent = (uint16_t)fmaxf(0, -f->Bounds[0]),
+        .top_extent = (uint16_t)fmaxf(0, -f->Bounds[1]),
+        .right_extent = (uint16_t)fmaxf(0, f->Bounds[2]),
+        .bottom_extent = (uint16_t)fmaxf(0, f->Bounds[3]),
+        .age_ticks = scene->clock,
+        .phase_ticks = scene->clock,
+        .pulse_ticks = scene->clock,
+        .kind = index == 3 ? kActionEffect_AitosWaterfall : kActionEffect_AitosWaterfallMist,
+        .phase = index == 3 ? kActionEffectPhase_AitosWaterfallFlow
+                            : kActionEffectPhase_AitosWaterfallMist,
+        .role = kActionEffectRole_Body,
+        .flags = kActionEffectFlag_Visible,
+        .geometry = {.kind = kActionEffectGeometry_Rect,
+                     .data.rect = {f->Bounds[0], f->Bounds[1], f->Bounds[2], f->Bounds[3]}}};
     if(!AppendSurface(dst,f,&effect))return;
   }
 }
 
-
-static void CaptureManualSurface(const ActionEnvironmentScene *scene,ActionSceneEffectFrame *dst,const ActionSurfaceField *f){
-  static const uint8_t kinds[]={kActionEffect_AitosLavaPit,kActionEffect_AitosLavaReservoir,kActionEffect_AitosWaterSplash,kActionEffect_AitosWaterfall,kActionEffect_AitosWaterfallMist};
-  static const uint8_t phases[]={kActionEffectPhase_AitosLavaPit,kActionEffectPhase_AitosLavaReservoir,kActionEffectPhase_AitosWaterSplash,kActionEffectPhase_AitosWaterfallFlow,kActionEffectPhase_AitosWaterfallMist};
+static void CaptureManualSurface(const ActionEnvironmentScene *scene, ActionSceneEffectFrame *dst,
+                                 const ActionSurfaceField *f) {
+  static const uint8_t kinds[] = {kActionEffect_AitosLavaPit, kActionEffect_AitosLavaReservoir,
+                                  kActionEffect_AitosWaterSplash, kActionEffect_AitosWaterfall,
+                                  kActionEffect_AitosWaterfallMist};
+  static const uint8_t phases[] = {
+      kActionEffectPhase_AitosLavaPit, kActionEffectPhase_AitosLavaReservoir,
+      kActionEffectPhase_AitosWaterSplash, kActionEffectPhase_AitosWaterfallFlow,
+      kActionEffectPhase_AitosWaterfallMist};
   for(unsigned i=0;i<(unsigned)f->SourceCount[0];++i){const float *v=f->sources[i];
-    ActionEffectInstance e={.generation=SurfaceIdentity(f,0)^(unsigned)v[6],.pulse_generation=SurfaceIdentity(f,2)^(unsigned)v[6],
-      .world_x=(int16_t)v[0],.world_y=(int16_t)v[1],.left_extent=(uint16_t)fmaxf(0,-v[2]),.top_extent=(uint16_t)fmaxf(0,-v[3]),
-      .right_extent=(uint16_t)fmaxf(0,v[4]),.bottom_extent=(uint16_t)fmaxf(0,v[5]),
-      .age_ticks=scene->clock,.phase_ticks=scene->clock,.pulse_ticks=scene->clock,
-      .kind=kinds[(unsigned)f->Kind[0]],.phase=phases[(unsigned)f->Kind[0]],.role=kActionEffectRole_Body,.flags=kActionEffectFlag_Visible,
-      .geometry={.kind=kActionEffectGeometry_Rect,.data.rect={v[2],v[3],v[4],v[5]}}};
+    ActionEffectInstance e = {
+        .generation = SurfaceIdentity(f, 0) ^ (unsigned)v[6],
+        .pulse_generation = SurfaceIdentity(f, 2) ^ (unsigned)v[6],
+        .world_x = (int16_t)v[0],
+        .world_y = (int16_t)v[1],
+        .left_extent = (uint16_t)fmaxf(0, -v[2]),
+        .top_extent = (uint16_t)fmaxf(0, -v[3]),
+        .right_extent = (uint16_t)fmaxf(0, v[4]),
+        .bottom_extent = (uint16_t)fmaxf(0, v[5]),
+        .age_ticks = scene->clock,
+        .phase_ticks = scene->clock,
+        .pulse_ticks = scene->clock,
+        .kind = kinds[(unsigned)f->Kind[0]],
+        .phase = phases[(unsigned)f->Kind[0]],
+        .role = kActionEffectRole_Body,
+        .flags = kActionEffectFlag_Visible,
+        .geometry = {.kind = kActionEffectGeometry_Rect, .data.rect = {v[2], v[3], v[4], v[5]}}};
     if(!AppendSurface(dst,f,&e))return;
   }
 }
@@ -412,8 +445,10 @@ static void CaptureNativeBubbleEvents(const ActionEnvironmentScene *scene,
     ActionSceneEffectFrame *dst,const ActionSurfaceField *f) {
   dst->native_bubble_count=0;
   ActionLavaBubbles timing;
-  if(!scene->tile_edit||!ActionLavaBubbles_Configure(&timing,f,scene->group,scene->room,scene->clock)||
-      (!f->NativeReaction[0]&&!f->NativeReaction[2]))return;
+  if (!scene->tile_edit ||
+      !ActionLavaBubbles_Configure(&timing, f, scene->group, scene->room, scene->clock) ||
+      (!f->NativeReaction[0] && !f->NativeReaction[2]))
+    return;
   for(unsigned i=0;i<dst->decoration_count;++i) {
     const ActionEffectInstance *lake=&dst->decorations[i];
     if(lake->kind!=kActionEffect_AitosLavaReservoir)continue;
@@ -442,9 +477,13 @@ static void CaptureNativeBubbleEvents(const ActionEnvironmentScene *scene,
         duplicate|=dst->native_bubbles[n].x==x+8&&dst->native_bubbles[n].y==y+12;
       if(duplicate)continue;
       if(dst->native_bubble_count==kActionNativeBubbleMax){dst->decoration_overflow=true;return;}
-      dst->native_bubbles[dst->native_bubble_count++]=(ActionNativeBubbleEvent){
-        .owner=lake->generation,.seed=DeterministicHash_Mix32(timing.seed^(uint32_t)x^((uint32_t)y<<16)),
-        .x=(int16_t)(x+8),.y=(int16_t)(y+12),.age=(uint8_t)age,.cadence=timing.cadence};
+      dst->native_bubbles[dst->native_bubble_count++] = (ActionNativeBubbleEvent){
+          .owner = lake->generation,
+          .seed = DeterministicHash_Mix32(timing.seed ^ (uint32_t)x ^ ((uint32_t)y << 16)),
+          .x = (int16_t)(x + 8),
+          .y = (int16_t)(y + 12),
+          .age = (uint8_t)age,
+          .cadence = timing.cadence};
     }
   }
 }
@@ -457,11 +496,20 @@ void ActionSurfaceField_Capture(const ActionEnvironmentScene *scene,ActionSceneE
     profile==kActRaiserRoomProfile_AitosAct2Lava,profile==kActRaiserRoomProfile_AitosWaterfall,
     profile==kActRaiserRoomProfile_AitosWaterfall,profile==kActRaiserRoomProfile_AitosWaterfall};
   const ActionSurfaceField *fields[5]={0};
-  for(unsigned i=0;i<5;++i){const ActionSurfaceField *f=configured&&configured[i]?configured[i]:native[i]?ActionSurfaceField_Bundled(i):NULL;
-    if(!f)continue;dst->surface_fields[i]=*f;dst->surface_fields_valid|=1u<<i;fields[i]=&dst->surface_fields[i];}
-  CaptureAitosLavaPits(dst,scene,fields[0]);CaptureAitosSideLavaReservoirs(dst,scene,fields[1]);
+  for (unsigned i = 0; i < 5; ++i) {
+    const ActionSurfaceField *f = configured && configured[i] ? configured[i]
+                                  : native[i]                 ? ActionSurfaceField_Bundled(i)
+                                                              : NULL;
+    if (!f) continue;
+    dst->surface_fields[i] = *f;
+    dst->surface_fields_valid |= 1u << i;
+    fields[i] = &dst->surface_fields[i];
+  }
+  CaptureAitosLavaPits(dst, scene, fields[0]);
+  CaptureAitosSideLavaReservoirs(dst, scene, fields[1]);
   CaptureAitosWater(dst,scene,trace,fields);
-  for(unsigned i=0;i<5;++i)if(fields[i]&&fields[i]->Mode[0])CaptureManualSurface(scene,dst,fields[i]);
+  for (unsigned i = 0; i < 5; ++i)
+    if (fields[i] && fields[i]->Mode[0]) CaptureManualSurface(scene, dst, fields[i]);
   CaptureNativeBubbleEvents(scene,dst,fields[1]);
 }
 bool ActionMapEnvironmentScene_UsesTorches(uint8_t group, uint8_t room) {

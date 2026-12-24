@@ -45,7 +45,8 @@ bool DioramaTrunkGuardUpload_Update(DioramaTrunkGuardUpload *cache, ArRenderDevi
       if (!ArRenderDevice_CreateTexture(device, &desc, &cache->view.textures[i])) goto failed;
     }
   }
-  const size_t capacities[3] = {kDioramaTrunkGuardPixels, kDioramaTrunkGuardPixels, kDioramaTrunkGuardPixels};
+  const size_t capacities[3] = {kDioramaTrunkGuardPixels, kDioramaTrunkGuardPixels,
+                                kDioramaTrunkGuardPixels};
   if (!DioramaTrunkGuard_Split(assets, source, cache->pixels, capacities, brightness)) goto failed;
   /* Exact mirrors suppress unchanged animation-free pixels on repeated native
    * frames. Resource identity is part of each mirror; recreations reupload. */

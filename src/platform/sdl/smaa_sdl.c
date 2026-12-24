@@ -86,7 +86,8 @@ static bool PreparePasses(ArSdlRenderBackend *backend) {
   };
   smaa->sampler = SDL_CreateGPUSampler(backend->gpu_device, &sampler);
   smaa->area = LookupTexture(backend->renderer, AREATEX_WIDTH, AREATEX_HEIGHT, areaTexBytes, 2);
-  smaa->search = LookupTexture(backend->renderer, SEARCHTEX_WIDTH, SEARCHTEX_HEIGHT, searchTexBytes, 1);
+  smaa->search =
+      LookupTexture(backend->renderer, SEARCHTEX_WIDTH, SEARCHTEX_HEIGHT, searchTexBytes, 1);
   if (smaa->sampler && smaa->area && smaa->search) {
     SDL_Texture *lookups[] = {smaa->area, smaa->search};
     smaa->edge_pass = CreatePass(backend, &edge_shader, "SMAA edges", NULL, 0);

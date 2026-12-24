@@ -54,7 +54,9 @@ void CloudMaterial_Crown(unsigned variant,CloudVolumeMaterial *out) {
 static float Octave(const CloudVolumeMaterial *m,unsigned i,float x,float y,float z) {
   const CloudVolumeOctave *n=&m->noise[i];
   if(n->weight==0)return 0;
-  x=x*n->scale[0]+n->offset[0];y=y*n->scale[1]+n->offset[1];z=z*n->scale[2]+n->offset[2];
+  x = x * n->scale[0] + n->offset[0];
+  y = y * n->scale[1] + n->offset[1];
+  z = z * n->scale[2] + n->offset[2];
   return n->weight*(m->density==kCloudVolumeDensity_Billow?
       CloudNoise_Seeded3(x,y,z,n->seed):CloudNoise_Weighted3(x,y,z));
 }
@@ -84,8 +86,9 @@ float CloudMaterial_Wisps(float u,float v,uint32_t seed) {
   if(edge==0)return 0;
   const float wx=u*4+CloudNoise_Seeded2(u*3,v*3,seed)*1.5f;
   const float wy=v*5+CloudNoise_Seeded2(u*3+9,v*3,seed^71)*1.3f;
-  const float n=.53f*CloudNoise_Seeded2(wx,wy,seed)+.29f*CloudNoise_Seeded2(wx*2.1f,wy*2.1f,seed^31)+
-      .18f*CloudNoise_Seeded2(wx*4.3f,wy*4.3f,seed^97);
+  const float n = .53f * CloudNoise_Seeded2(wx, wy, seed) +
+                  .29f * CloudNoise_Seeded2(wx * 2.1f, wy * 2.1f, seed ^ 31) +
+                  .18f * CloudNoise_Seeded2(wx * 4.3f, wy * 4.3f, seed ^ 97);
   return edge*CloudNoise_Ramp(.25f,.71f,n)*(.65f+.35f*CloudNoise_Seeded2(wx*7,wy*7,seed^57));
 }
 uint32_t CloudMaterial_SheetTexel(int x,int y,int size,unsigned octaves) {
@@ -95,7 +98,9 @@ uint32_t CloudMaterial_SheetTexel(int x,int y,int size,unsigned octaves) {
     const float scale=(float)period/(float)(size-1);
     const float ox=.37f+(float)octave*.53f,oy=.61f+(float)octave*.29f;
     total+=CloudNoise_Periodic2((float)x*scale+ox,(float)y*scale+oy,period)*amplitude;
-    sum+=amplitude;amplitude*=.5f;period*=2;
+    sum += amplitude;
+    amplitude *= .5f;
+    period *= 2;
   }
   return CloudNoise_SheetColor(total/sum);
 }
@@ -116,8 +121,10 @@ static bool ValidMaterial(const CloudVolumeMaterial *m) {
       if(!isfinite(n->scale[j])||fabsf(n->scale[j])>1024||
           !isfinite(n->offset[j])||fabsf(n->offset[j])>1048576)return false;
   }
-  if(!isfinite(m->shape_floor)||!isfinite(m->shape_cutoff)||!isfinite(m->noise_bias)||
-      !isfinite(m->noise_gain)||!isfinite(m->ramp_start)||!isfinite(m->ramp_end)||!isfinite(m->density_gain))return false;
+  if (!isfinite(m->shape_floor) || !isfinite(m->shape_cutoff) || !isfinite(m->noise_bias) ||
+      !isfinite(m->noise_gain) || !isfinite(m->ramp_start) || !isfinite(m->ramp_end) ||
+      !isfinite(m->density_gain))
+    return false;
   if(m->density==kCloudVolumeDensity_Crown)
     return isfinite(m->floor_start)&&isfinite(m->floor_fade)&&m->floor_fade>0;
   for(unsigned i=0;i<3;++i)if(!isfinite(m->feather[i])||m->feather[i]<=0)return false;
@@ -136,12 +143,14 @@ static float LayerSample(const float *field,float x,float y,unsigned layer) {
 }
 bool CloudMaterial_BakeMasks(const CloudVolumeMaterial *m,const CloudMaskLight *light,
     CloudVolumeScratch *scratch,uint8_t *body,uint8_t *lit,int pitch,int width,int height) {
-  if(!ValidMaterial(m)||!light||!scratch||!body||!lit||width<2||height<2||
-      width>4096||height>4096||pitch<width||(size_t)pitch>SIZE_MAX/(size_t)height||
-      !isfinite(light->shear_x)||!isfinite(light->shear_z)||!isfinite(light->depth_step)||
-      !isfinite(light->opacity_step)||!isfinite(light->ambient)||!isfinite(light->diffuse)||
-      !isfinite(light->extinction)||light->depth_step<0||light->opacity_step<0||light->extinction<0||
-      light->ambient<0||light->diffuse<0||light->ambient+light->diffuse>1)return false;
+  if (!ValidMaterial(m) || !light || !scratch || !body || !lit || width < 2 || height < 2 ||
+      width > 4096 || height > 4096 || pitch < width || (size_t)pitch > SIZE_MAX / (size_t)height ||
+      !isfinite(light->shear_x) || !isfinite(light->shear_z) || !isfinite(light->depth_step) ||
+      !isfinite(light->opacity_step) || !isfinite(light->ambient) || !isfinite(light->diffuse) ||
+      !isfinite(light->extinction) || light->depth_step < 0 || light->opacity_step < 0 ||
+      light->extinction < 0 || light->ambient < 0 || light->diffuse < 0 ||
+      light->ambient + light->diffuse > 1)
+    return false;
   float *density=scratch->density,*optical=scratch->optical;
   for(unsigned z=0;z<kCloudVolumeGrid;++z)for(unsigned y=0;y<kCloudVolumeGrid;++y)
     for(unsigned x=0;x<kCloudVolumeGrid;++x)
@@ -182,15 +191,19 @@ static size_t SliceTexel(CloudSliceLayout l,int slice,int x,int y,int pitch) {
 }
 bool CloudMaterial_BakeSlices(const CloudVolumeMaterial *m,const CloudSliceLight *light,
     CloudSliceLayout l,uint32_t *out,int pitch) {
-  if(!ValidMaterial(m)||!light||!out||l.width<3||l.height<3||l.width>4096||l.height>4096||
-      l.slices<1||l.slices>128||l.columns<1||l.columns>129||pitch<l.width*l.columns||
-      !isfinite(light->step)||!isfinite(light->extinction)||!isfinite(light->optical_step)||
-      light->step<0||light->step>1||light->extinction<0||light->optical_step<0||light->probes>64)return false;
+  if (!ValidMaterial(m) || !light || !out || l.width < 3 || l.height < 3 || l.width > 4096 ||
+      l.height > 4096 || l.slices < 1 || l.slices > 128 || l.columns < 1 || l.columns > 129 ||
+      pitch < l.width * l.columns || !isfinite(light->step) || !isfinite(light->extinction) ||
+      !isfinite(light->optical_step) || light->step < 0 || light->step > 1 ||
+      light->extinction < 0 || light->optical_step < 0 || light->probes > 64)
+    return false;
   const int rows=(l.slices+1+l.columns-1)/l.columns;
   if((size_t)pitch>SIZE_MAX/sizeof(*out)/(rows*l.height))return false;
   for(unsigned i=0;i<3;++i)
-    if(!isfinite(light->direction[i])||!isfinite(light->ambient[i])||!isfinite(light->diffuse[i])||
-        light->ambient[i]<0||light->diffuse[i]<0||light->ambient[i]+light->diffuse[i]>1)return false;
+    if (!isfinite(light->direction[i]) || !isfinite(light->ambient[i]) ||
+        !isfinite(light->diffuse[i]) || light->ambient[i] < 0 || light->diffuse[i] < 0 ||
+        light->ambient[i] + light->diffuse[i] > 1)
+      return false;
   const float length=hypotf(hypotf(light->direction[0],light->direction[1]),light->direction[2]);
   if(!isfinite(length)||(light->enabled&&length<.0001f))return false;
   const float step[3]={light->enabled?light->direction[0]/length*light->step:0,
@@ -207,7 +220,9 @@ bool CloudMaterial_BakeSlices(const CloudVolumeMaterial *m,const CloudSliceLight
       const float alpha=1-expf(-density*light->extinction/l.slices);
       float optical_depth=0;
       if(light->enabled)for(unsigned sample=1;sample<=light->probes;++sample)
-        optical_depth+=CloudMaterial_Density(m,u+step[0]*sample,v+step[1]*sample,w+step[2]*sample)*light->optical_step;
+          optical_depth += CloudMaterial_Density(m, u + step[0] * sample, v + step[1] * sample,
+                                                 w + step[2] * sample) *
+                           light->optical_step;
       const float sun=expf(-optical_depth);
       float rgb[3];
       for(unsigned c=0;c<3;++c)rgb[c]=light->enabled?light->ambient[c]+light->diffuse[c]*sun:1;
@@ -227,13 +242,17 @@ bool CloudMaterial_BakeSlices(const CloudVolumeMaterial *m,const CloudSliceLight
   }
   return true;
 }
-bool CloudMaterial_Bounds(const uint32_t *pixels,int pitch,int width,int height,CloudTexelBounds *bounds) {
+bool CloudMaterial_Bounds(const uint32_t *pixels, int pitch, int width, int height,
+                          CloudTexelBounds *bounds) {
   if(!pixels||!bounds||width<1||height<1||pitch<width||
       (size_t)pitch>SIZE_MAX/sizeof(*pixels)/(size_t)height)return false;
   int x0=width,y0=height,x1=-1,y1=-1;
   for(int y=0;y<height;++y)for(int x=0;x<width;++x) {
     if(!(pixels[(size_t)y*pitch+x]>>24))continue;
-    if(x<x0)x0=x;if(x>x1)x1=x;if(y<y0)y0=y;if(y>y1)y1=y;
+    if (x < x0) x0 = x;
+    if (x > x1) x1 = x;
+    if (y < y0) y0 = y;
+    if (y > y1) y1 = y;
   }
   *bounds=x1<0?(CloudTexelBounds){0}:(CloudTexelBounds){x0>0?x0-1:0,y0>0?y0-1:0,
       x1+1<width?x1+1:width-1,y1+1<height?y1+1:height-1};

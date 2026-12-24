@@ -1,5 +1,7 @@
 #ifndef AR_ACTION_SURFACE_FIELD_H
 #define AR_ACTION_SURFACE_FIELD_H
+
+/* Surface effect definitions and upgrades for older field data. */
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
@@ -11,7 +13,8 @@ typedef struct ActionSurfaceField {
 #undef SURFACE_VECTOR
   ActionEffectGlowStyle styles[2];
   float sources[16][7],tiers[4][9];
-  uint64_t seen;uint32_t hash;
+  uint64_t seen;
+  uint32_t hash;
 } ActionSurfaceField;
 bool ActionSurfaceField_Set(ActionSurfaceField *,const char *,const char *);
 void ActionSurfaceField_Upgrade(ActionSurfaceField *);

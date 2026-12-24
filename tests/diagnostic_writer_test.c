@@ -68,7 +68,8 @@ static int SDLCALL SubmitRecords(void *context) {
   Producer *producer = context;
   for (unsigned i = 0; i < kRecordsPerProducer; ++i) {
     const unsigned record[] = {producer->id, i};
-    producer->accepted += DiagnosticWriter_Submit(producer->writer, WriteId, record, sizeof(record));
+    producer->accepted +=
+        DiagnosticWriter_Submit(producer->writer, WriteId, record, sizeof(record));
   }
   return 0;
 }
@@ -96,7 +97,8 @@ static void CheckConcurrentProducers(void) {
     next[record[0]] = record[1] + 1;
     ++count[record[0]];
   }
-  assert(count[0] && count[1] && count[0] == producers[0].accepted && count[1] == producers[1].accepted);
+  assert(count[0] && count[1] && count[0] == producers[0].accepted &&
+         count[1] == producers[1].accepted);
   fclose(output);
 }
 

@@ -173,8 +173,10 @@ void DevAutomation_CaptureScheduledScreenshot(const struct FrameSlot *uploaded_f
     FILE *pf = sr_fopen(fname, "wb");
     if (pf) {
       DevToolsCaptureResult shot_size =
-          shot_ppm ? HostDevTools_WriteFramebufferPpmAtPhase(pf, require_composite, shot_phase, uploaded_frame) :
-                     HostDevTools_WriteFramebufferPngAtPhase(pf, require_composite, shot_phase, uploaded_frame);
+          shot_ppm ? HostDevTools_WriteFramebufferPpmAtPhase(pf, require_composite, shot_phase,
+                                                             uploaded_frame)
+                   : HostDevTools_WriteFramebufferPngAtPhase(pf, require_composite, shot_phase,
+                                                             uploaded_frame);
       const bool closed = fclose(pf) == 0;
       if (!closed) shot_size.kind = kDevToolsCapture_Failed;
       if (shot_size.kind == kDevToolsCapture_Failed) {
@@ -190,14 +192,15 @@ void DevAutomation_CaptureScheduledScreenshot(const struct FrameSlot *uploaded_f
               margin_left, margin_right,
               Settings_DisplayModeName(g_settings.display_mode),
               DevToolsCaptureKind_Name(shot_size.kind));
-      RuntimeLog_Printf("[shot-state] gf=%u room=%02x%02x bg1=%d,%d bg2=%d,%d phase=%.3f generated=%03x gpu=%03x\n",
-              gf, g_ram[kActRaiserWram_MapGroup], g_ram[kActRaiserWram_CurrentMap],
-              (int16_t)ActRaiser_ReadWram16(kActRaiserWram_Bg1CameraX),
-              (int16_t)ActRaiser_ReadWram16(kActRaiserWram_Bg1CameraY),
-              (int16_t)ActRaiser_ReadWram16(kActRaiserWram_Bg2CameraX),
-              (int16_t)ActRaiser_ReadWram16(kActRaiserWram_Bg2CameraY),
-              (double)shot_phase, DioramaFrameGeneration_GeneratedPlaneMask(),
-              DioramaFrameGeneration_GpuPlaneMask());
+      RuntimeLog_Printf("[shot-state] gf=%u room=%02x%02x bg1=%d,%d bg2=%d,%d phase=%.3f "
+                        "generated=%03x gpu=%03x\n",
+                        gf, g_ram[kActRaiserWram_MapGroup], g_ram[kActRaiserWram_CurrentMap],
+                        (int16_t)ActRaiser_ReadWram16(kActRaiserWram_Bg1CameraX),
+                        (int16_t)ActRaiser_ReadWram16(kActRaiserWram_Bg1CameraY),
+                        (int16_t)ActRaiser_ReadWram16(kActRaiserWram_Bg2CameraX),
+                        (int16_t)ActRaiser_ReadWram16(kActRaiserWram_Bg2CameraY),
+                        (double)shot_phase, DioramaFrameGeneration_GeneratedPlaneMask(),
+                        DioramaFrameGeneration_GpuPlaneMask());
     } else {
       RuntimeLog_Printf("[shot] capture=failed cannot open %s\n", fname);
       if (require_composite)

@@ -1,5 +1,5 @@
-#ifndef ACTRAISER_DIORAMA_VOXEL_CULL_H
-#define ACTRAISER_DIORAMA_VOXEL_CULL_H
+#ifndef AR_DIORAMA_VOXEL_CULL_H
+#define AR_DIORAMA_VOXEL_CULL_H
 
 #include <math.h>
 #include "render/render_types.h"

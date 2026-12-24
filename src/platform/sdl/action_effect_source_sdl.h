@@ -1,5 +1,7 @@
 #ifndef AR_ACTION_EFFECT_SOURCE_SDL_H
 #define AR_ACTION_EFFECT_SOURCE_SDL_H
+
+/* SDL GPU resources for projecting action effect sources. */
 #include <SDL3/SDL.h>
 #include "action/action_effect_source.h"
 #include "action/action_effect_render.h"

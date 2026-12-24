@@ -76,7 +76,9 @@ static void TestAbilityNames(void) {
   const ArTextDocumentSource source={"names.artext",script,sizeof(script)-1};
   const ArTextDocumentConfig config={.id="ability.test",.locale="fr",
       .format_version=2,.sources=&source,.source_count=1};
-  ArLanguagePack pack;ArLanguagePack_Init(&pack);ArLanguagePackError error={{0}};
+  ArLanguagePack pack;
+  ArLanguagePack_Init(&pack);
+  ArLanguagePackError error = {{0}};
   CHECK(ArLanguagePack_ParseDocument(&pack,&config,&error));
   ActRaiserLocalizationValues values;
   CHECK(ActRaiserLocalizationValues_Capture(&values,wram,sizeof(wram),&pack,NULL,"Master"));
@@ -89,10 +91,13 @@ static void TestAbilityNames(void) {
   CHECK(!strcmp(value.text,"Rain"));
   CHECK(!Resolve(&values,"spell.fire.name",kArLanguagePlaceholder_Icon,&value));
   static const char fallback_text[]=":: sim.menu.rain\nBaseline Rain\n@end\n";
-  const ArTextDocumentSource fallback_source={"fallback.artext",fallback_text,sizeof(fallback_text)-1};
-  ArTextDocumentConfig fallback_config=config;fallback_config.id="ability.fallback";
+  const ArTextDocumentSource fallback_source = {"fallback.artext", fallback_text,
+                                                sizeof(fallback_text) - 1};
+  ArTextDocumentConfig fallback_config = config;
+  fallback_config.id = "ability.fallback";
   fallback_config.sources=&fallback_source;
-  ArLanguagePack fallback;ArLanguagePack_Init(&fallback);
+  ArLanguagePack fallback;
+  ArLanguagePack_Init(&fallback);
   CHECK(ArLanguagePack_ParseDocument(&fallback,&fallback_config,&error));
   values.fallback_pack=&fallback;
   CHECK(Resolve(&values,"miracle.rain.name",kArLanguagePlaceholder_LocalizedText,&value));
@@ -102,11 +107,15 @@ static void TestAbilityNames(void) {
   ArLanguagePack_Destroy(&pack);
   static const char blank_text[]=":: sim.menu.rain\n@empty\n@end\n";
   const ArTextDocumentSource blank_source={"blank.artext",blank_text,sizeof(blank_text)-1};
-  ArTextDocumentConfig blank_config=config;blank_config.id="ability.blank";blank_config.sources=&blank_source;
-  ArLanguagePack_Init(&pack);CHECK(ArLanguagePack_ParseDocument(&pack,&blank_config,&error));
+  ArTextDocumentConfig blank_config = config;
+  blank_config.id = "ability.blank";
+  blank_config.sources = &blank_source;
+  ArLanguagePack_Init(&pack);
+  CHECK(ArLanguagePack_ParseDocument(&pack, &blank_config, &error));
   values.pack=&pack;
   CHECK(!Resolve(&values,"miracle.rain.name",kArLanguagePlaceholder_LocalizedText,&value));
-  ArLanguagePack_Destroy(&pack);ArLanguagePack_Destroy(&fallback);
+  ArLanguagePack_Destroy(&pack);
+  ArLanguagePack_Destroy(&fallback);
 }
 
 int main(void) {

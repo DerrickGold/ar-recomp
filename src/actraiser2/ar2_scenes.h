@@ -1,5 +1,7 @@
-#ifndef AR2_SCENES_H
-#define AR2_SCENES_H
+#ifndef AR_AR2_SCENES_H
+#define AR_AR2_SCENES_H
+
+/* Scene and entrance lookup for the ActRaiser 2 globe and game module. */
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>

@@ -14,7 +14,8 @@ static void Wait(SDL_GPUDevice *gpu, SDL_GPUCommandBuffer *cmd) {
   assert(fence && SDL_WaitForGPUFences(gpu, true, &fence, 1));
   SDL_ReleaseGPUFence(gpu, fence);
 }
-static SDL_GPUTexture *Texture(SDL_GPUDevice *gpu, unsigned height, SDL_GPUTextureUsageFlags usage) {
+static SDL_GPUTexture *Texture(SDL_GPUDevice *gpu, unsigned height,
+                               SDL_GPUTextureUsageFlags usage) {
   const SDL_GPUTextureCreateInfo info = {.type = SDL_GPU_TEXTURETYPE_2D,
       .format = SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM, .usage = usage,
       .width = W, .height = height, .layer_count_or_depth = 1, .num_levels = 1};
@@ -62,9 +63,10 @@ static void Benchmark(SDL_GPUDevice *gpu, ArGpuGlobalMotion *global, ArGpuBlockM
       uint64_t end = SDL_GetTicksNS();
       if (sample >= Warmup) { total += end - start; encode += encoded - start; }
     }
-    printf("motion-benchmark direct=%u round=%u bg=%02x obj=%x frames=%u completion-ms=%.6f encode-submit-ms=%.6f\n",
-        modes[round], round, bg_mask, obj_mask, Samples * Batch,
-        (double)total / (Samples * Batch * 1e6), (double)encode / (Samples * Batch * 1e6));
+    printf("motion-benchmark direct=%u round=%u bg=%02x obj=%x frames=%u completion-ms=%.6f "
+           "encode-submit-ms=%.6f\n",
+           modes[round], round, bg_mask, obj_mask, Samples * Batch,
+           (double)total / (Samples * Batch * 1e6), (double)encode / (Samples * Batch * 1e6));
     fflush(stdout);
   }
 }
@@ -95,7 +97,8 @@ static uint32_t CoverageExpected(unsigned plane, int x, int y, int width,
   const float displacement = endpoint ? -2 * (1 - phase) : 2 * phase;
   float sx = x - displacement, sy = y - displacement;
   if (sx < -.5f || sy < -.5f || sx >= width - .5f || sy >= height - .5f) return 0;
-  sx = SDL_clamp(sx, 0, width - 1); sy = SDL_clamp(sy, 0, height - 1);
+  sx = SDL_clamp(sx, 0, width - 1);
+  sy = SDL_clamp(sy, 0, height - 1);
   const int ix = (int)floorf(sx), iy = (int)floorf(sy);
   const float fx = sx - ix, fy = sy - iy;
   double sum[4] = {0};
@@ -141,7 +144,8 @@ static void CheckCoverageFiltering(SDL_GPUDevice *gpu, ArGpuGlobalMotion *global
   for (unsigned endpoint = 0; endpoint < 2; ++endpoint)
     for (unsigned plane = 0; plane < Bands; ++plane)
       for (int y = 0; y < Height; ++y) for (int x = 0; x < W; ++x)
-        data[((endpoint * Bands + plane) * Height + y) * W + x] = CoveragePixel(endpoint, plane, x, y);
+          data[((endpoint * Bands + plane) * Height + y) * W + x] =
+              CoveragePixel(endpoint, plane, x, y);
   ArGpuGlobalMotionResult motion[Bands];
   for (unsigned i = 0; i < Bands; ++i)
     motion[i] = (ArGpuGlobalMotionResult){2, 2, -2, -2, i != 4, {0}};
@@ -152,9 +156,12 @@ static void CheckCoverageFiltering(SDL_GPUDevice *gpu, ArGpuGlobalMotion *global
   SDL_GPUCopyPass *copy = SDL_BeginGPUCopyPass(cmd);
   assert(copy);
   for (unsigned endpoint = 0; endpoint < 2; ++endpoint) {
-    const SDL_GPUTextureTransferInfo src = {.transfer_buffer = upload, .offset = endpoint * ImageBytes,
-        .pixels_per_row = W, .rows_per_layer = Height * Bands};
-    const SDL_GPUTextureRegion dst = {.texture = endpoint ? current : previous, .w = W, .h = Height * Bands, .d = 1};
+    const SDL_GPUTextureTransferInfo src = {.transfer_buffer = upload,
+                                            .offset = endpoint * ImageBytes,
+                                            .pixels_per_row = W,
+                                            .rows_per_layer = Height * Bands};
+    const SDL_GPUTextureRegion dst = {
+        .texture = endpoint ? current : previous, .w = W, .h = Height * Bands, .d = 1};
     SDL_UploadToGPUTexture(copy, &src, &dst, true);
   }
   const SDL_GPUTransferBufferLocation from = {.transfer_buffer = upload, .offset = ImageBytes * 2};
@@ -175,16 +182,21 @@ static void CheckCoverageFiltering(SDL_GPUDevice *gpu, ArGpuGlobalMotion *global
     global->map_camera_dy = mode >= 3 ? map_delta[mode-3][1] : 0;
     const float phase = phases[step];
     cmd = SDL_AcquireGPUCommandBuffer(gpu);
-    assert(cmd && ArGpuGlobalMotion_WarpLayers(global, cmd, previous, current, phase, targets, 255));
+    assert(cmd &&
+           ArGpuGlobalMotion_WarpLayers(global, cmd, previous, current, phase, targets, 255));
     assert(ArGpuGlobalMotion_Warp(global, cmd, previous, current, phase));
     copy = SDL_BeginGPUCopyPass(cmd);
     assert(copy);
-    const SDL_GPUTextureRegion atlas = {.texture = global->output, .w = W, .h = Height * Bands, .d = 1};
-    SDL_GPUTextureTransferInfo output = {.transfer_buffer = download, .pixels_per_row = W, .rows_per_layer = Height * Bands};
+    const SDL_GPUTextureRegion atlas = {
+        .texture = global->output, .w = W, .h = Height * Bands, .d = 1};
+    SDL_GPUTextureTransferInfo output = {
+        .transfer_buffer = download, .pixels_per_row = W, .rows_per_layer = Height * Bands};
     SDL_DownloadFromGPUTexture(copy, &atlas, &output);
     for (unsigned i = 0; i < Bands; ++i) {
-      const SDL_GPUTextureRegion direct = {.texture = targets[i].texture, .w = W, .h = Height, .d = 1};
-      output.offset = ImageBytes + i * W * Height * 4; output.rows_per_layer = Height;
+      const SDL_GPUTextureRegion direct = {
+          .texture = targets[i].texture, .w = W, .h = Height, .d = 1};
+      output.offset = ImageBytes + i * W * Height * 4;
+      output.rows_per_layer = Height;
       SDL_DownloadFromGPUTexture(copy, &direct, &output);
     }
     SDL_EndGPUCopyPass(copy);
@@ -197,28 +209,39 @@ static void CheckCoverageFiltering(SDL_GPUDevice *gpu, ArGpuGlobalMotion *global
         const uint32_t actual = pixels[at], direct = pixels[ImageBytes / 4 + at + targets[i].x];
         const bool exact_map = (global->exact_map_mask & (1u << i)) != 0;
         const int px = x + global->map_camera_dx, py = y + global->map_camera_dy;
-        const bool previous_map = phase < .5f && px >= 0 && py >= 0 && px < 16 - (int)i && py < Height;
+        const bool previous_map =
+            phase < .5f && px >= 0 && py >= 0 && px < 16 - (int)i && py < Height;
         const uint32_t expected = exact_map
             ? CoveragePixel(!previous_map, i, previous_map ? px : x, previous_map ? py : y)
             : CoverageExpected(i, x, y, 16 - i, Height, phase, global->alpha_correct);
         assert(actual == direct);
         for (unsigned c = 0; c < 4; ++c) {
-          const int delta = abs((int)((actual >> (c * 8)) & 255) - (int)((expected >> (c * 8)) & 255));
-          const int tolerance = exact_map || step == 0 || step == SDL_arraysize(phases) - 1 || i == 4 ? 0 : 1;
-          if (delta > tolerance) fprintf(stderr, "coverage mismatch mode=%u phase=%g plane=%u xy=%d,%d actual=%08x expected=%08x channel=%u\n",
-              mode, phase, i, x, y, actual, expected, c);
+          const int delta =
+              abs((int)((actual >> (c * 8)) & 255) - (int)((expected >> (c * 8)) & 255));
+          const int tolerance =
+              exact_map || step == 0 || step == SDL_arraysize(phases) - 1 || i == 4 ? 0 : 1;
+          if (delta > tolerance)
+            fprintf(stderr,
+                    "coverage mismatch mode=%u phase=%g plane=%u xy=%d,%d actual=%08x "
+                    "expected=%08x channel=%u\n",
+                    mode, phase, i, x, y, actual, expected, c);
           assert(delta <= tolerance);
         }
         ++checks;
       }
     SDL_UnmapGPUTransferBuffer(gpu, download);
   }
-  printf("GPU coverage/map sampling: %u oracle pixels, atlas/direct; Voxel and legacy modes, exact map endpoints, signed/vertical rebasing, borders, cutouts, partial alpha, opaque black and rejected motion\n", checks);
+  printf("GPU coverage/map sampling: %u oracle pixels, atlas/direct; Voxel and legacy modes, exact "
+         "map endpoints, signed/vertical rebasing, borders, cutouts, partial alpha, opaque black "
+         "and rejected motion\n",
+         checks);
   global->alpha_correct = false;
   global->exact_map_mask = 0;
   for (unsigned i = 0; i < Bands; ++i) SDL_ReleaseGPUTexture(gpu, targets[i].texture);
-  SDL_ReleaseGPUTexture(gpu, previous); SDL_ReleaseGPUTexture(gpu, current);
-  SDL_ReleaseGPUTransferBuffer(gpu, upload); SDL_ReleaseGPUTransferBuffer(gpu, download);
+  SDL_ReleaseGPUTexture(gpu, previous);
+  SDL_ReleaseGPUTexture(gpu, current);
+  SDL_ReleaseGPUTransferBuffer(gpu, upload);
+  SDL_ReleaseGPUTransferBuffer(gpu, download);
 }
 
 int main(int argc, char **argv) {
@@ -236,15 +259,16 @@ int main(int argc, char **argv) {
   global.input_plane_count = 16;
   SDL_GPUTexture *reference[N], *direct[N];
   for (unsigned i = 0; i < N; ++i) {
-    reference[i] = Texture(gpu, H, SDL_GPU_TEXTUREUSAGE_SAMPLER | SDL_GPU_TEXTUREUSAGE_COLOR_TARGET);
+    reference[i] =
+        Texture(gpu, H, SDL_GPU_TEXTUREUSAGE_SAMPLER | SDL_GPU_TEXTUREUSAGE_COLOR_TARGET);
     direct[i] = Texture(gpu, H, SDL_GPU_TEXTUREUSAGE_SAMPLER | SDL_GPU_TEXTUREUSAGE_COLOR_TARGET |
         (i < 8 ? SDL_GPU_TEXTUREUSAGE_COMPUTE_STORAGE_WRITE : 0));
   }
   const unsigned field_bytes = (4 * Blocks + 4) * 16;
   const SDL_GPUTransferBufferCreateInfo upload_info = {.usage = SDL_GPU_TRANSFERBUFFERUSAGE_UPLOAD,
       .size = Bytes * N * 2 + field_bytes + 8 * sizeof(ArGpuGlobalMotionResult)};
-  const SDL_GPUTransferBufferCreateInfo download_info = {.usage = SDL_GPU_TRANSFERBUFFERUSAGE_DOWNLOAD,
-      .size = Bytes * N * 2};
+  const SDL_GPUTransferBufferCreateInfo download_info = {
+      .usage = SDL_GPU_TRANSFERBUFFERUSAGE_DOWNLOAD, .size = Bytes * N * 2};
   SDL_GPUTransferBuffer *upload = SDL_CreateGPUTransferBuffer(gpu, &upload_info);
   SDL_GPUTransferBuffer *download = SDL_CreateGPUTransferBuffer(gpu, &download_info);
   assert(upload && download);
@@ -265,11 +289,13 @@ int main(int argc, char **argv) {
       for (unsigned plane = 0; plane < N; ++plane)
         for (unsigned y = 0; y < height; ++y)
           for (unsigned x = 0; x < W; ++x) {
-            uint32_t hash = (x + endpoint * 3) * 73856093u ^ (y + endpoint) * 19349663u ^ plane * 83492791u;
+            uint32_t hash =
+                (x + endpoint * 3) * 73856093u ^ (y + endpoint) * 19349663u ^ plane * 83492791u;
             /* Different material metadata, translucent edges, transparent RGB
              * and disconnected sprites all need to survive the same warp. */
             unsigned alpha = plane < 8 || (x % 37 < 23 && y % 29 < 17) ? (hash >> 24) : 0;
-            data[((endpoint * N + plane) * height + y) * W + x] = (hash & 0xffffffu) | (alpha << 24);
+            data[((endpoint * N + plane) * height + y) * W + x] =
+                (hash & 0xffffffu) | (alpha << 24);
           }
     const unsigned image_bytes = W * height * N * 4;
     ArGpuGlobalMotionResult motion[8] = {0};
@@ -300,12 +326,15 @@ int main(int argc, char **argv) {
         .rows_per_layer = height * N};
     SDL_GPUTextureRegion region = {.texture = previous, .w = W, .h = height * N, .d = 1};
     SDL_UploadToGPUTexture(copy, &input, &region, true);
-    input.offset = image_bytes; region.texture = current;
+    input.offset = image_bytes;
+    region.texture = current;
     SDL_UploadToGPUTexture(copy, &input, &region, true);
     SDL_GPUTransferBufferLocation from = {.transfer_buffer = upload, .offset = image_bytes * 2};
     SDL_GPUBufferRegion to = {.buffer = global.motion, .size = sizeof(motion)};
     SDL_UploadToGPUBuffer(copy, &from, &to, true);
-    from.offset += sizeof(motion); to.buffer = actors.motion; to.size = field_bytes;
+    from.offset += sizeof(motion);
+    to.buffer = actors.motion;
+    to.size = field_bytes;
     SDL_UploadToGPUBuffer(copy, &from, &to, true);
     SDL_EndGPUCopyPass(copy);
     Wait(gpu, cmd);
@@ -329,21 +358,29 @@ int main(int argc, char **argv) {
       /* Exercise direct synthesis before allocating any fallback atlas, then
        * create the reference outputs lazily in the same geometry. Repeating
        * after grow/shrink checks both allocation and padding lifetimes. */
-      assert(ArGpuGlobalMotion_WarpLayers(&global, cmd, previous, current, phases[phase_index], bg, bg_mask));
-      assert(ArGpuBlockMotion_WarpLayers(&actors, cmd, previous, current, phases[phase_index], actor_mask, obj));
+      assert(ArGpuGlobalMotion_WarpLayers(&global, cmd, previous, current, phases[phase_index], bg,
+                                          bg_mask));
+      assert(ArGpuBlockMotion_WarpLayers(&actors, cmd, previous, current, phases[phase_index],
+                                         actor_mask, obj));
       if (!phase_index) assert(!global.output && !actors.output && !actors.attributes);
       assert(ArGpuGlobalMotion_Warp(&global, cmd, previous, current, phases[phase_index]));
-      assert(ArGpuBlockMotion_Warp(&actors, cmd, previous, current, phases[phase_index], actor_mask));
+      assert(
+          ArGpuBlockMotion_Warp(&actors, cmd, previous, current, phases[phase_index], actor_mask));
       for (unsigned i = 0; i < N; ++i) {
         bool is_global = i < 8;
         unsigned plane = is_global ? i : (i - 8) % 4;
         if (!((is_global ? bg_mask : actor_mask) & (1u << plane))) continue;
         unpack[count++] = (ArGpuFrameUnpack){
-            .source = is_global ? global.output : i < 12 ? actors.output : actors.attributes,
-            .destination = reference[i], .source_width = is_global ? W : width,
+            .source = is_global ? global.output
+                      : i < 12  ? actors.output
+                                : actors.attributes,
+            .destination = reference[i],
+            .source_width = is_global ? W : width,
             .source_height = height * (is_global ? 8 : 4),
-            .destination_width = W, .destination_height = H,
-            .source_region = {0, (int)(plane * height), (int)(is_global ? width - i : width), (int)height},
+            .destination_width = W,
+            .destination_height = H,
+            .source_region = {0, (int)(plane * height), (int)(is_global ? width - i : width),
+                              (int)height},
             .destination_origin = {(int)(is_global ? bg[plane].x : obj[plane].x), 0},
             .clear_destination = phase_index == 0};
       }
@@ -352,7 +389,8 @@ int main(int argc, char **argv) {
       assert(copy);
       for (unsigned side = 0; side < 2; ++side)
         for (unsigned i = 0; i < N; ++i) {
-          const SDL_GPUTextureRegion src = {.texture = side ? direct[i] : reference[i], .w = W, .h = H, .d = 1};
+          const SDL_GPUTextureRegion src = {
+              .texture = side ? direct[i] : reference[i], .w = W, .h = H, .d = 1};
           const SDL_GPUTextureTransferInfo dst = {.transfer_buffer = download,
               .offset = (side * N + i) * Bytes, .pixels_per_row = W, .rows_per_layer = H};
           SDL_DownloadFromGPUTexture(copy, &src, &dst);
@@ -374,8 +412,11 @@ int main(int argc, char **argv) {
            * both integer endpoints must remain bit-exact. */
           unsigned tolerance = i / Pixels >= 8 && phase_index > 0 && phase_index < 4 ? 1 : 0;
           if (delta > tolerance)
-            fprintf(stderr, "direct mismatch geometry=%u phase=%.2f plane=%u xy=%u,%u ref=%08x direct=%08x\n",
-                geometry, phases[phase_index], i / Pixels, i % W, (i % Pixels) / W, pixels[i], pixels[N * Pixels + i]);
+            fprintf(
+                stderr,
+                "direct mismatch geometry=%u phase=%.2f plane=%u xy=%u,%u ref=%08x direct=%08x\n",
+                geometry, phases[phase_index], i / Pixels, i % W, (i % Pixels) / W, pixels[i],
+                pixels[N * Pixels + i]);
           assert(delta <= tolerance);
           ++rounded_pixels;
           if (delta > maximum_delta) maximum_delta = delta;
@@ -388,16 +429,22 @@ int main(int argc, char **argv) {
         Benchmark(gpu, &global, &actors, previous, current, bg, obj, unpack, 255, 15);
       }
     }
-    SDL_ReleaseGPUTexture(gpu, previous); SDL_ReleaseGPUTexture(gpu, current);
+    SDL_ReleaseGPUTexture(gpu, previous);
+    SDL_ReleaseGPUTexture(gpu, current);
   }
   for (unsigned i = 0; i < N; ++i) {
-    SDL_ReleaseGPUTexture(gpu, reference[i]); SDL_ReleaseGPUTexture(gpu, direct[i]);
+    SDL_ReleaseGPUTexture(gpu, reference[i]);
+    SDL_ReleaseGPUTexture(gpu, direct[i]);
   }
-  SDL_ReleaseGPUTransferBuffer(gpu, upload); SDL_ReleaseGPUTransferBuffer(gpu, download);
+  SDL_ReleaseGPUTransferBuffer(gpu, upload);
+  SDL_ReleaseGPUTransferBuffer(gpu, download);
   if (!benchmark) CheckCoverageFiltering(gpu, &global);
-  ArGpuGlobalMotion_Destroy(&global); ArGpuBlockMotion_Destroy(&actors);
-  SDL_DestroyGPUDevice(gpu); SDL_Quit();
-  printf("GPU direct layers: %u atlas/direct cases, all 16 planes including padding; %u rounded actor pixels, max delta %u/255\n",
-      cases, rounded_pixels, maximum_delta);
+  ArGpuGlobalMotion_Destroy(&global);
+  ArGpuBlockMotion_Destroy(&actors);
+  SDL_DestroyGPUDevice(gpu);
+  SDL_Quit();
+  printf("GPU direct layers: %u atlas/direct cases, all 16 planes including padding; %u rounded "
+         "actor pixels, max delta %u/255\n",
+         cases, rounded_pixels, maximum_delta);
   return 0;
 }

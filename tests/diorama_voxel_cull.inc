@@ -14,7 +14,9 @@ static void VoxelCullBoundaryCases(void) {
     {-20,20,-2,40},{962,20,980,40},{20,-20,40,-2},{20,602,40,620},
     {-20,-20,980,620},{20,20,40,40}};
   for(unsigned b=0;b<sizeof(boxes)/sizeof(*boxes);++b) {
-    for(unsigned j=0;j<4;++j)v[j].position=(ArRenderPointF){boxes[b][j==1||j==2?2:0],boxes[b][j>=2?3:1]};
+    for (unsigned j = 0; j < 4; ++j)
+      v[j].position =
+          (ArRenderPointF){boxes[b][j == 1 || j == 2 ? 2 : 0], boxes[b][j >= 2 ? 3 : 1]};
     assert(DioramaVoxelQuadOutsideViewport(v,960,600)==(b<4));
   }
   /* Opposite outside corners enclose the viewport; no individual vertex
@@ -23,8 +25,10 @@ static void VoxelCullBoundaryCases(void) {
   v[2].position=(ArRenderPointF){970,300};v[3].position=(ArRenderPointF){480,610};
   assert(!DioramaVoxelQuadOutsideViewport(v,960,600));
   for(unsigned j=0;j<4;++j)v[j].position=(ArRenderPointF){-50,20};
-  v[0].position.y=NAN;assert(!DioramaVoxelQuadOutsideViewport(v,960,600));
-  v[0].position.y=20;assert(!DioramaVoxelQuadOutsideViewport(v,0,600));
+  v[0].position.y = NAN;
+  assert(!DioramaVoxelQuadOutsideViewport(v, 960, 600));
+  v[0].position.y = 20;
+  assert(!DioramaVoxelQuadOutsideViewport(v, 0, 600));
 
   const float identity[16]={1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1};
   const float offscreen[][3]={{-2,0,0},{1.1f,0,0},{0,-2,0},{0,1.1f,0}};
@@ -42,20 +46,32 @@ static void VoxelCullBoundaryCases(void) {
   assert(!DioramaVoxelBoxOutsideViewport(perspective,camera_crossing,far,960,600));
 }
 static unsigned VoxelCullFixture(unsigned scenario) {
-  s_count=0;VoxelCullBoundaryCases();
+  s_count = 0;
+  VoxelCullBoundaryCases();
   VoxelCullProbe probe={0};
   Recorder r={.width=960,.height=600,.bound_effect=-1,.voxel_cull=&probe};
   ArRenderDevice device;
   assert(ArRenderDevice_Init(&device,&kOps,&r,(ArRenderCapabilities){.flags=UINT64_MAX}));
   ArRenderTexture textures[kDioramaPlane_Count];
-  const uint8_t *pixels[kDioramaPlane_Count];const uint8_t present=255;
+  const uint8_t *pixels[kDioramaPlane_Count];
+  const uint8_t present = 255;
   for(int i=0;i<kDioramaPlane_Count;++i) {
-    assert(Create(&r,&(ArRenderTextureDesc){.width=640,.height=352,.format=kArRenderPixelFormat_Argb8888,
-        .usage=kArRenderTextureUsage_Streaming},&textures[i]));pixels[i]=&present;
+    assert(Create(&r,
+                  &(ArRenderTextureDesc){.width = 640,
+                                         .height = 352,
+                                         .format = kArRenderPixelFormat_Argb8888,
+                                         .usage = kArRenderTextureUsage_Streaming},
+                  &textures[i]));
+    pixels[i] = &present;
   }
-  ActionVoxelGeometry *voxel=ActionVoxel_Create();assert(voxel);
-  voxel->active_group=voxel->active_room=1;voxel->profile=kActionVoxelProfile_FillmoreForest;
-  voxel->settings=ActionVoxel_SettingsForRoom(1,1);voxel->width=1024;voxel->height=512;voxel->ready=true;
+  ActionVoxelGeometry *voxel = ActionVoxel_Create();
+  assert(voxel);
+  voxel->active_group = voxel->active_room = 1;
+  voxel->profile = kActionVoxelProfile_FillmoreForest;
+  voxel->settings = ActionVoxel_SettingsForRoom(1, 1);
+  voxel->width = 1024;
+  voxel->height = 512;
+  voxel->ready = true;
   const unsigned xs[]={208,240,272,496,752,784,808};
   voxel->edge_count=voxel->pass_counts[0]=sizeof(xs)/sizeof(*xs);
   for(unsigned i=0;i<voxel->edge_count;++i) {
@@ -71,24 +87,35 @@ static unsigned VoxelCullFixture(unsigned scenario) {
       .map_group=1,.map_number=1,.voxel_geometry=voxel};
   const DioramaView view={.viewport={0,0,960,600},.visible_width=496,.distance_scale=1,
       .camera={.tilt_x=.25f,.tilt_y=scenario&1?.4f:-.4f}};
-  DioramaProjection projection;r.projection=&projection;r.capture=&capture;
+  DioramaProjection projection;
+  r.projection = &projection;
+  r.capture = &capture;
   for(unsigned frame=0;frame<2;++frame) {
     memset(&probe,0,sizeof(probe));
-    assert(PresentationOutcome_IsUsable(Diorama_Composite(&device,&capture,&view,&scene,&projection)));
-    unsigned culled=0,drawn=0;assert(probe.count>=voxel->edge_count);
+    assert(PresentationOutcome_IsUsable(
+        Diorama_Composite(&device, &capture, &view, &scene, &projection)));
+    unsigned culled = 0, drawn = 0;
+    assert(probe.count >= voxel->edge_count);
     for(unsigned i=0;i<probe.count;++i) {
       ArRenderVertex2D v[4]={0};
-      for(unsigned j=0;j<4;++j)v[j].position=(ArRenderPointF){probe.faces[i].screen_xy[j*2],probe.faces[i].screen_xy[j*2+1]};
+      for (unsigned j = 0; j < 4; ++j)
+        v[j].position =
+            (ArRenderPointF){probe.faces[i].screen_xy[j * 2], probe.faces[i].screen_xy[j * 2 + 1]};
       const bool outside=DioramaVoxelQuadOutsideViewport(v,960,600);
       assert(probe.submitted[i]!=outside);
-      if(outside)++culled;else ++drawn;
+      if (outside)
+        ++culled;
+      else
+        ++drawn;
     }
     assert(culled && drawn);
     if(!frame)printf("Voxel guard cull case %u: %u observed, %u submitted, %u offscreen\n",
         scenario,probe.count,drawn,culled);
     assert(capture.width==496 && capture.obj_apron==64 && capture.bg_apron_mask==1);
   }
-  ActionVoxel_Release(voxel);Diorama_ResetCompositorResources(&device);
+  ActionVoxel_Release(voxel);
+  Diorama_ResetCompositorResources(&device);
   for(int i=0;i<kDioramaPlane_Count;++i)Destroy(&r,textures[i]);
-  assert(!r.live);return s_count;
+  assert(!r.live);
+  return s_count;
 }

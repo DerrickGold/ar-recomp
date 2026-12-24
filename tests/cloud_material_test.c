@@ -24,9 +24,12 @@ static void TestMasks(void) {
     {{241,114},{240,60},{226,103},{198,137},{153,29}},
     {{219,94},{231,86},{219,118},{131,125},{211,42}}};
   for(unsigned v=0;v<3;++v) {
-    memset(body,0xa5,sizeof(body));memset(lit,0xa5,sizeof(lit));
-    CloudVolumeMaterial material;CloudMaterial_Billows(variants[v],&material);
-    assert(CloudMaterial_BakeMasks(&material,&kCloudBillowLight,&scratch,body,lit,kPitch,kSize,kSize));
+    memset(body, 0xa5, sizeof(body));
+    memset(lit, 0xa5, sizeof(lit));
+    CloudVolumeMaterial material;
+    CloudMaterial_Billows(variants[v], &material);
+    assert(CloudMaterial_BakeMasks(&material, &kCloudBillowLight, &scratch, body, lit, kPitch,
+                                   kSize, kSize));
     for(unsigned i=0;i<5;++i) {
       const unsigned at=xy[i][1]*kPitch+xy[i][0];
       assert(abs(body[at]-expected[v][i][0])<=1);
@@ -38,7 +41,9 @@ static void TestMasks(void) {
       else if(!x||!y||x==kSize-1||y==kSize-1)assert(!body[at]&&!lit[at]);
     }
     /* Runtime tint strength must not be baked into geometry or mask opacity. */
-    CloudMaskLight dark=kCloudBillowLight;dark.ambient=0;dark.diffuse=0;
+    CloudMaskLight dark = kCloudBillowLight;
+    dark.ambient = 0;
+    dark.diffuse = 0;
     uint8_t unlit[kSize*kPitch],zero[kSize*kPitch];
     assert(CloudMaterial_BakeMasks(&material,&dark,&scratch,unlit,zero,kPitch,kSize,kSize));
     for(unsigned y=0;y<kSize;++y)for(unsigned x=0;x<kSize;++x) {
@@ -61,7 +66,8 @@ static void TestSlices(void) {
   const CloudSliceLight light={.direction={0,-.90f,-.43589f},.ambient={.58f,.70f,.85f},
     .diffuse={.42f,.29f,.13f},.step=.1f,.extinction=8,.optical_step=.55f,.probes=6,.enabled=true};
   enum { kPitch=387,kHeight=240 };
-  uint32_t *pixels=malloc(kPitch*kHeight*sizeof(*pixels));assert(pixels);
+  uint32_t *pixels = malloc(kPitch * kHeight * sizeof(*pixels));
+  assert(pixels);
   const uint32_t expected[4][5]={
     {0x64d1ddec,0x64b7cbe4,0x41e4eaf1,0xfac4d4e8,0xf6e4eaf1},
     {0x64d1ddec,0x64aac2e0,0x64a8c1df,0xfce6ebf2,0xf8cddaea},
@@ -70,7 +76,8 @@ static void TestSlices(void) {
   const unsigned xyz[][3]={{6,40,24},{8,48,24},{10,60,22},{16,40,24},{16,60,22}};
   for(unsigned bank=0;bank<4;++bank) {
     memset(pixels,0xa5,kPitch*kHeight*sizeof(*pixels));
-    CloudVolumeMaterial material;CloudMaterial_Crown(bank,&material);
+    CloudVolumeMaterial material;
+    CloudMaterial_Crown(bank, &material);
     assert(CloudMaterial_BakeSlices(&material,&light,layout,pixels,kPitch));
     for(unsigned i=0;i<5;++i)
       CheckColor(pixels[Tile(layout,xyz[i][0],xyz[i][1],xyz[i][2],kPitch)],expected[bank][i]);
@@ -83,7 +90,8 @@ static void TestSlices(void) {
       for(int y=0;y<48;++y)for(int x=0;x<96;++x)
         if(tile[y*kPitch+x]>>24)assert(x>=bounds.x0&&x<=bounds.x1&&y>=bounds.y0&&y<=bounds.y1);
     }
-    CloudSliceLight bad=light;bad.direction[1]=NAN;
+    CloudSliceLight bad = light;
+    bad.direction[1] = NAN;
     const uint32_t before=pixels[Tile(layout,16,40,24,kPitch)];
     assert(!CloudMaterial_BakeSlices(&material,&bad,layout,pixels,kPitch));
     assert(pixels[Tile(layout,16,40,24,kPitch)]==before);
@@ -102,10 +110,14 @@ static void TestSheetAndMotion(void) {
   CloudBankMotion motion={.x=-256,.y=-64,.width=2048,.height=128,.drift=-34,
     .amplitude=3,.rolling=.8f,.intensity=1.15f,.strands=24,.volume=true};
   for(unsigned i=0;i<motion.strands;++i) {
-    CloudBankPatch first[2];CloudMotion_Bank(&motion,i,i*37,first);
+    CloudBankPatch first[2];
+    CloudMotion_Bank(&motion, i, i * 37, first);
     for(unsigned t=0;t<12;++t) {
-      CloudBankMotion at=motion;at.phase=t*.5f;at.wind_phase=sinf(at.phase);
-      CloudBankPatch p[2];CloudMotion_Bank(&at,i,i*37,p);
+      CloudBankMotion at = motion;
+      at.phase = t * .5f;
+      at.wind_phase = sinf(at.phase);
+      CloudBankPatch p[2];
+      CloudMotion_Bank(&at, i, i * 37, p);
       assert(p[0].x==p[1].x&&p[0].y==p[1].y&&p[0].rx==p[1].rx&&p[0].ry==p[1].ry);
       assert(p[0].rx==first[0].rx&&p[0].ry==first[0].ry);
       assert(p[0].x-p[0].rx>=at.x&&p[0].x+p[0].rx<=at.x+at.width);
@@ -114,6 +126,8 @@ static void TestSheetAndMotion(void) {
   }
 }
 int main(void) {
-  TestMasks();TestSlices();TestSheetAndMotion();
+  TestMasks();
+  TestSlices();
+  TestSheetAndMotion();
   puts("cloud_material_test: PASS");
 }

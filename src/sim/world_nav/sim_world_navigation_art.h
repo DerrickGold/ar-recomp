@@ -96,8 +96,8 @@ void SimWorldNavigationArt_RenderAnimationRows(
     const SimWorldNavigationArtAnimation *work, size_t first, size_t end);
 
 /* Patch an already composed atlas. Model/cliff gates and mountain cleanup
- * must match its full bake. Geographic/native changes must be in world_cells. world_cells optionally identifies
- * changed overview cells (including Scale2x neighbours); NULL means only
+ * must match its full bake. Geographic/native changes must be in world_cells. world_cells
+ * optionally identifies changed overview cells (including Scale2x neighbours); NULL means only
  * native town animation changed. Ground may be NULL when both detailed ground
  * and models are disabled; model cleanup remains active without ground detail.
  * Rebuilds the original Scale2x under each changed tile before reapplying town

@@ -81,9 +81,12 @@ static inline void ActionVoxelSprite_Depth(const ActionVoxelSprite *p, float pla
  * diagnostic pose was captured. Unauthored generic compositions stay native. */
 static inline void ActionVoxelSprite_Resolve(ActionVoxelSprite *p,
     const DioramaVoxelEdits *edits) {
-  p->presentation_mode=kDioramaVoxelObject_Auto;p->presentation_fields=0;
-  p->depth_offset=p->thickness=0;p->width_scale=1;
-  const DioramaVoxelObject *o=DioramaVoxelEdits_Object(edits,p->source,p->parent_source,p->animation);
+  p->presentation_mode = kDioramaVoxelObject_Auto;
+  p->presentation_fields = 0;
+  p->depth_offset = p->thickness = 0;
+  p->width_scale = 1;
+  const DioramaVoxelObject *o =
+      DioramaVoxelEdits_Object(edits, p->source, p->parent_source, p->animation);
   if(!o)return;
   p->presentation_fields=o->fields;
   if(o->fields&kDioramaVoxelObject_Mode)p->presentation_mode=o->mode;
@@ -120,18 +123,18 @@ static inline void ActionVoxelSprite_RemoveNative(const ActionVoxelSprite *p,
 
 static inline bool ActionVoxelSprite_SameComponent(const ActionVoxelSprite *a,
     const ActionVoxelSprite *b) {
-  return a->owner==b->owner && a->shape==b->shape && a->priority==b->priority &&
-      a->retraction==b->retraction &&
-      a->generation==b->generation &&
-      (a->shape!=kActionVoxelSpriteGenericShape || a->generation!=0) &&
-      a->component_x==b->component_x && a->component_y==b->component_y &&
-      a->width==b->width && a->height==b->height &&
-      a->solid_y==b->solid_y && a->solid_height==b->solid_height &&
-      a->join_left==b->join_left && a->join_right==b->join_right &&
-      a->join_top==b->join_top && a->join_bottom==b->join_bottom &&
-      a->source==b->source && a->parent_source==b->parent_source && a->animation==b->animation &&
-      a->presentation_mode==b->presentation_mode && a->presentation_fields==b->presentation_fields &&
-      a->depth_offset==b->depth_offset && a->thickness==b->thickness && a->width_scale==b->width_scale &&
-      memcmp(a->rows,b->rows,sizeof(a->rows))==0;
+  return a->owner == b->owner && a->shape == b->shape && a->priority == b->priority &&
+         a->retraction == b->retraction && a->generation == b->generation &&
+         (a->shape != kActionVoxelSpriteGenericShape || a->generation != 0) &&
+         a->component_x == b->component_x && a->component_y == b->component_y &&
+         a->width == b->width && a->height == b->height && a->solid_y == b->solid_y &&
+         a->solid_height == b->solid_height && a->join_left == b->join_left &&
+         a->join_right == b->join_right && a->join_top == b->join_top &&
+         a->join_bottom == b->join_bottom && a->source == b->source &&
+         a->parent_source == b->parent_source && a->animation == b->animation &&
+         a->presentation_mode == b->presentation_mode &&
+         a->presentation_fields == b->presentation_fields && a->depth_offset == b->depth_offset &&
+         a->thickness == b->thickness && a->width_scale == b->width_scale &&
+         memcmp(a->rows, b->rows, sizeof(a->rows)) == 0;
 }
 #endif

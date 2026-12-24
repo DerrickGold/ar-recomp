@@ -1,5 +1,7 @@
 #ifndef AR_ACTION_EFFECT_MASK_TEXTURE_H
 #define AR_ACTION_EFFECT_MASK_TEXTURE_H
+
+/* Texture allocation and lookup for action effect masks. */
 #include "action_effect_masks.h"
 #include "render/render_device.h"
 #include <stdlib.h>
@@ -18,8 +20,12 @@ static inline bool ActionEffectMasks_EnsureTexture(ArRenderDevice *device,ArRend
   uint32_t *pixels=malloc(width*height*sizeof(*pixels));
   if(!pixels)return false;
   ActionEffectMasks_Build(pixels);
-  const ArRenderTextureDesc desc={.width=width,.height=height,.format=kArRenderPixelFormat_Argb8888,
-      .usage=kArRenderTextureUsage_Static,.filter=kArRenderFilter_Linear,.blend=kArRenderBlendMode_Alpha};
+  const ArRenderTextureDesc desc = {.width = width,
+                                    .height = height,
+                                    .format = kArRenderPixelFormat_Argb8888,
+                                    .usage = kArRenderTextureUsage_Static,
+                                    .filter = kArRenderFilter_Linear,
+                                    .blend = kArRenderBlendMode_Alpha};
   const ArRenderRectI full={0,0,(int)width,(int)height};
   bool ok=ArRenderDevice_CreateTexture(device,&desc,out)&&
       ArRenderDevice_UpdateTexture(device,*out,&full,pixels,width*sizeof(*pixels));

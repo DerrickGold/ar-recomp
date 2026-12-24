@@ -34,10 +34,13 @@ static float ForestSoftRamp(float value) {
   return t * t * (3 - 2 * t);
 }
 
-static float ForestRaySway(const ActionEffectInstance *effect, const ActionRayField *field, unsigned opening) {
+static float ForestRaySway(const ActionEffectInstance *effect, const ActionRayField *field,
+                           unsigned opening) {
   const unsigned fan = field->rays[opening].fan;
   const unsigned phase = fan ? 16 + fan : opening;
-  return P(SwayAmplitude) * sinf((effect->phase_ticks & ((unsigned)P(SwayPeriod)-1u)) * (6.2831853f / P(SwayPeriod)) + phase * P(SwayPhase));
+  return P(SwayAmplitude) * sinf((effect->phase_ticks & ((unsigned)P(SwayPeriod) - 1u)) *
+                                     (6.2831853f / P(SwayPeriod)) +
+                                 phase * P(SwayPhase));
 }
 
 static float ForestRaySlope(const ActionRayField *field, const ActionRayOpening *opening) {
@@ -71,8 +74,8 @@ static ForestRayState ForestRayAt(const ActionEffectInstance *effect, const Acti
   return ray;
 }
 
-static void ForestRayStates(const ActionEffectInstance *effect, const ActionRayField *field, const ActionNativeMembers *members,
-                            ForestRayState *rays) {
+static void ForestRayStates(const ActionEffectInstance *effect, const ActionRayField *field,
+                            const ActionNativeMembers *members, ForestRayState *rays) {
   float fan_sway[kActionRayFieldMaxFans + 1] = {0};
   bool fan_seen[kActionRayFieldMaxFans + 1] = {false};
   for (unsigned i = 0; i < field->ray_count; ++i) {
@@ -91,17 +94,20 @@ static void ForestRayStates(const ActionEffectInstance *effect, const ActionRayF
   }
 }
 
-static float ForestRayWidth(const ActionRayField *field, const ActionRayOpening *opening, float world_y) {
+static float ForestRayWidth(const ActionRayField *field, const ActionRayOpening *opening,
+                            float world_y) {
   if (opening->fan) {
     const float source_y = field->fans[opening->fan].y;
     /* Both edges and the centre converge at the same fixed source. Shared
      * sway moves the complete fan without separating its rays at the origin. */
     return opening->half_width * P(WidthBase) * fmaxf(0, (world_y - source_y) / -source_y);
   }
-  return opening->half_width * (P(WidthBase) + P(WidthGrowth) * fmaxf(0, fminf(P(WidthGrowthLimit), world_y)));
+  return opening->half_width *
+         (P(WidthBase) + P(WidthGrowth) * fmaxf(0, fminf(P(WidthGrowthLimit), world_y)));
 }
 
-static float ForestRayAmount(const ActionRayField *field,const ForestRayState *ray,float x,float y) {
+static float ForestRayAmount(const ActionRayField *field, const ForestRayState *ray, float x,
+                             float y) {
   const ActionRayOpening *opening=&ray->opening;
   const float centre=opening->x-ray->slope*(y-ray->root_y)+ray->sway;
   const float width=ForestRayWidth(field,opening,(y-ray->root_y)/ray->reach);
@@ -125,17 +131,21 @@ void ActionForestLight_Prepare(const ActionSceneEffectFrame *frame,ActionForestL
         !(ActionEffectReceivers_FamilyMask(e,&frame->members)&kActionReceiver_Scenery))continue;
     out->field=frame->ray_field_valid?&frame->ray_field:ActionRayField_Bundled();
     if(!out->field||!(out->field->components&8))return;
-    out->effect=e;out->bg1_to_field_x=frame->bg1_to_bg2_x*.5f;out->bg1_to_field_y=frame->bg1_to_bg2_y*.5f;
+    out->effect = e;
+    out->bg1_to_field_x = frame->bg1_to_bg2_x * .5f;
+    out->bg1_to_field_y = frame->bg1_to_bg2_y * .5f;
     ForestRayStates(e,out->field,&frame->members,out->rays);
     for(unsigned r=0;r<out->field->ray_count;++r)
-      if(!ActionEffectReceivers_Member(e,out->rays[r].member,kActionReceiver_Scenery))out->rays[r].opening.strength=0;
+      if (!ActionEffectReceivers_Member(e, out->rays[r].member, kActionReceiver_Scenery))
+        out->rays[r].opening.strength = 0;
     return;
   }
 }
 ArRenderColorF ActionForestLight_Sample(const ActionForestLightState *state,float x,float y) {
   if(!state->effect)return (ArRenderColorF){0};
   const ActionEffectInstance *e=state->effect;
-  x+=state->bg1_to_field_x;y+=state->bg1_to_field_y;
+  x += state->bg1_to_field_x;
+  y += state->bg1_to_field_y;
   const float local_y=y-e->world_y;
   const ActionEffectLocalRect *rect=&e->geometry.data.rect;
   if(x-e->world_x<rect->x0||x-e->world_x>rect->x1||local_y<rect->y0||local_y>rect->y1)
@@ -147,7 +157,9 @@ ArRenderColorF ActionForestLight_Sample(const ActionForestLightState *state,floa
   ArRenderColorF out={0};
   for(unsigned i=0;i<state->field->ray_count;++i) {
     const ForestRayState *ray=&state->rays[i];
-    if(ray->member&&y>ray->root_y+state->field->values[kActionRay_WidthGrowthLimit]*ray->reach)continue;
+    if (ray->member &&
+        y > ray->root_y + state->field->values[kActionRay_WidthGrowthLimit] * ray->reach)
+      continue;
     const ActionRayProfile *profile=&state->field->profiles[ray->opening.profile];
     if(local_y<profile->rows[0]||local_y>profile->rows[kForestRayRows-1])continue;
     const float amount=ForestRayAmount(state->field,ray,x,y)*
@@ -155,13 +167,16 @@ ArRenderColorF ActionForestLight_Sample(const ActionForestLightState *state,floa
     const uint32_t color = ray->member ? ray->member->color : tint;
     const float r=profile->front.r*((color>>16)&255)/255.f,
                 g=profile->front.g*((color>>8)&255)/255.f,b=profile->front.b*(color&255)/255.f;
-    out.r+=r*amount;out.g+=g*amount;out.b+=b*amount;
+    out.r += r * amount;
+    out.g += g * amount;
+    out.b += b * amount;
     out.a+=fmaxf(r,fmaxf(g,b))*amount;
   }
   return out;
 }
 
-static bool ForestRayIntersectsField(const ActionEffectInstance *effect, const ActionRayField *field, ForestRayState ray) {
+static bool ForestRayIntersectsField(const ActionEffectInstance *effect,
+                                     const ActionRayField *field, ForestRayState ray) {
   const ActionRayOpening *opening = &ray.opening;
   const ActionEffectLocalRect *rect = &effect->geometry.data.rect;
   const float top = effect->world_y + rect->y0, bottom = effect->world_y + rect->y1;
@@ -175,8 +190,8 @@ static bool ForestRayIntersectsField(const ActionEffectInstance *effect, const A
 }
 
 bool AppendForestRays(ActionEffectGeometryWriter *writer, const ActionEffectInstance *effect,
-                      const ActionRayField *field, const ActionNativeMembers *members, bool foreground,
-                      ActionEffectProjectPointFn project_point,
+                      const ActionRayField *field, const ActionNativeMembers *members,
+                      bool foreground, ActionEffectProjectPointFn project_point,
                       ActionEffectClipBoundsFn clip_bounds, void *userdata) {
   if(!field)field=ActionRayField_Bundled();
   if(!field)return false;
@@ -208,7 +223,8 @@ bool AppendForestRays(ActionEffectGeometryWriter *writer, const ActionEffectInst
     if (++visible > kForestVisibleRays) return false;
     ActionEffectLocalRect ray_clip = clip;
     if (ray.member)
-      ray_clip.y1 = fminf(ray_clip.y1, ray.root_y + P(WidthGrowthLimit) * ray.reach - effect->world_y);
+      ray_clip.y1 =
+          fminf(ray_clip.y1, ray.root_y + P(WidthGrowthLimit) * ray.reach - effect->world_y);
     ArRenderVertex2D source[kForestRayRows * kForestRayColumns];
     int mapped[kForestRayRows * kForestRayColumns];
     for (int row = 0; row < kForestRayRows; row++) {
@@ -216,13 +232,17 @@ bool AppendForestRays(ActionEffectGeometryWriter *writer, const ActionEffectInst
       const float world_y = effect->world_y + y;
       const float centre =
           opening->x - ray.slope * (world_y - ray.root_y) + ray.sway - effect->world_x;
-      const float width = ForestRayWidth(field, opening, (world_y - rays[i].root_y) / rays[i].reach);
+      const float width =
+          ForestRayWidth(field, opening, (world_y - rays[i].root_y) / rays[i].reach);
       /* Only this HUD fade follows screen Y. Ray positions, widths and lower
        * attenuation belong to the world and scroll with the light layer. */
       /* The clearing's surface light reaches the tall rider above the horse,
        * while keeping the first 32 native screen rows free of foreground light. */
-      const float fade = foreground ? ForestSoftRamp((y-profile->front_start)/profile->front_range) :
-          1 - P(RearFadeAmount) * ForestSoftRamp((world_y-P(OriginY)-P(RearFadeStart))/P(RearFadeRange));
+      const float fade =
+          foreground
+              ? ForestSoftRamp((y - profile->front_start) / profile->front_range)
+              : 1 - P(RearFadeAmount) * ForestSoftRamp((world_y - P(OriginY) - P(RearFadeStart)) /
+                                                       P(RearFadeRange));
       for (int column = 0; column < kForestRayColumns; column++) {
         const float x = centre + (column * .5f - 1) * width;
         const float amount = opening->strength * fade * across[column];
@@ -259,7 +279,9 @@ bool AppendForestRays(ActionEffectGeometryWriter *writer, const ActionEffectInst
     if (ray.member) {
       ActionNativeMember tint = *ray.member;
       tint.intensity = 1;
-      if (writer->source) ActionEffectSource_Tint(writer->source, first_vertex, tint.color, tint.intensity, foreground);
+      if (writer->source)
+        ActionEffectSource_Tint(writer->source, first_vertex, tint.color, tint.intensity,
+                                foreground);
       else ActionEffectMembers_Tint(&tint, writer->vertices, first_vertex, writer->vertex_count,
                                foreground);
     }
@@ -267,9 +289,10 @@ bool AppendForestRays(ActionEffectGeometryWriter *writer, const ActionEffectInst
   return true;
 }
 
-static bool AppendForestRayDust(
-    ActionEffectGeometryWriter *writer, const ActionEffectInstance *effect, const ActionRayField *field,
-    const ForestRayState *rays, ActionEffectProjectPointFn project_point, void *userdata) {
+static bool AppendForestRayDust(ActionEffectGeometryWriter *writer,
+                                const ActionEffectInstance *effect, const ActionRayField *field,
+                                const ForestRayState *rays,
+                                ActionEffectProjectPointFn project_point, void *userdata) {
   const ActionEffectLocalRect *rect = &effect->geometry.data.rect;
   /* Both the lifetime and ray sway divide the captured 16-bit scene clock.
    * Dust pockets are fixed in world space; the light can sway across them. */
@@ -283,35 +306,46 @@ static bool AppendForestRayDust(
     for (unsigned cluster = 0; cluster < (unsigned)P(ClusterCount); cluster++) {
       const uint32_t seed = DeterministicHash_Mix32(effect->pulse_generation ^
           (i + 1u) * 0x9E3779B9u ^ (cluster + 1u) * 0x85EBCA6Bu);
-      const float cloud_y = P(OriginY) + P(ClusterOriginY) + cluster * P(ClusterPitchY) + P(ClusterJitterY) * HashUnit(seed ^ 0x71u);
-      const float cloud_width = ForestRayWidth(field, opening, (cloud_y - rays[i].root_y) / rays[i].reach);
-      const float cloud_x = opening->x - slope * (cloud_y - rays[i].root_y) +
-                            (P(ClusterAcross) * HashUnit(seed ^ 0x39u) - P(ClusterAcross)*.5f) * cloud_width;
+      const float cloud_y = P(OriginY) + P(ClusterOriginY) + cluster * P(ClusterPitchY) +
+                            P(ClusterJitterY) * HashUnit(seed ^ 0x71u);
+      const float cloud_width =
+          ForestRayWidth(field, opening, (cloud_y - rays[i].root_y) / rays[i].reach);
+      const float cloud_x =
+          opening->x - slope * (cloud_y - rays[i].root_y) +
+          (P(ClusterAcross) * HashUnit(seed ^ 0x39u) - P(ClusterAcross) * .5f) * cloud_width;
       ActionEffectInstance dust = *effect;
       dust.pulse_generation = seed;
       for (unsigned mote = 0; mote < (unsigned)P(ClusterParticles); mote++) {
         const SceneParticleClock clock = SceneParticleClockAt(
             &dust, effect->phase_ticks, mote, lifetime);
         const float turn = clock.t * 6.2831853f + HashUnit(clock.seed) * 6.2831853f;
-        const float world_x = cloud_x + (HashUnit(clock.seed ^ 0x93u) - .5f) *
-            fminf(P(ClusterWidthLimit), cloud_width * P(ClusterWidth)) + P(DustDriftX) * (clock.t - .5f) + P(DustWanderX) * sinf(turn);
+        const float world_x = cloud_x +
+                              (HashUnit(clock.seed ^ 0x93u) - .5f) *
+                                  fminf(P(ClusterWidthLimit), cloud_width * P(ClusterWidth)) +
+                              P(DustDriftX) * (clock.t - .5f) + P(DustWanderX) * sinf(turn);
         const float world_y = cloud_y + (HashUnit(clock.seed ^ 0xB5u) - .5f) * P(DustRangeY) -
             P(DustDriftY) * (clock.t - .5f) + P(DustWanderY) * cosf(turn);
         const float x = world_x - effect->world_x, y = world_y - effect->world_y;
         if (x < rect->x0 || x > rect->x1 || y < rect->y0 || y > rect->y1) continue;
         const float centre = opening->x - slope * (world_y - rays[i].root_y) + sway;
-        const float width = ForestRayWidth(field, opening, (world_y - rays[i].root_y) / rays[i].reach);
+        const float width =
+            ForestRayWidth(field, opening, (world_y - rays[i].root_y) / rays[i].reach);
         if (width <= 0) continue;
         const float light =
             opening->strength *
             ForestSoftRamp(1 -
                            fabsf(world_x - centre) / width);
-        const float alpha = P(DustAlpha) * light * ForestSoftRamp(clock.t * P(DustFade)) *
-            ForestSoftRamp((1 - clock.t) * P(DustFade)) * (P(DustVariationBase) + P(DustVariationRange) * HashUnit(clock.seed ^ 0xA7u));
+        const float alpha =
+            P(DustAlpha) * light * ForestSoftRamp(clock.t * P(DustFade)) *
+            ForestSoftRamp((1 - clock.t) * P(DustFade)) *
+            (P(DustVariationBase) + P(DustVariationRange) * HashUnit(clock.seed ^ 0xA7u));
         if (alpha < P(DustThreshold)) continue;
         const float size = P(DustSize) + P(DustSizeRange) * HashUnit(clock.seed ^ 0xD3u);
-        if (!AppendSceneParticle(writer, effect, x, y, x, y - P(DustTail),
-                size, size, (ArRenderColorF){field->cluster_color.r, field->cluster_color.g, field->cluster_color.b, fminf(1, alpha * field->cluster_color.a)}, project_point, userdata))
+        if (!AppendSceneParticle(writer, effect, x, y, x, y - P(DustTail), size, size,
+                                 (ArRenderColorF){field->cluster_color.r, field->cluster_color.g,
+                                                  field->cluster_color.b,
+                                                  fminf(1, alpha * field->cluster_color.a)},
+                                 project_point, userdata))
           return false;
       }
     }
@@ -320,8 +354,8 @@ static bool AppendForestRayDust(
 }
 
 bool AppendForestMotes(ActionEffectGeometryWriter *writer, const ActionEffectInstance *effect,
-                       const ActionRayField *field, const ActionNativeMembers *members, ActionEffectProjectPointFn project_point,
-                       void *userdata) {
+                       const ActionRayField *field, const ActionNativeMembers *members,
+                       ActionEffectProjectPointFn project_point, void *userdata) {
   if(!field)field=ActionRayField_Bundled();
   if(!field)return false;
   if(!(field->components&2))return true;
@@ -337,18 +371,22 @@ bool AppendForestMotes(ActionEffectGeometryWriter *writer, const ActionEffectIns
     mote.pulse_generation += (uint32_t)cell;
     const SceneParticleClock clock =
         SceneParticleClockAt(&mote, effect->phase_ticks, 0, lifetime);
-    const float x = cell * P(MotePitch) + P(MoteOffsetX) + P(MoteJitterX) * HashUnit(clock.seed ^ 0x39u) +
-        P(MoteDriftX) * clock.t - effect->world_x;
+    const float x = cell * P(MotePitch) + P(MoteOffsetX) +
+                    P(MoteJitterX) * HashUnit(clock.seed ^ 0x39u) + P(MoteDriftX) * clock.t -
+                    effect->world_x;
     const float y = P(OriginY) + P(MoteOriginY) + P(MoteRangeY) * HashUnit(clock.seed ^ 0x71u) -
         P(MoteDriftY) * clock.t - effect->world_y;
     if (x < rect->x0 || x > rect->x1 || y < rect->y0 || y > rect->y1)
       continue;
     const float light = sqrtf(ForestLightAmount(effect, field, rays, x, y));
-    const float alpha = P(MoteAlpha) * fmaxf(0, sinf(clock.t * 3.14159265f)) * (P(MoteAmbient) + P(MoteResponse) * light);
+    const float alpha = P(MoteAlpha) * fmaxf(0, sinf(clock.t * 3.14159265f)) *
+                        (P(MoteAmbient) + P(MoteResponse) * light);
     const float size = P(MoteSize) + P(MoteSizeRange) * HashUnit(clock.seed ^ 0x93u);
-    if (!AppendSceneParticle(writer, effect, x, y, x, y - P(MoteTail),
-            size, size * P(MoteAspect), (ArRenderColorF){field->mote_color.r,field->mote_color.g,field->mote_color.b,fminf(1,alpha*field->mote_color.a)},
-            project_point, userdata))
+    if (!AppendSceneParticle(writer, effect, x, y, x, y - P(MoteTail), size, size * P(MoteAspect),
+                             (ArRenderColorF){field->mote_color.r, field->mote_color.g,
+                                              field->mote_color.b,
+                                              fminf(1, alpha * field->mote_color.a)},
+                             project_point, userdata))
       return false;
   }
   return AppendForestRayDust(writer, effect, field, rays, project_point, userdata);
@@ -373,8 +411,9 @@ bool AppendForestLeaves(ActionEffectGeometryWriter *writer, const ActionEffectIn
     const SceneParticleClock clock =
         SceneParticleClockAt(&leaf, effect->phase_ticks, 0, lifetime);
     const float turn = clock.t * P(LeafTurn) + HashUnit(clock.seed) * 6.2831853f;
-    const float x = cell * P(LeafPitch) + P(LeafOffsetX) + HashUnit(clock.seed ^ 0x38u) * P(LeafJitterX) +
-        P(LeafWanderX) * sinf(turn) - effect->world_x;
+    const float x = cell * P(LeafPitch) + P(LeafOffsetX) +
+                    HashUnit(clock.seed ^ 0x38u) * P(LeafJitterX) + P(LeafWanderX) * sinf(turn) -
+                    effect->world_x;
     const float y = P(OriginY) + P(LeafOriginY) + clock.t * P(LeafTravelY) - effect->world_y;
     if (x < rect->x0 || x > rect->x1 || y < rect->y0 || y > rect->y1) continue;
     const float light = sqrtf(ForestLightAmount(effect, field, rays, x, y));
@@ -402,7 +441,9 @@ bool AppendForestLeaves(ActionEffectGeometryWriter *writer, const ActionEffectIn
       const ArRenderColorF color = {field->leaf_color.r, field->leaf_color.g,
           field->leaf_color.b, alpha * field->leaf_color.a};
       const ArRenderColorF rim = {field->leaf_rim_color.r, field->leaf_rim_color.g,
-          field->leaf_rim_color.b, fminf(1, alpha * (P(LeafRimBase) + P(LeafRimResponse) * light) * field->leaf_rim_color.a)};
+                                  field->leaf_rim_color.b,
+                                  fminf(1, alpha * (P(LeafRimBase) + P(LeafRimResponse) * light) *
+                                               field->leaf_rim_color.a)};
       if (!ActionEffectSource_Leaf(writer->source, effect, points, color, rim)) return false;
       writer->vertex_count = (int)writer->source->count;
       continue;
@@ -411,7 +452,10 @@ bool AppendForestLeaves(ActionEffectGeometryWriter *writer, const ActionEffectIn
     const int base = writer->vertex_count;
     for (int j = 0; j < 6; j++)
       writer->vertices[writer->vertex_count++] = (ArRenderVertex2D){
-        points[j], {field->leaf_color.r,field->leaf_color.g,field->leaf_color.b,alpha*field->leaf_color.a}, {0,0},
+          points[j],
+          {field->leaf_color.r, field->leaf_color.g, field->leaf_color.b,
+           alpha * field->leaf_color.a},
+          {0, 0},
       };
     for (int j = 1; j < 5; j++) {
       writer->indices[writer->index_count++] = base;
@@ -426,7 +470,11 @@ bool AppendForestLeaves(ActionEffectGeometryWriter *writer, const ActionEffectIn
     for (int j = 0; j < 3; j++) {
       writer->indices[writer->index_count++] = writer->vertex_count;
       writer->vertices[writer->vertex_count++] = (ArRenderVertex2D){
-        rim[j], {field->leaf_rim_color.r,field->leaf_rim_color.g,field->leaf_rim_color.b,fminf(1,alpha * (P(LeafRimBase) + P(LeafRimResponse) * light)*field->leaf_rim_color.a)}, {0,0},
+          rim[j],
+          {field->leaf_rim_color.r, field->leaf_rim_color.g, field->leaf_rim_color.b,
+           fminf(1,
+                 alpha * (P(LeafRimBase) + P(LeafRimResponse) * light) * field->leaf_rim_color.a)},
+          {0, 0},
       };
     }
   }

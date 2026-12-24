@@ -47,10 +47,12 @@ bool EditorReceiverPreview_Load(const uint8_t *bytes, size_t size) {
   ppu->obsel = 1;
   ppu->inidisp = 15;
   for (unsigned i = 0; i < kCharacters / 2; ++i) ppu->vram[0x2000 + i] = Word(bytes + i * 2);
-  for (unsigned i = 0; i < kPalette / 2; ++i) ppu->cgram[0xc0 + i] = Word(bytes + kCharacters + i * 2);
+  for (unsigned i = 0; i < kPalette / 2; ++i)
+    ppu->cgram[0xc0 + i] = Word(bytes + kCharacters + i * 2);
   uint32_t art[2][kArtSize * kArtSize];
   const PpuObjRangeBounds bounds = {.x0=0, .y0=0, .x1=kArtSize, .y1=kArtSize};
-  const bool ok = PpuRasterizeParts(ppu, parts[0], count, &bounds, art[0], kArtSize, kArtSize, kArtSize * 4) &&
+  const bool ok =
+      PpuRasterizeParts(ppu, parts[0], count, &bounds, art[0], kArtSize, kArtSize, kArtSize * 4) &&
       PpuRasterizeParts(ppu, parts[1], count, &bounds, art[1], kArtSize, kArtSize, kArtSize * 4);
   ppu_free(ppu);
   if (!ok) return false;
@@ -59,14 +61,18 @@ bool EditorReceiverPreview_Load(const uint8_t *bytes, size_t size) {
     int x0=kArtSize, y0=kArtSize, x1=0, y1=0;
     for (int y=0; y<kArtSize; ++y) for (int x=0; x<kArtSize; ++x) {
       if (!art[facing][y*kArtSize+x]) continue;
-      if (x<x0) x0=x; if (y<y0) y0=y;
-      if (x+1>x1) x1=x+1; if (y+1>y1) y1=y+1;
+      if (x < x0) x0 = x;
+      if (y < y0) y0 = y;
+      if (x + 1 > x1) x1 = x + 1;
+      if (y + 1 > y1) y1 = y + 1;
     }
     if (x1<=x0 || y1<=y0) return false;
     extents[facing]=(ArRenderRectI){x0,y0,x1-x0,y1-y0};
   }
-  memcpy(s_art,art,sizeof(art)); memcpy(s_art_bounds,extents,sizeof(extents));
-  s_ready=true; s_cached=false;
+  memcpy(s_art, art, sizeof(art));
+  memcpy(s_art_bounds, extents, sizeof(extents));
+  s_ready = true;
+  s_cached = false;
   return true;
 }
 bool EditorReceiverPreview_Ready(void) { return s_ready; }
@@ -90,9 +96,12 @@ static ArRenderRectI Clip(ArRenderRectI r,int width,int height) {
   return x1>x && y1>y ? (ArRenderRectI){x,y,x1-x,y1-y} : (ArRenderRectI){0};
 }
 bool EditorReceiverPreview_Capture(ArRenderDevice *device,
-    const EditorReceiverPreviewSettings *settings, const ActionReceiverLighting *lighting,
-    int camera_x,int camera_y,int extra,const DioramaCapture *capture,
-    ArRenderTexture *texture,const uint8_t **pixels,ArRenderTexture *attribute_texture,const uint8_t **attributes,unsigned *uploads) {
+                                   const EditorReceiverPreviewSettings *settings,
+                                   const ActionReceiverLighting *lighting, int camera_x,
+                                   int camera_y, int extra, const DioramaCapture *capture,
+                                   ArRenderTexture *texture, const uint8_t **pixels,
+                                   ArRenderTexture *attribute_texture, const uint8_t **attributes,
+                                   unsigned *uploads) {
   *pixels=NULL;*attributes=NULL;
   if (!settings->mask) return true;
   if (!s_ready) return false;
@@ -112,13 +121,20 @@ bool EditorReceiverPreview_Capture(ArRenderDevice *device,
     bounds[role]=Clip((ArRenderRectI){r->x+art.x,r->y+art.y,art.w,art.h},key.width,key.height);
     combined=Union(combined,bounds[role]);
   }
-  const bool created=!ArRenderTexture_IsValid(*texture)||!ArRenderTexture_IsValid(*attribute_texture);
+  const bool created =
+      !ArRenderTexture_IsValid(*texture) || !ArRenderTexture_IsValid(*attribute_texture);
   if (created) {
-    const ArRenderTextureDesc desc={.width=SR_PPU_SURFACE_MAX_WIDTH,.height=SR_PPU_SURFACE_MAX_HEIGHT,
-        .format=kArRenderPixelFormat_Argb8888,.usage=kArRenderTextureUsage_Streaming,
-        .filter=kArRenderFilter_Nearest,.blend=kArRenderBlendMode_Alpha};
-    if (!ArRenderTexture_IsValid(*texture) && !ArRenderDevice_CreateTexture(device,&desc,texture)) return false;
-    if (!ArRenderTexture_IsValid(*attribute_texture) && !ArRenderDevice_CreateTexture(device,&desc,attribute_texture)) return false;
+    const ArRenderTextureDesc desc = {.width = SR_PPU_SURFACE_MAX_WIDTH,
+                                      .height = SR_PPU_SURFACE_MAX_HEIGHT,
+                                      .format = kArRenderPixelFormat_Argb8888,
+                                      .usage = kArRenderTextureUsage_Streaming,
+                                      .filter = kArRenderFilter_Nearest,
+                                      .blend = kArRenderBlendMode_Alpha};
+    if (!ArRenderTexture_IsValid(*texture) && !ArRenderDevice_CreateTexture(device, &desc, texture))
+      return false;
+    if (!ArRenderTexture_IsValid(*attribute_texture) &&
+        !ArRenderDevice_CreateTexture(device, &desc, attribute_texture))
+      return false;
   }
   if (created || !s_cached || memcmp(&key,&s_key,sizeof(key))) {
     const int pitch=SR_PPU_SURFACE_MAX_WIDTH;
@@ -140,13 +156,19 @@ bool EditorReceiverPreview_Capture(ArRenderDevice *device,
       }
     }
     if (dirty.w && dirty.h) {
-      if (!ArRenderDevice_UpdateTexture(device,*texture,&dirty,s_pixels+dirty.y*pitch+dirty.x,pitch*4) ||
-          !ArRenderDevice_UpdateTexture(device,*attribute_texture,&dirty,s_attributes+dirty.y*pitch+dirty.x,pitch*4)) {
-        s_cached=false; s_previous_bounds=dirty; return false;
+      if (!ArRenderDevice_UpdateTexture(device, *texture, &dirty,
+                                        s_pixels + dirty.y * pitch + dirty.x, pitch * 4) ||
+          !ArRenderDevice_UpdateTexture(device, *attribute_texture, &dirty,
+                                        s_attributes + dirty.y * pitch + dirty.x, pitch * 4)) {
+        s_cached = false;
+        s_previous_bounds = dirty;
+        return false;
       }
       *uploads+=2;
     }
-    s_key=key; s_previous_bounds=combined; s_cached=true;
+    s_key = key;
+    s_previous_bounds = combined;
+    s_cached = true;
   }
   if (combined.w && combined.h) {
     *pixels=(const uint8_t *)s_pixels;
@@ -171,7 +193,8 @@ bool EditorReceiverPreview_Pick(const DioramaProjection *p,
     const float bx=b.x-a.x,by=b.y-a.y,cx=c.x-a.x,cy=c.y-a.y;
     const float det=bx*cy-cx*by;
     if (!isfinite(det) || fabsf(det)<.00001f) return false;
-    x+=(dx*cy-cx*dy)/det; y+=(bx*dy-dx*by)/det;
+    x += (dx * cy - cx * dy) / det;
+    y += (bx * dy - dx * by) / det;
     if (!isfinite(x) || !isfinite(y) || fabsf(x)>32768 || fabsf(y)>32768) return false;
   }
   return false;

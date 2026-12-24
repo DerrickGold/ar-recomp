@@ -6,6 +6,7 @@ typedef struct ActionFieldWake {float x,y,dx,radius,strength,age;uint32_t seed;}
 typedef struct ActionFieldWakes {ActionFieldWake bodies[kActionFieldWakeCount];} ActionFieldWakes;
 float ActionFieldMotion_Wind(const ActionEffectInstance *);
 float ActionFieldMotion_GroundHeight(const ActionEffectFieldStyle *,float);
-ActionFieldWakes ActionFieldMotion_Gather(const ActionSceneEffectFrame *,const ActionEffectInstance *,
-    const ActionEffectLocalRect *,bool ground);
+ActionFieldWakes ActionFieldMotion_Gather(const ActionSceneEffectFrame *,
+                                          const ActionEffectInstance *,
+                                          const ActionEffectLocalRect *, bool ground);
 #endif

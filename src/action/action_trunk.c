@@ -64,7 +64,8 @@ static uint64_t SideMaterialKey(const TrunkSideMaterial *m,unsigned flip) {
 }
 static void SideMaterial(const ActionRoomScene *s,const uint16_t words[4],
     unsigned collision,TrunkSideMaterial *m) {
-  memset(m,0,sizeof(*m));memcpy(m->words,words,sizeof(m->words));
+  memset(m, 0, sizeof(*m));
+  memcpy(m->words, words, sizeof(m->words));
   m->collision=(uint8_t)collision;
   for(unsigned y=0;y<16;++y)for(unsigned x=0;x<16;++x)
     m->pixels[y*16+x]=(uint8_t)Pixel(s,words[(y/8)*2+x/8],x,y);
@@ -74,13 +75,17 @@ static void SideMaterial(const ActionRoomScene *s,const uint16_t words[4],
     unsigned lo=0,hi=sizeof(kTrunkSideProfiles)/sizeof(*kTrunkSideProfiles);
     while(lo<hi) {
       const unsigned mid=lo+(hi-lo)/2;
-      if(kTrunkSideProfiles[mid].key<key)lo=mid+1;else hi=mid;
+      if (kTrunkSideProfiles[mid].key < key)
+        lo = mid + 1;
+      else
+        hi = mid;
     }
     if(lo==sizeof(kTrunkSideProfiles)/sizeof(*kTrunkSideProfiles)||
         kTrunkSideProfiles[lo].key!=key||!(kTrunkSideProfiles[lo].rooms&(1u<<s->map)))continue;
     const TrunkSideProfile *p=&kTrunkSideProfiles[lo];
     for(unsigned q=0;q<4;++q) {
-      m->solid[q]=p->solid[q^flip];m->rear[q]=p->rear[q^flip];
+      m->solid[q] = p->solid[q ^ flip];
+      m->rear[q] = p->rear[q ^ flip];
       m->snow[q]=p->snow[q^flip];
       m->snow_face[q]=p->snow_face[q^flip];
       m->passage[q]=p->passage[q^flip];
@@ -106,13 +111,17 @@ static bool SideCell(const ActionRoomScene *s,const DioramaRoomOverride *edits,
     const TrunkSideMaterial native[256],int cx,int cy,TrunkSideMaterial *out,
     const DioramaPixelEdit **pixels) {
   const DioramaStampLayerOverride *stamps=edits?&edits->stamp_layers[0]:NULL;
-  if(stamps&&stamps->set_bounds&&(cx<stamps->x0||cy<stamps->y0||cx>=stamps->x1||cy>=stamps->y1))return false;
-  uint16_t w;uint8_t id;
+  if (stamps && stamps->set_bounds &&
+      (cx < stamps->x0 || cy < stamps->y0 || cx >= stamps->x1 || cy >= stamps->y1))
+    return false;
+  uint16_t w;
+  uint8_t id;
   if(cx<0||cy<0||!ActionRoomScene_LookupTile(s,1,(unsigned)cx*2,(unsigned)cy*2,&w,&id))return false;
   const DioramaTileStamp *stamp=stamps?DioramaLayerOrder_StampAt(stamps,cx,cy):NULL;
   if(stamp) {
     if(stamp->blank)return false;
-    id=stamp->metatile;SideMaterial(s,stamp->words,native[id].collision,out);
+    id = stamp->metatile;
+    SideMaterial(s, stamp->words, native[id].collision, out);
   } else *out=native[id];
   if(pixels)*pixels=edits?DioramaLayerOrder_PixelEditAt(edits,0,cx,cy,id):NULL;
   return true;
@@ -127,9 +136,11 @@ static bool BuildSides(ActionTrunkAssets *out,const ActionRoomScene *s,
     const DioramaRoomOverride *edits,const uint32_t palette[128]) {
   const unsigned width=ActionRoomScene_TileWidth(s,1)*8;
   if(!width||width>kActionTrunkSideWidth)return false;
-  TrunkSideMaterial native[256];const TrunkSideMaterial *snow=NULL,*plain_snow=NULL;
+  TrunkSideMaterial native[256];
+  const TrunkSideMaterial *snow = NULL, *plain_snow = NULL;
   for(unsigned id=0;id<256;++id) {
-    uint16_t words[4];const unsigned collision=SideNativeWords(s,id,words);
+    uint16_t words[4];
+    const unsigned collision = SideNativeWords(s, id, words);
     SideMaterial(s,words,collision,&native[id]);
     if(native[id].key==kTrunkSideSnowKey)snow=&native[id];
     if(native[id].key==UINT64_C(0xf2bf3e50c5387e31))plain_snow=&native[id];
@@ -152,7 +163,8 @@ static bool BuildSides(ActionTrunkAssets *out,const ActionRoomScene *s,
   for(unsigned cy=0;cy<out->height/16;++cy)for(unsigned cx=0;cx<width/16;++cx) {
     const bool column=cx>=30&&cx<34;
     if(cx>=20&&cx<44&&!column)continue;
-    TrunkSideMaterial m;const DioramaPixelEdit *edit=NULL;
+    TrunkSideMaterial m;
+    const DioramaPixelEdit *edit = NULL;
     if(!SideCell(s,edits,native,(int)cx,(int)cy,&m,&edit))continue;
     const unsigned left=SideCollision(s,edits,native,(int)cx-1,(int)cy);
     const unsigned right=SideCollision(s,edits,native,(int)cx+1,(int)cy);
@@ -162,7 +174,8 @@ static bool BuildSides(ActionTrunkAssets *out,const ActionRoomScene *s,
         out->column_front[(cy*16+y)/8]|=(uint8_t)(1u<<((cx-30)*2+x/8));
       if(edit&&(edit->transparent[y]&edit_bit))continue;
       const bool painted_black=edit&&(edit->black[y]&edit_bit);
-      const unsigned p=painted_black?1:m.pixels[y*16+x];if(!p)continue;
+      const unsigned p = painted_black ? 1 : m.pixels[y * 16 + x];
+      if (!p) continue;
       if(column) {
         if(m.collision&(1u<<q)) {
           /* The colliding central shelf includes pale frost as well as
@@ -234,7 +247,8 @@ static bool BuildSides(ActionTrunkAssets *out,const ActionRoomScene *s,
        * Do not alternate depth according to the snow's decorative outline. */
       for(unsigned py=top;py<16&&py<top+8;++py)
         crown|=ActionTrunk_SideSolid(out,wx,cy*16+py,kActionTrunkSideSolid);
-      if((!blocked||m.collision==3)&&crown&&!ActionTrunk_SideSolid(out,wx,wy,kActionTrunkSidePriority))
+      if ((!blocked || m.collision == 3) && crown &&
+          !ActionTrunk_SideSolid(out, wx, wy, kActionTrunkSidePriority))
         out->side_contacts[wy*kActionTrunkSideMaskPitch+wx/8]|=(uint8_t)(1u<<(wx&7));
     }
   }
@@ -253,12 +267,15 @@ static bool BuildSides(ActionTrunkAssets *out,const ActionRoomScene *s,
   return true;
 }
 
-bool ActionTrunk_Build(ActionTrunkAssets *out,const ActionRoomScene *s,const DioramaRoomOverride *edits) {
+bool ActionTrunk_Build(ActionTrunkAssets *out, const ActionRoomScene *s,
+                       const DioramaRoomOverride *edits) {
   if(!out||!s||!DioramaTrunk_Room(s->group,s->map)||!s->have_palette||
       !s->have_character_bank[0]||!s->have_character_bank[1])return false;
   const unsigned height=ActionRoomScene_TileHeight(s,1)*8;
   if(!height||height>kActionTrunkMaxHeight||ActionRoomScene_TileWidth(s,1)*8<704)return false;
-  memset(out,0,sizeof(*out));out->room=s->map;out->height=height;
+  memset(out, 0, sizeof(*out));
+  out->room = s->map;
+  out->height = height;
   uint32_t palette[128];
   for(unsigned i=0;i<128;++i) {
     const unsigned c=ByteOrder_ReadLe16(s->palette+i*2);
@@ -266,34 +283,48 @@ bool ActionTrunk_Build(ActionTrunkAssets *out,const ActionRoomScene *s,const Dio
         ((uint32_t)ExpandColor5(c>>5,15)<<8)|ExpandColor5(c>>10,15);
   }
   for(unsigned y=0;y<height;++y)for(int x=320;x<704;++x) {
-    uint16_t w;unsigned v;if(!Sample(s,edits,x,(int)y,&w,&v))continue;
-    const unsigned p=(w>>10)&7,at=y*48+(unsigned)(x-320)/8,bit=1u<<(x&7);
-    if((x<368||x>=656)&&p==4&&v>=9)out->masks[0][at]|=bit;
-    if(x>=368&&x<656&&(x<480||x>=544)&&p==5&&(w&1023)>=0x40&&
-        ((v>=2&&v<=9)||v==13))out->masks[1][at]|=bit;
-    if(x>=352&&x<672&&(p==6||((p==4||p==5)&&v==1)))out->masks[2][at]|=bit;
+      uint16_t w;
+      unsigned v;
+      if (!Sample(s, edits, x, (int)y, &w, &v)) continue;
+      const unsigned p = (w >> 10) & 7, at = y * 48 + (unsigned)(x - 320) / 8, bit = 1u << (x & 7);
+      if ((x < 368 || x >= 656) && p == 4 && v >= 9) out->masks[0][at] |= bit;
+      if (x >= 368 && x < 656 && (x < 480 || x >= 544) && p == 5 && (w & 1023) >= 0x40 &&
+          ((v >= 2 && v <= 9) || v == 13))
+        out->masks[1][at] |= bit;
+      if (x >= 352 && x < 672 && (p == 6 || ((p == 4 || p == 5) && v == 1)))
+        out->masks[2][at] |= bit;
   }
   /* Reconstruct the repeating native lattice behind the column and branches.
    * Tie-break in map order, matching the original reconstruction. */
   for(unsigned ty=0;ty<8;++ty)for(unsigned tx=0;tx<40;++tx) {
-    unsigned sx=tx+44;if(sx<46)sx=46+(sx&1);if(sx>=82)sx=80+(sx&1);
-    if(sx>=60&&sx<68)sx=58+(sx&1);
-    uint16_t words[32];unsigned counts[32]={0},count=0,best=0;
-    for(unsigned yy=ty;yy<height/8;yy+=8) {
-      uint16_t w;if(!ActionRoomScene_LookupTile(s,1,sx,yy,&w,NULL)||((w>>10)&7)!=6)continue;
-      unsigned i=0;while(i<count&&words[i]!=w)++i;
-      if(i==count){if(count==32)return false;words[count++]=w;}
-      ++counts[i];
-    }
+      unsigned sx = tx + 44;
+      if (sx < 46) sx = 46 + (sx & 1);
+      if (sx >= 82) sx = 80 + (sx & 1);
+      if (sx >= 60 && sx < 68) sx = 58 + (sx & 1);
+      uint16_t words[32];
+      unsigned counts[32] = {0}, count = 0, best = 0;
+      for (unsigned yy = ty; yy < height / 8; yy += 8) {
+        uint16_t w;
+        if (!ActionRoomScene_LookupTile(s, 1, sx, yy, &w, NULL) || ((w >> 10) & 7) != 6) continue;
+        unsigned i = 0;
+        while (i < count && words[i] != w)
+          ++i;
+        if (i == count) {
+          if (count == 32) return false;
+          words[count++] = w;
+        }
+        ++counts[i];
+      }
     if(!count)return false;
     for(unsigned i=1;i<count;++i)if(counts[i]>counts[best])best=i;
     for(unsigned y=0;y<8;++y)for(unsigned x=0;x<8;++x)
       out->wall[(ty*8+y)*320+tx*8+x]=palette[96+Pixel(s,words[best],(int)x,(int)y)];
   }
   for(int y=0;y<32;++y)for(int x=0;x<32;++x) {
-    uint16_t w;unsigned v;
-    if(!Sample(s,NULL,320+x,384+y,&w,&v)||((w>>10)&7)!=4||v<9)return false;
-    out->bark[y*32+x]=palette[64+v];
+      uint16_t w;
+      unsigned v;
+      if (!Sample(s, NULL, 320 + x, 384 + y, &w, &v) || ((w >> 10) & 7) != 4 || v < 9) return false;
+      out->bark[y * 32 + x] = palette[64 + v];
   }
   /* An unsupported side source may retain its old flat presentation; it must
    * never disable the already established connected central enclosure. */
@@ -301,11 +332,13 @@ bool ActionTrunk_Build(ActionTrunkAssets *out,const ActionRoomScene *s,const Dio
   uint32_t hash=2166136261u;
   const uint8_t *bytes=(const uint8_t *)out;
   for(size_t i=offsetof(ActionTrunkAssets,masks);i<sizeof(*out);++i)hash=(hash^bytes[i])*16777619u;
-  out->revision=hash;return true;
+  out->revision = hash;
+  return true;
 }
 
-void ActionTrunk_Split(const ActionTrunkAssets *a,int ox,int oy,int width,int height,int pitch,
-    const uint32_t *const input[3],const size_t input_pitch[3],uint32_t *const output[3],unsigned brightness) {
+void ActionTrunk_Split(const ActionTrunkAssets *a, int ox, int oy, int width, int height, int pitch,
+                       const uint32_t *const input[3], const size_t input_pitch[3],
+                       uint32_t *const output[3], unsigned brightness) {
   for(unsigned band=0;band<3;++band) {
     memset(output[band],0,(size_t)pitch*height*4);
   }
@@ -320,15 +353,18 @@ void ActionTrunk_Split(const ActionTrunkAssets *a,int ox,int oy,int width,int he
     output[0][at]=pixel;
   }
   for(int y=0;y<height;++y) {
-    const int wy=y+oy;if(wy<0||(unsigned)wy>=a->height)continue;
+    const int wy = y + oy;
+    if (wy < 0 || (unsigned)wy >= a->height) continue;
     const int first=320-ox>0?320-ox:0,last=704-ox<width?704-ox:width;
     const int wall_first=352-ox>0?352-ox:0,wall_last=672-ox<width?672-ox:width;
     if(wall_first<wall_last)memcpy(output[2]+y*pitch+wall_first,
         a->wall+(wy&63)*320+wall_first+ox-352,(size_t)(wall_last-wall_first)*4);
     if(brightness<15)for(int x=wall_first;x<wall_last;++x) {
-      const uint32_t pixel=output[2][y*pitch+x];uint32_t faded=pixel&0xff000000u;
-      for(unsigned shift=0;shift<=16;shift+=8)faded|=((((pixel>>shift)&255)*brightness+7)/15)<<shift;
-      output[2][y*pitch+x]=faded;
+        const uint32_t pixel = output[2][y * pitch + x];
+        uint32_t faded = pixel & 0xff000000u;
+        for (unsigned shift = 0; shift <= 16; shift += 8)
+          faded |= ((((pixel >> shift) & 255) * brightness + 7) / 15) << shift;
+        output[2][y * pitch + x] = faded;
     }
     for(int x=first;x<last;++x) {
       const int wx=x+ox,at=y*pitch+x;
@@ -340,12 +376,14 @@ void ActionTrunk_Split(const ActionTrunkAssets *a,int ox,int oy,int width,int he
       if(wx>=320&&wx<704)continue;
       const uint32_t pixel=output[0][at];
       if(ActionTrunk_SideSolid(a,wx,wy,kActionTrunkSideRear)) {
-        output[2][at]=pixel;output[0][at]=0;
+        output[2][at] = pixel;
+        output[0][at] = 0;
       } else if(ActionTrunk_SideSolid(a,wx,wy,kActionTrunkSideSolid)) {
         output[2][at]=pixel;
       }
       if(ActionTrunk_SideSolid(a,wx,wy,kActionTrunkSidePriority)) {
-        output[1][at]=output[0][at];output[0][at]=0;
+        output[1][at] = output[0][at];
+        output[0][at] = 0;
       }
     }
   }

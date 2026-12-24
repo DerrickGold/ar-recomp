@@ -2611,8 +2611,10 @@ static void TestFacingModelReuse(SDL_Renderer *renderer) {
       if (kind == kSimBackgroundVoxel_Bridge) {
         SimBackgroundVoxelObject *bridge = &sources[kind].object;
         bridge->bridge_axis = kSimBackgroundBridgeAxis_EastWest;
-        bridge->bridge_bank_a_x = x - 1; bridge->bridge_bank_a_y = y;
-        bridge->bridge_bank_b_x = x + 1; bridge->bridge_bank_b_y = y;
+        bridge->bridge_bank_a_x = x - 1;
+        bridge->bridge_bank_a_y = y;
+        bridge->bridge_bank_b_x = x + 1;
+        bridge->bridge_bank_b_y = y;
         const SimBackgroundBridgeBounds bounds = SimBackgroundBridge_ResolveBounds(bridge);
         sources[kind].source_x = ox * 8 + bounds.origin_x * .5f;
         sources[kind].source_y = oy * 8 + bounds.origin_y * .5f;
@@ -2644,31 +2646,41 @@ static void TestFacingModelReuse(SDL_Renderer *renderer) {
       uint64_t expected = 2; /* One edited static model and one windmill. */
       switch (change) {
         case 0: sources[0].object.flags = kSimBackgroundVoxel_UnderConstruction;
-                sources[0].object.visual_state = kSimStructureVisualState_Construction1; break;
+          sources[0].object.visual_state = kSimStructureVisualState_Construction1;
+          break;
         case 1: sources[0].object.flags = 0;
-                sources[0].object.visual_state = kSimStructureVisualState_Finished; break;
+          sources[0].object.visual_state = kSimStructureVisualState_Finished;
+          break;
         case 2: sources[kSimBackgroundVoxel_Bridge].anchor_height += 1; break;
         case 3: sources[kSimBackgroundVoxel_Bridge].depth_height += 2; break;
         case 4: {
           const WorldNavigationModelSource swap = sources[4];
-          sources[4] = sources[5]; sources[5] = swap;
-          expected = 1; break;
+          sources[4] = sources[5];
+          sources[5] = swap;
+          expected = 1;
+          break;
         }
         case 5: memmove(sources + 1, sources, count * sizeof(*sources));
-                ++count; sources[0].object.cell_x += 1; sources[0].source_x += 8; break;
+          ++count;
+          sources[0].object.cell_x += 1;
+          sources[0].source_x += 8;
+          break;
         case 6: --count; memmove(sources, sources + 1, count * sizeof(*sources));
-                expected = 1; break;
+          expected = 1;
+          break;
         case 7: expected = 1; break; /* Only capture ordinals change below. */
         case 8: sources[kSimBackgroundVoxel_Windmill].object.flags =
                     kSimBackgroundVoxel_UnderConstruction;
                 sources[kSimBackgroundVoxel_Windmill].object.visual_state =
                     kSimStructureVisualState_Construction1;
-                expected = 1; break;
+                expected = 1;
+                break;
         case 9: sources[0].detail = kSimBackgroundVoxelDetail_Low; break;
         case 10: sources[0].source_x += 8; break;
         case 11: style.light_azimuth += 45; expected = count; break;
         case 12: CHECK(SimGlobeMapping_Build(town, ox, oy, 160, 4, 1, &style.embedding));
-                 expected = count; break;
+          expected = count;
+          break;
         case 13: shading = kSimBackgroundVoxelShading_Basic; expected = count; break;
         case 14: ++style.model_revision; expected = count; break;
         case 15: style.style = kSimBackgroundVoxelStyle_Basic; expected = count; break;
@@ -2718,7 +2730,9 @@ static void TestFacingModelReuse(SDL_Renderer *renderer) {
                warm_bytes * 2, cold_bytes * 2);
         if (change == 5 || change == 6) CHECK(warm_copies > 0);
       }
-      SDL_DestroySurface(warm); SDL_DestroySurface(held); SDL_DestroySurface(cold);
+      SDL_DestroySurface(warm);
+      SDL_DestroySurface(held);
+      SDL_DestroySurface(cold);
     }
   }
   WorldNavigationModelMesh_Reset();

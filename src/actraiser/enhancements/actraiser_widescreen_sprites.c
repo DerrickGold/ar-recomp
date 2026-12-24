@@ -1116,8 +1116,10 @@ static RecompReturn ws_build_action_object_sprites(CpuState *cpu, ActionSpritePa
         if (ActionApron_PartTouchesApron(&apron_geom, exact_x, size)) {
           const ActionApronReceiver receiver = {
               .owner = object_address,
-              .x = (int16_t)cpu_read16(cpu, cpu->DB, object_address + kActRaiserActionObject_WorldX),
-              .y = (int16_t)cpu_read16(cpu, cpu->DB, object_address + kActRaiserActionObject_WorldY),
+              .x =
+                  (int16_t)cpu_read16(cpu, cpu->DB, object_address + kActRaiserActionObject_WorldX),
+              .y =
+                  (int16_t)cpu_read16(cpu, cpu->DB, object_address + kActRaiserActionObject_WorldY),
               .role = (uint8_t)ActRaiserSpriteOwnership_ActionRole(object_address)};
           if (ActionApron_AddOwnedPart(
               &apron_geom, exact_x, exact_y, rendered_attributes, size, receiver))

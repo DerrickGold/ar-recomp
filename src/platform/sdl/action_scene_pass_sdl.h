@@ -1,6 +1,8 @@
 #ifndef AR_ACTION_SCENE_PASS_SDL_H
 #define AR_ACTION_SCENE_PASS_SDL_H
 
+/* Texture bindings and draw commands for the SDL action scene pass. */
+
 #include <SDL3/SDL.h>
 #include "diorama/diorama_scene_pass.h"
 

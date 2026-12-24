@@ -710,7 +710,8 @@ ArRenderTexture Sim3DDepthPass_Submit(
     return ArRenderTexture_Invalid();
   g_depth_pass.collecting = false;
   if (g_depth_pass.geometry_failed) {
-    RuntimeLog_Printf("[sim3d-depth] geometry collection failed or a queued mesh was invalidated\n");
+    RuntimeLog_Printf(
+        "[sim3d-depth] geometry collection failed or a queued mesh was invalidated\n");
     return ArRenderTexture_Invalid();
   }
   Uint32 total = 0;

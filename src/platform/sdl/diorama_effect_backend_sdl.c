@@ -141,7 +141,9 @@ static bool EnsureEffect(ArRenderDevice *device,
       effect == kDioramaEffect_DofEdge ? sizeof(warm_uniforms) :
       effect == kDioramaEffect_NativeBloom ? 8 * sizeof(float) : 4 * sizeof(float);
   if (!state || !GpuRenderPreparation_Warm(device, state,
-          effect == kDioramaEffect_NativeBloom ? bloom_uniforms : warm_uniforms, warm_bytes, false)) {
+                                           effect == kDioramaEffect_NativeBloom ? bloom_uniforms
+                                                                                : warm_uniforms,
+                                           warm_bytes, false)) {
     RuntimeLog_Printf("[gpu-fx] %s render state creation failed: %s\n",
             kEffectNames[effect], SDL_GetError());
     SDL_DestroyGPURenderState(state);
@@ -296,7 +298,8 @@ static bool WarmLightShader(ArRenderDevice *device, SDL_GPURenderState *state,
 static bool BindActorLight(ArRenderDevice *device, const DioramaSceneryLightEffectParams *params) {
   int width, height;
   if (!PrepareLightBinding(device, &width, &height)) return false;
-  const ArRenderTexture handles[] = {params->attributes, params->illumination, params->enemy_illumination};
+  const ArRenderTexture handles[] = {params->attributes, params->illumination,
+                                     params->enemy_illumination};
   SDL_GPUTexture *textures[3];
   for (unsigned i = 0; i < 3; ++i) {
     textures[i] = LightTexture(handles[i]);
@@ -310,7 +313,8 @@ static bool BindActorLight(ArRenderDevice *device, const DioramaSceneryLightEffe
     index = s_effects.actor_next++ % capacity;
     static const GpuShaderBlobs blobs = {kActorLightFragMSL,kActorLightFragMSLSize,
         kActorLightFragSPV,kActorLightFragSPVSize,kActorLightFragDXIL,kActorLightFragDXILSize};
-    SDL_GPUShader *shader = ArSdlRenderBackend_FragmentShader(device, &blobs, "actor illumination", 4, 1);
+    SDL_GPUShader *shader =
+        ArSdlRenderBackend_FragmentShader(device, &blobs, "actor illumination", 4, 1);
     if (!shader) return false;
     SDL_GPUTextureSamplerBinding bindings[3];
     for (unsigned i = 0; i < 3; ++i)

@@ -38,7 +38,8 @@ static void TrunkGuardFixtures(void) {
   const size_t capacities[3] = {kDioramaTrunkGuardPixels,
       kDioramaTrunkGuardPixels, kDioramaTrunkGuardPixels};
   assert(assets && input);
-  assets->height = 2048; assets->side_width = 1024;
+  assets->height = 2048;
+  assets->side_width = 1024;
   for (unsigned band = 0; band < 3; ++band) {
     output[band] = calloc(kDioramaTrunkGuardPixels, sizeof(uint32_t));
     reference[band] = calloc(kDioramaTrunkGuardPixels, sizeof(uint32_t));
@@ -99,7 +100,8 @@ static void TrunkGuardFixtures(void) {
   source.layout = layout;
   uint32_t *alias[3] = {input, output[1], output[2]};
   assert(!DioramaTrunkGuard_Split(assets, &source, alias, capacities, 15));
-  alias[0] = output[0]; alias[1] = output[0] + 1;
+  alias[0] = output[0];
+  alias[1] = output[0] + 1;
   assert(!DioramaTrunkGuard_Split(assets, &source, alias, capacities, 15));
   source.pixel_count = 1;
   assert(!DioramaTrunkGuard_Split(assets, &source, output, capacities, 15));
@@ -114,8 +116,11 @@ static void TrunkGuardFixtures(void) {
   assert(DioramaTrunkGuard_Split(assets, &source, output, capacities, 15));
   for (unsigned b = 0; b < 3; ++b) {
     for (int i = 0; i < kDioramaTrunkGuardPixels; ++i) assert(!output[b][i]);
-    free(output[b]); free(reference[b]);
+    free(output[b]);
+    free(reference[b]);
   }
-  free(input); free(assets);
-  puts("trunk guard layout/split: finite bounds, native priority, source alpha, empty guards and storage validation passed");
+  free(input);
+  free(assets);
+  puts("trunk guard layout/split: finite bounds, native priority, source alpha, empty guards and "
+       "storage validation passed");
 }

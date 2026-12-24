@@ -49,7 +49,8 @@ static void WriteSdlLog(FILE *output, const void *data, size_t size) {
   (void)size;
   const SdlLogRecord *log = data;
   fflush(output);
-  if (s_previous_log) s_previous_log(s_previous_context, log->category, log->priority, log->message);
+  if (s_previous_log)
+    s_previous_log(s_previous_context, log->category, log->priority, log->message);
 }
 
 static void WriteSdlText(FILE *output, const void *data, size_t size) {
@@ -78,9 +79,12 @@ static void SDLCALL CaptureSdlLog(void *context, int category,
 static DiagnosticWriter *StartWriter(FILE *output, long byte_limit) {
   if (!output) return NULL;
   DiagnosticWriter *writer = DiagnosticWriter_Create(output, 256, kRecordCapacity,
-      (DiagnosticWriterOptions){
-        .flush_when_idle = true, .close_output = true, .report_drops = true, .byte_limit = byte_limit,
-      });
+                                                     (DiagnosticWriterOptions){
+                                                         .flush_when_idle = true,
+                                                         .close_output = true,
+                                                         .report_drops = true,
+                                                         .byte_limit = byte_limit,
+                                                     });
   if (!writer) fclose(output);
   return writer;
 }

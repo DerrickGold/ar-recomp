@@ -73,8 +73,10 @@ static void ResetVoxelSprites(ArRenderDevice *device) {
   s_voxel_sprite_pair = false;
   s_voxel_obj_attribute_bands = 0;
   for(unsigned i=0;i<4;++i) {
-    free(s_voxel_obj_pixels[i]);s_voxel_obj_pixels[i]=NULL;
-    free(s_voxel_obj_attributes[i]);s_voxel_obj_attributes[i]=NULL;
+    free(s_voxel_obj_pixels[i]);
+    s_voxel_obj_pixels[i] = NULL;
+    free(s_voxel_obj_attributes[i]);
+    s_voxel_obj_attributes[i] = NULL;
   }
 }
 
@@ -107,7 +109,8 @@ static bool MaterializeVoxelActors(const FrameSlot *slot,
   for(unsigned band=0;band<4;++band) {
     const unsigned plane=DioramaPlaneForObjectPriority(band),attr=kDioramaPlane_ObjAttributes0+band;
     if(!pixels[attr])continue;
-    if(pitches[attr]<(size_t)width*4 || (pixels[plane] && pitches[plane]<(size_t)width*4))return false;
+    if (pitches[attr] < (size_t)width * 4 || (pixels[plane] && pitches[plane] < (size_t)width * 4))
+      return false;
     const uint32_t *source_attributes=(const uint32_t *)pixels[attr];
     const size_t attribute_pitch=pitches[attr]/4;
     if(!s_voxel_obj_attributes[band])s_voxel_obj_attributes[band]=calloc(
@@ -125,7 +128,8 @@ static bool MaterializeVoxelActors(const FrameSlot *slot,
         for(int y=0;y<height;++y)memcpy(s_voxel_obj_pixels[band]+y*SR_PPU_SURFACE_MAX_WIDTH,
             pixels[plane]+y*pitches[plane],(size_t)width*4);
         pixels[plane]=(const uint8_t *)s_voxel_obj_pixels[band];
-        pitches[plane]=SR_PPU_SURFACE_MAX_WIDTH*4;copied=true;
+        pitches[plane] = SR_PPU_SURFACE_MAX_WIDTH * 4;
+        copied = true;
       }
       ActionVoxelSprite_RemoveNative(prop,width,height,s_voxel_obj_pixels[band],
           SR_PPU_SURFACE_MAX_WIDTH,source_attributes,attribute_pitch);
@@ -171,18 +175,22 @@ static bool MaterializeVoxelActors(const FrameSlot *slot,
 static bool MaterializeTrunk(const FrameSlot *slot,
     const uint8_t *pixels[kDioramaPlane_Count],size_t pitches[kDioramaPlane_Count]) {
   const unsigned planes[3]={SR_PPU_OVERLAY_BG1,kDioramaPlane_Bg1Hi,kDioramaPlane_Bg1Far};
-  const uint32_t *input[3];size_t input_pitch[3];
+  const uint32_t *input[3];
+  size_t input_pitch[3];
   for(unsigned i=0;i<3;++i) {
-    if(!s_trunk_fallback[i])s_trunk_fallback[i]=calloc(SR_PPU_SURFACE_MAX_WIDTH*SR_PPU_SURFACE_MAX_HEIGHT,4);
+    if (!s_trunk_fallback[i])
+      s_trunk_fallback[i] = calloc(SR_PPU_SURFACE_MAX_WIDTH * SR_PPU_SURFACE_MAX_HEIGHT, 4);
     if(!s_trunk_fallback[i])return false;
-    input[i]=(const uint32_t *)pixels[planes[i]];input_pitch[i]=pitches[planes[i]]/4;
+    input[i] = (const uint32_t *)pixels[planes[i]];
+    input_pitch[i] = pitches[planes[i]] / 4;
   }
   ActionTrunk_Split(slot->diorama_trunk,slot->bg1_camera_x-slot->ws_extra-slot->obj_apron,
       slot->bg1_camera_y-slot->ws_extra_top+1,slot->snes_width+slot->obj_apron*2,
       slot->snes_height+slot->ws_extra_top+slot->ws_extra_bottom,SR_PPU_SURFACE_MAX_WIDTH,
       input,input_pitch,s_trunk_fallback,(slot->inidisp&0x80)?0:slot->inidisp&15);
   for(unsigned i=0;i<3;++i) {
-    pixels[planes[i]]=(const uint8_t *)s_trunk_fallback[i];pitches[planes[i]]=SR_PPU_SURFACE_MAX_WIDTH*4;
+    pixels[planes[i]] = (const uint8_t *)s_trunk_fallback[i];
+    pitches[planes[i]] = SR_PPU_SURFACE_MAX_WIDTH * 4;
   }
   return true;
 }
@@ -369,7 +377,8 @@ static void UploadVoxelGuard(ArRenderDevice *device, const FrameSlot *slot,
     (void)DioramaVoxelGuardUpload_Update(&s_voxel_guard, device, NULL, NULL, NULL, NULL);
     return;
   }
-  DioramaVoxelGuardPrefix prefix = {.width = width, .capture_generation = source->capture_generation};
+  DioramaVoxelGuardPrefix prefix = {.width = width,
+                                    .capture_generation = source->capture_generation};
   const unsigned planes[] = {SR_PPU_OVERLAY_BG1, kDioramaPlane_Bg1Hi, kDioramaPlane_Bg1Far};
   static uint32_t high_prefix[kDioramaVoxelGuardWidth * kDioramaVoxelGuardPrefixRows];
   for (unsigned i = 0; i < 3; ++i) {
@@ -399,13 +408,14 @@ static void UploadVoxelGuard(ArRenderDevice *device, const FrameSlot *slot,
   const uint64_t previous = s_voxel_guard.view.capture_generation;
   if (DioramaVoxelGuardUpload_Update(&s_voxel_guard, device, slot->diorama_voxel,
       source, &frame, &prefix) && !previous) {
-    RuntimeLog_Printf("[voxel-guard] ready map=%02x/%02x source=%d,%d size=%dx%d finite=%d,%d,%d,%d generation=%llu\n",
-        slot->diorama_map_group, slot->diorama_map_number,
-        source->layout.lower.world_x, source->layout.lower.world_y,
-        source->layout.lower.width, kDioramaVoxelGuardRows,
-        source->layout.lower.valid.x, source->layout.lower.valid.y,
-        source->layout.lower.valid.width, source->layout.lower.valid.height,
-        (unsigned long long)source->capture_generation);
+    RuntimeLog_Printf("[voxel-guard] ready map=%02x/%02x source=%d,%d size=%dx%d "
+                      "finite=%d,%d,%d,%d generation=%llu\n",
+                      slot->diorama_map_group, slot->diorama_map_number,
+                      source->layout.lower.world_x, source->layout.lower.world_y,
+                      source->layout.lower.width, kDioramaVoxelGuardRows,
+                      source->layout.lower.valid.x, source->layout.lower.valid.y,
+                      source->layout.lower.valid.width, source->layout.lower.valid.height,
+                      (unsigned long long)source->capture_generation);
   }
 }
 
@@ -683,7 +693,8 @@ void PresentDiorama_Upload(ArRenderDevice *device, const FrameSlot *slot) {
   PresentationUploadChanges actor_changes[4] = {0};
   uint8_t actor_rows[4][SR_PPU_SURFACE_MAX_HEIGHT];
   if(!MaterializeVoxelActors(slot,pixels,pitch_bytes,actor_changes,actor_rows)) {
-    SessionFatal_Request("Cannot prepare owned Voxel sprite surfaces");return;
+    SessionFatal_Request("Cannot prepare owned Voxel sprite surfaces");
+    return;
   }
   const PresentationUploadChanges *upload_changes[kDioramaPlane_Count] = {0};
   for (unsigned band = 0; band < 4; ++band)
@@ -723,12 +734,15 @@ void PresentDiorama_Upload(ArRenderDevice *device, const FrameSlot *slot) {
   if (trace_voxel_source < 0)
     trace_voxel_source = getenv("AR_VOXEL_SOURCE_CACHE_TRACE") != NULL;
   if (trace_voxel_source && cache_voxel_source)
-    RuntimeLog_Printf("[voxel-source-cache] source-ns=%llu reuse=%u revision=%llu world=%d,%d size=%d,%d changed-rows=%u row-reuse=%u\n",
-        (unsigned long long)slot->timestamp_ns, reuse_voxel_source,
-        (unsigned long long)revision, voxel_source_key.world_x, voxel_source_key.world_y,
-        voxel_source_key.width, voxel_source_key.height,
-        reuse_voxel_source ? 0u : plan_voxel_rows ? voxel_rows.count : (unsigned)voxel_source_key.height,
-        plan_voxel_rows);
+    RuntimeLog_Printf("[voxel-source-cache] source-ns=%llu reuse=%u revision=%llu world=%d,%d "
+                      "size=%d,%d changed-rows=%u row-reuse=%u\n",
+                      (unsigned long long)slot->timestamp_ns, reuse_voxel_source,
+                      (unsigned long long)revision, voxel_source_key.world_x,
+                      voxel_source_key.world_y, voxel_source_key.width, voxel_source_key.height,
+                      reuse_voxel_source ? 0u
+                      : plan_voxel_rows  ? voxel_rows.count
+                                         : (unsigned)voxel_source_key.height,
+                      plan_voxel_rows);
   /* Every uncached split writes these same surfaces. Invalidate before any
    * recovery path can replace them, including hidden/missing BG1 sources. */
   if (!reuse_voxel_source) s_voxel_source_cache.valid = false;
@@ -738,11 +752,13 @@ void PresentDiorama_Upload(ArRenderDevice *device, const FrameSlot *slot) {
       (needs_cpu_analysis || needs_cpu_diagnostic || (trunk&&!gpu_trunk) ? UINT32_MAX : ~gpu_mask),
       pixels, pitch_bytes, changed_voxel_rows);
   if(trunk&&!gpu_trunk&&!MaterializeTrunk(slot,pixels,pitch_bytes)) {
-    SessionFatal_Request("Cannot allocate trunk enclosure surfaces");return;
+    SessionFatal_Request("Cannot allocate trunk enclosure surfaces");
+    return;
   }
   if(trunk&&!gpu_trunk)for(unsigned i=0;i<3;++i) {
     const unsigned plane=i==0?SR_PPU_OVERLAY_BG1:i==1?kDioramaPlane_Bg1Hi:kDioramaPlane_Bg1Far;
-    gpu_mask&=~(1u<<plane);s_resolved_textures[plane]=s_plane_textures[plane];
+    gpu_mask &= ~(1u << plane);
+    s_resolved_textures[plane] = s_plane_textures[plane];
   }
   PresentationUploadChanges voxel_changes;
   if (castle) {
@@ -751,7 +767,8 @@ void PresentDiorama_Upload(ArRenderDevice *device, const FrameSlot *slot) {
      * Preserve the complete recovery split when no low source was produced. */
     if (!MaterializeVoxel(slot,pixels,pitch_bytes,reuse_voxel_source,
         source_materialized ? changed_voxel_rows : NULL)) {
-      SessionFatal_Request("Cannot allocate castle enclosure surfaces"); return;
+      SessionFatal_Request("Cannot allocate castle enclosure surfaces");
+      return;
     }
     uint64_t previous_revision = s_voxel_upload_revision;
     if (!reuse_voxel_source && ++s_voxel_upload_revision == 0) {
@@ -759,9 +776,11 @@ void PresentDiorama_Upload(ArRenderDevice *device, const FrameSlot *slot) {
       previous_revision = 0;
     }
     voxel_changes = (PresentationUploadChanges){
-      .previous_revision = previous_revision, .revision = s_voxel_upload_revision,
-      .changed_rows = source_materialized && changed_voxel_rows ? changed_voxel_rows->changed : NULL,
-      .row_count = (unsigned)voxel_source_key.height};
+        .previous_revision = previous_revision,
+        .revision = s_voxel_upload_revision,
+        .changed_rows =
+            source_materialized && changed_voxel_rows ? changed_voxel_rows->changed : NULL,
+        .row_count = (unsigned)voxel_source_key.height};
     if (cache_voxel_source) {
       upload_changes[SR_PPU_OVERLAY_BG1] = &voxel_changes;
       upload_changes[kDioramaPlane_Bg1Far] = &voxel_changes;
@@ -786,18 +805,25 @@ void PresentDiorama_Upload(ArRenderDevice *device, const FrameSlot *slot) {
       collect_coverage, upload_changes);
   s_diorama_uploaded_plane_mask = upload.synchronized_plane_mask;
   uint32_t trunk_changed=upload.changed_plane_mask;
-  if(gpu_trunk&&!DioramaTrunkGpu_Upload(device,slot,s_resolved_textures,upload.changed_plane_mask,&trunk_changed)) {
-    SessionFatal_Request("Trunk enclosure split failed: %s",ArRenderDevice_LastError(device));return;
+  if (gpu_trunk && !DioramaTrunkGpu_Upload(device, slot, s_resolved_textures,
+                                           upload.changed_plane_mask, &trunk_changed)) {
+    SessionFatal_Request("Trunk enclosure split failed: %s", ArRenderDevice_LastError(device));
+    return;
   }
-  if(slot->diorama_trunk) s_diorama_uploaded_plane_mask|=(1u<<SR_PPU_OVERLAY_BG1)|(1u<<kDioramaPlane_Bg1Hi)|(1u<<kDioramaPlane_Bg1Far);
+  if (slot->diorama_trunk)
+    s_diorama_uploaded_plane_mask |=
+        (1u << SR_PPU_OVERLAY_BG1) | (1u << kDioramaPlane_Bg1Hi) | (1u << kDioramaPlane_Bg1Far);
   if (!DioramaTrunkGuardUpload_Update(&s_trunk_guard, device,
       trunk ? slot->diorama_trunk : NULL, trunk ? &slot->diorama_trunk_guard : NULL,
       (slot->inidisp & 0x80) ? 0 : slot->inidisp & 15)) {
-    SessionFatal_Request("Cannot upload native tree source guards"); return;
+    SessionFatal_Request("Cannot upload native tree source guards");
+    return;
   }
   UploadVoxelGuard(device, slot, pixels, pitch_bytes);
-  if(gpu_trunk&&(needs_cpu_analysis||needs_cpu_diagnostic)&&!MaterializeTrunk(slot,pixels,pitch_bytes)) {
-    SessionFatal_Request("Cannot allocate trunk enclosure snapshot");return;
+  if (gpu_trunk && (needs_cpu_analysis || needs_cpu_diagnostic) &&
+      !MaterializeTrunk(slot, pixels, pitch_bytes)) {
+    SessionFatal_Request("Cannot allocate trunk enclosure snapshot");
+    return;
   }
   if (upload.changed_plane_mask &
       ((UINT32_C(1) << SR_PPU_OVERLAY_BG2) | (UINT32_C(1) << kDioramaPlane_Bg2Far)))
@@ -1121,7 +1147,7 @@ retry_projection:;
       .cgwsel=slot->diorama_voxel_cgwsel,.cgadsub=slot->diorama_voxel_cgadsub,
       .fixed_color=slot->diorama_voxel_fixed_color};
   const DioramaCapture capture = {
-      .voxel_frame=&voxel_colors,
+      .voxel_frame = &voxel_colors,
       .plane_capture_offsets = plane_offsets,
       .voxel_map_plane_mask = DioramaFrameGeneration_VoxelMapPlaneMask(),
       .width = slot->snes_width,
@@ -1136,30 +1162,27 @@ retry_projection:;
       .bg2_camera_x = slot->bg2_camera_x,
       .bg2_camera_y = slot->bg2_camera_y,
       .bg2_world_height = slot->action_bg_plan.layer[1].world_height,
-      .bg2_vertical_ratio = primary_layer == 0
-          ? slot->bg2_vertical_ratio : 0,
-      .bg2_scroll_valid = primary_layer == 0 &&
-          slot->action_bg_plan.layer[1].valid,
+      .bg2_vertical_ratio = primary_layer == 0 ? slot->bg2_vertical_ratio : 0,
+      .bg2_scroll_valid = primary_layer == 0 && slot->action_bg_plan.layer[1].valid,
       .obj_apron = slot->obj_apron,
       .textures = scene_textures,
       .pixels = pixels,
-      .bg_transparent_fill_configured =
-          slot->diorama_bg_transparent_fill_configured,
+      .bg_transparent_fill_configured = slot->diorama_bg_transparent_fill_configured,
       .bg_transparent_fill_argb = slot->diorama_bg_transparent_fill_argb,
-      .coverage_masks =
-          DioramaUpload_UsesCoverage(slot->interp_setting_enabled) ? s_diorama_coverage_masks : NULL,
+      .coverage_masks = DioramaUpload_UsesCoverage(slot->interp_setting_enabled)
+                            ? s_diorama_coverage_masks
+                            : NULL,
       .bg2_valid_spans = &bg2_valid_spans,
-      .bg2_raster_camera_sensitivity = slot->bg2_raster_camera_sensitivity_valid
-          ? slot->bg2_raster_camera_sensitivity : NULL,
-      .bg2_raster_subtexel = slot->bg2_raster_camera_sensitivity_valid
-          ? slot->bg2_raster_subtexel : NULL,
+      .bg2_raster_camera_sensitivity =
+          slot->bg2_raster_camera_sensitivity_valid ? slot->bg2_raster_camera_sensitivity : NULL,
+      .bg2_raster_subtexel =
+          slot->bg2_raster_camera_sensitivity_valid ? slot->bg2_raster_subtexel : NULL,
       .bg1_camera_x = slot->bg1_camera_x,
       .bg2_raster_camera_x = slot->bg2_raster_camera_x,
       .skybox = &skybox_view,
       .bg2_revision = s_diorama_bg2_content_revision,
-      .bg2_dynamic =
-          (generated_plane_mask & ((UINT32_C(1) << SR_PPU_OVERLAY_BG2) |
-              (UINT32_C(1) << kDioramaPlane_Bg2Far))) != 0,
+      .bg2_dynamic = (generated_plane_mask & ((UINT32_C(1) << SR_PPU_OVERLAY_BG2) |
+                                              (UINT32_C(1) << kDioramaPlane_Bg2Far))) != 0,
   };
   const DioramaView view = {
       .camera = camera.pose,
@@ -1179,7 +1202,8 @@ retry_projection:;
       exposure_x,exposure_y,kFrameSlotLayerTextureWidth,kFrameSlotLayerTextureHeight);
   ActionExposureLighting exposure={.origin_x=exposure_x,.origin_y=exposure_y,
       .width=kFrameSlotLayerTextureWidth,.height=kFrameSlotLayerTextureHeight};
-  ActionExposure_Prepare(&exposure,slot->action_environmental_effects?&slot->action_scene_effects:NULL);
+  ActionExposure_Prepare(&exposure,
+                         slot->action_environmental_effects ? &slot->action_scene_effects : NULL);
   DioramaRenderOptions render;
   Diorama_CaptureRenderOptions(&render);
   if (source_draw) {
@@ -1223,59 +1247,93 @@ retry_projection:;
   }
   DioramaScene scene = {
       .render = &render,
-      .voxel_mode=slot->diorama_voxel_mode,
-      .voxel_geometry=slot->diorama_voxel,
-      .voxel_guard=s_voxel_guard.view.capture_generation &&
-          s_voxel_guard.view.capture_generation==slot->diorama_voxel_guard.capture_generation &&
-          s_voxel_guard.view.source_revision==ActionVoxel_Revision(slot->diorama_voxel)
-          ? &s_voxel_guard.view : NULL,
-      .voxel_sprites=&voxel_sprites,
-      .voxel_sprite_atlas=s_voxel_sprite_atlas,
-      .trunk=slot->diorama_trunk,.trunk_settings=slot->diorama_trunk_settings,
+      .voxel_mode = slot->diorama_voxel_mode,
+      .voxel_geometry = slot->diorama_voxel,
+      .voxel_guard =
+          s_voxel_guard.view.capture_generation &&
+                  s_voxel_guard.view.capture_generation ==
+                      slot->diorama_voxel_guard.capture_generation &&
+                  s_voxel_guard.view.source_revision == ActionVoxel_Revision(slot->diorama_voxel)
+              ? &s_voxel_guard.view
+              : NULL,
+      .voxel_sprites = &voxel_sprites,
+      .voxel_sprite_atlas = s_voxel_sprite_atlas,
+      .trunk = slot->diorama_trunk,
+      .trunk_settings = slot->diorama_trunk_settings,
       .trunk_guard = s_trunk_guard.view.capture_generation &&
-          s_trunk_guard.view.capture_generation == slot->diorama_trunk_guard.capture_generation &&
-          slot->diorama_trunk && s_trunk_guard.view.source_revision == slot->diorama_trunk->revision
-          ? &s_trunk_guard.view : NULL,
-      .environment_effects=slot->action_environmental_effects?&slot->action_scene_effects:NULL,
-      .ground_cover_light=ActionGroundCover_LightSamples,
-      .environment_lighting=slot->action_effect_lighting,.environment_particles=slot->action_effect_particles,
+                             s_trunk_guard.view.capture_generation ==
+                                 slot->diorama_trunk_guard.capture_generation &&
+                             slot->diorama_trunk &&
+                             s_trunk_guard.view.source_revision == slot->diorama_trunk->revision
+                         ? &s_trunk_guard.view
+                         : NULL,
+      .environment_effects =
+          slot->action_environmental_effects ? &slot->action_scene_effects : NULL,
+      .ground_cover_light = ActionGroundCover_LightSamples,
+      .environment_lighting = slot->action_effect_lighting,
+      .environment_particles = slot->action_effect_particles,
       .map_group = slot->diorama_map_group,
       .map_number = slot->diorama_map_number,
       .native_bloom_clock = slot->action_scene_clock,
-      .native_bloom_dimming = (slot->inidisp&0x80)?1:1-(slot->inidisp&15)/15.f,
+      .native_bloom_dimming = (slot->inidisp & 0x80) ? 1 : 1 - (slot->inidisp & 15) / 15.f,
       .layer_section = slot->diorama_layer_section,
       .bg1_dimming = PresentActionEffects_Bg1Dimming(slot),
       .bg1_dimming_ramp = dimming_ramp,
-      .scenery_exposure = exposure.count?&exposure.field:NULL,
-      .scenery_grade = slot->action_environmental_effects ?
-          DioramaLayerOrder_SceneryGrade(render.layers,slot->diorama_map_group,
-              slot->diorama_map_number,slot->diorama_layer_section) : (DioramaSceneryGrade){0},
-      .scenery_light = slot->action_environmental_effects &&
-          ActionEffectReceivers_HasSurfaceLightsForView(&slot->action_scene_effects,
-              slot->diorama_voxel_mode && ActionVoxel_Active(slot->diorama_voxel,
-                  slot->diorama_map_group, slot->diorama_map_number))
-          ? PresentActionEffects_DrawSceneryLight : NULL,
-      .actor_light = slot->action_environmental_effects ? PresentActionEffects_DrawActorLight : NULL,
+      .scenery_exposure = exposure.count ? &exposure.field : NULL,
+      .scenery_grade = slot->action_environmental_effects
+                           ? DioramaLayerOrder_SceneryGrade(render.layers, slot->diorama_map_group,
+                                                            slot->diorama_map_number,
+                                                            slot->diorama_layer_section)
+                           : (DioramaSceneryGrade){0},
+      .scenery_light =
+          slot->action_environmental_effects &&
+                  ActionEffectReceivers_HasSurfaceLightsForView(
+                      &slot->action_scene_effects,
+                      slot->diorama_voxel_mode &&
+                          ActionVoxel_Active(slot->diorama_voxel, slot->diorama_map_group,
+                                             slot->diorama_map_number))
+              ? PresentActionEffects_DrawSceneryLight
+              : NULL,
+      .actor_light =
+          slot->action_environmental_effects ? PresentActionEffects_DrawActorLight : NULL,
       .sky_weather = slot->action_environmental_effects &&
-          ActionBackground_HasSourceEffects(&slot->action_scene_effects,
-              slot->action_effect_lighting,slot->action_effect_particles) ? PresentActionEffects_DrawSkyWeather : NULL,
-      .actor_light_reuse = {
-        slot->action_effect_lighting&&ActionEffectReceivers_MapsMatch(&slot->action_scene_effects,1,2)?1:0,
-        slot->action_effect_lighting&&ActionEffectReceivers_MapsMatch(&slot->action_scene_effects,1,4)?1:
-          ActionEffectReceivers_MapsMatch(&slot->action_scene_effects,2,4)?2:0},
-      .cloud_light = ActionCloudLight_Prepare(slot->action_environmental_effects&&slot->action_effect_lighting?&slot->action_scene_effects:NULL,
-          slot->bg2_camera_x-slot->ws_extra-slot->obj_apron,slot->bg2_camera_y-slot->ws_extra_top,
-          kFrameSlotLayerTextureWidth,kFrameSlotLayerTextureHeight),
-      .background_heat = ActionHeat_Prepare(slot->action_environmental_effects&&slot->action_effect_particles?&slot->action_scene_effects:NULL,
-          kActionEffectProjectionPlane_Bg2,
-          slot->bg2_camera_x-slot->ws_extra-slot->obj_apron,slot->bg2_camera_y-slot->ws_extra_top,
-          kFrameSlotLayerTextureWidth,kFrameSlotLayerTextureHeight),
-      .scenery_heat = ActionHeat_Prepare(slot->action_environmental_effects&&slot->action_effect_particles?&slot->action_scene_effects:NULL,
-          kActionEffectProjectionPlane_Bg1,
-          slot->bg1_camera_x-slot->ws_extra-slot->obj_apron,slot->bg1_camera_y-slot->ws_extra_top,
-          kFrameSlotLayerTextureWidth,kFrameSlotLayerTextureHeight),
-      .additive_plane_mask =
-          slot->diorama_plane_additive_mask & s_diorama_uploaded_plane_mask,
+                             ActionBackground_HasSourceEffects(&slot->action_scene_effects,
+                                                               slot->action_effect_lighting,
+                                                               slot->action_effect_particles)
+                         ? PresentActionEffects_DrawSkyWeather
+                         : NULL,
+      .actor_light_reuse = {slot->action_effect_lighting && ActionEffectReceivers_MapsMatch(
+                                                                &slot->action_scene_effects, 1, 2)
+                                ? 1
+                                : 0,
+                            slot->action_effect_lighting && ActionEffectReceivers_MapsMatch(
+                                                                &slot->action_scene_effects, 1, 4)
+                                ? 1
+                            : ActionEffectReceivers_MapsMatch(&slot->action_scene_effects, 2, 4)
+                                ? 2
+                                : 0},
+      .cloud_light = ActionCloudLight_Prepare(
+          slot->action_environmental_effects && slot->action_effect_lighting
+              ? &slot->action_scene_effects
+              : NULL,
+          slot->bg2_camera_x - slot->ws_extra - slot->obj_apron,
+          slot->bg2_camera_y - slot->ws_extra_top, kFrameSlotLayerTextureWidth,
+          kFrameSlotLayerTextureHeight),
+      .background_heat = ActionHeat_Prepare(
+          slot->action_environmental_effects && slot->action_effect_particles
+              ? &slot->action_scene_effects
+              : NULL,
+          kActionEffectProjectionPlane_Bg2, slot->bg2_camera_x - slot->ws_extra - slot->obj_apron,
+          slot->bg2_camera_y - slot->ws_extra_top, kFrameSlotLayerTextureWidth,
+          kFrameSlotLayerTextureHeight),
+      .scenery_heat = ActionHeat_Prepare(
+          slot->action_environmental_effects && slot->action_effect_particles
+              ? &slot->action_scene_effects
+              : NULL,
+          kActionEffectProjectionPlane_Bg1, slot->bg1_camera_x - slot->ws_extra - slot->obj_apron,
+          slot->bg1_camera_y - slot->ws_extra_top, kFrameSlotLayerTextureWidth,
+          kFrameSlotLayerTextureHeight),
+      .additive_plane_mask = slot->diorama_plane_additive_mask & s_diorama_uploaded_plane_mask,
       .effect_obj_priority_mask = effect_obj_priority_mask,
       .effect_bg_plane_mask = effect_bg_plane_mask,
       .plane_effect = PresentActionEffects_DrawDioramaPlane,

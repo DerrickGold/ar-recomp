@@ -8,7 +8,9 @@ static bool BuildInfillOwnership(ActionVoxelGeometry *c,const ActionRoomScene *s
   bool possible=false;
   for(unsigned i=0;i<256&&!possible;++i)possible=(native[i].flags&kVoxelInfillMaterial)!=0;
   for(unsigned i=0;stamps&&i<stamps->count&&!possible;++i) {
-    const DioramaTileStamp *stamp=&stamps->cells[i];CastleMaterial material;uint8_t id;
+    const DioramaTileStamp *stamp = &stamps->cells[i];
+    CastleMaterial material;
+    uint8_t id;
     possible=LookupMaterial(s,stamps,native,stamp->x,stamp->y,&material,&id,tiles,tile_pitch)&&
         (material.flags&kVoxelInfillMaterial);
   }
@@ -22,16 +24,19 @@ static bool BuildInfillOwnership(ActionVoxelGeometry *c,const ActionRoomScene *s
     bool front=false;
     for(unsigned y=0;y<height;++y) {
       const int cx=x0+(int)x,cy=y0+(int)y;
-      CastleMaterial material;uint8_t id;
+      CastleMaterial material;
+      uint8_t id;
       if(!LookupMaterial(s,stamps,native,cx,cy,&material,&id,tiles,tile_pitch)) {
-        front=false;continue;
+        front = false;
+        continue;
       }
       const DioramaPixelEdit *edit=terrain?
           DioramaLayerOrder_PixelEditAt(terrain,0,cx,cy,id):NULL;
       if(!(material.flags&(kVoxelInfillMaterial|kVoxelTerrainBodyMaterial))||
           !MaterialVisible(&material,edit)){front=false;continue;}
       if(material.flags&kVoxelInfillMaterial) {
-        roles[(size_t)y*width+x]=front?PendingFront:PendingRear;++candidates;
+        roles[(size_t)y * width + x] = front ? PendingFront : PendingRear;
+        ++candidates;
       } else front=(material.flags&kVoxelTerrainBodyMaterial)!=0;
     }
   }
@@ -40,21 +45,24 @@ static bool BuildInfillOwnership(ActionVoxelGeometry *c,const ActionRoomScene *s
   if(!queue)return false;
   for(size_t start=0;start<(size_t)width*height;++start) {
     if(roles[start]<PendingFront)continue;
-    size_t count=1;queue[0]=start;
+    size_t count = 1;
+    queue[0] = start;
     roles[start]=roles[start]==PendingFront?kVoxelSemantic_Platform:kVoxelSemantic_Rear;
     bool rear_root=false;
     for(size_t at=0;at<count;++at) {
       const size_t cell=queue[at];
       const unsigned x=cell%width,y=cell/width;
       if(!y||!roles[cell-width]) {
-        CastleMaterial above;uint8_t id;
+        CastleMaterial above;
+        uint8_t id;
         if(LookupMaterial(s,stamps,native,x0+(int)x,y0+(int)y-1,&above,&id,tiles,tile_pitch)) {
           const DioramaPixelEdit *edit=terrain?
               DioramaLayerOrder_PixelEditAt(terrain,0,x0+(int)x,y0+(int)y-1,id):NULL;
           rear_root|=!(above.flags&kVoxelTerrainBodyMaterial)&&MaterialVisible(&above,edit);
         }
       }
-      size_t neighbors[4];unsigned n=0;
+      size_t neighbors[4];
+      unsigned n = 0;
       if(x)neighbors[n++]=cell-1;
       if(x+1<width)neighbors[n++]=cell+1;
       if(y)neighbors[n++]=cell-width;

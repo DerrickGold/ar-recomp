@@ -963,8 +963,10 @@ static void TestGeneratedPlaneOffset(void) {
 static void TestSkyboxProjection(void) {
   DioramaProjection p = Projection();
   p.bg2_plane.valid = false;
-  p.output_x = 17; p.output_y = 29;
-  p.output_width = 800; p.output_height = 400;
+  p.output_x = 17;
+  p.output_y = 29;
+  p.output_width = 800;
+  p.output_height = 400;
   p.bg2_skybox = (DioramaSkyboxProjection){
     .count = 2, .active_band = -1,
     .bands = {{102,64,354,192,0,.5f}, {2,192,454,320,.5f,1}},
@@ -977,7 +979,8 @@ static void TestSkyboxProjection(void) {
   CHECK(Diorama_ProjectCapturedBg2Point(&p,2,192.01f,&point,NULL,NULL));
   CHECK(Near(point.x,17) && Near(point.y,229.015625f));
   /* A tilted gameplay camera does not move this viewport-filling sky. */
-  p.matrix[0] = .3f; p.matrix[12] = .2f;
+  p.matrix[0] = .3f;
+  p.matrix[12] = .2f;
   CHECK(Diorama_ProjectCapturedBg2Point(&p,228,128,&point,NULL,NULL));
   CHECK(Near(point.x,417) && Near(point.y,129));
   CHECK(Diorama_SkyboxCaptureBounds(&p,&x0,&y0,&x1,&y1));
@@ -1231,13 +1234,16 @@ static void TestSkyWeatherBandMerging(void) {
     CHECK(Diorama_ProjectSkyboxAnchorPoint(&merged,anchor,120,y,&after));
     CHECK(Near(before.x,after.x)&&Near(before.y,after.y));
   }
-  merged=original;merged.bg2_skybox.to_texture=false;
+  merged = original;
+  merged.bg2_skybox.to_texture = false;
   Diorama_MergeSkyWeatherBands(&merged.bg2_skybox);
   CHECK(merged.bg2_skybox.count==4); /* Ordinary sky/depth bands are untouched. */
-  merged=original;merged.bg2_skybox.bands[3].y0=200;
+  merged = original;
+  merged.bg2_skybox.bands[3].y0 = 200;
   Diorama_MergeSkyWeatherBands(&merged.bg2_skybox);
   CHECK(merged.bg2_skybox.count==3); /* Neither gaps nor different scales merge. */
-  merged=original;merged.bg2_skybox.bands[3].output_y1=.9f;
+  merged = original;
+  merged.bg2_skybox.bands[3].output_y1 = .9f;
   Diorama_MergeSkyWeatherBands(&merged.bg2_skybox);
   CHECK(merged.bg2_skybox.count==3);
   DioramaSkyboxProjection raw={.to_texture=true,.count=6,.resident={.meta={6,640,352,1},
@@ -1246,7 +1252,8 @@ static void TestSkyWeatherBandMerging(void) {
   Diorama_MergeSkyWeatherBands(&raw);
   CHECK(raw.count==2&&raw.resident.meta[0]==2);
   CHECK(raw.resident.bands[0][2]==64&&raw.resident.bands[0][3]==160);
-  CHECK(raw.resident.bands[1][0]==.12f&&raw.resident.bands[1][2]==160&&raw.resident.bands[1][3]==288);
+  CHECK(raw.resident.bands[1][0] == .12f && raw.resident.bands[1][2] == 160 &&
+        raw.resident.bands[1][3] == 288);
   const DioramaSkyboxProjection saved=raw;
   Diorama_MergeSkyWeatherBands(&raw);
   CHECK(!memcmp(&raw,&saved,sizeof(raw)));

@@ -1,6 +1,8 @@
 #ifndef AR_DIORAMA_VOXEL_GUARD_UPLOAD_H
 #define AR_DIORAMA_VOXEL_GUARD_UPLOAD_H
 
+/* Upload state for voxel guard data across frames. */
+
 #include "diorama_voxel_guard.h"
 #include "present/presentation_upload_mirror.h"
 

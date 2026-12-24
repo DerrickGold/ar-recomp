@@ -25,7 +25,8 @@ static void LoadDefinition(unsigned group,unsigned room) {
 
 static ActionEnvironmentScene Scene(unsigned group,unsigned room,unsigned camera,unsigned ticks) {
   /* Independent page-major source art, just the two declared witnesses. */
-  map[7*16+9]=0x0f;map[8*16+9]=1;
+  map[7 * 16 + 9] = 0x0f;
+  map[8 * 16 + 9] = 1;
   return (ActionEnvironmentScene){.group=group,.room=room,.clock=ticks,
       .camera_x={(int)camera*2,0},
       .maps={{.world_width=4096,.world_height=768},
@@ -137,18 +138,22 @@ int main(int argc,char **argv) {
   }
   /* A generic field also works outside Fillmore: there is no room-name shader
    * dispatch or hidden native source definition in this reconstruction. */
-  Forest(1040,37);const uint32_t expected=Digest(0,true,true);
-  LoadDefinition(5,1);ActionEnvironmentScene scene=Scene(5,1,1040,37);
+  Forest(1040, 37);
+  const uint32_t expected = Digest(0, true, true);
+  LoadDefinition(5, 1);
+  ActionEnvironmentScene scene = Scene(5, 1, 1040, 37);
   memset(&frame,0,sizeof(frame));
   ActionEffectRecipes_Apply(&recipes,5,1,0,37,&scene,&frame);
   assert(frame.decoration_count==3&&Digest(0,true,true)==expected);
   const ActionSceneEffectFrame retained=frame;
   char reload[16384];
-  const int prefix=snprintf(reload,sizeof(reload),"[effects]\nversion=1\n[field:05:01:0:ray-field:46000000]\n");
+  const int prefix = snprintf(reload, sizeof(reload),
+                              "[effects]\nversion=1\n[field:05:01:0:ray-field:46000000]\n");
   assert(ActionRayField_Write(&recipes.fields[0],reload+prefix,sizeof(reload)-(size_t)prefix));
   unsigned line;
   assert(ActionEffectRecipes_Parse(&recipes,reload,strlen(reload),&line));
-  memset(&frame,0,sizeof(frame));ActionEffectRecipes_Apply(&recipes,5,1,0,37,&scene,&frame);
+  memset(&frame, 0, sizeof(frame));
+  ActionEffectRecipes_Apply(&recipes, 5, 1, 0, 37, &scene, &frame);
   assert(Digest(0,true,true)==expected);
   previous=recipes;
   /* Complete field controls are not locked to the original window or room.
@@ -156,30 +161,38 @@ int main(int argc,char **argv) {
    * component without introducing extra decorations or renderer work. */
   ActionRayField edited=recipes.fields[0];
   edited.values[kActionRay_OriginY]=48;
-  edited.window[0]=-320;edited.window[2]=320;
+  edited.window[0] = -320;
+  edited.window[2] = 320;
   edited.rays[0].strength=.5f;
   assert(ActionRayField_Write(&edited,reload+prefix,sizeof(reload)-(size_t)prefix));
   assert(ActionEffectRecipes_Parse(&recipes,reload,strlen(reload),&line));
-  memset(&frame,0,sizeof(frame));ActionEffectRecipes_Apply(&recipes,5,1,0,37,&scene,&frame);
+  memset(&frame, 0, sizeof(frame));
+  ActionEffectRecipes_Apply(&recipes, 5, 1, 0, 37, &scene, &frame);
   assert(frame.decoration_count==3&&Digest(0,true,true)!=expected);
   edited.components=0;
   assert(ActionRayField_Write(&edited,reload+prefix,sizeof(reload)-(size_t)prefix));
   assert(ActionEffectRecipes_Parse(&recipes,reload,strlen(reload),&line));
-  memset(&frame,0,sizeof(frame));ActionEffectRecipes_Apply(&recipes,5,1,0,37,&scene,&frame);
+  memset(&frame, 0, sizeof(frame));
+  ActionEffectRecipes_Apply(&recipes, 5, 1, 0, 37, &scene, &frame);
   assert(frame.decoration_count==0&&frame.ray_field_valid);
   recipes=previous;
   assert(ActionRayField_Write(&recipes.fields[0],reload+prefix,sizeof(reload)-(size_t)prefix));
-  edited=recipes.fields[0];edited.rays[0].half_width=0;
+  edited = recipes.fields[0];
+  edited.rays[0].half_width = 0;
   assert(!ActionRayField_Valid(&edited)&&!ActionRayField_Write(&edited,NULL,0));
-  edited=recipes.fields[0];edited.components=16;
+  edited = recipes.fields[0];
+  edited.components = 16;
   assert(!ActionRayField_Valid(&edited));
-  edited=recipes.fields[0];edited.profiles[0].front_range=0;
+  edited = recipes.fields[0];
+  edited.profiles[0].front_range = 0;
   assert(!ActionRayField_Valid(&edited));
-  edited=recipes.fields[0];edited.values[kActionRay_MotePeriod]=17;
+  edited = recipes.fields[0];
+  edited.values[kActionRay_MotePeriod] = 17;
   assert(!ActionRayField_Valid(&edited));
   const char *bad[]={"sway-period=nan\n","ray-1=0 0 1 .5 0 0\n","profile-count=3\n","unknown=1\n"};
   for(unsigned i=0;i<sizeof(bad)/sizeof(bad[0]);++i) {
-    char text[16384];snprintf(text,sizeof(text),"%s%s",reload,bad[i]);
+    char text[16384];
+    snprintf(text, sizeof(text), "%s%s", reload, bad[i]);
     assert(!ActionEffectRecipes_Parse(&recipes,text,strlen(text),&line));
     assert(!memcmp(&recipes,&previous,sizeof(recipes)));
   }
@@ -190,10 +203,15 @@ int main(int argc,char **argv) {
   map[7*16+9]=0;
   ActionEffectRecipes_Apply(&recipes,5,1,0,37,&scene,&frame);
   assert(!frame.decoration_count&&!frame.ray_field_valid);
-  frame=retained;assert(Digest(0,true,true)==expected);
+  frame = retained;
+  assert(Digest(0, true, true) == expected);
   if(argc>1&&!strcmp(argv[1],"--bundle")) {
-    FILE *file=fopen("assets/effects/forest-ray-field.ini","rb");assert(file);
-    const size_t n=fread(definition,1,sizeof(definition)-1,file);assert(!ferror(file));fclose(file);definition[n]=0;
+    FILE *file = fopen("assets/effects/forest-ray-field.ini", "rb");
+    assert(file);
+    const size_t n = fread(definition, 1, sizeof(definition) - 1, file);
+    assert(!ferror(file));
+    fclose(file);
+    definition[n] = 0;
     assert(ActionEffectRecipes_Parse(&recipes,definition,n,&line));
     assert(!memcmp(&recipes.fields[0],ActionRayField_Bundled(),sizeof(ActionRayField)));
   }

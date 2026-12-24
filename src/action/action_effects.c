@@ -1815,8 +1815,9 @@ bool ActionSceneEffects_RoomUsesBg2Decorations(
 }
 
 void ActionEnvironmentalEffects_CaptureFrameFiltered(
-    ActionEffectObserver *observer, ActionSceneEffectFrame *dst,
-    const uint8_t *wram, size_t wram_size, bool native_ray_field, bool native_water_field, bool native_atmosphere_field, bool native_moon_field, bool native_marsh_field, bool native_castle_field) {
+    ActionEffectObserver *observer, ActionSceneEffectFrame *dst, const uint8_t *wram,
+    size_t wram_size, bool native_ray_field, bool native_water_field, bool native_atmosphere_field,
+    bool native_moon_field, bool native_marsh_field, bool native_castle_field) {
   /* Environmental fields are optional, bounded records. Their observers
    * continue keeping scene time while this capture is gated off. */
   if (!observer || !dst || !observer->scene_clock_valid ||
@@ -1830,7 +1831,8 @@ void ActionEnvironmentalEffects_CaptureFrameFiltered(
   }
   if (observer->scene_map_group != kActRaiserMapGroup_Fillmore) return;
   if (observer->scene_map_number != 1) {
-    CaptureFillmoreCaveFiltered(observer, dst, wram, wram_size,native_water_field,native_atmosphere_field);
+    CaptureFillmoreCaveFiltered(observer, dst, wram, wram_size, native_water_field,
+                                native_atmosphere_field);
     return;
   }
   if(native_ray_field)CaptureFillmoreForest(observer, dst, wram, wram_size);
@@ -1839,7 +1841,8 @@ void ActionEnvironmentalEffects_CaptureFrameFiltered(
 void ActionEnvironmentalEffects_CaptureFrame(
     ActionEffectObserver *observer, ActionSceneEffectFrame *dst,
     const uint8_t *wram, size_t wram_size) {
-  ActionEnvironmentalEffects_CaptureFrameFiltered(observer,dst,wram,wram_size,true,true,true,true,true,true);
+  ActionEnvironmentalEffects_CaptureFrameFiltered(observer, dst, wram, wram_size, true, true, true,
+                                                  true, true, true);
 }
 
 static void PopulateSceneObjectEffect(ActionEffectInstance *effect,
@@ -1971,7 +1974,8 @@ static bool SceneRuleRoomMatches(SceneRoom room, uint8_t group, uint8_t map, uin
       return group == kActRaiserMapGroup_Marahna &&
           map >= kMarahnaFirstEffectMap && map <= kMarahnaLastEffectMap;
     case kSceneRoom_AitosLava: return group == kActRaiserMapGroup_Aitos && map == kAitosLavaMap;
-    case kSceneRoom_AitosStatue: return group == kActRaiserMapGroup_Aitos && map == kAitosStatueFireMap;
+    case kSceneRoom_AitosStatue:
+      return group == kActRaiserMapGroup_Aitos && map == kAitosStatueFireMap;
     case kSceneRoom_AitosBoss: return group == kActRaiserMapGroup_Aitos && map == kAitosBossMap;
     case kSceneRoom_Tanzara:
       return group == kActRaiserMapGroup_DeathHeim && map == kActRaiserDeathHeimMap_FinalBoss;
@@ -2048,8 +2052,10 @@ static uint8_t AdmitSceneObject(ActionEffectObserverTrack *track,
 
 /* No new game objects or renderer identity tests: every active composition can
  * be selected by an authored effect, including previously unrecognized attacks. */
-static void CaptureAuthoringActor(ActionEffectObserver *observer,ActionSceneEffectFrame *dst,
-    unsigned slot,uint16_t address,const ActionObjectSnapshot *object,const uint8_t *ram,size_t size,unsigned ticks) {
+static void CaptureAuthoringActor(ActionEffectObserver *observer, ActionSceneEffectFrame *dst,
+                                  unsigned slot, uint16_t address,
+                                  const ActionObjectSnapshot *object, const uint8_t *ram,
+                                  size_t size, unsigned ticks) {
   ActionEffectActorTrack *track=&observer->actor_tracks[slot];
   ActionEffectActor actor={.source=object->source_descriptor,.animation=object->animation_address,
     .bank=object->animation_bank,.state=object->animation_state,.visual=object->visual,
@@ -2077,9 +2083,10 @@ static void CaptureAuthoringActor(ActionEffectObserver *observer,ActionSceneEffe
   actor.phase_ticks=same&&old->state==actor.state?AddSaturated16(old->phase_ticks,ticks):0;
   const unsigned width=object->left_extent+object->right_extent;
   const unsigned height=object->top_extent+object->bottom_extent;
-  if(actor.visible && !(object->flags&kActRaiserObjectFlag_OutsideActivation) && object->bottom_extent<=64 &&
-      width>=8&&width<=128&&height>=16&&height<=192 &&
-      (actor.player||(!parent&&Read16(ram,size,address+kActRaiserActionObject_HitPoints)))) {
+  if (actor.visible && !(object->flags & kActRaiserObjectFlag_OutsideActivation) &&
+      object->bottom_extent <= 64 && width >= 8 && width <= 128 && height >= 16 && height <= 192 &&
+      (actor.player ||
+       (!parent && Read16(ram, size, address + kActRaiserActionObject_HitPoints)))) {
     actor.feet_y=(int16_t)(actor.y+object->bottom_extent);
     actor.body_radius=(uint8_t)(width/2>32?32:width/2);
   }
@@ -2324,5 +2331,6 @@ void ActionSceneEffects_CaptureFrame(ActionEffectObserver *observer,
                                      ActionSceneEffectFrame *dst,
                                      const uint8_t *wram, size_t wram_size,
                                      unsigned elapsed_ticks) {
-  ActionSceneEffects_CaptureFrameFiltered(observer,dst,wram,wram_size,elapsed_ticks,false,true,NULL);
+  ActionSceneEffects_CaptureFrameFiltered(observer, dst, wram, wram_size, elapsed_ticks, false,
+                                          true, NULL);
 }

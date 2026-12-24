@@ -44,7 +44,9 @@ static inline bool DioramaVoxelSourceWordsEqual(const uint32_t *a,
     uint32_t difference = 0;
     for (unsigned i = 0; i < 16; ++i) difference |= a[i] ^ b[i];
     if (difference) return false;
-    a += 16; b += 16; count -= 16;
+    a += 16;
+    b += 16;
+    count -= 16;
   }
   for (unsigned i = 0; i < count; ++i) if (a[i] != b[i]) return false;
   return true;
@@ -62,7 +64,9 @@ static inline bool DioramaVoxelSourceRowEqual(const SrPpuBgPacket *a,
    * bits: only entries 0..127. Format 1 can address all 256. */
   const unsigned words = ar[0] >= 2 ? 128u : 256u;
   if (ar[6] != palette->a || br[6] != palette->b || words != palette->words) {
-    palette->a = ar[6]; palette->b = br[6]; palette->words = words;
+    palette->a = ar[6];
+    palette->b = br[6];
+    palette->words = words;
     palette->equal = DioramaVoxelSourceWordsEqual(a->words + ar[6], b->words + br[6], words);
   }
   /* A differing shared palette dirties every referencing row, including

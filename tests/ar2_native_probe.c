@@ -86,7 +86,8 @@ static bool refresh(const ArImportedGameApi *api, ArImportedGameView original,
     if (!api->refresh(views[i], frame) || frame->frame != number || frame->pcm_frames ||
         memcmp(before, g_ram, sizeof(before)) || memcmp(&cpu, &g_cpu, sizeof(cpu)) ||
         RtlApuCycleCount() != apu || g_main_cpu_cycles_estimate != main_cycles ||
-        g_apu_pace_cycles_estimate != pace_cycles || g_apu_last_sync_cycles != sync_cycles) return false;
+        g_apu_pace_cycles_estimate != pace_cycles || g_apu_last_sync_cycles != sync_cycles)
+      return false;
   }
   return pixels == picture_hash(&frame->video);
 }
@@ -195,7 +196,8 @@ int main(int argc, char **argv) {
         diorama = a != 0;
       } else if (!strcmp(command, "refresh") && tick) {
         if (!refresh(api, (ArImportedGameView){extra, rows, diorama}, &frame)) {
-          fprintf(stderr, "Frozen capture changed native state or pixels at frame %u: %s\n", tick, api->error());
+          fprintf(stderr, "Frozen capture changed native state or pixels at frame %u: %s\n", tick,
+                  api->error());
           return 1;
         }
       } else if ((!strcmp(command, "watch") || !strcmp(command, "watch-block") ||
@@ -238,9 +240,10 @@ int main(int argc, char **argv) {
                  sscanf(line, "%*u %*s %899s", path) == 1) {
         timing = fopen(path, "w");
         if (!timing) return 2;
-        fputs("frame,step_ms,apu_cycles,scene,graphics_before,graphics_after,music_state,boss_actor,"
-              "port_cycles,port_sync_calls,port_reads,port_writes,last_port_function\n",
-              timing);
+        fputs(
+            "frame,step_ms,apu_cycles,scene,graphics_before,graphics_after,music_state,boss_actor,"
+            "port_cycles,port_sync_calls,port_reads,port_writes,last_port_function\n",
+            timing);
       } else if ((!strcmp(command, "dump") || !strcmp(command, "image") ||
                   !strcmp(command, "terrain") || !strcmp(command, "background") ||
                   !strcmp(command, "hud") || !strcmp(command, "text") ||
@@ -270,12 +273,12 @@ int main(int argc, char **argv) {
     if (timing) {
       RtlApuProfile profile = {.struct_size = RTL_APU_PROFILE_V2_SIZE};
       RtlApuProfileRead(&profile);
-      fprintf(timing, "%u,%.3f,%llu,%02x,%u,%u,%u,%u,%llu,%u,%u,%u,%s\n", tick, milliseconds() - begin,
-          (unsigned long long)(RtlApuCycleCount() - apu_before), frame.scene,
-          graphics_before, word(0x881), word(0x98d), word(0x659),
-          (unsigned long long)profile.apu_cycles_port_sync, profile.port_sync_calls,
-          profile.port_reads, profile.port_writes,
-          profile.last_port_function ? profile.last_port_function : "");
+      fprintf(timing, "%u,%.3f,%llu,%02x,%u,%u,%u,%u,%llu,%u,%u,%u,%s\n", tick,
+              milliseconds() - begin, (unsigned long long)(RtlApuCycleCount() - apu_before),
+              frame.scene, graphics_before, word(0x881), word(0x98d), word(0x659),
+              (unsigned long long)profile.apu_cycles_port_sync, profile.port_sync_calls,
+              profile.port_reads, profile.port_writes,
+              profile.last_port_function ? profile.last_port_function : "");
       fflush(timing);
     }
     const unsigned control = word(0x951);

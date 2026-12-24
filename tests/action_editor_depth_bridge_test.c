@@ -23,35 +23,49 @@ static int WebDepthGeometry(int texture,const void *vertices,int nv,const void *
     int ni,int blend,int u,int v,int filter,const float *depths,const float *w,int mode,
     const ArRenderPointF *heat) {
   assert(texture==7 && nv==3 && ni==3 && u==0 && v==0);
-  ++draws; last_mode=mode; last_filter=filter; last_blend=blend;
+  ++draws;
+  last_mode = mode;
+  last_filter = filter;
+  last_blend = blend;
   submitted_effect=current_effect;
-  last_vertices=vertices; last_indices=indices; last_depths=depths; last_w=w;
+  last_vertices = vertices;
+  last_indices = indices;
+  last_depths = depths;
+  last_w = w;
   last_heat=heat;
   return draw_ok;
 }
 bool DioramaEffectBackend_BindSceneryLight(ArRenderDevice *device,
     const DioramaSceneryLightEffectParams *params) {
   assert(device==&s_device && params && params->illumination.value==4);
-  ++binds; if (bind_ok) current_effect=4; return bind_ok;
+  ++binds;
+  if (bind_ok) current_effect = 4;
+  return bind_ok;
 }
 bool DioramaEffectBackend_BindRimLight(ArRenderDevice *device,
     const DioramaRimLightEffectParams *params) {
   assert(device==&s_device && params->strength==.33f);
   assert(params->texel_width==1.f/SR_PPU_SURFACE_MAX_WIDTH);
-  current_effect=1; return true;
+  current_effect = 1;
+  return true;
 }
 bool DioramaEffectBackend_BindDofEdge(ArRenderDevice *device,
     const DioramaDofEdgeEffectParams *params) {
   assert(device==&s_device && params->blur_radius==2 && !params->edge_feather);
-  current_effect=2; return true;
+  current_effect = 2;
+  return true;
 }
 bool DioramaEffectBackend_BindPrioritySurface(ArRenderDevice *device,
     const DioramaPrioritySurfaceEffectParams *params) {
   assert(device==&s_device && params->width==320 && params->high_band);
-  current_effect=3; return true;
+  current_effect = 3;
+  return true;
 }
 bool DioramaEffectBackend_Unbind(ArRenderDevice *device) {
-  assert(device==&s_device); ++unbinds; current_effect=-1; return true;
+  assert(device == &s_device);
+  ++unbinds;
+  current_effect = -1;
+  return true;
 }
 #include "../tools/action_editor/compositor_preview_depth.inc"
 
@@ -66,9 +80,11 @@ int main(void) {
   /* Inactive modes cannot accidentally emit a shared-depth draw. The room
    * compositor installs this sink only when the Voxel mode requires it. */
   assert(!DepthSubmit(NULL,&s_device,&draw) && !draws);
-  begin_ok=false; assert(!DioramaPreview_DepthBegin() && !s_depth_active);
+  begin_ok = false;
+  assert(!DioramaPreview_DepthBegin() && !s_depth_active);
   begin_ok=true;
-  const DioramaDepthSink *sink=DioramaPreview_DepthBegin(); assert(sink);
+  const DioramaDepthSink *sink = DioramaPreview_DepthBegin();
+  assert(sink);
   const unsigned started=begins;
   assert(!DioramaPreview_DepthBegin() && begins==started);
   assert(sink->submit(sink->userdata,&s_device,&draw));
@@ -88,20 +104,26 @@ int main(void) {
     assert(submitted_effect==effect && current_effect==effect && !binds && !unbinds);
   }
   current_effect=-1;
-  draw.clip_w=NULL; draw.native_actor=true;
+  draw.clip_w = NULL;
+  draw.native_actor = true;
   assert(sink->submit(sink->userdata,&s_device,&draw) && last_mode==kDioramaDepth_NativeActor);
   draw.blend=kArRenderBlendMode_Add;
   assert(sink->submit(sink->userdata,&s_device,&draw) && last_mode==kDioramaDepth_NativeActor);
   draw.native_actor=false;
   assert(sink->submit(sink->userdata,&s_device,&draw) && last_mode==kDioramaDepth_Read);
   DioramaSceneryLightEffectParams unlit={.rim_strength=.33f};
-  draw.lighting=&unlit; draw.native_actor=true;
+  draw.lighting = &unlit;
+  draw.native_actor = true;
   assert(sink->submit(sink->userdata,&s_device,&draw));
   assert(submitted_effect==1 && current_effect==-1 && unbinds==1);
-  unlit.mode=1; unlit.rim_strength=0; unlit.blur_radius=2;
+  unlit.mode = 1;
+  unlit.rim_strength = 0;
+  unlit.blur_radius = 2;
   assert(sink->submit(sink->userdata,&s_device,&draw));
   assert(submitted_effect==2 && current_effect==-1 && unbinds==2);
-  unlit.mode=2; unlit.priority.width=320; unlit.priority.high_band=true;
+  unlit.mode = 2;
+  unlit.priority.width = 320;
+  unlit.priority.high_band = true;
   draw.native_actor=false;
   assert(sink->submit(sink->userdata,&s_device,&draw));
   assert(submitted_effect==3 && current_effect==-1 && unbinds==3);
@@ -112,28 +134,35 @@ int main(void) {
   assert(sink->clear(sink->userdata,&s_device) && clears==1);
   assert(sink->finish(sink->userdata,&s_device,true) && last_finish==1 && !s_depth_active);
 
-  sink=DioramaPreview_DepthBegin(); assert(sink);
+  sink = DioramaPreview_DepthBegin();
+  assert(sink);
   draw_ok=false;
   assert(!sink->submit(sink->userdata,&s_device,&draw));
   const unsigned failed_draws=draws;
   assert(!sink->submit(sink->userdata,&s_device,&draw) && draws==failed_draws);
   assert(sink->finish(sink->userdata,&s_device,false) && last_finish==0 && !s_depth_active);
   draw_ok=true;
-  sink=DioramaPreview_DepthBegin(); assert(sink);
-  draw.native_actor=true; draw.clip_w=w;
+  sink = DioramaPreview_DepthBegin();
+  assert(sink);
+  draw.native_actor = true;
+  draw.clip_w = w;
   assert(!sink->submit(sink->userdata,&s_device,&draw) && draws==failed_draws);
   assert(!sink->finish(sink->userdata,&s_device,true) && last_finish==0 && !s_depth_active);
-  draw.native_actor=false; draw.clip_w=NULL;
-  sink=DioramaPreview_DepthBegin(); assert(sink);
+  draw.native_actor = false;
+  draw.clip_w = NULL;
+  sink = DioramaPreview_DepthBegin();
+  assert(sink);
   clear_ok=false;
   assert(!sink->clear(sink->userdata,&s_device));
   assert(sink->finish(sink->userdata,&s_device,false) && !s_depth_active);
   clear_ok=true;
-  sink=DioramaPreview_DepthBegin(); assert(sink);
+  sink = DioramaPreview_DepthBegin();
+  assert(sink);
   finish_ok=false;
   assert(!sink->finish(sink->userdata,&s_device,true) && !s_depth_active);
   finish_ok=true;
-  sink=DioramaPreview_DepthBegin(); assert(sink);
+  sink = DioramaPreview_DepthBegin();
+  assert(sink);
   bind_ok=false;
   assert(!sink->submit(sink->userdata,&s_device,&draw));
   assert(sink->finish(sink->userdata,&s_device,false) && !s_depth_active);

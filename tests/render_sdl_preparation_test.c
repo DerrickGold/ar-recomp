@@ -60,7 +60,8 @@ int main(void) {
   assert(pixels && pixels->w == 16 && pixels->h == 16);
   for (int y = 0; y < pixels->h; ++y)
     for (int x = 0; x < pixels->w; ++x)
-      assert(((uint32_t *)((uint8_t *)pixels->pixels + y*pixels->pitch))[x] == UINT32_C(0xffff0000));
+      assert(((uint32_t *)((uint8_t *)pixels->pixels + y * pixels->pitch))[x] ==
+             UINT32_C(0xffff0000));
   SDL_DestroySurface(pixels);
   SDL_DestroySurface(raw);
   assert(ArRenderDevice_SetRenderTarget(&device, ArRenderTexture_Invalid()));

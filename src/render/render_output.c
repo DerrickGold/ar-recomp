@@ -197,7 +197,8 @@ static ArRenderExtentI SceneScaleExtent(ArRenderDevice *device, ArRenderRectI de
 
 bool ArRenderSceneScale_RequiresTarget(ArRenderDevice *device, ArRenderRectI destination,
     RenderResolution preset, bool allow_supersampling, SceneAntiAliasing antialiasing) {
-  return SceneScaleExtent(device, destination, preset, allow_supersampling, &antialiasing).width > 0;
+  return SceneScaleExtent(device, destination, preset, allow_supersampling, &antialiasing).width >
+         0;
 }
 
 ArRenderTargetBeginResult ArRenderSceneScale_Begin(

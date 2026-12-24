@@ -12,10 +12,14 @@ static void ObserveVoxelLayerMesh(const DioramaCapture *capture,
   const float du = g->u1 - g->u0, dv = g->v1 - g->v0;
   if (du == 0 || dv == 0) return;
   for (int i = 0; i + 2 < mesh->index_count; i += 3) {
-    DioramaVoxelPickFace face = {.kind = actor ? kDioramaVoxelFace_Object : plane == SR_PPU_OVERLAY_BG1 ?
-        kDioramaVoxelFace_Backing : kDioramaVoxelFace_Front,
-      .priority = actor ? DioramaPlaneObjectPriority(plane) : plane == kDioramaPlane_Bg1Hi, .plane = plane,
-      .cell_x = -1, .cell_y = -1};
+    DioramaVoxelPickFace face = {.kind = actor                         ? kDioramaVoxelFace_Object
+                                         : plane == SR_PPU_OVERLAY_BG1 ? kDioramaVoxelFace_Backing
+                                                                       : kDioramaVoxelFace_Front,
+                                 .priority = actor ? DioramaPlaneObjectPriority(plane)
+                                                   : plane == kDioramaPlane_Bg1Hi,
+                                 .plane = plane,
+                                 .cell_x = -1,
+                                 .cell_y = -1};
     bool valid = true;
     for (int j = 0; j < 4; ++j) {
       const ArRenderVertex2D *v = &mesh->vertices[mesh->indices[i + (j < 3 ? j : 2)]];

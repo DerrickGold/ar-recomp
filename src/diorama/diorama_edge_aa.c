@@ -100,11 +100,11 @@ bool DioramaEdgeAa_BuildFringeDepth(
       enabled_segments++;
   }
   const int needed_indices = 6 * enabled_segments;
-  if ((depths!=NULL)!=(out_depths!=NULL) || !grid || !out_vertices || !out_indices || !out_vertex_count ||
-      !out_index_count || boundary_count <= 0 || width_pixels <= 0.0f ||
-      texel_width <= 0.0f || texel_height <= 0.0f ||
-      u_max - u_min <= texel_width || v_max - v_min <= texel_height ||
-      vertex_capacity < needed_vertices || index_capacity < needed_indices)
+  if ((depths != NULL) != (out_depths != NULL) || !grid || !out_vertices || !out_indices ||
+      !out_vertex_count || !out_index_count || boundary_count <= 0 || width_pixels <= 0.0f ||
+      texel_width <= 0.0f || texel_height <= 0.0f || u_max - u_min <= texel_width ||
+      v_max - v_min <= texel_height || vertex_capacity < needed_vertices ||
+      index_capacity < needed_indices)
     return false;
 
   const float sample_u_min = u_min + 0.5f * texel_width;

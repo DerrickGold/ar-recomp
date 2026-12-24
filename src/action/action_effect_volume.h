@@ -5,7 +5,8 @@
 /* Depth is normalized between the rear and front BG1 sheets. Keep admission
  * and geometry on the same envelope, independent of camera and frame time.
  * Attached moss, ground paths, vents and native high clouds own their planes. */
-static inline bool ActionEffectVolume_Range(const ActionEffectInstance *e, float *rear, float *front) {
+static inline bool ActionEffectVolume_Range(const ActionEffectInstance *e, float *rear,
+                                            float *front) {
   if(e->projection_plane!=kActionEffectProjectionPlane_Bg1)return false;
   const ActionEffectFieldStyle *s=&e->field_style;
   if(e->kind==kActionEffect_AuthoredFireflies) {

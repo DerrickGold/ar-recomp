@@ -6,14 +6,16 @@
 unsigned ActionEffectMembers_WaterLimit(unsigned kind) {
   if (kind == kActionEffect_CaveWater) return kActionWaterFieldMaxPools+kActionWaterFieldMaxFalls;
   if (kind == kActionEffect_CaveMist) return kActionWaterFieldMaxFalls;
-  if (kind == kActionEffect_CaveDrips || kind == kActionEffect_CaveSheen) return kActionWaterFieldMaxWet;
+  if (kind == kActionEffect_CaveDrips || kind == kActionEffect_CaveSheen)
+    return kActionWaterFieldMaxWet;
   return 0;
 }
 unsigned ActionEffectMembers_WaterCount(unsigned kind, const ActionWaterField *field) {
   if (!field) return 0;
   if (kind == kActionEffect_CaveWater) return (unsigned)(field->Counts[0]+field->Counts[1]);
   if (kind == kActionEffect_CaveMist) return (unsigned)field->Counts[1];
-  if (kind == kActionEffect_CaveDrips || kind == kActionEffect_CaveSheen) return (unsigned)field->Counts[2];
+  if (kind == kActionEffect_CaveDrips || kind == kActionEffect_CaveSheen)
+    return (unsigned)field->Counts[2];
   return 0;
 }
 bool ActionEffectMembers_WaterSource(unsigned kind, unsigned id, const ActionWaterField *field,
@@ -24,7 +26,8 @@ bool ActionEffectMembers_WaterSource(unsigned kind, unsigned id, const ActionWat
     const ActionCaveWaterRegion s=ActionWaterField_Pool(field,index);
     *out=(ActionNativeMemberSource){(s.left+s.right)*.5f,s.surface_y,s.right-s.left,16};
   } else if (kind == kActionEffect_CaveWater || kind == kActionEffect_CaveMist) {
-    const ActionCaveWaterfall s=ActionWaterField_Fall(field,index-(kind==kActionEffect_CaveWater?(unsigned)field->Counts[0]:0));
+    const ActionCaveWaterfall s = ActionWaterField_Fall(
+        field, index - (kind == kActionEffect_CaveWater ? (unsigned)field->Counts[0] : 0));
     *out=(ActionNativeMemberSource){s.x,s.y,field->SprayShape[0]*2,field->SprayShape[1]};
   } else {
     const ActionCaveWetSource s=ActionWaterField_Wet(field,index);
@@ -46,7 +49,8 @@ unsigned ActionEffectMembers_Count(unsigned kind, unsigned group, unsigned room)
     const ActionCastleField *f=ActionCastleField_Bundled(room);
     return f?(unsigned)f->SourceCount[0]:0;
   }
-  if (group == 1 && room == 2) return ActionEffectMembers_WaterCount(kind,ActionWaterField_Bundled());
+  if (group == 1 && room == 2)
+    return ActionEffectMembers_WaterCount(kind, ActionWaterField_Bundled());
   return 0;
 }
 bool ActionEffectMembers_Source(unsigned kind, unsigned group, unsigned room, unsigned id,

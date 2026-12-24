@@ -28,7 +28,8 @@ _Static_assert(sizeof(EffectPlaneUniform) == 112 && sizeof(EffectUniform) == 179
                "effect projection std140");
 _Static_assert(kDioramaBgMaxValidSpans == kDioramaSkyboxSourceBands, "sky band ABI");
 _Static_assert(sizeof(ActionEffectSourceLightData) == 35440, "moon transport ABI");
-_Static_assert(kActionSourceMaxLightPoints == 2193, "action_effect_moon LightJob.points and kMoonPartialBase");
+_Static_assert(kActionSourceMaxLightPoints == 2193,
+               "action_effect_moon LightJob.points and kMoonPartialBase");
 _Static_assert(kActionShadowWidth == 400 && kActionShadowHeight == 176, "GPU shadow coverage grid");
 /* A finished moon result and every input that produced it (see Draw). */
 typedef struct ArGpuMoonResult {
@@ -242,9 +243,9 @@ bool ArGpuEffectSource_Init(ArGpuEffectSource *p, SDL_GPUDevice *gpu) {
       .batching_enabled = ArGpuPrototype_Enabled(gpu, "AR_GPU_EFFECT_BATCHING"),
       .packing_enabled = packing && SDL_strcmp(packing, "1") == 0};
   const GpuShaderBlobs project = BLOBS(ActionEffectProjectComp),
-                       shadow = BLOBS(ActionEffectShadowComp), moon = BLOBS(ActionEffectMoonComp), drawvs = BLOBS(ActionEffectDrawVert),
-                       drawfs = BLOBS(ActionEffectDrawFrag), skyvs = BLOBS(ActionSkyboxVert),
-                       skyfs = BLOBS(ActionSkyboxFrag);
+                       shadow = BLOBS(ActionEffectShadowComp), moon = BLOBS(ActionEffectMoonComp),
+                       drawvs = BLOBS(ActionEffectDrawVert), drawfs = BLOBS(ActionEffectDrawFrag),
+                       skyvs = BLOBS(ActionSkyboxVert), skyfs = BLOBS(ActionSkyboxFrag);
   p->project = GpuShaderBlob_CreateCompute(gpu, &project, "effect project", 0, 4, 1, 0, 1, 64, 1);
   p->shadow = GpuShaderBlob_CreateCompute(gpu, &shadow, "effect shadow", 0, 2, 1, 0, 1, 64, 1);
   p->moon = GpuShaderBlob_CreateCompute(gpu, &moon, "effect moon", 0, 3, 3, 0, 1, 64, 1);
@@ -316,9 +317,13 @@ bool ArGpuEffectSource_Init(ArGpuEffectSource *p, SDL_GPUDevice *gpu) {
   p->wrap_nearest_sampler = SDL_CreateGPUSampler(gpu, &sampler);
   sampler.min_filter = sampler.mag_filter = SDL_GPU_FILTER_LINEAR;
   p->wrap_sampler = SDL_CreateGPUSampler(gpu, &sampler);
-  const SDL_GPUTextureCreateInfo texture={.type=SDL_GPU_TEXTURETYPE_2D,
-      .format=SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM,.usage=SDL_GPU_TEXTUREUSAGE_SAMPLER,
-      .width=kActionMaskAtlasWidth,.height=kActionMaskAtlasHeight,.layer_count_or_depth=1,.num_levels=1};
+  const SDL_GPUTextureCreateInfo texture = {.type = SDL_GPU_TEXTURETYPE_2D,
+                                            .format = SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM,
+                                            .usage = SDL_GPU_TEXTUREUSAGE_SAMPLER,
+                                            .width = kActionMaskAtlasWidth,
+                                            .height = kActionMaskAtlasHeight,
+                                            .layer_count_or_depth = 1,
+                                            .num_levels = 1};
   p->masks=SDL_CreateGPUTexture(gpu,&texture);
   if(ok&&p->masks&&p->upload) {
     uint32_t *pixels=SDL_MapGPUTransferBuffer(gpu,p->upload,false);
@@ -330,16 +335,20 @@ bool ArGpuEffectSource_Init(ArGpuEffectSource *p, SDL_GPUDevice *gpu) {
       SDL_GPUCopyPass *copy=cmd?SDL_BeginGPUCopyPass(cmd):NULL;
       if(!copy){if(cmd)SDL_CancelGPUCommandBuffer(cmd);ok=false;}
       else {
-        const SDL_GPUTextureTransferInfo from={.transfer_buffer=p->upload,.pixels_per_row=kActionMaskAtlasWidth,.rows_per_layer=kActionMaskAtlasHeight};
-        const SDL_GPUTextureRegion to={.texture=p->masks,.w=kActionMaskAtlasWidth,.h=kActionMaskAtlasHeight,.d=1};
+        const SDL_GPUTextureTransferInfo from = {.transfer_buffer = p->upload,
+                                                 .pixels_per_row = kActionMaskAtlasWidth,
+                                                 .rows_per_layer = kActionMaskAtlasHeight};
+        const SDL_GPUTextureRegion to = {
+            .texture = p->masks, .w = kActionMaskAtlasWidth, .h = kActionMaskAtlasHeight, .d = 1};
         SDL_UploadToGPUTexture(copy,&from,&to,false);
-        SDL_EndGPUCopyPass(copy);ok=SDL_SubmitGPUCommandBuffer(cmd);
+        SDL_EndGPUCopyPass(copy);
+        ok = SDL_SubmitGPUCommandBuffer(cmd);
       }
     }
   } else ok=false;
-  if (ok && p->wrap_sampler && p->wrap_nearest_sampler && p->coverage && p->vertices && p->sky_vertices &&
-      p->upload && p->sky_upload && p->sampler && p->nearest_sampler && p->moon_work &&
-      p->moon_mask && p->moon_light && p->moon_results)
+  if (ok && p->wrap_sampler && p->wrap_nearest_sampler && p->coverage && p->vertices &&
+      p->sky_vertices && p->upload && p->sky_upload && p->sampler && p->nearest_sampler &&
+      p->moon_work && p->moon_mask && p->moon_light && p->moon_results)
     return true;
   ArGpuEffectSource_Destroy(p);
   return false;
@@ -364,7 +373,8 @@ static bool Target(ArRenderDevice *device, SDL_GPUTexture **out, unsigned *width
   if (SDL_RenderClipEnabled(renderer)) {
     SDL_Rect clip;
     if (!SDL_GetRenderClipRect(renderer, &clip)) return false;
-    clip.x += viewport->x; clip.y += viewport->y;
+    clip.x += viewport->x;
+    clip.y += viewport->y;
     if (!SDL_GetRectIntersection(scissor, &clip, scissor)) *scissor = (SDL_Rect){0};
   }
   return true;
@@ -406,12 +416,15 @@ static bool Uniform(const DioramaProjection *v, unsigned width, unsigned height,
     const int motion_slot = sky->motion_source == 1 ? -1 : sky->motion_source == 2 ? 0 :
         sky->motion_source == 4 ? 5 : sky->motion_source == 3 ? 3 : 6;
     u->sky_mapping = sky->resident;
-    u->sky_meta[0] = sky->count; u->sky_meta[1] = sky->active_band;
-    u->sky_meta[2] = sky->texture_offset.x; u->sky_meta[3] = sky->texture_offset.y;
+    u->sky_meta[0] = sky->count;
+    u->sky_meta[1] = sky->active_band;
+    u->sky_meta[2] = sky->texture_offset.x;
+    u->sky_meta[3] = sky->texture_offset.y;
     if (sky->world_plane.valid) {
       u->planes[2] = Plane(v, &sky->world_plane, motion_slot);
       u->planes[2].sky[2] = 2;
-    } else u->planes[2] = (EffectPlaneUniform){.offset = {0, 0, motion_slot, 1}, .sky = {0, 0, 1, 1}};
+    } else
+      u->planes[2] = (EffectPlaneUniform){.offset = {0, 0, motion_slot, 1}, .sky = {0, 0, 1, 1}};
     for (unsigned i = 0; i < sky->count; ++i) {
       memcpy(u->sky_bands[i], &sky->bands[i], sizeof(sky->bands[i]));
     }
@@ -499,9 +512,10 @@ static int FindMoonResult(const ArGpuEffectSource *p, SDL_GPUBuffer *motion, int
     const ArGpuMoonResult *r = &p->moon_results[e];
     if (r->epoch == p->moon_epoch && r->motion == motion && r->origin_x == ox &&
         r->origin_y == oy && r->occluder_count == occluders &&
-        !memcmp(&r->uniform, key, sizeof(*key)) && !memcmp(&r->data, &job->data, sizeof(job->data)) &&
-        (!occluders || !memcmp(r->occluders, MoonOccluders(job, occluders),
-                               occluders * sizeof(*r->occluders))))
+        !memcmp(&r->uniform, key, sizeof(*key)) &&
+        !memcmp(&r->data, &job->data, sizeof(job->data)) &&
+        (!occluders ||
+         !memcmp(r->occluders, MoonOccluders(job, occluders), occluders * sizeof(*r->occluders))))
       return (int)e;
   }
   return -1;
@@ -524,11 +538,13 @@ static void RecordMoonResult(ArGpuEffectSource *p, ArGpuMoonResult *r, SDL_GPUBu
   r->epoch = p->moon_epoch;
   r->used = ++p->moon_clock;
   r->motion = motion;
-  r->origin_x = ox; r->origin_y = oy;
+  r->origin_x = ox;
+  r->origin_y = oy;
   r->occluder_count = occluders;
   r->uniform = MoonUniformKey(u, &job->data, occluders);
   r->data = job->data;
-  if (occluders) memcpy(r->occluders, MoonOccluders(job, occluders), occluders * sizeof(*r->occluders));
+  if (occluders)
+    memcpy(r->occluders, MoonOccluders(job, occluders), occluders * sizeof(*r->occluders));
 }
 
 void ArGpuEffectSource_ForgetMoonResults(ArGpuEffectSource *p) {
@@ -540,7 +556,8 @@ static bool Draw(ArGpuEffectSource *p, ArRenderDevice *device, SDL_GPUBuffer *mo
                             const DioramaProjection *view, const ActionMoonlightOcclusion *scenery,
                             ArRenderBlendMode blend, float brightness) {
   if (!batch || batch->failed || batch->count > kActionSourceMaximumPrimitives ||
-      batch->light_count > kActionSourceMaxLightJobs || (batch->light_count && !batch->lights)) return false;
+      batch->light_count > kActionSourceMaxLightJobs || (batch->light_count && !batch->lights))
+    return false;
   if (!batch->count) return true;
   if (!batch->primitives) return false;
   const int b = blend == kArRenderBlendMode_Alpha   ? 0
@@ -601,7 +618,8 @@ static bool Draw(ArGpuEffectSource *p, ArRenderDevice *device, SDL_GPUBuffer *mo
       if (count > kActionMoonlightMaxOccluders || !isfinite(job->data.meta[0]) ||
           job->data.meta[0] < 0 || job->data.meta[0] > kActionSourceMaxLightPoints ||
           floorf(job->data.meta[0]) != job->data.meta[0] || !isfinite(job->data.meta[1]) ||
-          job->data.meta[1] < 0 || job->data.meta[1] > 3 || floorf(job->data.meta[1]) != job->data.meta[1])
+          job->data.meta[1] < 0 || job->data.meta[1] > 3 ||
+          floorf(job->data.meta[1]) != job->data.meta[1])
         return false;
       light->point_count = (unsigned)job->data.meta[0];
       light->kind = (unsigned)job->data.meta[1];
@@ -659,8 +677,10 @@ static bool Draw(ArGpuEffectSource *p, ArRenderDevice *device, SDL_GPUBuffer *mo
       for (unsigned i = 0; i < shadow_count; ++i) {
         const ActionMoonlightOccluder *r = &scenery->rectangles[i];
         const float rect[4] = {r->x0 + ox, r->y0 + oy, r->x1 + ox, r->y1 + oy};
-        bounds[0] = fminf(bounds[0], rect[0]); bounds[1] = fminf(bounds[1], rect[1]);
-        bounds[2] = fmaxf(bounds[2], rect[2]); bounds[3] = fmaxf(bounds[3], rect[3]);
+        bounds[0] = fminf(bounds[0], rect[0]);
+        bounds[1] = fminf(bounds[1], rect[1]);
+        bounds[2] = fmaxf(bounds[2], rect[2]);
+        bounds[3] = fmaxf(bounds[3], rect[3]);
         memcpy(rects + (i + 1) * sizeof(rect), rect, sizeof(rect));
       }
       memcpy(rects, bounds, sizeof(bounds));
@@ -692,18 +712,23 @@ static bool Draw(ArGpuEffectSource *p, ArRenderDevice *device, SDL_GPUBuffer *mo
       SDL_UploadToGPUBuffer(copy, &from, &to, true);
     }
     if (shadow_bytes) {
-      const SDL_GPUTransferBufferLocation from = {.transfer_buffer=p->upload,.offset=primitive_upload_bytes};
+      const SDL_GPUTransferBufferLocation from = {.transfer_buffer = p->upload,
+                                                  .offset = primitive_upload_bytes};
       const SDL_GPUBufferRegion to = {.buffer=packet->occluders,.size=shadow_bytes};
       SDL_UploadToGPUBuffer(copy,&from,&to,true);
     }
     if (upload_inputs) for (unsigned i = 0; i < batch->light_count; ++i) {
       const ArGpuEffectLight *light = &packet->lights[i];
-      const SDL_GPUTransferBufferLocation from = {.transfer_buffer=p->upload,.offset=light_offset[i]};
-      const SDL_GPUBufferRegion to = {.buffer=light->data,.size=sizeof(ActionEffectSourceLightData)};
+      const SDL_GPUTransferBufferLocation from = {.transfer_buffer = p->upload,
+                                                  .offset = light_offset[i]};
+      const SDL_GPUBufferRegion to = {.buffer = light->data,
+                                      .size = sizeof(ActionEffectSourceLightData)};
       SDL_UploadToGPUBuffer(copy,&from,&to,true);
       if (light->occluder_count && light->occluder_index == i) {
-        const SDL_GPUTransferBufferLocation caster = {.transfer_buffer=p->upload,.offset=caster_offset[i]};
-        const SDL_GPUBufferRegion target = {.buffer=light->occluders,.size=light->occluder_count*16};
+        const SDL_GPUTransferBufferLocation caster = {.transfer_buffer = p->upload,
+                                                      .offset = caster_offset[i]};
+        const SDL_GPUBufferRegion target = {.buffer = light->occluders,
+                                            .size = light->occluder_count * 16};
         SDL_UploadToGPUBuffer(copy,&caster,&target,true);
       }
     }
@@ -756,7 +781,8 @@ static bool Draw(ArGpuEffectSource *p, ArRenderDevice *device, SDL_GPUBuffer *mo
   }
   for (unsigned i = 0; i < batch->light_count; ++i) {
     const ArGpuEffectLight *light = &packet->lights[i];
-    u.moon[0] = i*kActionSourceMaxLightPoints; u.moon[1] = light->occluder_count;
+    u.moon[0] = i * kActionSourceMaxLightPoints;
+    u.moon[1] = light->occluder_count;
     const unsigned count = light->point_count;
     if (!count || reuse[i] >= 0) continue;
     /* 0 clears the mask and projects receivers across workgroups, 3 maps the
@@ -785,7 +811,8 @@ static bool Draw(ArGpuEffectSource *p, ArRenderDevice *device, SDL_GPUBuffer *mo
       const unsigned mask_groups = light->kind==3 ? 0 : (800*224+63)/64;
       const unsigned groups = stage==0 ? SDL_max(mask_groups, point_groups) : stage==3 ? 1 :
           stage==1 ? light->occluder_count : point_groups;
-      SDL_DispatchGPUCompute(pass,groups,1,1);SDL_EndGPUComputePass(pass);
+      SDL_DispatchGPUCompute(pass, groups, 1, 1);
+      SDL_EndGPUComputePass(pass);
     }
   }
   if (any_computed) {
@@ -840,7 +867,8 @@ static bool Draw(ArGpuEffectSource *p, ArRenderDevice *device, SDL_GPUBuffer *mo
   packet->packed = p->packing_enabled;
   packet->input_revision = batch->revision;
   packet->light_count = batch->light_count;
-  packet->origin_x = ox; packet->origin_y = oy;
+  packet->origin_x = ox;
+  packet->origin_y = oy;
   return true;
 failed:
   return false;
@@ -878,8 +906,9 @@ static bool EmptySkyTriangles(const ActionEffectSourceBatch *batch, const Dioram
 }
 
 static bool StaticSkyPacket(const ActionEffectSourceBatch *batch) {
-  if(!batch||!batch->weather_only||batch->failed||!batch->count||batch->count>kActionSourceMaximumPrimitives||
-      !batch->primitives||batch->light_count)return false;
+  if (!batch || !batch->weather_only || batch->failed || !batch->count ||
+      batch->count > kActionSourceMaximumPrimitives || !batch->primitives || batch->light_count)
+    return false;
   for(unsigned i=0;i<batch->count;++i) {
     const ActionEffectSourcePrimitive *s=&batch->primitives[i];
     /* origin.z stores the source flags as an exactly representable float. */
@@ -897,15 +926,18 @@ bool ArGpuEffectSource_Draw(ArGpuEffectSource *p, ArRenderDevice *device, SDL_GP
   if (!p->batch_open) p->batch_failed = false;
   if (p->batch_failed) return false;
   DioramaProjection single_sky;
-  if(view&&view->valid&&!view->bg2_plane.valid&&!view->bg2_skybox.world_plane.valid&&!view->bg2_skybox.to_texture&&
-      view->bg2_skybox.count>1&&view->bg2_skybox.count<=kDioramaBgMaxValidSpans&&
-      view->bg2_skybox.active_band>=0&&view->bg2_skybox.active_band<(int)view->bg2_skybox.count&&StaticSkyPacket(batch)) {
+  if (view && view->valid && !view->bg2_plane.valid && !view->bg2_skybox.world_plane.valid &&
+      !view->bg2_skybox.to_texture && view->bg2_skybox.count > 1 &&
+      view->bg2_skybox.count <= kDioramaBgMaxValidSpans && view->bg2_skybox.active_band >= 0 &&
+      view->bg2_skybox.active_band < (int)view->bg2_skybox.count && StaticSkyPacket(batch)) {
     /* Fixed-point weather uses one affine sky mapping per source. Its shape
      * does not follow row distortions, so the union of the bands can be drawn
      * once. Native lighting, shadow/transport jobs, raster anchors and mixed
      * packets retain per-band sampling and interpolation. */
     if(view->bg2_skybox.active_band>0)return true;
-    single_sky=*view;single_sky.bg2_skybox.active_band=-1;view=&single_sky;
+    single_sky = *view;
+    single_sky.bg2_skybox.active_band = -1;
+    view = &single_sky;
   }
   if (EmptySkyTriangles(batch, view)) return true;
   const bool ok = Draw(p, device, motion, mask, phase, batch, view, scenery, blend, brightness);
@@ -920,7 +952,8 @@ static bool Skybox(ArGpuEffectSource *p, ArRenderDevice *device, SDL_GPUBuffer *
   const ArRenderBlendMode blend = input->blend;
   const int texture_width = input->texture_width, texture_height = input->texture_height;
   if (!vertices || !input->indices || !input->index_count ||
-      input->index_count > kDioramaSkyboxSourceMaxIndices || texture_width <= 0 || texture_height <= 0)
+      input->index_count > kDioramaSkyboxSourceMaxIndices || texture_width <= 0 ||
+      texture_height <= 0)
     return false;
   for (unsigned i=0;i<input->index_count;++i)
     if (input->indices[i] < 0 || (unsigned)input->indices[i] >= input->vertex_count) return false;
@@ -946,7 +979,8 @@ static bool Skybox(ArGpuEffectSource *p, ArRenderDevice *device, SDL_GPUBuffer *
   SDL_GPUCopyPass *copy = SDL_BeginGPUCopyPass(cmd);
   if (!copy) goto failed;
   const SDL_GPUTransferBufferLocation from = {.transfer_buffer = p->sky_upload};
-  const SDL_GPUBufferRegion to = {.buffer = p->sky_vertices, .size = input->index_count * sizeof(*vertices)};
+  const SDL_GPUBufferRegion to = {.buffer = p->sky_vertices,
+                                  .size = input->index_count * sizeof(*vertices)};
   SDL_UploadToGPUBuffer(copy, &from, &to, CycleScratch(p, kScratchSkyVertices));
   SDL_EndGPUCopyPass(copy);
   const SDL_GPUColorTargetInfo color = {
@@ -962,7 +996,9 @@ static bool Skybox(ArGpuEffectSource *p, ArRenderDevice *device, SDL_GPUBuffer *
     DioramaSkyboxSourceMapping mapping;
     DioramaHeat heat;
   } u = {.target = {width, height, viewport.x, viewport.y},
-         .motion = {slot, phase, input->periodic, input->band}, .mapping = input->mapping, .heat=input->heat};
+         .motion = {slot, phase, input->periodic, input->band},
+         .mapping = input->mapping,
+         .heat = input->heat};
   SDL_PushGPUVertexUniformData(cmd, 0, &u, sizeof(u));
   float f[112] = {1.f / texture_width, 1.f / texture_height, input->radius, 0};
   memcpy(f+4,&input->cloud_light,sizeof(input->cloud_light));

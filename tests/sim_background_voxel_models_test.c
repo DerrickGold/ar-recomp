@@ -452,9 +452,10 @@ static void CheckAuditRegressions(void) {
     for (int face = 0; face < model.face_count; face++) {
       const SimBackgroundVoxelModelFace *f = &model.faces[face];
       if (f->material == kSimVoxelMaterial_Wall &&
-          f->points[0].z == (detail == kSimBackgroundVoxelDetail_Low ? 0.0f : 2.0f) && f->points[2].z == 22.0f &&
-          f->points[0].x != f->points[1].x &&
-          f->points[0].y != f->points[1].y) round_walls++;
+          f->points[0].z == (detail == kSimBackgroundVoxelDetail_Low ? 0.0f : 2.0f) &&
+          f->points[2].z == 22.0f && f->points[0].x != f->points[1].x &&
+          f->points[0].y != f->points[1].y)
+        round_walls++;
     }
     CHECK(round_walls == 8);
     CHECK(SurfaceHeightAt(&model, 16.0f, 15.5f) > 5.8f);
@@ -1031,7 +1032,8 @@ static void CheckReviewFollowup(void) {
       int standing_walls = 0;
       for (int f = 0; f < model.face_count; f++) {
         const SimBackgroundVoxelModelFace *face = &model.faces[f];
-        if (face->material != kSimVoxelMaterial_Wall && face->material != kSimVoxelMaterial_WallLight)
+        if (face->material != kSimVoxelMaterial_Wall &&
+            face->material != kSimVoxelMaterial_WallLight)
           continue;
         if (face->points[0].z == 0 && face->points[2].z == 5.7f &&
             face->points[0].x == face->points[2].x) standing_walls++;
@@ -1066,7 +1068,10 @@ static void CheckReviewFollowup(void) {
       if (model.faces[f].material == kSimVoxelMaterial_Blade)
         for (int v = 0; v < 4; v++) {
           SimBackgroundVoxelModelPoint p = model.faces[f].points[v];
-          if (fabsf(p.x - 18.2f) < .001f) {inner_min = fminf(inner_min,p.z); inner_max = fmaxf(inner_max,p.z);}
+          if (fabsf(p.x - 18.2f) < .001f) {
+            inner_min = fminf(inner_min, p.z);
+            inner_max = fmaxf(inner_max, p.z);
+          }
           if (fabsf(p.x - 26) < .001f) {tip_min = fminf(tip_min,p.z); tip_max = fmaxf(tip_max,p.z);}
         }
     CHECK(tip_max - tip_min > 3 * (inner_max - inner_min));

@@ -235,7 +235,8 @@ static void TestResidentSkyBatch(ArRenderDevice *device, SDL_Renderer *renderer,
         CHECK(values[6 + sample] == 0);
       }
       SDL_UnmapGPUTransferBuffer(effect->device, light_download);
-      printf("[sky-batch-light] reference-case=%02u mode=%u jobs=2 expected=1,0\n", reference_case, mode);
+      printf("[sky-batch-light] reference-case=%02u mode=%u jobs=2 expected=1,0\n", reference_case,
+             mode);
     }
     SDL_Surface *pixels = SDL_RenderReadPixels(renderer, NULL);
     images[mode] = pixels ? SDL_ConvertSurface(pixels, SDL_PIXELFORMAT_RGBA32) : NULL;
@@ -244,13 +245,17 @@ static void TestResidentSkyBatch(ArRenderDevice *device, SDL_Renderer *renderer,
     if (!images[mode]) break;
     hashes[mode] = UINT64_C(14695981039346656037);
     for (int y = 0; y < 64; ++y) {
-      const unsigned char *row = (const unsigned char *)images[mode]->pixels + y * images[mode]->pitch;
+      const unsigned char *row =
+          (const unsigned char *)images[mode]->pixels + y * images[mode]->pitch;
       hashes[mode] = SourceFixtureHash(hashes[mode], row, 64 * 4);
       if (mode && images[0])
-        CHECK(!memcmp(row, (const unsigned char *)images[0]->pixels + y * images[0]->pitch, 64 * 4));
+        CHECK(
+            !memcmp(row, (const unsigned char *)images[0]->pixels + y * images[0]->pitch, 64 * 4));
       if (!mode && sky_image) {
-        const unsigned char *background = (const unsigned char *)sky_image->pixels + y * sky_image->pitch;
-        for (int x = 0; x < 64; ++x) changed_pixels += memcmp(row + x * 4, background + x * 4, 4) != 0;
+        const unsigned char *background =
+            (const unsigned char *)sky_image->pixels + y * sky_image->pitch;
+        for (int x = 0; x < 64; ++x)
+          changed_pixels += memcmp(row + x * 4, background + x * 4, 4) != 0;
       }
     }
   }
@@ -306,7 +311,8 @@ static void TestResidentSkyWindow(ArRenderDevice *device, SDL_GPUDevice *gpu,
     const bool moon = reference_case >= 8;
     const unsigned kind = reference_case < 10 ? 0 : reference_case - 9;
     const bool anchored = moon ? kind == 0 : (reference_case & 4) != 0;
-    const bool narrow = moon ? reference_case == 9 || reference_case == 10 : (reference_case & 2) != 0;
+    const bool narrow =
+        moon ? reference_case == 9 || reference_case == 10 : (reference_case & 2) != 0;
     const float phase = reference_case & 1 ? .75f : .25f;
     DioramaProjection view = {.valid = true, .texture_width = 256, .texture_height = 160,
         .output_width = 64, .output_height = 64, .aspect_x = 2, .height_scale = 2,
@@ -319,8 +325,10 @@ static void TestResidentSkyWindow(ArRenderDevice *device, SDL_GPUDevice *gpu,
       const float width = narrow ? (band == 7 ? 64 : 96 + 8 * (band % 3)) : 192 + 8 * (band % 3);
       const float left = (narrow ? 80 : 16) + 12 * ((int)(band % 3) - 1);
       float *raw = view.bg2_skybox.resident.bands[band];
-      raw[0] = left / 256; raw[1] = (left + width) / 256;
-      raw[2] = band * 16; raw[3] = (band + 1) * 16;
+      raw[0] = left / 256;
+      raw[1] = (left + width) / 256;
+      raw[2] = band * 16;
+      raw[3] = (band + 1) * 16;
       if (band == 4) raw[1] = raw[0]; /* A genuinely empty source band. */
       view.bg2_skybox.bands[band] = (DioramaSkyboxBandProjection){
           left, band * 16, band == 4 ? left : left + width, (band + 1) * 16,
@@ -378,7 +386,8 @@ static void TestResidentSkyWindow(ArRenderDevice *device, SDL_GPUDevice *gpu,
       SDL_DownloadFromGPUBuffer(copy, &vertices, &vertices_to);
       if (moon) {
         const SDL_GPUBufferRegion lights = {.buffer = effect->moon_light, .size = kLightBytes};
-        const SDL_GPUTransferBufferLocation lights_to = {.transfer_buffer = download, .offset = kVertexBytes};
+        const SDL_GPUTransferBufferLocation lights_to = {.transfer_buffer = download,
+                                                         .offset = kVertexBytes};
         SDL_DownloadFromGPUBuffer(copy, &lights, &lights_to);
       }
       SDL_EndGPUCopyPass(copy);
@@ -424,15 +433,17 @@ static void TestResidentSkyWindow(ArRenderDevice *device, SDL_GPUDevice *gpu,
       for (int y = 0; y < rgba->h; ++y) {
         const unsigned char *row = (const unsigned char *)rgba->pixels + y * rgba->pitch;
         pixel_hash = SourceFixtureHash(pixel_hash, row, (size_t)rgba->w * 4);
-        for (int x = 0; x < rgba->w; ++x) lit_pixels += row[x * 4] || row[x * 4 + 1] || row[x * 4 + 2];
+        for (int x = 0; x < rgba->w; ++x)
+          lit_pixels += row[x * 4] || row[x * 4 + 1] || row[x * 4 + 2];
       }
     }
     CHECK(lit_pixels > 0);
     printf("[sky-window-case] case=%02u kind=%s%u anchor=%u fit=%s phase=%.2f "
            "vertices=%016" PRIx64 " light=%016" PRIx64 " pixels=%016" PRIx64
            " active-vertices=%u lit-pixels=%u drawn-bands=%u empty-bands=%u\n",
-        scenario, moon ? "moon" : "plain", moon ? kind : 0, (unsigned)anchored, narrow ? "clamped" : "unclamped",
-        phase, vertex_hash, light_hash, pixel_hash, active_vertices, lit_pixels, drawn_bands, skipped_bands);
+           scenario, moon ? "moon" : "plain", moon ? kind : 0, (unsigned)anchored,
+           narrow ? "clamped" : "unclamped", phase, vertex_hash, light_hash, pixel_hash,
+           active_vertices, lit_pixels, drawn_bands, skipped_bands);
     SDL_DestroySurface(rgba);
     SDL_DestroySurface(pixels);
   }
@@ -442,7 +453,8 @@ static void TestResidentSkyWindow(ArRenderDevice *device, SDL_GPUDevice *gpu,
 /* Download only in this oracle: live source projection never reads vertices
  * or motion back. Exercise particle sizing, leaf geometry and rejected motion
  * at all interpolation phases against independently computed screen points. */
-static void TestSourcePrimitives(ArRenderDevice *device, SDL_GPUDevice *gpu, SDL_Renderer *renderer) {
+static void TestSourcePrimitives(ArRenderDevice *device, SDL_GPUDevice *gpu,
+                                 SDL_Renderer *renderer) {
   SDL_Texture *previous_target = SDL_GetRenderTarget(renderer);
   ArGpuEffectSource effect = {0};
   CHECK(ArGpuEffectSource_Init(&effect, gpu));
@@ -451,10 +463,13 @@ static void TestSourcePrimitives(ArRenderDevice *device, SDL_GPUDevice *gpu, SDL
       SDL_TEXTUREACCESS_TARGET, 64, 64);
   CHECK(target && SDL_SetRenderTarget(renderer, target));
   const SDL_GPUBufferCreateInfo bi = {.size = 256,
-      .usage = SDL_GPU_BUFFERUSAGE_COMPUTE_STORAGE_READ | SDL_GPU_BUFFERUSAGE_GRAPHICS_STORAGE_READ};
+                                      .usage = SDL_GPU_BUFFERUSAGE_COMPUTE_STORAGE_READ |
+                                               SDL_GPU_BUFFERUSAGE_GRAPHICS_STORAGE_READ};
   SDL_GPUBuffer *motion = SDL_CreateGPUBuffer(gpu, &bi);
-  const SDL_GPUTransferBufferCreateInfo ui = {.usage = SDL_GPU_TRANSFERBUFFERUSAGE_UPLOAD, .size = 256};
-  const SDL_GPUTransferBufferCreateInfo di = {.usage = SDL_GPU_TRANSFERBUFFERUSAGE_DOWNLOAD, .size = 90 * 32};
+  const SDL_GPUTransferBufferCreateInfo ui = {.usage = SDL_GPU_TRANSFERBUFFERUSAGE_UPLOAD,
+                                              .size = 256};
+  const SDL_GPUTransferBufferCreateInfo di = {.usage = SDL_GPU_TRANSFERBUFFERUSAGE_DOWNLOAD,
+                                              .size = 90 * 32};
   SDL_GPUTransferBuffer *upload = SDL_CreateGPUTransferBuffer(gpu, &ui),
       *download = SDL_CreateGPUTransferBuffer(gpu, &di);
   CHECK(motion && upload && download);
@@ -462,21 +477,39 @@ static void TestSourcePrimitives(ArRenderDevice *device, SDL_GPUDevice *gpu, SDL
       .texture_width = 32, .texture_height = 16,
       .bg2_skybox = {.count = 1, .bands = {{0,0,32,16,0,1}}}};
   ActionEffectSourcePrimitive primitives[6] = {
-    {.meta={kActionSourceTriangle,2}, .origin={5,2}, .clip={-100,-100,100,100},
-      .points={{0,0},{3,0},{0,3}}, .colors={{1,.2f,.3f,.5f},{1,.2f,.3f,.5f},{1,.2f,.3f,.5f}}},
-    {.meta={kActionSourceParticle,2}, .origin={5,2}, .clip={-100,-100,100,100},
-      .points={{4,4},{4,3}}, .colors={{.7f,.4f,.2f,.6f}}, .extra={.4f,.7f}},
-    {.meta={kActionSourceLeaf,2}, .origin={5,2}, .clip={-100,-100,100,100},
-      .points={{8,4},{9,3},{11,3},{12,4},{11,5},{9,5}}, .colors={{.1f,.3f,.2f,.5f},{.6f,.7f,.3f,.2f}}},
-    {.meta={kActionSourceQuad,2}, .origin={5,2}, .clip={-100,-100,100,100},
-      .points={{2,3},{4,3},{4,5},{2,5}},
-      .colors={{1,0,0,1},{0,1,0,1},{0,0,1,1}}, .extra={.1f,.2f,.3f,.4f}},
-    {.meta={kActionSourceStar,2}, .origin={5,2}, .clip={-100,-100,100,100},
-      .points={{3,4}}, .colors={{1,1,1,1}}, .extra={.5f}},
-    {.meta={kActionSourceGlowTriangle,2}, .origin={5,2}, .clip={-100,-100,100,100},
-      .points={{3,4},{.25f,2,3,2},{0,0,0,0},{1,0,0,0},{0,0,0,1}},
-      .colors={{1,0,0,1},{0,1,0,.5f},{0,0,1,0}}}
-  };
+      {.meta = {kActionSourceTriangle, 2},
+       .origin = {5, 2},
+       .clip = {-100, -100, 100, 100},
+       .points = {{0, 0}, {3, 0}, {0, 3}},
+       .colors = {{1, .2f, .3f, .5f}, {1, .2f, .3f, .5f}, {1, .2f, .3f, .5f}}},
+      {.meta = {kActionSourceParticle, 2},
+       .origin = {5, 2},
+       .clip = {-100, -100, 100, 100},
+       .points = {{4, 4}, {4, 3}},
+       .colors = {{.7f, .4f, .2f, .6f}},
+       .extra = {.4f, .7f}},
+      {.meta = {kActionSourceLeaf, 2},
+       .origin = {5, 2},
+       .clip = {-100, -100, 100, 100},
+       .points = {{8, 4}, {9, 3}, {11, 3}, {12, 4}, {11, 5}, {9, 5}},
+       .colors = {{.1f, .3f, .2f, .5f}, {.6f, .7f, .3f, .2f}}},
+      {.meta = {kActionSourceQuad, 2},
+       .origin = {5, 2},
+       .clip = {-100, -100, 100, 100},
+       .points = {{2, 3}, {4, 3}, {4, 5}, {2, 5}},
+       .colors = {{1, 0, 0, 1}, {0, 1, 0, 1}, {0, 0, 1, 1}},
+       .extra = {.1f, .2f, .3f, .4f}},
+      {.meta = {kActionSourceStar, 2},
+       .origin = {5, 2},
+       .clip = {-100, -100, 100, 100},
+       .points = {{3, 4}},
+       .colors = {{1, 1, 1, 1}},
+       .extra = {.5f}},
+      {.meta = {kActionSourceGlowTriangle, 2},
+       .origin = {5, 2},
+       .clip = {-100, -100, 100, 100},
+       .points = {{3, 4}, {.25f, 2, 3, 2}, {0, 0, 0, 0}, {1, 0, 0, 0}, {0, 0, 0, 1}},
+       .colors = {{1, 0, 0, 1}, {0, 1, 0, .5f}, {0, 0, 1, 0}}}};
   ActionEffectSourceBatch batch = {.primitives=primitives,.count=6,.capacity=6};
   const unsigned particle = 15, leaf = effect.packing_enabled ? 21 : 30;
   const unsigned quad = effect.packing_enabled ? 36 : 45;
@@ -493,28 +526,38 @@ static void TestSourcePrimitives(ArRenderDevice *device, SDL_GPUDevice *gpu, SDL
     ActionEffectSourcePrimitive original[6];
     memcpy(original, primitives, sizeof(original));
     int32_t *vectors = SDL_MapGPUTransferBuffer(gpu, upload, true);
-    CHECK(vectors != NULL); if (!vectors) continue;
-    memset(vectors,0,256); vectors[6*8]=3; vectors[6*8+1]=-3;
-    vectors[6*8+2]=-2; vectors[6*8+3]=2; vectors[6*8+4]=valid;
+    CHECK(vectors != NULL);
+    if (!vectors) continue;
+    memset(vectors, 0, 256);
+    vectors[6 * 8] = 3;
+    vectors[6 * 8 + 1] = -3;
+    vectors[6 * 8 + 2] = -2;
+    vectors[6 * 8 + 3] = 2;
+    vectors[6 * 8 + 4] = valid;
     SDL_UnmapGPUTransferBuffer(gpu,upload);
     SDL_GPUCommandBuffer *cmd=SDL_AcquireGPUCommandBuffer(gpu);
     SDL_GPUCopyPass *copy=SDL_BeginGPUCopyPass(cmd);
     const SDL_GPUTransferBufferLocation from={.transfer_buffer=upload};
     const SDL_GPUBufferRegion to={.buffer=motion,.size=256};
-    SDL_UploadToGPUBuffer(copy,&from,&to,true); SDL_EndGPUCopyPass(copy);
+    SDL_UploadToGPUBuffer(copy, &from, &to, true);
+    SDL_EndGPUCopyPass(copy);
     CHECK(SDL_SubmitGPUCommandBuffer(cmd));
     CHECK(ArGpuEffectSource_Draw(&effect,device,motion,1u<<6,phases[phase],&batch,&view,NULL,
         kArRenderBlendMode_Add,brightness));
     CHECK(effect.packets[0].revision == batch.revision);
     CHECK(effect.packets[0].vertex_count == (effect.packing_enabled ? 57u : 90u));
     CHECK(memcmp(original, primitives, sizeof(original)) == 0);
-    cmd=SDL_AcquireGPUCommandBuffer(gpu); copy=SDL_BeginGPUCopyPass(cmd);
+    cmd = SDL_AcquireGPUCommandBuffer(gpu);
+    copy = SDL_BeginGPUCopyPass(cmd);
     const SDL_GPUBufferRegion source={.buffer=effect.vertices,.size=90*32};
     const SDL_GPUTransferBufferLocation dest={.transfer_buffer=download};
-    SDL_DownloadFromGPUBuffer(copy,&source,&dest); SDL_EndGPUCopyPass(copy);
+    SDL_DownloadFromGPUBuffer(copy, &source, &dest);
+    SDL_EndGPUCopyPass(copy);
     SDL_GPUFence *fence=SDL_SubmitGPUCommandBufferAndAcquireFence(cmd);
-    CHECK(fence && SDL_WaitForGPUFences(gpu,true,&fence,1)); SDL_ReleaseGPUFence(gpu,fence);
-    const float *out=SDL_MapGPUTransferBuffer(gpu,download,false); CHECK(out!=NULL);
+    CHECK(fence && SDL_WaitForGPUFences(gpu, true, &fence, 1));
+    SDL_ReleaseGPUFence(gpu, fence);
+    const float *out = SDL_MapGPUTransferBuffer(gpu, download, false);
+    CHECK(out != NULL);
     if (!out) continue;
     const float dx=valid?(phases[phase]<.5f?-2+3*phases[phase]:-2*(1-phases[phase])):0;
     const float dy=-dx;
@@ -552,15 +595,19 @@ static void TestSourcePrimitives(ArRenderDevice *device, SDL_GPUDevice *gpu, SDL
     halo.origin[0]=centres[sample][0]-halo.points[0][0];
     halo.origin[1]=centres[sample][1]-halo.points[0][1];
     halo_batch.revision=1000+sample;
-    CHECK(ArGpuEffectSource_Draw(&effect,device,motion,1u<<6,phases[phase],&halo_batch,&view,NULL,kArRenderBlendMode_Add,1));
+    CHECK(ArGpuEffectSource_Draw(&effect, device, motion, 1u << 6, phases[phase], &halo_batch,
+                                 &view, NULL, kArRenderBlendMode_Add, 1));
     SDL_GPUCommandBuffer *cmd=SDL_AcquireGPUCommandBuffer(gpu);
     SDL_GPUCopyPass *copy=SDL_BeginGPUCopyPass(cmd);
     const SDL_GPUBufferRegion vertices={.buffer=effect.vertices,.size=15*32};
     const SDL_GPUTransferBufferLocation dest={.transfer_buffer=download};
-    SDL_DownloadFromGPUBuffer(copy,&vertices,&dest);SDL_EndGPUCopyPass(copy);
+    SDL_DownloadFromGPUBuffer(copy, &vertices, &dest);
+    SDL_EndGPUCopyPass(copy);
     SDL_GPUFence *fence=SDL_SubmitGPUCommandBufferAndAcquireFence(cmd);
-    CHECK(fence&&SDL_WaitForGPUFences(gpu,true,&fence,1));SDL_ReleaseGPUFence(gpu,fence);
-    const float *out=SDL_MapGPUTransferBuffer(gpu,download,false);CHECK(out);
+    CHECK(fence && SDL_WaitForGPUFences(gpu, true, &fence, 1));
+    SDL_ReleaseGPUFence(gpu, fence);
+    const float *out = SDL_MapGPUTransferBuffer(gpu, download, false);
+    CHECK(out);
     if(!out)continue;
     const float dx=phases[phase]<.5f?-2+3*phases[phase]:-2*(1-phases[phase]);
     const float x=centres[sample][0]+dx,y=centres[sample][1]-dx;
@@ -598,15 +645,18 @@ static void TestSourcePrimitives(ArRenderDevice *device, SDL_GPUDevice *gpu, SDL
     SDL_GPUCommandBuffer *cmd=SDL_AcquireGPUCommandBuffer(gpu);
     SDL_GPUCopyPass *copy=SDL_BeginGPUCopyPass(cmd);
     const SDL_GPUBufferRegion vertices={.buffer=effect.vertices,.size=15*32};
-    const SDL_GPUBufferRegion casters={.buffer=effect.packets[0].occluders,.size=(scenery.count+1)*16};
+    const SDL_GPUBufferRegion casters = {.buffer = effect.packets[0].occluders,
+                                         .size = (scenery.count + 1) * 16};
     const SDL_GPUTransferBufferLocation vertex_to={.transfer_buffer=download},
         caster_to={.transfer_buffer=download,.offset=15*32};
     SDL_DownloadFromGPUBuffer(copy,&vertices,&vertex_to);
     SDL_DownloadFromGPUBuffer(copy,&casters,&caster_to);
     SDL_EndGPUCopyPass(copy);
     SDL_GPUFence *fence=SDL_SubmitGPUCommandBufferAndAcquireFence(cmd);
-    CHECK(fence && SDL_WaitForGPUFences(gpu,true,&fence,1));SDL_ReleaseGPUFence(gpu,fence);
-    const float *out=SDL_MapGPUTransferBuffer(gpu,download,false);CHECK(out!=NULL);
+    CHECK(fence && SDL_WaitForGPUFences(gpu, true, &fence, 1));
+    SDL_ReleaseGPUFence(gpu, fence);
+    const float *out = SDL_MapGPUTransferBuffer(gpu, download, false);
+    CHECK(out != NULL);
     if(!out)continue;
     const float *rects=out+15*8;
     if (scenery.count) {
@@ -670,7 +720,8 @@ static void TestSourcePrimitives(ArRenderDevice *device, SDL_GPUDevice *gpu, SDL
   const uint64_t submitted = effect.submissions;
   CHECK(ArGpuEffectSource_BeginBatch(&effect));
   const ActionEffectSourceBatch empty = {0};
-  CHECK(ArGpuEffectSource_Draw(&effect,device,motion,0,0,&empty,&shadow_view,NULL,kArRenderBlendMode_Add,1));
+  CHECK(ArGpuEffectSource_Draw(&effect, device, motion, 0, 0, &empty, &shadow_view, NULL,
+                               kArRenderBlendMode_Add, 1));
   CHECK(ArGpuEffectSource_EndBatch(&effect) && effect.submissions == submitted);
   /* The same world transform must cover OBJ priorities, high BG planes,
    * folded waterfalls, and static/dynamic anchors spanning raster bands. */
@@ -682,16 +733,23 @@ static void TestSourcePrimitives(ArRenderDevice *device, SDL_GPUDevice *gpu, SDL
     const DioramaPlaneProjection plane = {.valid = true, .u1 = 1, .v1 = 1,
         .z_world = .1f, .rake = .1f, .bow = .05f, .world_y_offset = .03f};
     v.bg1_plane = v.bg2_plane = v.bg1_high_plane = v.bg2_high_plane = plane;
-    for (unsigned i = 0; i < 4; ++i) {v.object_planes[i] = plane; v.object_planes[i].z_world += i*.1f;}
+    for (unsigned i = 0; i < 4; ++i) {
+      v.object_planes[i] = plane;
+      v.object_planes[i].z_world += i * .1f;
+    }
     ActionEffectSourcePrimitive p = {.meta = {kActionSourceQuad, scenario < 4 ?
         (scenario ? 5 + scenario : 0) : scenario < 6 ? scenario - 1 : 2},
         .origin = {5,2}, .clip = {-100,-100,100,100}, .points={{1,1},{3,1},{3,3},{1,3}},
         .colors={{1,1,1,1},{1,1,1,1},{1,1,1,1}},.extra={1,1,1,1}};
     if (scenario == 6) {
-      v.bg2_plane.overflow_valid = true; v.bg2_plane.overflow_fold_t = 1;
-      v.bg2_plane.overflow_height = 1; v.bg2_plane.overflow_overlap_t = .2f;
-      v.bg2_plane.overflow_handoff_z = .5f; v.bg2_plane.overflow_front_z = .9f;
-      v.bg2_plane.overflow_front_drop = .18f; p.origin[1] = 18;
+      v.bg2_plane.overflow_valid = true;
+      v.bg2_plane.overflow_fold_t = 1;
+      v.bg2_plane.overflow_height = 1;
+      v.bg2_plane.overflow_overlap_t = .2f;
+      v.bg2_plane.overflow_handoff_z = .5f;
+      v.bg2_plane.overflow_front_z = .9f;
+      v.bg2_plane.overflow_front_drop = .18f;
+      p.origin[1] = 18;
     } else if (scenario >= 7 && scenario < 10) {
       /* These cases exercise the skybox fallback, selected in production only
        * when no finite BG2 plane is active. Do not leave the earlier plane
@@ -705,7 +763,9 @@ static void TestSourcePrimitives(ArRenderDevice *device, SDL_GPUDevice *gpu, SDL
       /* A finite UV edge that does not round-trip exactly through pixel
        * bounds must keep an attached primitive whose normalized point is on
        * the edge. This dropped Marahna's torch at the capture's left border. */
-      v.texture_width=640;v.texture_x_origin=64;v.bg2_plane.u0=.1f;
+      v.texture_width = 640;
+      v.texture_x_origin = 64;
+      v.bg2_plane.u0 = .1f;
       p.origin[0]=0;
       for(unsigned j=0;j<4;++j)p.points[j][0]-=1;
     }
@@ -727,35 +787,43 @@ static void TestSourcePrimitives(ArRenderDevice *device, SDL_GPUDevice *gpu, SDL
         if (scenario == 13) p.origin[2] = 2;
       }
       int32_t *vectors = SDL_MapGPUTransferBuffer(gpu, upload, true);
-      CHECK(vectors != NULL); if (!vectors) continue;
+      CHECK(vectors != NULL);
+      if (!vectors) continue;
       memset(vectors,0,256);
       const int32_t front[] = {4,-8,-2,4,1}, back[] = {2,-4,-1,2,1};
-      memcpy(vectors,front,sizeof(front)); memcpy(vectors+3*8,back,sizeof(back));
+      memcpy(vectors, front, sizeof(front));
+      memcpy(vectors + 3 * 8, back, sizeof(back));
       SDL_UnmapGPUTransferBuffer(gpu,upload);
       SDL_GPUCommandBuffer *cmd = SDL_AcquireGPUCommandBuffer(gpu);
       SDL_GPUCopyPass *copy = SDL_BeginGPUCopyPass(cmd);
       const SDL_GPUTransferBufferLocation from = {.transfer_buffer=upload};
       const SDL_GPUBufferRegion to = {.buffer=motion,.size=256};
-      SDL_UploadToGPUBuffer(copy,&from,&to,true); SDL_EndGPUCopyPass(copy);
+      SDL_UploadToGPUBuffer(copy, &from, &to, true);
+      SDL_EndGPUCopyPass(copy);
       CHECK(SDL_SubmitGPUCommandBuffer(cmd));
       motion_mask = (1u<<0)|(1u<<3);
       dx = phases[phase] < .5f ? -1.5f + 3*phases[phase] : -1.5f*(1-phases[phase]);
       dy = -2*dx;
     }
     const ActionEffectSourceBatch b = {.primitives=&p,.count=1,.capacity=1};
-    CHECK(ArGpuEffectSource_Draw(&effect,device,motion,motion_mask,phases[phase],&b,&v,NULL,kArRenderBlendMode_Add,1));
+    CHECK(ArGpuEffectSource_Draw(&effect, device, motion, motion_mask, phases[phase], &b, &v, NULL,
+                                 kArRenderBlendMode_Add, 1));
     SDL_GPUCommandBuffer *cmd=SDL_AcquireGPUCommandBuffer(gpu);
     SDL_GPUCopyPass *copy=SDL_BeginGPUCopyPass(cmd);
     const SDL_GPUBufferRegion from={.buffer=effect.vertices,.size=15*32};
     const SDL_GPUTransferBufferLocation to={.transfer_buffer=download};
-    SDL_DownloadFromGPUBuffer(copy,&from,&to);SDL_EndGPUCopyPass(copy);
+    SDL_DownloadFromGPUBuffer(copy, &from, &to);
+    SDL_EndGPUCopyPass(copy);
     SDL_GPUFence *fence=SDL_SubmitGPUCommandBufferAndAcquireFence(cmd);
-    CHECK(fence && SDL_WaitForGPUFences(gpu,true,&fence,1));SDL_ReleaseGPUFence(gpu,fence);
-    const float *out=SDL_MapGPUTransferBuffer(gpu,download,false);CHECK(out!=NULL);
+    CHECK(fence && SDL_WaitForGPUFences(gpu, true, &fence, 1));
+    SDL_ReleaseGPUFence(gpu, fence);
+    const float *out = SDL_MapGPUTransferBuffer(gpu, download, false);
+    CHECK(out != NULL);
     if(!out)continue;
     const unsigned corners[]={0,1,2,0,2,3};
     for(unsigned i=0;i<6;++i) {
-      const float x=p.origin[0]+p.points[corners[i]][0]+dx, y=p.origin[1]+p.points[corners[i]][1]+dy;
+      const float x = p.origin[0] + p.points[corners[i]][0] + dx,
+                  y = p.origin[1] + p.points[corners[i]][1] + dy;
       ArRenderPointF expected;
       const bool ok=scenario>=11?Diorama_ProjectCapturedBetweenBackgroundsPoint(
           &v,x,y,p.origin[1]+dy,scenario==13,&expected):
@@ -766,8 +834,9 @@ static void TestSourcePrimitives(ArRenderDevice *device, SDL_GPUDevice *gpu, SDL
           Diorama_ProjectCapturedBg2Point(&v,x,y,&expected,NULL,NULL);
       CHECK(ok);
       if (fabsf(out[i*8]-expected.x)>=.001f || fabsf(out[i*8+1]-expected.y)>=.001f)
-        fprintf(stderr,"projection scenario=%u phase=%u corner=%u actual=(%g,%g) expected=(%g,%g)\n",
-            scenario,phase,i,out[i*8],out[i*8+1],expected.x,expected.y);
+        fprintf(stderr,
+                "projection scenario=%u phase=%u corner=%u actual=(%g,%g) expected=(%g,%g)\n",
+                scenario, phase, i, out[i * 8], out[i * 8 + 1], expected.x, expected.y);
       CHECK(fabsf(out[i*8]-expected.x)<.001f && fabsf(out[i*8+1]-expected.y)<.001f);
     }
     SDL_UnmapGPUTransferBuffer(gpu,download);
@@ -807,16 +876,20 @@ static void TestSourcePrimitives(ArRenderDevice *device, SDL_GPUDevice *gpu, SDL
     SDL_GPUCopyPass *copy=SDL_BeginGPUCopyPass(cmd);
     const SDL_GPUBufferRegion from={.buffer=effect.vertices,.size=45*32};
     const SDL_GPUTransferBufferLocation to={.transfer_buffer=download};
-    SDL_DownloadFromGPUBuffer(copy,&from,&to);SDL_EndGPUCopyPass(copy);
+    SDL_DownloadFromGPUBuffer(copy, &from, &to);
+    SDL_EndGPUCopyPass(copy);
     SDL_GPUFence *fence=SDL_SubmitGPUCommandBufferAndAcquireFence(cmd);
-    CHECK(fence && SDL_WaitForGPUFences(gpu,true,&fence,1));SDL_ReleaseGPUFence(gpu,fence);
-    const float *out=SDL_MapGPUTransferBuffer(gpu,download,false);CHECK(out!=NULL);
+    CHECK(fence && SDL_WaitForGPUFences(gpu, true, &fence, 1));
+    SDL_ReleaseGPUFence(gpu, fence);
+    const float *out = SDL_MapGPUTransferBuffer(gpu, download, false);
+    CHECK(out != NULL);
     if(!out)continue;
     for(unsigned i=0;i<3;++i) {
       float expected=kind==0||i!=1?1:.96059601f;
       if(blocked&&kind!=3&&i<2)expected=0;
       if(fabsf(out[i*15*8+7]-expected)>=.001f)
-        fprintf(stderr,"moon kind=%u blocked=%u point=%u actual=%f expected=%f\n",kind,blocked,i,out[i*15*8+7],expected);
+        fprintf(stderr, "moon kind=%u blocked=%u point=%u actual=%f expected=%f\n", kind, blocked,
+                i, out[i * 15 * 8 + 7], expected);
       CHECK(fabsf(out[i*15*8+7]-expected)<.001f);
     }
     SDL_UnmapGPUTransferBuffer(gpu,download);
@@ -860,7 +933,8 @@ static void TestSourcePrimitives(ArRenderDevice *device, SDL_GPUDevice *gpu, SDL
     if (scenario==8) b.weather_only=true;
     if (scenario==9) {
       triangles[0].meta[0]=kActionSourceLitTriangle;
-      b.lights=&light;b.light_count=b.light_capacity=1;
+      b.lights = &light;
+      b.light_count = b.light_capacity = 1;
     }
     CHECK(SDL_SetRenderDrawColor(renderer,0,0,0,255) && SDL_RenderClear(renderer));
     const uint64_t draws=effect.draws, submissions=effect.submissions;
@@ -869,7 +943,8 @@ static void TestSourcePrimitives(ArRenderDevice *device, SDL_GPUDevice *gpu, SDL
     CHECK(effect.draws==draws+!empty && effect.submissions==submissions+!empty);
     if (scenario==8) {
       v.bg2_skybox.active_band=1;
-      CHECK(ArGpuEffectSource_Draw(&effect,device,motion,0,.5f,&b,&v,NULL,kArRenderBlendMode_Add,1));
+      CHECK(ArGpuEffectSource_Draw(&effect, device, motion, 0, .5f, &b, &v, NULL,
+                                   kArRenderBlendMode_Add, 1));
       CHECK(effect.draws==draws+1 && effect.submissions==submissions+1);
     }
     if (empty || scenario==2 || scenario==8) {
@@ -880,34 +955,44 @@ static void TestSourcePrimitives(ArRenderDevice *device, SDL_GPUDevice *gpu, SDL
       if (rgba) for (int y=0;y<rgba->h;++y) for (int x=0;x<rgba->w;++x)
         lit+=((const uint8_t*)rgba->pixels)[y*rgba->pitch+x*4]>0;
       CHECK(empty ? lit==0 : lit>0);
-      SDL_DestroySurface(rgba);SDL_DestroySurface(pixels);
+      SDL_DestroySurface(rgba);
+      SDL_DestroySurface(pixels);
     }
   }
   TestResidentSkyWindow(device, gpu, renderer, &effect, motion, upload);
   CHECK(SDL_SetRenderTarget(renderer,previous_target));
-  SDL_DestroyTexture(target); ArGpuEffectSource_Destroy(&effect);
-  SDL_ReleaseGPUBuffer(gpu,motion); SDL_ReleaseGPUTransferBuffer(gpu,upload);
+  SDL_DestroyTexture(target);
+  ArGpuEffectSource_Destroy(&effect);
+  SDL_ReleaseGPUBuffer(gpu, motion);
+  SDL_ReleaseGPUTransferBuffer(gpu, upload);
   SDL_ReleaseGPUTransferBuffer(gpu,download);
 }
 
 static void TestProductionPolicy(void) {
   unsigned rooms=0;
-  for(unsigned group=1;group<=7;++group)for(unsigned room=1;room<=ActRaiser_ActionMapLast(group);++room) {
-    const DioramaGpuPolicy p=DioramaGpuPolicy_Resolve(group,room,NULL,NULL,NULL,NULL,NULL);
-    CHECK(p.capture==kDioramaGpuCapture_Owned && p.motion==kDioramaGpuMotion_Owned &&
-        p.pack && p.unpack && p.resident);
-    ++rooms;
-  }
+  for (unsigned group = 1; group <= 7; ++group)
+    for (unsigned room = 1; room <= ActRaiser_ActionMapLast(group); ++room) {
+      const DioramaGpuPolicy p =
+          DioramaGpuPolicy_Resolve(group, room, NULL, NULL, NULL, NULL, NULL);
+      CHECK(p.capture == kDioramaGpuCapture_Owned && p.motion == kDioramaGpuMotion_Owned &&
+            p.pack && p.unpack && p.resident);
+      ++rooms;
+    }
   CHECK(rooms==49);
-  const DioramaGpuPolicy reference=DioramaGpuPolicy_Resolve(1,1,"reference","owned","owned","all","resident");
-  CHECK(!reference.capture&&!reference.motion&&!reference.pack&&!reference.unpack&&!reference.resident);
+  const DioramaGpuPolicy reference =
+      DioramaGpuPolicy_Resolve(1, 1, "reference", "owned", "owned", "all", "resident");
+  CHECK(!reference.capture && !reference.motion && !reference.pack && !reference.unpack &&
+        !reference.resident);
   const DioramaGpuPolicy sim=DioramaGpuPolicy_Resolve(0,1,NULL,NULL,NULL,NULL,NULL);
   CHECK(!sim.capture&&!sim.motion&&!sim.pack&&!sim.resident);
   const DioramaGpuPolicy invalid=DioramaGpuPolicy_Resolve(1,99,NULL,NULL,NULL,NULL,NULL);
   CHECK(!invalid.capture&&!invalid.motion&&!invalid.resident);
-  const DioramaGpuPolicy explicit_reference=DioramaGpuPolicy_Resolve(1,1,NULL,"0","0","0","reference");
-  CHECK(!explicit_reference.capture&&!explicit_reference.motion&&!explicit_reference.pack&&!explicit_reference.resident);
-  const DioramaGpuPolicy incomplete=DioramaGpuPolicy_Resolve(1,1,NULL,NULL,"compute","all","resident");
+  const DioramaGpuPolicy explicit_reference =
+      DioramaGpuPolicy_Resolve(1, 1, NULL, "0", "0", "0", "reference");
+  CHECK(!explicit_reference.capture && !explicit_reference.motion && !explicit_reference.pack &&
+        !explicit_reference.resident);
+  const DioramaGpuPolicy incomplete =
+      DioramaGpuPolicy_Resolve(1, 1, NULL, NULL, "compute", "all", "resident");
   CHECK(!incomplete.resident);
 }
 
@@ -923,8 +1008,11 @@ static void TestExactMapPlacement(ArRenderDevice *device,SDL_Renderer *renderer,
   const uint32_t mask=(1u<<bands[0])|(1u<<bands[1])|(1u<<bands[2]);
   const float phases[]={0,.49f,.5f,.75f,1};
   const int deltas[][2]={{2,-1},{-2,1},{0,2},{0,0},{2,0},{2,0},{2,0},{8,0},{2,0},{2,0}};
-  ActionVoxelGeometry *voxel=ActionVoxel_Create();CHECK(voxel!=NULL);if(!voxel)return;
-  voxel->ready=true;voxel->active_group=voxel->active_room=1;
+  ActionVoxelGeometry *voxel = ActionVoxel_Create();
+  CHECK(voxel != NULL);
+  if (!voxel) return;
+  voxel->ready = true;
+  voxel->active_group = voxel->active_room = 1;
   voxel->profile=kActionVoxelProfile_FillmoreForest;
   voxel->settings=ActionVoxel_SettingsForRoom(1,1);
   static FrameSlot slot;
@@ -933,7 +1021,8 @@ static void TestExactMapPlacement(ArRenderDevice *device,SDL_Renderer *renderer,
   SDL_Texture *saved=SDL_GetRenderTarget(renderer);
   for(unsigned test=0;test<SDL_arraysize(deltas);++test) {
     DioramaFrameGeneration_InvalidateHistory();
-    memset(&slot,0,sizeof(slot));memset(&packet,0,sizeof(packet));
+    memset(&slot, 0, sizeof(slot));
+    memset(&packet, 0, sizeof(packet));
     packet.owned_sources=packet.words[2]=1;
     slot=(FrameSlot){.diorama_active=true,.interp_setting_enabled=true,
         .snes_width=kDisplayWidth,.snes_height=kHeight,.obj_apron=kApron,
@@ -962,12 +1051,14 @@ static void TestExactMapPlacement(ArRenderDevice *device,SDL_Renderer *renderer,
       DioramaFrameGeneration_FinishCapture();
       CHECK(SDL_UpdateTexture(current,&region,native,kDisplayWidth*sizeof(uint32_t)));
       slot.timestamp_ns=UINT64_C(1000000000)+test*UINT64_C(100000000)+endpoint*UINT64_C(16666667);
-      slot.bg1_camera_x=dx;slot.bg1_camera_y=dy;
+      slot.bg1_camera_x = dx;
+      slot.bg1_camera_y = dy;
       DioramaFrameGeneration_Capture(device,&slot,raw,pixels,pitches,periodic&&endpoint?0:mask);
       if(!endpoint)continue;
       for(unsigned step=0;step<SDL_arraysize(phases);++step) {
         const float phase=phases[step];
-        const uint32_t generated=DioramaFrameGeneration_Prepare(device,&slot,phase,raw,mask,resolved);
+        const uint32_t generated =
+            DioramaFrameGeneration_Prepare(device, &slot, phase, raw, mask, resolved);
         CHECK(DioramaFrameGeneration_VoxelMapPlaneMask()==(expected?mask:0));
         if(!expected)continue;
         CHECK(generated==mask && DioramaFrameGeneration_GeneratedPlaneMask()==mask);
@@ -992,8 +1083,10 @@ static void TestExactMapPlacement(ArRenderDevice *device,SDL_Renderer *renderer,
             CHECK(row[x]==want);
           }
           if(argb)for(int y=0;y<kHeight;++y)
-            hash=SourceFixtureHash(hash,(const uint8_t *)argb->pixels+y*argb->pitch,kDisplayWidth*4);
-          SDL_DestroySurface(argb);SDL_DestroySurface(image);
+              hash = SourceFixtureHash(hash, (const uint8_t *)argb->pixels + y * argb->pitch,
+                                       kDisplayWidth * 4);
+          SDL_DestroySurface(argb);
+          SDL_DestroySurface(image);
           CHECK(SDL_SetRenderTarget(renderer,saved));
         }
         printf("exact-map-case=%u endpoint=%u phase=%.2f rgba-offset-fnv=%016" PRIx64 "\n",
@@ -1006,7 +1099,8 @@ static void TestExactMapPlacement(ArRenderDevice *device,SDL_Renderer *renderer,
   for(unsigned i=0;i<3;++i)CHECK(DioramaFrameGeneration_PlaneOffset(bands[i]).x==0 &&
       DioramaFrameGeneration_PlaneOffset(bands[i]).y==0);
   ActionVoxel_Release(voxel);
-  printf("exact Voxel map: signed/vertical continuous placement, all3 bands, endpoint bytes, border fallback, unchanged pixels and unsupported-source guards\n");
+  printf("exact Voxel map: signed/vertical continuous placement, all3 bands, endpoint bytes, "
+         "border fallback, unchanged pixels and unsupported-source guards\n");
 }
 
 /* Hash both raw and generated outputs through the same opaque copy, together
@@ -1043,8 +1137,10 @@ static void HashMapTransition(SDL_Renderer *renderer,SDL_Texture *readback,
     SDL_Surface *rgba=image?SDL_ConvertSurface(image,SDL_PIXELFORMAT_RGBA32):NULL;
     CHECK(rgba!=NULL);
     if(rgba)for(int y=0;y<kHeight;++y)
-      hash=SourceFixtureHash(hash,(const uint8_t *)rgba->pixels+y*rgba->pitch,(size_t)region.width*4);
-    SDL_DestroySurface(rgba);SDL_DestroySurface(image);
+        hash = SourceFixtureHash(hash, (const uint8_t *)rgba->pixels + y * rgba->pitch,
+                                 (size_t)region.width * 4);
+    SDL_DestroySurface(rgba);
+    SDL_DestroySurface(image);
   }
   CHECK(SDL_SetRenderTarget(renderer,saved));
   printf("exact-map-transition=%u rgba-mask-offset-fnv=%016" PRIx64 "\n",test,hash);
@@ -1056,12 +1152,17 @@ static void TestExactMapTransitions(ArRenderDevice *device,SDL_Renderer *rendere
   const uint32_t map_mask=(1u<<bands[0])|(1u<<bands[1])|(1u<<bands[2]);
   const uint32_t controls=(1u<<SR_PPU_OVERLAY_BG2)|(1u<<SR_PPU_OVERLAY_OBJ);
   const uint32_t mask=map_mask|controls;
-  ActionVoxelGeometry *voxel=ActionVoxel_Create();CHECK(voxel);if(!voxel)return;
-  voxel->ready=true;voxel->active_group=voxel->active_room=1;
+  ActionVoxelGeometry *voxel = ActionVoxel_Create();
+  CHECK(voxel);
+  if (!voxel) return;
+  voxel->ready = true;
+  voxel->active_group = voxel->active_room = 1;
   voxel->profile=kActionVoxelProfile_FillmoreForest;
   voxel->settings=ActionVoxel_SettingsForRoom(1,1);
-  static FrameSlot slot;static SrPpuBgPacket packet;
-  memset(&slot,0,sizeof(slot));memset(&packet,0,sizeof(packet));
+  static FrameSlot slot;
+  static SrPpuBgPacket packet;
+  memset(&slot, 0, sizeof(slot));
+  memset(&packet, 0, sizeof(packet));
   packet.owned_sources=packet.words[2]=3;
   slot=(FrameSlot){.diorama_active=true,.interp_setting_enabled=true,
       .snes_width=kDisplayWidth,.snes_height=kHeight,.obj_apron=kApron,
@@ -1082,7 +1183,11 @@ static void TestExactMapTransitions(ArRenderDevice *device,SDL_Renderer *rendere
   const SDL_Rect region={0,0,kSurfaceWidth,kHeight};
   SDL_Texture *readback=SDL_CreateTexture(renderer,SDL_PIXELFORMAT_RGBA32,
       SDL_TEXTUREACCESS_TARGET,kSurfaceWidth,kHeight);
-  CHECK(readback);if(!readback){ActionVoxel_Release(voxel);return;}
+  CHECK(readback);
+  if (!readback) {
+    ActionVoxel_Release(voxel);
+    return;
+  }
   DioramaFrameGeneration_InvalidateHistory();
   unsigned case_number=0;
   for(unsigned endpoint=0;endpoint<13;++endpoint) {
@@ -1104,7 +1209,8 @@ static void TestExactMapTransitions(ArRenderDevice *device,SDL_Renderer *rendere
        * Repeat it, then restore all sources, hide part/all of the map, restore
        * again. Other global planes and actor fields remain live throughout. */
       for(unsigned presentation=0;presentation<6;++presentation) {
-        ArRenderTexture available[kDioramaPlane_Count];memcpy(available,raw,sizeof(available));
+        ArRenderTexture available[kDioramaPlane_Count];
+        memcpy(available, raw, sizeof(available));
         if(presentation<2)available[bands[1]]=ArRenderTexture_Invalid();
         const uint32_t current_mask=presentation==3?controls|(1u<<bands[0]):
             presentation==4?controls:mask;
@@ -1126,8 +1232,10 @@ static void TestExactMapTransitions(ArRenderDevice *device,SDL_Renderer *rendere
   }
   DioramaFrameGeneration_InvalidateHistory();
   CHECK(DioramaFrameGeneration_VoxelMapPlaneMask()==0 && DioramaFrameGeneration_GpuPlaneMask()==0);
-  ActionVoxel_Release(voxel);SDL_DestroyTexture(readback);
-  puts("exact Voxel map transitions: missing/restored textures, partial/hidden masks, ordinary mode, editor section, reset and reseeding with BG2/actor controls");
+  ActionVoxel_Release(voxel);
+  SDL_DestroyTexture(readback);
+  puts("exact Voxel map transitions: missing/restored textures, partial/hidden masks, ordinary "
+       "mode, editor section, reset and reseeding with BG2/actor controls");
 }
 
 #include "diorama_trunk_guard_framegen.inc"
@@ -1554,7 +1662,8 @@ int main(void) {
       &render_device, &slot, 0.5f, raw, 0, resolved, sky_raw, &sky_resolved) ==
       (1u << kDioramaFrameGenerationSkybox));
   CHECK(!ArRenderTexture_Equals(sky_resolved, sky_raw));
-  const ArRenderPointF sky_offset = DioramaFrameGeneration_PlaneOffset(kDioramaFrameGenerationSkybox);
+  const ArRenderPointF sky_offset =
+      DioramaFrameGeneration_PlaneOffset(kDioramaFrameGenerationSkybox);
   CHECK(fabsf(sky_offset.x+(resident ? 0 : 2)) < .001f && fabsf(sky_offset.y) < .001f);
   CHECK(SDL_GetRenderTarget(renderer) == scene);
   /* An old caller must not accidentally address the private extra slot. */
@@ -1623,7 +1732,8 @@ int main(void) {
       CHECK(DioramaFrameGeneration_MetadataReadbackCount()==0);
       if(attempt==0) {
         const ActionEffectSourceBatch failed={.failed=true};
-        CHECK(!DioramaFrameGeneration_DrawSource(&render_device,&failed,NULL,NULL,kArRenderBlendMode_Add,1));
+        CHECK(!DioramaFrameGeneration_DrawSource(&render_device, &failed, NULL, NULL,
+                                                 kArRenderBlendMode_Add, 1));
         CHECK(DioramaFrameGeneration_SourceProjectionFailed());
         DioramaFrameGeneration_RecoverSourceProjection(&render_device);
         CHECK(!DioramaFrameGeneration_SourceProjectionActive());

@@ -40,7 +40,8 @@ const DioramaDepthSink *ArSdlDioramaDepthSink_Begin(ArSdlDioramaDepthSink *, ArR
  * coverage within each uninterrupted native/effect band. Ordinary SDL work
  * remains at its original boundary. The cutout entry point above is retained
  * for narrow adapter tests and explicit cutout consumers. */
-const DioramaDepthSink *ArSdlDioramaDepthSink_BeginHybrid(ArSdlDioramaDepthSink *, ArRenderDevice *);
+const DioramaDepthSink *ArSdlDioramaDepthSink_BeginHybrid(ArSdlDioramaDepthSink *,
+                                                          ArRenderDevice *);
 /* Prepare known render targets before Begin, e.g. during room/output setup.
  * An invalid texture handle means the backend output target. Does not change
  * the bound target, clear color/depth, or register a flush callback. Repeated

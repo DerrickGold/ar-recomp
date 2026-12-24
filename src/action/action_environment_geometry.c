@@ -174,7 +174,10 @@ _Static_assert(sizeof(ActionEffectSourcePrimitive) == 208, "source primitive std
 
 bool ActionEffectSource_ProjectPoint(void *userdata, const ActionEffectInstance *effect,
     float x, float y, ArRenderPointF *point) {
-  (void)effect; (void)x; (void)y; (void)point;
+  (void)effect;
+  (void)x;
+  (void)y;
+  (void)point;
   if (userdata) ((ActionEffectSourceBatch *)userdata)->failed = true;
   return false;
 }
@@ -224,11 +227,13 @@ bool ActionEffectSource_ParticleViewBounds(const ActionEffectProjectionContext *
 }
 
 bool ActionEffectSource_UsesViewBounds(const ActionEffectInstance *effect) {
-  return effect&&(effect->kind==kActionEffect_AuthoredParticleArea||
-      effect->kind==kActionEffect_AuthoredStorm||
-      (effect->kind==kActionEffect_AuthoredFan&&effect->projection_plane==kActionEffectProjectionPlane_Bg2&&
-       (effect->flags&kActionEffectFlag_StaticAnchor)&&!effect->field_style.shadows)||
-      (effect->kind==kActionEffect_AuthoredCloud&&effect->field_style.rolling>0));
+  return effect &&
+         (effect->kind == kActionEffect_AuthoredParticleArea ||
+          effect->kind == kActionEffect_AuthoredStorm ||
+          (effect->kind == kActionEffect_AuthoredFan &&
+           effect->projection_plane == kActionEffectProjectionPlane_Bg2 &&
+           (effect->flags & kActionEffectFlag_StaticAnchor) && !effect->field_style.shadows) ||
+          (effect->kind == kActionEffect_AuthoredCloud && effect->field_style.rolling > 0));
 }
 
 bool ActionEffectSource_ClipBounds(void *userdata, const ActionEffectInstance *effect,
@@ -267,9 +272,11 @@ static ActionEffectSourcePrimitive *SourcePrimitive(ActionEffectSourceBatch *b,
   }
   const ArRenderPointF origin = ActionEffectProjection_CaptureOrigin(&b->context, e);
   ActionEffectSourcePrimitive *p = &b->primitives[b->count++];
-  const bool weather=(e->kind==kActionEffect_AuthoredCloud&&e->field_style.textured)||
-      e->kind==kActionEffect_AuthoredStorm||e->kind==kActionEffect_AuthoredAurora||e->kind==kActionEffect_AuthoredStarfield||
-      (e->kind==kActionEffect_AuthoredFan&&!e->field_style.shadows);
+  const bool weather = (e->kind == kActionEffect_AuthoredCloud && e->field_style.textured) ||
+                       e->kind == kActionEffect_AuthoredStorm ||
+                       e->kind == kActionEffect_AuthoredAurora ||
+                       e->kind == kActionEffect_AuthoredStarfield ||
+                       (e->kind == kActionEffect_AuthoredFan && !e->field_style.shadows);
   b->weather_only=weather&&(b->count==1||b->weather_only);
   *p = (ActionEffectSourcePrimitive){
     .meta = {kind, e->projection_plane == kActionEffectProjectionPlane_Obj ?
@@ -284,7 +291,10 @@ static ActionEffectSourcePrimitive *SourcePrimitive(ActionEffectSourceBatch *b,
     .clip = {-1e9f, -1e9f, 1e9f, 1e9f}};
   if ((e->flags & kActionEffectFlag_ClipToRect) && !(e->flags & kActionEffectFlag_ClippedMesh)) {
     const ActionEffectLocalRect *r = &e->clip_rect;
-    p->clip[0] = r->x0; p->clip[1] = r->y0; p->clip[2] = r->x1; p->clip[3] = r->y1;
+    p->clip[0] = r->x0;
+    p->clip[1] = r->y0;
+    p->clip[2] = r->x1;
+    p->clip[3] = r->y1;
   }
   if (ActionEffectProjection_AuthoredCloudExtent(&b->context, e)) {
     const ActionEffectLocalRect *r = &e->geometry.data.rect;
@@ -297,13 +307,19 @@ static ActionEffectSourcePrimitive *SourcePrimitive(ActionEffectSourceBatch *b,
 
 bool ActionEffectSource_Triangle(ActionEffectSourceBatch *b, const ActionEffectInstance *e,
     const ArRenderVertex2D *v, const int *triangle, const ActionEffectLocalRect *clip) {
-  ActionEffectSourcePrimitive *p = SourcePrimitive(b, e, b->lit_triangles ? kActionSourceLitTriangle : kActionSourceTriangle);
+  ActionEffectSourcePrimitive *p =
+      SourcePrimitive(b, e, b->lit_triangles ? kActionSourceLitTriangle : kActionSourceTriangle);
   if (!p) return false;
-  p->clip[0] = clip->x0; p->clip[1] = clip->y0; p->clip[2] = clip->x1; p->clip[3] = clip->y1;
+  p->clip[0] = clip->x0;
+  p->clip[1] = clip->y0;
+  p->clip[2] = clip->x1;
+  p->clip[3] = clip->y1;
   for (unsigned i = 0; i < 3; ++i) {
     const ArRenderVertex2D *a = &v[triangle[i]];
-    p->points[i][0] = a->position.x; p->points[i][1] = a->position.y;
-    p->points[i][2] = a->tex_coord.x; p->points[i][3] = a->tex_coord.y;
+    p->points[i][0] = a->position.x;
+    p->points[i][1] = a->position.y;
+    p->points[i][2] = a->tex_coord.x;
+    p->points[i][3] = a->tex_coord.y;
     memcpy(p->colors[i], &a->color, sizeof(a->color));
     if (b->lit_triangles) {
       p->points[i][2] = b->light_sample ? b->light_sample : a->tex_coord.x;
@@ -318,9 +334,12 @@ bool ActionEffectSource_Particle(ActionEffectSourceBatch *b, const ActionEffectI
     float x, float y, float px, float py, float width, float reach, ArRenderColorF color) {
   ActionEffectSourcePrimitive *p = SourcePrimitive(b, e, kActionSourceParticle);
   if (!p) return false;
-  p->points[0][0] = x; p->points[0][1] = y;
-  p->points[1][0] = px; p->points[1][1] = py;
-  p->extra[0] = width; p->extra[1] = reach;
+  p->points[0][0] = x;
+  p->points[0][1] = y;
+  p->points[1][0] = px;
+  p->points[1][1] = py;
+  p->extra[0] = width;
+  p->extra[1] = reach;
   memcpy(p->colors[0], &color, sizeof(color));
   return true;
 }
@@ -329,9 +348,10 @@ bool ActionEffectSource_VolumeRange(ActionEffectSourceBatch *b,unsigned first,fl
   if(!b || first>b->count || !isfinite(depth) || depth<0 || depth>1)return false;
   for(unsigned i=first;i<b->count;++i) {
     const ActionEffectSourcePrimitive *p=&b->primitives[i];
-    if(p->meta[1]!=kActionEffectProjectionPlane_Bg1 ||
-        (p->meta[0]!=kActionSourceParticle && p->meta[0]!=kActionSourceTriangle &&
-         p->meta[0]!=kActionSourceLitTriangle && p->meta[0]!=kActionSourceRainbowTriangle))return false;
+    if (p->meta[1] != kActionEffectProjectionPlane_Bg1 ||
+        (p->meta[0] != kActionSourceParticle && p->meta[0] != kActionSourceTriangle &&
+         p->meta[0] != kActionSourceLitTriangle && p->meta[0] != kActionSourceRainbowTriangle))
+      return false;
   }
   for(unsigned i=first;i<b->count;++i) {
     ActionEffectSourcePrimitive *p=&b->primitives[i];
@@ -345,7 +365,8 @@ bool ActionEffectSource_VolumeRange(ActionEffectSourceBatch *b,unsigned first,fl
 bool ActionEffectSource_VolumeParticle(ActionEffectSourceBatch *b, const ActionEffectInstance *e,
     float x, float y, float previous_x, float previous_y,
     float width, float height, float depth, ArRenderColorF color) {
-  if (!isfinite(depth) || depth < 0 || depth > 1 || e->projection_plane != kActionEffectProjectionPlane_Bg1)
+  if (!isfinite(depth) || depth < 0 || depth > 1 ||
+      e->projection_plane != kActionEffectProjectionPlane_Bg1)
     return false;
   if (!ActionEffectSource_Particle(b,e,x,y,previous_x,previous_y,width,height,color)) return false;
   return ActionEffectSource_VolumeRange(b,b->count-1,depth);
@@ -367,17 +388,20 @@ bool ActionEffectSource_Leaf(ActionEffectSourceBatch *b, const ActionEffectInsta
   ActionEffectSourcePrimitive *p = SourcePrimitive(b, e, kActionSourceLeaf);
   if (!p) return false;
   for (unsigned i = 0; i < 6; ++i) {
-    p->points[i][0] = points[i].x; p->points[i][1] = points[i].y;
+    p->points[i][0] = points[i].x;
+    p->points[i][1] = points[i].y;
   }
   memcpy(p->colors[0], &color, sizeof(color));
   memcpy(p->colors[1], &rim, sizeof(rim));
   return true;
 }
 
-void ActionEffectSource_Shadow(ActionEffectSourceBatch *b, unsigned begin, float x, float y, bool multiply, float strength) {
+void ActionEffectSource_Shadow(ActionEffectSourceBatch *b, unsigned begin, float x, float y,
+                               bool multiply, float strength) {
   for (unsigned i = begin; i < b->count; ++i) {
     b->primitives[i].meta[3] = multiply ? 1 : 2;
-    b->primitives[i].extra[0] = x; b->primitives[i].extra[1] = y;
+    b->primitives[i].extra[0] = x;
+    b->primitives[i].extra[1] = y;
     b->primitives[i].extra[2] = strength;
   }
 }
@@ -387,7 +411,8 @@ bool ActionEffectSource_Quad(ActionEffectSourceBatch *b, const ActionEffectInsta
   ActionEffectSourcePrimitive *p = SourcePrimitive(b, e, kActionSourceQuad);
   if (!p) return false;
   for (unsigned i = 0; i < 4; ++i) {
-    p->points[i][0] = points[i].x; p->points[i][1] = points[i].y;
+    p->points[i][0] = points[i].x;
+    p->points[i][1] = points[i].y;
     memcpy(i < 3 ? p->colors[i] : p->extra, &colors[i], sizeof(colors[i]));
   }
   return true;
@@ -397,7 +422,8 @@ bool ActionEffectSource_Star(ActionEffectSourceBatch *b, const ActionEffectInsta
     float x, float y, float size, ArRenderColorF color) {
   ActionEffectSourcePrimitive *p = SourcePrimitive(b, e, kActionSourceStar);
   if (!p) return false;
-  p->points[0][0] = x; p->points[0][1] = y;
+  p->points[0][0] = x;
+  p->points[0][1] = y;
   p->extra[0] = size;
   memcpy(p->colors[0], &color, sizeof(color));
   return true;
@@ -408,15 +434,17 @@ bool ActionEffectSource_GlowTriangle(ActionEffectSourceBatch *b, const ActionEff
     const ArRenderColorF colors[3]) {
   ActionEffectSourcePrimitive *p = SourcePrimitive(b, e, kActionSourceGlowTriangle);
   if (!p) return false;
-  p->points[0][0] = x; p->points[0][1] = y;
-  p->points[1][0] = rx; p->points[1][1] = ry;
+  p->points[0][0] = x;
+  p->points[0][1] = y;
+  p->points[1][0] = rx;
+  p->points[1][1] = ry;
   memcpy(p->points[2], coefficients, 3 * sizeof(p->points[0]));
   memcpy(p->colors, colors, sizeof(p->colors));
   return true;
 }
 
-void ActionEffectSource_TintRange(ActionEffectSourceBatch *b, unsigned begin, unsigned end, uint32_t color,
-    float intensity, bool multiply) {
+void ActionEffectSource_TintRange(ActionEffectSourceBatch *b, unsigned begin, unsigned end,
+                                  uint32_t color, float intensity, bool multiply) {
   if (end > b->count) { b->failed = true; return; }
   const float gain = multiply ? intensity : ActionLightIntensity_Gain(intensity);
   const float opacity = ActionLightIntensity_Opacity(intensity);
@@ -446,7 +474,8 @@ void TintEffectMember(ActionEffectGeometryWriter *writer, const ActionNativeMemb
     int begin, int end, bool multiply) {
   if (!member) return;
   if (writer->source)
-    ActionEffectSource_TintRange(writer->source, begin, end, member->color, member->intensity, multiply);
+    ActionEffectSource_TintRange(writer->source, begin, end, member->color, member->intensity,
+                                 multiply);
   else ActionEffectMembers_Tint(member, writer->vertices, begin, end, multiply);
 }
 
@@ -506,7 +535,8 @@ bool AppendBillboard(ActionEffectGeometryWriter *writer, const ActionEffectInsta
       if (!ActionEffectSource_GlowTriangle(writer->source, effect, x, y, rx, ry,
               coefficients, palette)) return false;
       ActionEffectSourcePrimitive *p = &writer->source->primitives[writer->source->count - 1];
-      p->points[1][2] = min_x; p->points[1][3] = min_y;
+      p->points[1][2] = min_x;
+      p->points[1][3] = min_y;
       memcpy(p->points[5],extent,sizeof(extent));
     }
   }
@@ -521,21 +551,27 @@ bool ActionEffectSource_Ribbon(ActionEffectSourceBatch *batch, const ActionEffec
   for (unsigned i = 0; i + 1 < count; ++i) {
     ActionEffectSourcePrimitive *p = SourcePrimitive(batch, effect, kActionSourceRibbon);
     if (!p) return false;
-    p->points[0][0] = points[i].x; p->points[0][1] = points[i].y;
-    p->points[1][0] = points[i + 1].x; p->points[1][1] = points[i + 1].y;
+    p->points[0][0] = points[i].x;
+    p->points[0][1] = points[i].y;
+    p->points[1][0] = points[i + 1].x;
+    p->points[1][1] = points[i + 1].y;
     p->extra[0] = width * (i ? 1 : taper);
     p->extra[1] = width * (i + 2 == count ? taper : 1);
-    p->extra[2] = first; p->extra[3] = count - 1;
+    p->extra[2] = first;
+    p->extra[3] = count - 1;
     memcpy(p->colors[0], &color, sizeof(color));
   }
   return true;
 }
 
-ActionEffectSourceLightJob *ActionEffectSource_BeginLight(ActionEffectSourceBatch *b,
-    const ActionEffectInstance *light, const ActionEffectInstance *receiver, const ActionMoonField *f,
-    const ActionMoonlightOcclusion *occlusion, unsigned kind, const ActionEffectLocalRect *clip) {
+ActionEffectSourceLightJob *
+ActionEffectSource_BeginLight(ActionEffectSourceBatch *b, const ActionEffectInstance *light,
+                              const ActionEffectInstance *receiver, const ActionMoonField *f,
+                              const ActionMoonlightOcclusion *occlusion, unsigned kind,
+                              const ActionEffectLocalRect *clip) {
   if (!b->lights || b->light_count >= b->light_capacity || kind > 3) {
-    b->failed = true; return NULL;
+    b->failed = true;
+    return NULL;
   }
   /* Reuse the canonical capture-origin mapping without emitting geometry. */
   ActionEffectSourcePrimitive mapping[2];
@@ -545,11 +581,14 @@ ActionEffectSourceLightJob *ActionEffectSource_BeginLight(ActionEffectSourceBatc
   ActionEffectSourceLightJob *job=&b->lights[b->light_count++];
   *job=(ActionEffectSourceLightJob){.occlusion=occlusion};
   ActionEffectSourceLightData *d=&job->data;
-  d->meta[1]=kind; d->meta[2]=f->RayShape[1];
+  d->meta[1] = kind;
+  d->meta[2] = f->RayShape[1];
   for(unsigned i=0;i<2;++i) {
     float *out=i?d->receiver:d->light;
-    out[0]=mapping[i].origin[0];out[1]=mapping[i].origin[1];
-    out[2]=mapping[i].meta[1];out[3]=mapping[i].origin[2];
+    out[0] = mapping[i].origin[0];
+    out[1] = mapping[i].origin[1];
+    out[2] = mapping[i].meta[1];
+    out[3] = mapping[i].origin[2];
   }
   memcpy(d->clip,clip,sizeof(*clip));
   d->filter[0]=receiver->world_x;
@@ -558,7 +597,8 @@ ActionEffectSourceLightJob *ActionEffectSource_BeginLight(ActionEffectSourceBatc
   for(unsigned i=0;i<6;++i)memcpy(d->rays[i],f->low[i],3*sizeof(float));
   for(unsigned i=0;i<9;++i) {
     const float radius=f->Shadow[0]*sqrtf((i+.5f)/9),angle=i*2.39996323f;
-    d->sources[i][0]=radius*cosf(angle);d->sources[i][1]=radius*sinf(angle);
+    d->sources[i][0] = radius * cosf(angle);
+    d->sources[i][1] = radius * sinf(angle);
   }
   return job;
 }
@@ -570,9 +610,15 @@ bool ActionEffectSource_FloorTriangle(ActionEffectSourceBatch *b, const ActionEf
   if(!p)return false;
   memcpy(p->clip,clip,sizeof(*clip));
   for(unsigned i=0;i<3;++i) {p->points[i][0]=corners[i].x;p->points[i][1]=corners[i].y;}
-  p->points[3][0]=floor;p->points[3][1]=height;p->points[3][2]=phase;p->points[3][3]=seed;
-  p->points[4][0]=slice;p->points[4][1]=e->world_x;p->points[4][2]=e->tuning.intensity;
-  p->points[5][0]=e->geometry.data.rect.x0;p->points[5][1]=e->geometry.data.rect.x1;
+  p->points[3][0] = floor;
+  p->points[3][1] = height;
+  p->points[3][2] = phase;
+  p->points[3][3] = seed;
+  p->points[4][0] = slice;
+  p->points[4][1] = e->world_x;
+  p->points[4][2] = e->tuning.intensity;
+  p->points[5][0] = e->geometry.data.rect.x0;
+  p->points[5][1] = e->geometry.data.rect.x1;
   memcpy(p->colors[0],&tint,sizeof(tint));
   return true;
 }

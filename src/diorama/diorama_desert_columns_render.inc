@@ -18,15 +18,24 @@ static bool BuildDesertColumnMask(const DioramaCapture *capture,const DioramaVie
   const float b=bounded?t+layer->voxel_source_rect.h:g->v1*SR_PPU_SURFACE_MAX_HEIGHT;
   const int x0=(int)floorf((l+ox)/8),y0=(int)floorf((t+oy)/8);
   const int nx=(int)ceilf((r+ox)/8)-x0,ny=(int)ceilf((b+oy)/8)-y0;
-  if(nx<=0||ny<=0||nx>(int)SR_PPU_SURFACE_MAX_WIDTH/8+1||ny>(int)SR_PPU_SURFACE_MAX_HEIGHT/8+1)return false;
+  if (nx <= 0 || ny <= 0 || nx > (int)SR_PPU_SURFACE_MAX_WIDTH / 8 + 1 ||
+      ny > (int)SR_PPU_SURFACE_MAX_HEIGHT / 8 + 1)
+    return false;
   uint8_t cells[kDesertColumnCells]={0};
   for(int y=0;y<ny;++y)for(int x=0;x<nx;++x)
     cells[y*nx+x]=ActionVoxel_ColumnCurveForCell(layer->voxel_geometry,x0+x,y0+y)!=NULL;
   for(int y=0;y<ny;++y)for(int x=0;x<nx;++x) {
     if(!cells[y*nx+x])continue;
-    int ex=x+1,ey=y+1;while(ex<nx&&cells[y*nx+ex])++ex;
+    int ex = x + 1, ey = y + 1;
+    while (ex < nx && cells[y * nx + ex])
+      ++ex;
     for(;ey<ny;++ey) {
-      bool same=true;for(int xx=x;xx<ex;++xx)if(!cells[ey*nx+xx]){same=false;break;}
+      bool same = true;
+      for (int xx = x; xx < ex; ++xx)
+        if (!cells[ey * nx + xx]) {
+          same = false;
+          break;
+        }
       if(!same)break;
     }
     for(int yy=y;yy<ey;++yy)for(int xx=x;xx<ex;++xx)cells[yy*nx+xx]=0;
@@ -49,16 +58,21 @@ typedef struct DesertColumnSubmit {
 } DesertColumnSubmit;
 static DesertColumnSubmit s_desert_column_scratch;
 static void ResetDesertColumnScratch(void) {
-  free(s_desert_column_scratch.vertices);free(s_desert_column_scratch.depths);
-  free(s_desert_column_scratch.indices);memset(&s_desert_column_scratch,0,sizeof(s_desert_column_scratch));
+  free(s_desert_column_scratch.vertices);
+  free(s_desert_column_scratch.depths);
+  free(s_desert_column_scratch.indices);
+  memset(&s_desert_column_scratch, 0, sizeof(s_desert_column_scratch));
 }
 static bool ReserveDesertColumnScratch(unsigned count) {
   if(count<=s_desert_column_scratch.capacity)return true;
   ArRenderVertex2D *v=malloc((size_t)count*sizeof(*v));
-  float *d=malloc((size_t)count*sizeof(*d));int32_t *i=malloc((size_t)count*sizeof(*i));
+  float *d = malloc((size_t)count * sizeof(*d));
+  int32_t *i = malloc((size_t)count * sizeof(*i));
   if(!v||!d||!i){free(v);free(d);free(i);return false;}
-  ResetDesertColumnScratch();s_desert_column_scratch=(DesertColumnSubmit){
-    .vertices=v,.depths=d,.indices=i,.capacity=count};return true;
+  ResetDesertColumnScratch();
+  s_desert_column_scratch =
+      (DesertColumnSubmit){.vertices = v, .depths = d, .indices = i, .capacity = count};
+  return true;
 }
 static bool SubmitDesertColumnPolygon(DesertColumnSubmit *s,
     const DioramaVoxelSourceVertex *p,unsigned n) {
@@ -97,16 +111,19 @@ static bool ClipDesertColumnSource(DesertColumnSubmit *s,
       (r.y-s->source_uv.y)/s->source_uv.h,
       (r.y+r.h-s->source_uv.y)/s->source_uv.h };
     const unsigned axes[]={0,0,1,1};const bool greater[]={true,false,true,false};
-    DioramaVoxelSourceVertex inside[8],scratch[8];unsigned m=n;
+    DioramaVoxelSourceVertex inside[8], scratch[8];
+    unsigned m = n;
     memcpy(inside,p,n*sizeof(*p));
     for(unsigned side=0;side<4&&m;++side) {
       m=DioramaVoxelSource_ClipLimit(inside,m,axes[side],limits[side],greater[side],false,scratch);
       memcpy(inside,scratch,m*sizeof(*inside));
     }
     if(m<3||DesertColumnPolygonArea(inside,m)==0)continue;
-    m=n;memcpy(inside,p,n*sizeof(*p));
+    m = n;
+    memcpy(inside, p, n * sizeof(*p));
     for(unsigned side=0;side<4&&m;++side) {
-      unsigned outside=DioramaVoxelSource_ClipLimit(inside,m,axes[side],limits[side],!greater[side],false,scratch);
+      unsigned outside = DioramaVoxelSource_ClipLimit(inside, m, axes[side], limits[side],
+                                                      !greater[side], false, scratch);
       if(outside>=3&&DesertColumnPolygonArea(scratch,outside)>0&&
           !ClipDesertColumnSource(s,scratch,outside,at+1))return false;
       m=DioramaVoxelSource_ClipLimit(inside,m,axes[side],limits[side],greater[side],false,scratch);
@@ -116,10 +133,12 @@ static bool ClipDesertColumnSource(DesertColumnSubmit *s,
   }
   return SubmitDesertColumnPolygon(s,p,n);
 }
-static bool RenderDesertColumnSource(ArRenderDevice *device,const DioramaLayerDraw *layer,
-    ArRenderTexture texture,const ArRenderVertex2D *vertices,const float *depths,
-    int nv,const int32_t *indices,int ni,ArRenderRectF source_uv,
-    const DioramaSceneryLightEffectParams *lighting,const DioramaDepthSink *sink,bool group_sources) {
+static bool RenderDesertColumnSource(ArRenderDevice *device, const DioramaLayerDraw *layer,
+                                     ArRenderTexture texture, const ArRenderVertex2D *vertices,
+                                     const float *depths, int nv, const int32_t *indices, int ni,
+                                     ArRenderRectF source_uv,
+                                     const DioramaSceneryLightEffectParams *lighting,
+                                     const DioramaDepthSink *sink, bool group_sources) {
   if(!layer->desert_columns||!layer->desert_columns->count)
     return RenderVoxelNativeSources(device,layer,texture,vertices,depths,NULL,nv,indices,ni,
         layer->blend,layer->exposure,source_uv,lighting,sink,true,false,group_sources);
@@ -133,7 +152,11 @@ static bool RenderDesertColumnSource(ArRenderDevice *device,const DioramaLayerDr
     for(int i=0;i<ni&&ok;i+=3) {
       DioramaVoxelSourceVertex triangle[3];
       for(unsigned j=0;j<3;++j) {
-        const int v=indices[i+j];if(v<0||v>=nv){ok=false;break;}
+        const int v = indices[i + j];
+        if (v < 0 || v >= nv) {
+          ok = false;
+          break;
+        }
         triangle[j]=(DioramaVoxelSourceVertex){vertices[v],depths?depths[v]:0,1};
       }
       if(ok)ok=ClipDesertColumnSource(&submit,triangle,3,0);
@@ -143,7 +166,8 @@ static bool RenderDesertColumnSource(ArRenderDevice *device,const DioramaLayerDr
       ok=ReserveDesertColumnScratch(submit.count);
       if(ok) {
         submit.capacity=s_desert_column_scratch.capacity;
-        submit.vertices=s_desert_column_scratch.vertices;submit.depths=s_desert_column_scratch.depths;
+        submit.vertices = s_desert_column_scratch.vertices;
+        submit.depths = s_desert_column_scratch.depths;
         submit.indices=s_desert_column_scratch.indices;
       }
     }

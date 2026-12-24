@@ -29,8 +29,10 @@ static int s_failures;
 static bool CheckDeferredDecoration(const ActionSceneEffectFrame *frame, uint8_t layer,
     bool lighting, bool particles, ActionEffectProjectPointFn project,
     ActionEffectClipBoundsFn clip, void *context, ActionSceneEffectRenderBatch *batch) {
-  const bool ok=ActionSceneDecorationRender_Build(frame,layer,lighting,particles,project,clip,context,batch);
-  if(ok && batch && batch->index_count && project!=ActionEffectSource_ProjectPoint && getenv("AR_TEST_DEFERRED_RECIPES")) {
+  const bool ok = ActionSceneDecorationRender_Build(frame, layer, lighting, particles, project,
+                                                    clip, context, batch);
+  if (ok && batch && batch->index_count && project != ActionEffectSource_ProjectPoint &&
+      getenv("AR_TEST_DEFERRED_RECIPES")) {
     static ActionEffectSourcePrimitive primitives[kActionSourceMaximumPrimitives];
     static ActionEffectSourceLightJob jobs[kActionSourceMaxLightJobs];
     static ActionSceneEffectRenderBatch scratch;
@@ -39,9 +41,12 @@ static bool CheckDeferredDecoration(const ActionSceneEffectFrame *frame, uint8_t
     const bool complete=ActionSceneDecorationRender_Build(frame,layer,lighting,particles,
         ActionEffectSource_ProjectPoint,ActionEffectSource_ClipBounds,&source,&scratch);
     if(!complete || source.failed) {
-      fprintf(stderr,"deferred recipe failure: layer=%u lights=%d particles=%d kinds=",layer,lighting,particles);
-      for(unsigned i=0;i<frame->decoration_count;++i)fprintf(stderr," %u",frame->decorations[i].kind);
-      for(unsigned i=0;i<frame->authored_count;++i)fprintf(stderr," authored:%u",frame->authored[i].kind);
+      fprintf(stderr, "deferred recipe failure: layer=%u lights=%d particles=%d kinds=", layer,
+              lighting, particles);
+      for (unsigned i = 0; i < frame->decoration_count; ++i)
+        fprintf(stderr, " %u", frame->decorations[i].kind);
+      for (unsigned i = 0; i < frame->authored_count; ++i)
+        fprintf(stderr, " authored:%u", frame->authored[i].kind);
       fprintf(stderr," primitives=%u\n",source.count);
       CHECK(complete&&!source.failed);
     }
@@ -50,16 +55,21 @@ static bool CheckDeferredDecoration(const ActionSceneEffectFrame *frame, uint8_t
 }
 #define ActionSceneDecorationRender_Build CheckDeferredDecoration
 
-static bool CheckDeferredActionEffectRender(const ActionEffectFrame *frame, bool lighting, bool particles,
-    ActionEffectProjectPointFn project, void *context, ActionEffectRenderBatch *batch) {
+static bool CheckDeferredActionEffectRender(const ActionEffectFrame *frame, bool lighting,
+                                            bool particles, ActionEffectProjectPointFn project,
+                                            void *context, ActionEffectRenderBatch *batch) {
   const bool ok=ActionEffectRender_Build(frame,lighting,particles,project,context,batch);
-  if(ok && batch && batch->index_count && project!=ActionEffectSource_ProjectPoint && getenv("AR_TEST_DEFERRED_RECIPES")) {
+  if (ok && batch && batch->index_count && project != ActionEffectSource_ProjectPoint &&
+      getenv("AR_TEST_DEFERRED_RECIPES")) {
     static ActionEffectSourcePrimitive primitives[kActionSourceMaximumPrimitives];
     static ActionEffectRenderBatch scratch;
-    ActionEffectSourceBatch source={.primitives=primitives,.capacity=kActionSourceMaximumPrimitives};
-    const bool complete=ActionEffectRender_Build(frame,lighting,particles,ActionEffectSource_ProjectPoint,&source,&scratch);
+    ActionEffectSourceBatch source = {.primitives = primitives,
+                                      .capacity = kActionSourceMaximumPrimitives};
+    const bool complete = ActionEffectRender_Build(
+        frame, lighting, particles, ActionEffectSource_ProjectPoint, &source, &scratch);
     if(!complete || source.failed) {
-      fprintf(stderr,"deferred ActionEffectRender failure: lights=%d particles=%d primitives=%u\n",lighting,particles,source.count);
+      fprintf(stderr, "deferred ActionEffectRender failure: lights=%d particles=%d primitives=%u\n",
+              lighting, particles, source.count);
       CHECK(complete&&!source.failed);
     }
   }
@@ -67,16 +77,23 @@ static bool CheckDeferredActionEffectRender(const ActionEffectFrame *frame, bool
 }
 #define ActionEffectRender_Build CheckDeferredActionEffectRender
 
-static bool CheckDeferredActionSceneEffectRender(const ActionSceneEffectFrame *frame, bool lighting, bool particles,
-    ActionEffectProjectPointFn project, void *context, ActionSceneEffectRenderBatch *batch) {
+static bool CheckDeferredActionSceneEffectRender(const ActionSceneEffectFrame *frame, bool lighting,
+                                                 bool particles, ActionEffectProjectPointFn project,
+                                                 void *context,
+                                                 ActionSceneEffectRenderBatch *batch) {
   const bool ok=ActionSceneEffectRender_Build(frame,lighting,particles,project,context,batch);
-  if(ok && batch && batch->index_count && project!=ActionEffectSource_ProjectPoint && getenv("AR_TEST_DEFERRED_RECIPES")) {
+  if (ok && batch && batch->index_count && project != ActionEffectSource_ProjectPoint &&
+      getenv("AR_TEST_DEFERRED_RECIPES")) {
     static ActionEffectSourcePrimitive primitives[kActionSourceMaximumPrimitives];
     static ActionSceneEffectRenderBatch scratch;
-    ActionEffectSourceBatch source={.primitives=primitives,.capacity=kActionSourceMaximumPrimitives};
-    const bool complete=ActionSceneEffectRender_Build(frame,lighting,particles,ActionEffectSource_ProjectPoint,&source,&scratch);
+    ActionEffectSourceBatch source = {.primitives = primitives,
+                                      .capacity = kActionSourceMaximumPrimitives};
+    const bool complete = ActionSceneEffectRender_Build(
+        frame, lighting, particles, ActionEffectSource_ProjectPoint, &source, &scratch);
     if(!complete || source.failed) {
-      fprintf(stderr,"deferred ActionSceneEffectRender failure: lights=%d particles=%d primitives=%u\n",lighting,particles,source.count);
+      fprintf(stderr,
+              "deferred ActionSceneEffectRender failure: lights=%d particles=%d primitives=%u\n",
+              lighting, particles, source.count);
       CHECK(complete&&!source.failed);
     }
   }
@@ -538,8 +555,10 @@ static void TestSceneKindsRemainIndependent(void) {
   ActionSceneEffectFrame frame = {.effect_count = 6, .visible_count = 6};
   /* This assertion pins the legacy glow/ember contract; molten surface
    * geometry is exercised separately by the surface recipe tests. */
-  frame.surface_fields_valid=1;frame.surface_fields[0]=*ActionSurfaceField_Bundled(0);
-  frame.surface_fields[0].MoltenSurface[0]=0;frame.surface_fields[0].MoltenBursts[0]=0;
+  frame.surface_fields_valid = 1;
+  frame.surface_fields[0] = *ActionSurfaceField_Bundled(0);
+  frame.surface_fields[0].MoltenSurface[0] = 0;
+  frame.surface_fields[0].MoltenBursts[0] = 0;
   frame.effects[0] = SceneEffect(kActionEffect_WallTorch, 100);
   frame.effects[1] = SceneEffect(kActionEffect_EnemyFireball, 200);
   frame.effects[2] = SceneEffect(kActionEffect_LightningTrap, 300);
@@ -585,8 +604,10 @@ static void TestBossRushEffectStyles(void) {
 
 static void TestAitosLavaLightingAndParticles(void) {
   ActionSceneEffectFrame frame = {.effect_count = 2, .visible_count = 2};
-  frame.surface_fields_valid=1;frame.surface_fields[0]=*ActionSurfaceField_Bundled(0);
-  frame.surface_fields[0].MoltenSurface[0]=0;frame.surface_fields[0].MoltenBursts[0]=0;
+  frame.surface_fields_valid = 1;
+  frame.surface_fields[0] = *ActionSurfaceField_Bundled(0);
+  frame.surface_fields[0].MoltenSurface[0] = 0;
+  frame.surface_fields[0].MoltenBursts[0] = 0;
   frame.effects[0] = SceneEffect(kActionEffect_AitosLavaPit, 400);
   frame.effects[1] = SceneEffect(kActionEffect_AitosLavaFireball, 520);
   static ActionSceneEffectRenderBatch lighting, particles, repeat;
@@ -689,13 +710,18 @@ static void TestAitosStatueFireLightingAndFacing(void) {
   static ActionEffectSourcePrimitive primitives[1024],retained[1024];
   ActionEffectSourceBatch source={.context={.staged_voxel_scenery=true},
       .primitives=primitives,.capacity=1024};
-  CHECK(ActionSceneEffectRender_Build(&frame,true,true,ActionEffectSource_ProjectPoint,&source,&particles));
-  CHECK(source.count&&!source.failed);const unsigned count=source.count;
+  CHECK(ActionSceneEffectRender_Build(&frame, true, true, ActionEffectSource_ProjectPoint, &source,
+                                      &particles));
+  CHECK(source.count && !source.failed);
+  const unsigned count = source.count;
   for(unsigned i=0;i<count;++i) {
     CHECK(primitives[i].meta[1]==7&&primitives[i].meta[2]==2);
   }
-  memcpy(retained,primitives,count*sizeof(*primitives));source.count=0;source.context.staged_voxel_scenery=false;
-  CHECK(ActionSceneEffectRender_Build(&frame,true,true,ActionEffectSource_ProjectPoint,&source,&particles));
+  memcpy(retained, primitives, count * sizeof(*primitives));
+  source.count = 0;
+  source.context.staged_voxel_scenery = false;
+  CHECK(ActionSceneEffectRender_Build(&frame, true, true, ActionEffectSource_ProjectPoint, &source,
+                                      &particles));
   CHECK(source.count==count&&!memcmp(retained,primitives,count*sizeof(*primitives)));
 }
 
@@ -1602,7 +1628,8 @@ static void TestVoxelCombatMaterialLighting(void) {
   projection.texture_width = 512;
   projection.texture_height = 256;
   projection.object_planes[2] = (DioramaPlaneProjection){.valid=true,.u1=1,.v1=1,.z_world=-.08f};
-  ActionEffectProjectionContext context = {.diorama_projection=&projection,.scenery_lighting_only=true};
+  ActionEffectProjectionContext context = {.diorama_projection = &projection,
+                                           .scenery_lighting_only = true};
   const unsigned layer = kActionEffectRenderLayer_Bg1Plane;
   const unsigned attacks[] = {kActionEffect_SwordBeam, kActionEffect_EnemyFireball,
       kActionEffect_FillmoreStatueOrb, kActionEffect_AitosLavaFireball,
@@ -1665,8 +1692,10 @@ static void TestSwordBeamMoteLifecycle(void) {
   effect->age_ticks = 24;
   static ActionSceneEffectRenderBatch particles, repeat;
   CHECK(ActionSceneEffectRender_Build(&frame, false, true, IdentityProjection, NULL, &particles));
-  CHECK(particles.vertex_count == kActionSceneEffectSwordMoteCount * kActionSceneEffectSwordMoteVertices);
-  CHECK(particles.index_count == kActionSceneEffectSwordMoteCount * kActionSceneEffectSwordMoteIndices);
+  CHECK(particles.vertex_count ==
+        kActionSceneEffectSwordMoteCount * kActionSceneEffectSwordMoteVertices);
+  CHECK(particles.index_count ==
+        kActionSceneEffectSwordMoteCount * kActionSceneEffectSwordMoteIndices);
   CHECK(ActionSceneEffectRender_Build(&frame, false, true, IdentityProjection, NULL, &repeat));
   CHECK(SceneBatchesEqual(&particles, &repeat));
   /* A new animation pose/pulse must not restart otherwise continuous motes. */
@@ -1683,7 +1712,8 @@ static void TestSwordBeamMoteLifecycle(void) {
   for (int i = 0; i < particles.vertex_count; ++i) {
     CHECK(fabsf(repeat.vertices[i].position.x - particles.vertices[i].position.x - 8.0f) < 0.01f);
     CHECK(fabsf(repeat.vertices[i].position.y - particles.vertices[i].position.y - 24.0f) < 0.01f);
-    CHECK(memcmp(&repeat.vertices[i].color, &particles.vertices[i].color, sizeof(ArRenderColorF)) == 0);
+    CHECK(memcmp(&repeat.vertices[i].color, &particles.vertices[i].color, sizeof(ArRenderColorF)) ==
+          0);
   }
   effect->visual = 0x30;
   effect->geometry.data.rect = (ActionEffectLocalRect){32, -33, 48, -1};
@@ -1757,7 +1787,8 @@ static void TestSwordBeamFacingsAndSourceParity(void) {
     effect->velocity_y = cases[c].vy;
     effect->geometry.data.rect = cases[c].rect;
     CHECK(ActionSceneEffectRender_Build(&frame, true, true, IdentityProjection, NULL, &reference));
-    CHECK(reference.vertex_count == 2 * kActionEffectGlowVertices + kActionSceneEffectSwordVerticesPerInstance);
+    CHECK(reference.vertex_count ==
+          2 * kActionEffectGlowVertices + kActionSceneEffectSwordVerticesPerInstance);
     const ArRenderPointF head = reference.vertices[trail + centre].position;
     const ArRenderPointF tail = reference.vertices[trail + last + centre].position;
     CHECK((head.x - tail.x) * effect->velocity_x > 0.0f);
@@ -1766,8 +1797,10 @@ static void TestSwordBeamFacingsAndSourceParity(void) {
 
     /* Both paths receive identical local triangles, RGBA and OBJ priority.
      * The first two billboard glows use their separately tested primitive. */
-    ActionEffectSourceBatch source = {.primitives = primitives, .capacity = kActionSourceMaximumPrimitives};
-    CHECK(ActionSceneEffectRender_Build(&frame, true, true, ActionEffectSource_ProjectPoint, &source, &scratch));
+    ActionEffectSourceBatch source = {.primitives = primitives,
+                                      .capacity = kActionSourceMaximumPrimitives};
+    CHECK(ActionSceneEffectRender_Build(&frame, true, true, ActionEffectSource_ProjectPoint,
+                                        &source, &scratch));
     CHECK(!source.failed);
     CHECK(source.count == (unsigned)reference.index_count / 3);
     if (source.failed || source.count != (unsigned)reference.index_count / 3) return;
@@ -1786,7 +1819,8 @@ static void TestSwordBeamFacingsAndSourceParity(void) {
      * partially emitted beam. */
     source.capacity = source.count - 1;
     source.count = 0;
-    CHECK(!ActionSceneEffectRender_Build(&frame, true, true, ActionEffectSource_ProjectPoint, &source, &scratch));
+    CHECK(!ActionSceneEffectRender_Build(&frame, true, true, ActionEffectSource_ProjectPoint,
+                                         &source, &scratch));
     CHECK(source.failed);
     CHECK(scratch.vertex_count == 0 && scratch.index_count == 0);
   }
@@ -1825,15 +1859,16 @@ static void TestSceneCapacityAndMalformedInput(void) {
    * record for the decoration builder; this actor-only worst case must remain
    * within it without manufacturing that separate map-derived record. */
   CHECK(batch.vertex_count ==
-        kActionSceneEffectRenderMaxVertices - kActionAuthoredMaxVertices - kActionSceneEffectWaterfallMistExtraVertices -
+        kActionSceneEffectRenderMaxVertices - kActionAuthoredMaxVertices -
+            kActionSceneEffectWaterfallMistExtraVertices -
             kActionSceneEffectMoltenLakeExtraVertices -
             kActionSceneEffectMaxInstances * kActionSceneEffectMoltenVerticesPerPit -
             kActionSceneEffectLavaReservoirParticleExtraVertices -
             kActionSceneEffectLavaReservoirGlowExtraVertices -
             kActionSceneEffectMaxFlamingWheels * kActionSceneEffectFlamingWheelExtraVertices);
   CHECK(batch.index_count ==
-        kActionSceneEffectRenderMaxIndices - kActionAuthoredMaxIndices - kActionSceneEffectWaterfallMistExtraIndices -
-            kActionSceneEffectMoltenLakeExtraIndices -
+        kActionSceneEffectRenderMaxIndices - kActionAuthoredMaxIndices -
+            kActionSceneEffectWaterfallMistExtraIndices - kActionSceneEffectMoltenLakeExtraIndices -
             kActionSceneEffectMaxInstances * kActionSceneEffectMoltenIndicesPerPit -
             kActionSceneEffectLavaReservoirParticleExtraIndices -
             kActionSceneEffectLavaReservoirGlowExtraIndices -
@@ -2092,14 +2127,14 @@ static void TestForestClippingPreservesField(int16_t world_x, int16_t world_y) {
     effect->render_layer = foreground ? kActionEffectRenderLayer_ForegroundLight :
                                        kActionEffectRenderLayer_Bg2Plane;
     effect->flags = kActionEffectFlag_Visible;
-    CHECK(ActionSceneDecorationRender_Build(&frame, ActionEffectReceivers_Layer(effect), true, false,
-        IdentityProjection, NULL, NULL, &reference));
+    CHECK(ActionSceneDecorationRender_Build(&frame, ActionEffectReceivers_Layer(effect), true,
+                                            false, IdentityProjection, NULL, NULL, &reference));
     for (int crop = 0; crop < 8; crop++) {
       effect->flags |= kActionEffectFlag_ClipToRect;
       effect->clip_rect = (ActionEffectLocalRect){-320 + crop * 41.3f, 37.2f + crop * 19,
                                                  345.7f - crop * 22, 530.1f - crop * 13};
-      CHECK(ActionSceneDecorationRender_Build(&frame, ActionEffectReceivers_Layer(effect), true, false,
-          IdentityProjection, NULL, NULL, &clipped));
+      CHECK(ActionSceneDecorationRender_Build(&frame, ActionEffectReceivers_Layer(effect), true,
+                                              false, IdentityProjection, NULL, NULL, &clipped));
       CHECK(clipped.vertex_count > 0 && clipped.vertex_count <= 1680);
       const ActionEffectLocalRect r = {effect->world_x + effect->clip_rect.x0,
           effect->world_y + effect->clip_rect.y0, effect->world_x + effect->clip_rect.x1,
@@ -2122,14 +2157,14 @@ static void TestForestClippingPreservesField(int16_t world_x, int16_t world_y) {
     }
     /* Fully hidden rays vanish instead of collapsing onto a border. */
     effect->clip_rect = (ActionEffectLocalRect){500,0,600,544};
-    CHECK(ActionSceneDecorationRender_Build(&frame, ActionEffectReceivers_Layer(effect), true, false,
-        IdentityProjection, NULL, NULL, &clipped));
+    CHECK(ActionSceneDecorationRender_Build(&frame, ActionEffectReceivers_Layer(effect), true,
+                                            false, IdentityProjection, NULL, NULL, &clipped));
     CHECK(clipped.vertex_count == 0 && clipped.index_count == 0);
     effect->flags = kActionEffectFlag_Visible;
     frame.decorations[1] = *effect;
     frame.decoration_count = 2;
-    CHECK(!ActionSceneDecorationRender_Build(&frame, ActionEffectReceivers_Layer(effect), true, false,
-        IdentityProjection, NULL, NULL, &clipped));
+    CHECK(!ActionSceneDecorationRender_Build(&frame, ActionEffectReceivers_Layer(effect), true,
+                                             false, IdentityProjection, NULL, NULL, &clipped));
     CHECK(clipped.vertex_count == 0 && clipped.index_count == 0);
     frame.decoration_count = 1;
   }
@@ -2152,7 +2187,8 @@ static void TestDeferredForestRecipes(void) {
     e->kind = kinds[i];
     e->render_layer = i == 1 ? kActionEffectRenderLayer_Bg2Alpha :
         i == 2 ? kActionEffectRenderLayer_ForegroundLight : kActionEffectRenderLayer_Bg2Plane;
-    ActionEffectSourceBatch source = {.primitives = primitives, .capacity = kActionSourceMaximumPrimitives};
+    ActionEffectSourceBatch source = {.primitives = primitives,
+                                      .capacity = kActionSourceMaximumPrimitives};
     CHECK(ActionSceneDecorationRender_Build(&frame, ActionEffectReceivers_Layer(e), true, true,
         ActionEffectSource_ProjectPoint, ActionEffectSource_ClipBounds, &source, &scratch));
     CHECK(!source.failed && source.count > 0);
@@ -2166,7 +2202,8 @@ static void TestDeferredForestRecipes(void) {
     if (i == 0) CHECK(triangles && particles);
     if (i == 1) CHECK(leaves && !triangles && !particles);
     if (i == 2) CHECK(triangles && shadows == triangles);
-    source.count = 0; source.capacity = 1;
+    source.count = 0;
+    source.capacity = 1;
     CHECK(!ActionSceneDecorationRender_Build(&frame, ActionEffectReceivers_Layer(e), true, true,
         ActionEffectSource_ProjectPoint, ActionEffectSource_ClipBounds, &source, &scratch));
     CHECK(source.failed && source.count <= source.capacity);
@@ -2472,7 +2509,8 @@ static void TestForestLayerScroll(void) {
                                       kActionEffectRenderLayer_Bg2Plane;
     frame.decorations[0].kind = foreground ? kActionEffect_ForestForwardLight :
                                             kActionEffect_ForestCanopyLight;
-    frame.decorations[0].render_layer = foreground ? kActionEffectRenderLayer_ForegroundLight : layer;
+    frame.decorations[0].render_layer =
+        foreground ? kActionEffectRenderLayer_ForegroundLight : layer;
     CHECK(ActionSceneDecorationRender_Build(&frame, layer, true, false,
         ActionEffectProjection_ProjectPoint, ActionEffectProjection_ClipBounds, &context, &first));
     /* A mean-camera movement of 16 must move each light left by 16. The old
@@ -2585,9 +2623,12 @@ static void TestCaveWaterUsesHighPlane(void) {
    * or reflection deliberately keeps its BG1 source coordinates. */
   for(unsigned alpha=0;alpha<2;++alpha) {
     ActionSceneEffectFrame frame={.authored_count=1};
-    frame.authored[0]=(ActionEffectInstance){.flags=kActionEffectFlag_Visible,
-      .kind=kActionEffect_AuthoredWater,.projection_plane=kActionEffectProjectionPlane_Bg1,
-      .render_layer=alpha?kActionEffectRenderLayer_Bg2HighAlpha:kActionEffectRenderLayer_Bg2HighPlane};
+    frame.authored[0] =
+        (ActionEffectInstance){.flags = kActionEffectFlag_Visible,
+                               .kind = kActionEffect_AuthoredWater,
+                               .projection_plane = kActionEffectProjectionPlane_Bg1,
+                               .render_layer = alpha ? kActionEffectRenderLayer_Bg2HighAlpha
+                                                     : kActionEffectRenderLayer_Bg2HighPlane};
     CHECK(ActionEffectProjection_RequiredBgPlaneMask(NULL,&frame)==
         ((1u<<SR_PPU_OVERLAY_BG1)|(1u<<kDioramaPlane_Bg2Hi)));
   }
@@ -2908,11 +2949,14 @@ static void TestTempleGroundMist(void) {
 static void TestTempleDustVolume(void) {
   DioramaProjection projection=RakedApronProjection();
   projection.voxel_scenery=true;
-  projection.texture_x_origin=0;projection.texture_width=4096;projection.texture_height=2048;
+  projection.texture_x_origin = 0;
+  projection.texture_width = 4096;
+  projection.texture_height = 2048;
   projection.bg1_plane=(DioramaPlaneProjection){.valid=true,.u1=1,.v1=1,.z_world=-.24f};
   projection.bg1_high_plane=(DioramaPlaneProjection){.valid=true,.u1=1,.v1=1};
   const ActionEffectProjectionContext context={.diorama_projection=&projection};
-  ActionEffectProjectionContext volume;DioramaProjection resolved;
+  ActionEffectProjectionContext volume;
+  DioramaProjection resolved;
   CHECK(ActionEffectProjection_VolumeContext(&context,0,&volume,&resolved));
   CHECK(resolved.bg1_plane.z_world==-.24f);
   CHECK(ActionEffectProjection_VolumeContext(&context,1,&volume,&resolved));
@@ -2922,36 +2966,53 @@ static void TestTempleDustVolume(void) {
   CHECK(!ActionEffectProjection_VolumeContext(&context,NAN,&volume,&resolved));
   CHECK(!ActionEffectProjection_VolumeContext(&context,-.1f,&volume,&resolved));
   ActionSceneEffectFrame frame={.decoration_count=1,.decoration_visible_count=1};
-  frame.decorations[0]=(ActionEffectInstance){.kind=kActionEffect_TempleDust,
-      .phase=kActionEffectPhase_CaveEnvironment,.flags=kActionEffectFlag_Visible,
-      .environment_room=3,.world_x=828,.world_y=1270,.phase_ticks=512,
-      .render_layer=kActionEffectRenderLayer_WorldOverlay,.projection_plane=kActionEffectProjectionPlane_Bg1,
-      .geometry={.kind=kActionEffectGeometry_Rect,.data.rect={-384,0,384,544}}};
+  frame.decorations[0] = (ActionEffectInstance){
+      .kind = kActionEffect_TempleDust,
+      .phase = kActionEffectPhase_CaveEnvironment,
+      .flags = kActionEffectFlag_Visible,
+      .environment_room = 3,
+      .world_x = 828,
+      .world_y = 1270,
+      .phase_ticks = 512,
+      .render_layer = kActionEffectRenderLayer_WorldOverlay,
+      .projection_plane = kActionEffectProjectionPlane_Bg1,
+      .geometry = {.kind = kActionEffectGeometry_Rect, .data.rect = {-384, 0, 384, 544}}};
   static ActionEffectSourcePrimitive primitives[512],retained[512];
   static ActionSceneEffectRenderBatch batch;
   ActionEffectSourceBatch source={.context=context,.primitives=primitives,.capacity=512};
   CHECK(ActionSceneDecorationRender_Build(&frame,kActionEffectRenderLayer_WorldOverlay,false,true,
       ActionEffectSource_ProjectPoint,ActionEffectSource_ClipBounds,&source,&batch));
   CHECK(source.count>8 && !source.failed);
-  float first=0;bool varied=false;
+  float first = 0;
+  bool varied = false;
   for(unsigned i=0;i<source.count;++i) {
     CHECK(primitives[i].meta[0]==kActionSourceParticle && ((unsigned)primitives[i].origin[2]&64));
     const float depth=primitives[i].points[5][3];
     CHECK(depth>=.12f && depth<=.88f);
-    if(!i)first=depth;else varied|=depth!=first;
+    if (!i)
+      first = depth;
+    else
+      varied |= depth != first;
   }
-  CHECK(varied);const unsigned count=source.count;
+  CHECK(varied);
+  const unsigned count = source.count;
   memcpy(retained,primitives,count*sizeof(*primitives));
   /* Entry staging has no camera. It must produce exactly the packet used
    * after rotation, rather than selecting fresh depths on each draw. */
-  source.count=0;source.context.diorama_projection=NULL;source.context.staged_voxel_scenery=true;
+  source.count = 0;
+  source.context.diorama_projection = NULL;
+  source.context.staged_voxel_scenery = true;
   CHECK(ActionSceneDecorationRender_Build(&frame,kActionEffectRenderLayer_WorldOverlay,false,true,
       ActionEffectSource_ProjectPoint,ActionEffectSource_ClipBounds,&source,&batch));
   CHECK(source.count==count && !memcmp(retained,primitives,count*sizeof(*primitives)));
-  CHECK(ActionSceneDecorationRender_Build(&frame,kActionEffectRenderLayer_WorldOverlay,false,true,
-      ActionEffectProjection_ProjectPoint,ActionEffectProjection_ClipBounds,(void *)&context,&batch));
+  CHECK(ActionSceneDecorationRender_Build(&frame, kActionEffectRenderLayer_WorldOverlay, false,
+                                          true, ActionEffectProjection_ProjectPoint,
+                                          ActionEffectProjection_ClipBounds, (void *)&context,
+                                          &batch));
   CHECK(batch.vertex_count>0);
-  projection.voxel_scenery=false;source.count=0;source.context=context;
+  projection.voxel_scenery = false;
+  source.count = 0;
+  source.context = context;
   CHECK(!ActionEffectProjection_VolumeContext(&context,.5f,&volume,&resolved));
   CHECK(ActionSceneDecorationRender_Build(&frame,kActionEffectRenderLayer_WorldOverlay,false,true,
       ActionEffectSource_ProjectPoint,ActionEffectSource_ClipBounds,&source,&batch));
@@ -2961,8 +3022,10 @@ static void TestTempleDustVolume(void) {
 }
 
 static void TestAuthoredMoteVolume(void) {
-  DioramaProjection projection=RakedApronProjection();projection.voxel_scenery=true;
-  projection.texture_x_origin=0;projection.texture_width=projection.texture_height=512;
+  DioramaProjection projection = RakedApronProjection();
+  projection.voxel_scenery = true;
+  projection.texture_x_origin = 0;
+  projection.texture_width = projection.texture_height = 512;
   projection.bg1_plane=(DioramaPlaneProjection){.valid=true,.u1=1,.v1=1,.z_world=-.24f};
   projection.bg1_high_plane=(DioramaPlaneProjection){.valid=true,.u1=1,.v1=1};
   const ActionEffectProjectionContext context={.diorama_projection=&projection,
@@ -2971,53 +3034,89 @@ static void TestAuthoredMoteVolume(void) {
   static ActionSceneEffectRenderBatch batch,volumetric,planar;
   static ActionEffectSourcePrimitive primitives[512],retained[512];
   for(unsigned family=0;family<5;++family) {
-    memset(&frame,0,sizeof(frame));frame.authored_count=1;
+    memset(&frame, 0, sizeof(frame));
+    frame.authored_count = 1;
     ActionEffectInstance *e=&frame.authored[0];
-    *e=(ActionEffectInstance){.kind=family==0?kActionEffect_AuthoredMotes:family==1?kActionEffect_AuthoredTorch:kActionEffect_AuthoredParticleArea,
-        .generation=77,.pulse_generation=77,.flags=kActionEffectFlag_Visible,
-        .world_x=256,.world_y=256,.projection_plane=kActionEffectProjectionPlane_Bg1,
-        .render_layer=kActionEffectRenderLayer_WorldOverlay,.particle_count=16,
-        .particle_lifetime=240,.pulse_ticks=91,.tuning={.active=1,.color=0xffd9ab,.intensity=1,.reach=1},
-        .geometry={.kind=kActionEffectGeometry_Rect,.data.rect={-48,-48,48,48}},
-        .particle_style={.active=1,.size_min=.5f,.size_max=1,.travel_x=12,.travel_y=-16,
-          .spread=1,.wander=8,.seed=3304,.color_end=0x826044},
-        .field_style={.pattern=family==2?kActionParticle_Dust:kActionParticle_Motes}};
+    *e = (ActionEffectInstance){
+        .kind = family == 0   ? kActionEffect_AuthoredMotes
+                : family == 1 ? kActionEffect_AuthoredTorch
+                              : kActionEffect_AuthoredParticleArea,
+        .generation = 77,
+        .pulse_generation = 77,
+        .flags = kActionEffectFlag_Visible,
+        .world_x = 256,
+        .world_y = 256,
+        .projection_plane = kActionEffectProjectionPlane_Bg1,
+        .render_layer = kActionEffectRenderLayer_WorldOverlay,
+        .particle_count = 16,
+        .particle_lifetime = 240,
+        .pulse_ticks = 91,
+        .tuning = {.active = 1, .color = 0xffd9ab, .intensity = 1, .reach = 1},
+        .geometry = {.kind = kActionEffectGeometry_Rect, .data.rect = {-48, -48, 48, 48}},
+        .particle_style = {.active = 1,
+                           .size_min = .5f,
+                           .size_max = 1,
+                           .travel_x = 12,
+                           .travel_y = -16,
+                           .spread = 1,
+                           .wander = 8,
+                           .seed = 3304,
+                           .color_end = 0x826044},
+        .field_style = {.pattern = family == 2 ? kActionParticle_Dust : kActionParticle_Motes}};
     if(family>=2)e->geometry.data.rect=(ActionEffectLocalRect){-192,-192,192,192};
     if(family==4) {
-      e->kind=kActionEffect_AuthoredParticlePath;e->field_style.pattern=kActionParticle_Dust;
-      e->field_style.point_count=2;e->field_style.activity=1;
-      e->field_style.points[0].x=-32;e->field_style.points[0].y=-64;
-      e->field_style.points[1].x=32;e->field_style.points[1].y=64;
+      e->kind = kActionEffect_AuthoredParticlePath;
+      e->field_style.pattern = kActionParticle_Dust;
+      e->field_style.point_count = 2;
+      e->field_style.activity = 1;
+      e->field_style.points[0].x = -32;
+      e->field_style.points[0].y = -64;
+      e->field_style.points[1].x = 32;
+      e->field_style.points[1].y = 64;
     }
     before=frame;
     ActionEffectSourceBatch source={.context=context,.primitives=primitives,.capacity=512};
     CHECK(ActionSceneDecorationRender_Build(&frame,e->render_layer,false,true,
         ActionEffectSource_ProjectPoint,ActionEffectSource_ClipBounds,&source,&batch));
-    CHECK(source.count&&!source.failed);unsigned air=0;float first=-1;bool varied=false,moving=false;
+    CHECK(source.count && !source.failed);
+    unsigned air = 0;
+    float first = -1;
+    bool varied = false, moving = false;
     for(unsigned i=0;i<source.count;++i)if((unsigned)primitives[i].origin[2]&64u) {
-      ++air;CHECK(primitives[i].meta[0]==kActionSourceParticle);
-      const float depth=primitives[i].points[5][3];CHECK(depth>=.12f&&depth<=.88f);
-      if(first<0)first=depth;else varied|=depth!=first;
-      moving|=primitives[i].points[1][0]!=primitives[i].points[0][0] ||
-          primitives[i].points[1][1]!=primitives[i].points[0][1];
+        ++air;
+        CHECK(primitives[i].meta[0] == kActionSourceParticle);
+        const float depth = primitives[i].points[5][3];
+        CHECK(depth >= .12f && depth <= .88f);
+        if (first < 0)
+          first = depth;
+        else
+          varied |= depth != first;
+        moving |= primitives[i].points[1][0] != primitives[i].points[0][0] ||
+                  primitives[i].points[1][1] != primitives[i].points[0][1];
     }
     CHECK(air>1&&varied&&moving);
-    const unsigned count=source.count;memcpy(retained,primitives,count*sizeof(*primitives));
+    const unsigned count = source.count;
+    memcpy(retained, primitives, count * sizeof(*primitives));
     /* Camera rotation and upload staging reuse identical world positions,
      * ages, colors, motion tails and depth seeds. No random depth on redraw. */
-    source.count=0;source.context.diorama_projection=NULL;source.context.staged_voxel_scenery=true;
+    source.count = 0;
+    source.context.diorama_projection = NULL;
+    source.context.staged_voxel_scenery = true;
     CHECK(ActionSceneDecorationRender_Build(&frame,e->render_layer,false,true,
         ActionEffectSource_ProjectPoint,ActionEffectSource_ClipBounds,&source,&batch));
     CHECK(source.count==count&&!memcmp(retained,primitives,count*sizeof(*primitives)));
-    source.count=0;source.context.staged_voxel_scenery=false;
+    source.count = 0;
+    source.context.staged_voxel_scenery = false;
     CHECK(ActionSceneDecorationRender_Build(&frame,e->render_layer,false,true,
         ActionEffectSource_ProjectPoint,ActionEffectSource_ClipBounds,&source,&batch));
     for(unsigned i=0;i<source.count;++i)CHECK(!((unsigned)primitives[i].origin[2]&64u));
-    CHECK(ActionSceneDecorationRender_Build(&frame,e->render_layer,false,true,
-        ActionEffectProjection_ProjectPoint,ActionEffectProjection_ClipBounds,(void *)&context,&volumetric));
+    CHECK(ActionSceneDecorationRender_Build(
+        &frame, e->render_layer, false, true, ActionEffectProjection_ProjectPoint,
+        ActionEffectProjection_ClipBounds, (void *)&context, &volumetric));
     projection.voxel_scenery=false;
-    CHECK(ActionSceneDecorationRender_Build(&frame,e->render_layer,false,true,
-        ActionEffectProjection_ProjectPoint,ActionEffectProjection_ClipBounds,(void *)&context,&planar));
+    CHECK(ActionSceneDecorationRender_Build(
+        &frame, e->render_layer, false, true, ActionEffectProjection_ProjectPoint,
+        ActionEffectProjection_ClipBounds, (void *)&context, &planar));
     CHECK(volumetric.vertex_count&&planar.vertex_count&&!SceneBatchesEqual(&volumetric,&planar));
     projection.voxel_scenery=true;
     CHECK(!memcmp(&frame,&before,sizeof(frame)));
@@ -3025,40 +3124,63 @@ static void TestAuthoredMoteVolume(void) {
 }
 
 static void TestAuthoredFanVolume(void) {
-  DioramaProjection projection=RakedApronProjection();projection.voxel_scenery=true;
-  projection.texture_x_origin=0;projection.texture_width=projection.texture_height=512;
+  DioramaProjection projection = RakedApronProjection();
+  projection.voxel_scenery = true;
+  projection.texture_x_origin = 0;
+  projection.texture_width = projection.texture_height = 512;
   projection.bg1_plane=(DioramaPlaneProjection){.valid=true,.u1=1,.v1=1,.z_world=-.24f};
   projection.bg1_high_plane=(DioramaPlaneProjection){.valid=true,.u1=1,.v1=1};
   ActionEffectProjectionContext context={.diorama_projection=&projection,
       .visible_width=512,.snes_height=512,.capture_height=512,.viewport={0,0,1280,720}};
   static ActionSceneEffectFrame frame,before;
-  memset(&frame,0,sizeof(frame));frame.authored_count=1;
+  memset(&frame, 0, sizeof(frame));
+  frame.authored_count = 1;
   ActionEffectInstance *e=&frame.authored[0];
-  *e=(ActionEffectInstance){.kind=kActionEffect_AuthoredFan,.generation=3306,
-      .flags=kActionEffectFlag_Visible,.world_x=256,.world_y=128,
-      .particle_lifetime=720,
-      .projection_plane=kActionEffectProjectionPlane_Bg1,.render_layer=kActionEffectRenderLayer_Bg1Plane,
-      .tuning={.active=1,.color=0xffe8ae,.intensity=4,.reach=1,
-        .light_receivers_set=1,.light_receivers=7},
-      .geometry={.kind=kActionEffectGeometry_Rect,.data.rect={-128,0,128,256}},
-      .field_style={.strands=18,.fan=42,.softness=1}};
+  *e = (ActionEffectInstance){
+      .kind = kActionEffect_AuthoredFan,
+      .generation = 3306,
+      .flags = kActionEffectFlag_Visible,
+      .world_x = 256,
+      .world_y = 128,
+      .particle_lifetime = 720,
+      .projection_plane = kActionEffectProjectionPlane_Bg1,
+      .render_layer = kActionEffectRenderLayer_Bg1Plane,
+      .tuning = {.active = 1,
+                 .color = 0xffe8ae,
+                 .intensity = 4,
+                 .reach = 1,
+                 .light_receivers_set = 1,
+                 .light_receivers = 7},
+      .geometry = {.kind = kActionEffectGeometry_Rect, .data.rect = {-128, 0, 128, 256}},
+      .field_style = {.strands = 18, .fan = 42, .softness = 1}};
   before=frame;
   static ActionSceneEffectRenderBatch batch,volume,planar,receiver;
   static ActionEffectSourcePrimitive primitives[512],retained[512];
   ActionEffectSourceBatch source={.context=context,.primitives=primitives,.capacity=512};
-#define BUILD_FAN(target) CHECK(ActionSceneDecorationRender_Build(&frame,e->render_layer,true,false, \
-    ActionEffectSource_ProjectPoint,ActionEffectSource_ClipBounds,&source,&target))
-  BUILD_FAN(batch);const unsigned count=source.count;
-  CHECK(count==18*8+48);bool varied=false;const float first=primitives[0].points[5][3];
+#define BUILD_FAN(target)                                                                          \
+  CHECK(ActionSceneDecorationRender_Build(&frame, e->render_layer, true, false,                    \
+                                          ActionEffectSource_ProjectPoint,                         \
+                                          ActionEffectSource_ClipBounds, &source, &target))
+  BUILD_FAN(batch);
+  const unsigned count = source.count;
+  CHECK(count == 18 * 8 + 48);
+  bool varied = false;
+  const float first = primitives[0].points[5][3];
   for(unsigned i=0;i<count;++i) {
     CHECK(primitives[i].meta[0]==kActionSourceTriangle&&((unsigned)primitives[i].origin[2]&64u));
     CHECK(primitives[i].points[5][3]>=.12f&&primitives[i].points[5][3]<=.88f);
     varied|=primitives[i].points[5][3]!=first;
   }
-  CHECK(varied);memcpy(retained,primitives,count*sizeof(*primitives));
-  source.count=0;source.context.diorama_projection=NULL;source.context.staged_voxel_scenery=true;
-  BUILD_FAN(batch);CHECK(source.count==count&&!memcmp(retained,primitives,count*sizeof(*primitives)));
-  source.count=0;source.context.staged_voxel_scenery=false;BUILD_FAN(batch);
+  CHECK(varied);
+  memcpy(retained, primitives, count * sizeof(*primitives));
+  source.count = 0;
+  source.context.diorama_projection = NULL;
+  source.context.staged_voxel_scenery = true;
+  BUILD_FAN(batch);
+  CHECK(source.count == count && !memcmp(retained, primitives, count * sizeof(*primitives)));
+  source.count = 0;
+  source.context.staged_voxel_scenery = false;
+  BUILD_FAN(batch);
   CHECK(source.count==count);
   for(unsigned i=0;i<count;++i) {
     /* Only physical depth changes. No extra rays, opacity, color or work. */
@@ -3081,55 +3203,77 @@ static void TestAuthoredFanVolume(void) {
   CHECK(ActionSceneDecorationRender_Build(&frame,e->render_layer,true,false,
       ActionEffectProjection_ProjectPoint,ActionEffectProjection_ClipBounds,&context,&planar));
   CHECK(SceneBatchesEqual(&receiver,&planar));
-  source.count=0;source.context=context;source.context.scenery_lighting_only=true;BUILD_FAN(batch);
+  source.count = 0;
+  source.context = context;
+  source.context.scenery_lighting_only = true;
+  BUILD_FAN(batch);
   CHECK(source.count==count);
   for(unsigned i=0;i<source.count;++i)CHECK(!((unsigned)primitives[i].origin[2]&64u));
-  frame.light_receiver=0;CHECK(!memcmp(&frame,&before,sizeof(frame)));
+  frame.light_receiver = 0;
+  CHECK(!memcmp(&frame, &before, sizeof(frame)));
 #undef BUILD_FAN
 }
 
 /* Native cloud augmentation must fill behind the front silhouette without
  * changing its source artwork, alpha or OBJ priority. */
 static void TestForegroundCloudDepth(void) {
-  DioramaProjection projection=RakedApronProjection();projection.voxel_scenery=true;
-  projection.texture_x_origin=0;projection.texture_width=projection.texture_height=512;
+  DioramaProjection projection = RakedApronProjection();
+  projection.voxel_scenery = true;
+  projection.texture_x_origin = 0;
+  projection.texture_width = projection.texture_height = 512;
   projection.bg1_plane=(DioramaPlaneProjection){.valid=true,.u1=1,.v1=1,.z_world=-.24f};
   projection.bg1_high_plane=(DioramaPlaneProjection){.valid=true,.u1=1,.v1=1};
   ActionEffectProjectionContext context={.diorama_projection=&projection,
       .visible_width=512,.snes_height=512,.capture_height=512,.viewport={0,0,1280,720}};
   static ActionSceneEffectFrame frame,before;
-  memset(&frame,0,sizeof(frame));frame.authored_count=1;
+  memset(&frame, 0, sizeof(frame));
+  frame.authored_count = 1;
   ActionEffectInstance *e=&frame.authored[0];
-  *e=(ActionEffectInstance){.kind=kActionEffect_AuthoredCloud,.generation=3307,
-      .flags=kActionEffectFlag_Visible,.world_x=256,.world_y=256,
-      .particle_lifetime=2400,.pulse_ticks=320,
-      .projection_plane=kActionEffectProjectionPlane_Bg1High,.render_layer=kActionEffectRenderLayer_Bg1Mist,
-      .tuning={.active=1,.color=0xe3d0c4,.intensity=1.15f,.reach=1},
-      .geometry={.kind=kActionEffectGeometry_Rect,.data.rect={-240,-64,240,64}},
-      .particle_style={.size_min=.35f,.size_max=.85f,.seed=279,.color_end=0xb49a8e},
-      .field_style={.textured=1,.rolling=.8f,.volume=1,.strands=24,.amplitude=3,.drift=-34}};
+  *e = (ActionEffectInstance){
+      .kind = kActionEffect_AuthoredCloud,
+      .generation = 3307,
+      .flags = kActionEffectFlag_Visible,
+      .world_x = 256,
+      .world_y = 256,
+      .particle_lifetime = 2400,
+      .pulse_ticks = 320,
+      .projection_plane = kActionEffectProjectionPlane_Bg1High,
+      .render_layer = kActionEffectRenderLayer_Bg1Mist,
+      .tuning = {.active = 1, .color = 0xe3d0c4, .intensity = 1.15f, .reach = 1},
+      .geometry = {.kind = kActionEffectGeometry_Rect, .data.rect = {-240, -64, 240, 64}},
+      .particle_style = {.size_min = .35f, .size_max = .85f, .seed = 279, .color_end = 0xb49a8e},
+      .field_style = {
+          .textured = 1, .rolling = .8f, .volume = 1, .strands = 24, .amplitude = 3, .drift = -34}};
   before=frame;
   static ActionSceneEffectRenderBatch batch,volume,planar;
   static ActionEffectSourcePrimitive primitives[512],retained[512];
   ActionEffectSourceBatch source={.context=context,.primitives=primitives,.capacity=512};
 #define BUILD_CLOUD() CHECK(ActionSceneDecorationRender_Build(&frame,e->render_layer,false,true, \
     ActionEffectSource_ProjectPoint,ActionEffectSource_ClipBounds,&source,&batch))
-  BUILD_CLOUD();const unsigned count=source.count;
+  BUILD_CLOUD();
+  const unsigned count = source.count;
   CHECK(count>0&&count<=24*2*2*4&&!source.failed);
-  CHECK(count%4==0);const unsigned face=count/4;
+  CHECK(count % 4 == 0);
+  const unsigned face = count / 4;
   for(unsigned band=0;band<4;++band)for(unsigned i=0;i<face;++i) {
     const ActionEffectSourcePrimitive *p=&primitives[band*face+i];
     CHECK(p->meta[0]==kActionSourceTriangle);
-    CHECK(p->meta[1]==(band==3?kActionEffectProjectionPlane_Bg1High:kActionEffectProjectionPlane_Bg1));
+    CHECK(p->meta[1] ==
+          (band == 3 ? kActionEffectProjectionPlane_Bg1High : kActionEffectProjectionPlane_Bg1));
     CHECK(!!((unsigned)p->origin[2]&64u)==(band<3));
     if(band<3)CHECK(fabsf(p->points[5][3]-(.4f+.2f*band))<.0001f);
   }
   memcpy(retained,primitives,count*sizeof(*primitives));
-  source.count=0;source.context.diorama_projection=NULL;source.context.staged_voxel_scenery=true;
-  BUILD_CLOUD();CHECK(source.count==count&&!memcmp(retained,primitives,count*sizeof(*primitives)));
+  source.count = 0;
+  source.context.diorama_projection = NULL;
+  source.context.staged_voxel_scenery = true;
+  BUILD_CLOUD();
+  CHECK(source.count == count && !memcmp(retained, primitives, count * sizeof(*primitives)));
   /* Ordinary Diorama retains precisely the old front draw, including UVs,
    * clipping, colors and alpha; volume affects only the added interior. */
-  source.count=0;source.context.staged_voxel_scenery=false;BUILD_CLOUD();
+  source.count = 0;
+  source.context.staged_voxel_scenery = false;
+  BUILD_CLOUD();
   CHECK(source.count==face&&!memcmp(retained+face*3,primitives,face*sizeof(*primitives)));
   CHECK(ActionSceneDecorationRender_Build(&frame,e->render_layer,false,true,
       ActionEffectProjection_ProjectPoint,ActionEffectProjection_ClipBounds,&context,&volume));
@@ -3137,79 +3281,125 @@ static void TestForegroundCloudDepth(void) {
   CHECK(ActionSceneDecorationRender_Build(&frame,e->render_layer,false,true,
       ActionEffectProjection_ProjectPoint,ActionEffectProjection_ClipBounds,&context,&planar));
   CHECK(volume.vertex_count==planar.vertex_count*4);
-  projection.voxel_scenery=true;source.context=context;
+  projection.voxel_scenery = true;
+  source.context = context;
   /* Background sky banks, non-volume banks and receiver passes never gain
    * extra cloud layers. The bank remains immutable across all builds. */
-  e->projection_plane=kActionEffectProjectionPlane_Bg1;source.count=0;BUILD_CLOUD();CHECK(source.count==face);
+  e->projection_plane = kActionEffectProjectionPlane_Bg1;
+  source.count = 0;
+  BUILD_CLOUD();
+  CHECK(source.count == face);
   *e=before.authored[0];e->field_style.volume=.5f;source.count=0;BUILD_CLOUD();
   CHECK(source.count==count);
   for(unsigned band=0;band<3;++band)for(unsigned i=0;i<face;++i)
     CHECK(fabsf(primitives[band*face+i].points[5][3]-(.7f+.1f*band))<.0001f);
-  *e=before.authored[0];e->field_style.volume=0;source.count=0;BUILD_CLOUD();CHECK(source.count==face);
+  *e = before.authored[0];
+  e->field_style.volume = 0;
+  source.count = 0;
+  BUILD_CLOUD();
+  CHECK(source.count == face);
   *e=before.authored[0];source.context.scenery_lighting_only=true;source.count=0;BUILD_CLOUD();
   CHECK(source.count==face);
   CHECK(!memcmp(&frame,&before,sizeof(frame)));
   /* A lava opening cuts every physical depth, with the original UVs and
    * clock on either side. No source triangle may cover its X interval. */
-  source.context=context;e->field_style.voxel_cloud_gap_count=2;
-  e->field_style.voxel_cloud_gaps[0].x0=210;e->field_style.voxel_cloud_gaps[0].x1=242;
-  e->field_style.voxel_cloud_gaps[1].x0=274;e->field_style.voxel_cloud_gaps[1].x1=306;
-  source.count=0;BUILD_CLOUD();CHECK(source.count>0&&!source.failed);
+  source.context = context;
+  e->field_style.voxel_cloud_gap_count = 2;
+  e->field_style.voxel_cloud_gaps[0].x0 = 210;
+  e->field_style.voxel_cloud_gaps[0].x1 = 242;
+  e->field_style.voxel_cloud_gaps[1].x0 = 274;
+  e->field_style.voxel_cloud_gaps[1].x1 = 306;
+  source.count = 0;
+  BUILD_CLOUD();
+  CHECK(source.count > 0 && !source.failed);
   for(unsigned i=0;i<source.count;++i)for(unsigned g=0;g<2;++g) {
     const float x0=e->field_style.voxel_cloud_gaps[g].x0-e->world_x;
     const float x1=e->field_style.voxel_cloud_gaps[g].x1-e->world_x;
     CHECK(primitives[i].clip[2]<=x0||primitives[i].clip[0]>=x1);
   }
-  const unsigned gap_count=source.count;memcpy(retained,primitives,gap_count*sizeof(*primitives));
-  source.count=0;source.context.diorama_projection=NULL;source.context.staged_voxel_scenery=true;
-  BUILD_CLOUD();CHECK(source.count==gap_count&&!memcmp(retained,primitives,gap_count*sizeof(*primitives)));
-  projection.voxel_scenery=false;source.count=0;source.context=context;BUILD_CLOUD();
+  const unsigned gap_count = source.count;
+  memcpy(retained, primitives, gap_count * sizeof(*primitives));
+  source.count = 0;
+  source.context.diorama_projection = NULL;
+  source.context.staged_voxel_scenery = true;
+  BUILD_CLOUD();
+  CHECK(source.count == gap_count &&
+        !memcmp(retained, primitives, gap_count * sizeof(*primitives)));
+  projection.voxel_scenery = false;
+  source.count = 0;
+  source.context = context;
+  BUILD_CLOUD();
   CHECK(source.count==face); /* Native 2D/Diorama is not cut by Voxel gaps. */
   *e=before.authored[0];
 #undef BUILD_CLOUD
 }
 
 static void TestRearMistVolume(void) {
-  DioramaProjection projection=RakedApronProjection();projection.voxel_scenery=true;
-  projection.texture_x_origin=0;projection.texture_width=projection.texture_height=512;
+  DioramaProjection projection = RakedApronProjection();
+  projection.voxel_scenery = true;
+  projection.texture_x_origin = 0;
+  projection.texture_width = projection.texture_height = 512;
   projection.bg1_plane=(DioramaPlaneProjection){.valid=true,.u1=1,.v1=1,.z_world=-.24f};
   projection.bg1_high_plane=(DioramaPlaneProjection){.valid=true,.u1=1,.v1=1};
   ActionEffectProjectionContext context={.diorama_projection=&projection,
       .visible_width=512,.snes_height=512,.capture_height=512,.viewport={0,0,1280,720}};
-  static ActionSceneEffectFrame frame,before;memset(&frame,0,sizeof(frame));frame.authored_count=1;
+  static ActionSceneEffectFrame frame, before;
+  memset(&frame, 0, sizeof(frame));
+  frame.authored_count = 1;
   ActionEffectInstance *e=&frame.authored[0];
-  *e=(ActionEffectInstance){.kind=kActionEffect_AuthoredCloud,.generation=3310,
-      .flags=kActionEffectFlag_Visible,.world_x=256,.world_y=256,
-      .particle_lifetime=840,.pulse_ticks=320,
-      .projection_plane=kActionEffectProjectionPlane_Bg1,.render_layer=kActionEffectRenderLayer_Bg2Alpha,
-      .tuning={.active=1,.color=0xdcecf1,.intensity=1.05f,.reach=1},
-      .geometry={.kind=kActionEffectGeometry_Rect,.data.rect={-240,-64,240,64}},
-      .particle_style={.size_min=.35f,.size_max=.85f,.seed=196,.color_end=0xa1bdc9},
-      .field_style={.textured=1,.rolling=.7f,.volume=1,.strands=12,.amplitude=7,.drift=24}};
+  *e = (ActionEffectInstance){
+      .kind = kActionEffect_AuthoredCloud,
+      .generation = 3310,
+      .flags = kActionEffectFlag_Visible,
+      .world_x = 256,
+      .world_y = 256,
+      .particle_lifetime = 840,
+      .pulse_ticks = 320,
+      .projection_plane = kActionEffectProjectionPlane_Bg1,
+      .render_layer = kActionEffectRenderLayer_Bg2Alpha,
+      .tuning = {.active = 1, .color = 0xdcecf1, .intensity = 1.05f, .reach = 1},
+      .geometry = {.kind = kActionEffectGeometry_Rect, .data.rect = {-240, -64, 240, 64}},
+      .particle_style = {.size_min = .35f, .size_max = .85f, .seed = 196, .color_end = 0xa1bdc9},
+      .field_style = {
+          .textured = 1, .rolling = .7f, .volume = 1, .strands = 12, .amplitude = 7, .drift = 24}};
   before=frame;
   static ActionSceneEffectRenderBatch batch,air,flat;
   static ActionEffectSourcePrimitive primitives[256],retained[256];
   ActionEffectSourceBatch source={.context=context,.primitives=primitives,.capacity=256};
-#define BUILD_REAR_MIST() CHECK(ActionSceneDecorationRender_Build(&frame,e->render_layer,false,true, \
-    ActionEffectSource_ProjectPoint,NULL,&source,&batch))
-  BUILD_REAR_MIST();const unsigned count=source.count;CHECK(count==12*4&&!source.failed);
+#define BUILD_REAR_MIST()                                                                          \
+  CHECK(ActionSceneDecorationRender_Build(&frame, e->render_layer, false, true,                    \
+                                          ActionEffectSource_ProjectPoint, NULL, &source, &batch))
+  BUILD_REAR_MIST();
+  const unsigned count = source.count;
+  CHECK(count == 12 * 4 && !source.failed);
   bool varied=false;
   for(unsigned i=0;i<count;++i) {
     CHECK(primitives[i].meta[0]==kActionSourceTriangle&&((unsigned)primitives[i].origin[2]&64u));
-    const float depth=primitives[i].points[5][3];CHECK(depth>=.08f&&depth<=.6f);
+    const float depth = primitives[i].points[5][3];
+    CHECK(depth >= .08f && depth <= .6f);
     if(i)CHECK(depth>=primitives[i-1].points[5][3]);
     if(i%4)CHECK(depth==primitives[i-i%4].points[5][3]);
     varied|=depth!=primitives[0].points[5][3];
   }
-  CHECK(varied);memcpy(retained,primitives,count*sizeof(*primitives));
-  source.count=0;source.context.diorama_projection=NULL;source.context.staged_voxel_scenery=true;
-  BUILD_REAR_MIST();CHECK(source.count==count&&!memcmp(retained,primitives,count*sizeof(*primitives)));
-  source.count=0;source.context.staged_voxel_scenery=false;BUILD_REAR_MIST();CHECK(source.count==count);
+  CHECK(varied);
+  memcpy(retained, primitives, count * sizeof(*primitives));
+  source.count = 0;
+  source.context.diorama_projection = NULL;
+  source.context.staged_voxel_scenery = true;
+  BUILD_REAR_MIST();
+  CHECK(source.count == count && !memcmp(retained, primitives, count * sizeof(*primitives)));
+  source.count = 0;
+  source.context.staged_voxel_scenery = false;
+  BUILD_REAR_MIST();
+  CHECK(source.count == count);
   /* Same masks, colours, alpha, source positions and count; only stable
    * depth and back-to-front order change in voxel mode. */
   for(unsigned i=0;i<count;++i) {
-    retained[i].origin[2]=(float)((unsigned)retained[i].origin[2]&~(64u|32u));retained[i].points[5][3]=0;
-    bool found=false;for(unsigned j=0;j<count;++j)found|=!memcmp(retained+i,primitives+j,sizeof(*primitives));
+    retained[i].origin[2] = (float)((unsigned)retained[i].origin[2] & ~(64u | 32u));
+    retained[i].points[5][3] = 0;
+    bool found = false;
+    for (unsigned j = 0; j < count; ++j)
+      found |= !memcmp(retained + i, primitives + j, sizeof(*primitives));
     CHECK(found);
   }
   CHECK(ActionSceneDecorationRender_Build(&frame,e->render_layer,false,true,
@@ -3222,7 +3412,9 @@ static void TestRearMistVolume(void) {
    * complete depth envelope rather than clipping to the old capture edge. */
   projection.voxel_scenery=true;
   projection.bg1_high_plane.capture_offset=(ArRenderPointF){64,32};
-  ActionEffectLocalRect envelope;ActionEffectProjectionContext near_context;DioramaProjection near_projection;
+  ActionEffectLocalRect envelope;
+  ActionEffectProjectionContext near_context;
+  DioramaProjection near_projection;
   CHECK(ActionEffectProjection_ViewBounds(&context,e,&envelope));
   CHECK(ActionEffectProjection_VolumeContext(&context,.6f,&near_context,&near_projection));
   float x0,y0,x1,y1;
@@ -3230,8 +3422,12 @@ static void TestRearMistVolume(void) {
   const ArRenderPointF origin=ActionEffectProjection_CaptureOrigin(&context,e);
   CHECK(envelope.x0<=x0-origin.x&&envelope.x1>=x1-origin.x);
   CHECK(envelope.y0<=y0-origin.y&&envelope.y1>=y1-origin.y);
-  projection.voxel_scenery=true;source.context=context;source.context.scenery_lighting_only=true;
-  source.count=0;BUILD_REAR_MIST();CHECK(source.count==count);
+  projection.voxel_scenery = true;
+  source.context = context;
+  source.context.scenery_lighting_only = true;
+  source.count = 0;
+  BUILD_REAR_MIST();
+  CHECK(source.count == count);
   for(unsigned i=0;i<count;++i)CHECK(!((unsigned)primitives[i].origin[2]&64u));
   CHECK(!memcmp(&frame,&before,sizeof(frame)));
 #undef BUILD_REAR_MIST
@@ -3251,8 +3447,10 @@ static void TestRearMistVolume(void) {
 /* Marahna ships zero-volume mist (rolling and still), plus wisps. These
  * must move through air without requiring an artwork/opacity preset change. */
 static void TestAirborneMistAndGlows(void) {
-  DioramaProjection projection=RakedApronProjection();projection.voxel_scenery=true;
-  projection.texture_x_origin=0;projection.texture_width=projection.texture_height=512;
+  DioramaProjection projection = RakedApronProjection();
+  projection.voxel_scenery = true;
+  projection.texture_x_origin = 0;
+  projection.texture_width = projection.texture_height = 512;
   projection.bg1_plane=(DioramaPlaneProjection){.valid=true,.u1=1,.v1=1,.z_world=-.24f};
   projection.bg1_high_plane=(DioramaPlaneProjection){.valid=true,.u1=1,.v1=1};
   ActionEffectProjectionContext context={.diorama_projection=&projection,
@@ -3261,47 +3459,84 @@ static void TestAirborneMistAndGlows(void) {
   static ActionSceneEffectRenderBatch batch,air,flat;
   static ActionEffectSourcePrimitive primitives[512],retained[512];
   for(unsigned family=0;family<7;++family) {
-    memset(&frame,0,sizeof(frame));frame.authored_count=1;
+    memset(&frame, 0, sizeof(frame));
+    frame.authored_count = 1;
     ActionEffectInstance *e=&frame.authored[0];
-    *e=(ActionEffectInstance){.kind=(family<2||family>=5)?kActionEffect_AuthoredCloud:kActionEffect_AuthoredFireflies,
-      .generation=1726,.pulse_generation=1726,.flags=kActionEffectFlag_Visible,
-      .world_x=256,.world_y=256,.particle_count=(family<2||family>=5)?0:4,
-      .particle_lifetime=840,.pulse_ticks=320,.projection_plane=kActionEffectProjectionPlane_Bg1,
-      .render_layer=family>=5?kActionEffectRenderLayer_Bg1Mist:kActionEffectRenderLayer_WorldOverlay,
-      .tuning={.active=1,.color=0xa6efcf,.intensity=1.8f,.reach=1},
-      .geometry={.kind=kActionEffectGeometry_Rect,.data.rect={-192,-64,192,64}},
-      .particle_style={.active=1,.size_min=1.6f,.size_max=2.1f,.travel_x=28,.travel_y=10,
-          .wander=20,.spread=.6f,.seed=8231,.color_end=0x549f9b},
-      .field_style={.textured=1,.rolling=(family==0||family==5)?.65f:0,.strands=3,.amplitude=4,
-          .drift=24,.placement=family>=5?1:2,.glow_style=family==2?kActionGlow_Insects:
-          family==3?kActionGlow_Wisps:kActionGlow_Moss,.trail=.85f}};
+    *e = (ActionEffectInstance){
+        .kind = (family < 2 || family >= 5) ? kActionEffect_AuthoredCloud
+                                            : kActionEffect_AuthoredFireflies,
+        .generation = 1726,
+        .pulse_generation = 1726,
+        .flags = kActionEffectFlag_Visible,
+        .world_x = 256,
+        .world_y = 256,
+        .particle_count = (family < 2 || family >= 5) ? 0 : 4,
+        .particle_lifetime = 840,
+        .pulse_ticks = 320,
+        .projection_plane = kActionEffectProjectionPlane_Bg1,
+        .render_layer =
+            family >= 5 ? kActionEffectRenderLayer_Bg1Mist : kActionEffectRenderLayer_WorldOverlay,
+        .tuning = {.active = 1, .color = 0xa6efcf, .intensity = 1.8f, .reach = 1},
+        .geometry = {.kind = kActionEffectGeometry_Rect, .data.rect = {-192, -64, 192, 64}},
+        .particle_style = {.active = 1,
+                           .size_min = 1.6f,
+                           .size_max = 2.1f,
+                           .travel_x = 28,
+                           .travel_y = 10,
+                           .wander = 20,
+                           .spread = .6f,
+                           .seed = 8231,
+                           .color_end = 0x549f9b},
+        .field_style = {.textured = 1,
+                        .rolling = (family == 0 || family == 5) ? .65f : 0,
+                        .strands = 3,
+                        .amplitude = 4,
+                        .drift = 24,
+                        .placement = family >= 5 ? 1 : 2,
+                        .glow_style = family == 2   ? kActionGlow_Insects
+                                      : family == 3 ? kActionGlow_Wisps
+                                                    : kActionGlow_Moss,
+                        .trail = .85f}};
     before=frame;
     ActionEffectSourceBatch source={.context=context,.primitives=primitives,.capacity=512};
 #define BUILD_AIR() CHECK(ActionSceneDecorationRender_Build(&frame,e->render_layer,true,true, \
     ActionEffectSource_ProjectPoint,NULL,&source,&batch))
-    BUILD_AIR();CHECK(source.count&&!source.failed);
-    const unsigned count=source.count;memcpy(retained,primitives,count*sizeof(*primitives));
+    BUILD_AIR();
+    CHECK(source.count && !source.failed);
+    const unsigned count = source.count;
+    memcpy(retained, primitives, count * sizeof(*primitives));
     bool varied=false;
     for(unsigned i=0;i<count;++i) {
       const bool volume=((unsigned)primitives[i].origin[2]&64u)!=0;
       CHECK(volume==(family!=4));
       if(volume) {
-        const float depth=primitives[i].points[5][3];CHECK(depth>=(family>=5?.4f:.12f)&&depth<=(family>=5?.6f:.88f));
+        const float depth = primitives[i].points[5][3];
+        CHECK(depth >= (family >= 5 ? .4f : .12f) && depth <= (family >= 5 ? .6f : .88f));
         varied|=depth!=primitives[0].points[5][3];
         /* All triangles for a glow, tail and head use their insect's depth. */
-        if(family==2||family==3)CHECK(depth==primitives[(i/((family==3?5:2)*2))*((family==3?5:2)*2)].points[5][3]);
+        if (family == 2 || family == 3)
+          CHECK(depth == primitives[(i / ((family == 3 ? 5 : 2) * 2)) * ((family == 3 ? 5 : 2) * 2)]
+                             .points[5][3]);
       }
     }
     CHECK(varied==(family!=4));
-    source.count=0;source.context.diorama_projection=NULL;source.context.staged_voxel_scenery=true;
-    BUILD_AIR();CHECK(source.count==count&&!memcmp(retained,primitives,count*sizeof(*primitives)));
-    source.count=0;source.context.staged_voxel_scenery=false;BUILD_AIR();CHECK(source.count==count);
+    source.count = 0;
+    source.context.diorama_projection = NULL;
+    source.context.staged_voxel_scenery = true;
+    BUILD_AIR();
+    CHECK(source.count == count && !memcmp(retained, primitives, count * sizeof(*primitives)));
+    source.count = 0;
+    source.context.staged_voxel_scenery = false;
+    BUILD_AIR();
+    CHECK(source.count == count);
     /* Geometry, motion, opacity and texture UVs are unchanged; depth and
      * back-to-front order are the only changes from the legacy planar pass. */
     for(unsigned i=0;i<count;++i) {
       retained[i].origin[2]=(float)((unsigned)retained[i].origin[2]&~(64u|32u));
       retained[i].points[5][3]=0;
-      bool found=false;for(unsigned j=0;j<count;++j)found|=!memcmp(retained+i,primitives+j,sizeof(*primitives));
+      bool found = false;
+      for (unsigned j = 0; j < count; ++j)
+        found |= !memcmp(retained + i, primitives + j, sizeof(*primitives));
       CHECK(found);
     }
     CHECK(ActionSceneDecorationRender_Build(&frame,e->render_layer,true,true,
@@ -3310,21 +3545,33 @@ static void TestAirborneMistAndGlows(void) {
     CHECK(ActionSceneDecorationRender_Build(&frame,e->render_layer,true,true,
       ActionEffectProjection_ProjectPoint,NULL,&context,&flat));
     CHECK(air.vertex_count&&air.vertex_count==flat.vertex_count);
-    CHECK(SceneBatchesEqual(&air,&flat)==(family==4));projection.voxel_scenery=true;
-    source.context=context;source.context.scenery_lighting_only=true;source.count=0;BUILD_AIR();
+    CHECK(SceneBatchesEqual(&air, &flat) == (family == 4));
+    projection.voxel_scenery = true;
+    source.context = context;
+    source.context.scenery_lighting_only = true;
+    source.count = 0;
+    BUILD_AIR();
     for(unsigned i=0;i<source.count;++i)CHECK(!((unsigned)primitives[i].origin[2]&64u));
-    source.context=context;frame.light_receiver=kActionReceiver_Player;source.count=0;BUILD_AIR();
+    source.context = context;
+    frame.light_receiver = kActionReceiver_Player;
+    source.count = 0;
+    BUILD_AIR();
     for(unsigned i=0;i<source.count;++i)CHECK(!((unsigned)primitives[i].origin[2]&64u));
-    frame.light_receiver=0;CHECK(!memcmp(&frame,&before,sizeof(frame)));
+    frame.light_receiver = 0;
+    CHECK(!memcmp(&frame, &before, sizeof(frame)));
     projection.bg1_high_plane.capture_offset=(ArRenderPointF){64,32};
-    ActionEffectLocalRect envelope;CHECK(ActionEffectProjection_ViewBounds(&context,e,&envelope));
+    ActionEffectLocalRect envelope;
+    CHECK(ActionEffectProjection_ViewBounds(&context, e, &envelope));
     if(family!=4)for(unsigned end=0;end<2;++end) {
-      ActionEffectProjectionContext volume;DioramaProjection resolved;
-      CHECK(ActionEffectProjection_VolumeContext(&context,family>=5?(end?.6f:.4f):(end?.88f:.12f),&volume,&resolved));
-      float x0,y0,x1,y1;CHECK(Diorama_PlaneCaptureBounds(&resolved,&resolved.bg1_plane,&x0,&y0,&x1,&y1));
-      const ArRenderPointF origin=ActionEffectProjection_CaptureOrigin(&context,e);
-      CHECK(envelope.x0<=x0-origin.x&&envelope.x1>=x1-origin.x);
-      CHECK(envelope.y0<=y0-origin.y&&envelope.y1>=y1-origin.y);
+        ActionEffectProjectionContext volume;
+        DioramaProjection resolved;
+        CHECK(ActionEffectProjection_VolumeContext(
+            &context, family >= 5 ? (end ? .6f : .4f) : (end ? .88f : .12f), &volume, &resolved));
+        float x0, y0, x1, y1;
+        CHECK(Diorama_PlaneCaptureBounds(&resolved, &resolved.bg1_plane, &x0, &y0, &x1, &y1));
+        const ArRenderPointF origin = ActionEffectProjection_CaptureOrigin(&context, e);
+        CHECK(envelope.x0 <= x0 - origin.x && envelope.x1 >= x1 - origin.x);
+        CHECK(envelope.y0 <= y0 - origin.y && envelope.y1 >= y1 - origin.y);
     }
     projection.bg1_high_plane.capture_offset=(ArRenderPointF){0};
 #undef BUILD_AIR
@@ -3332,8 +3579,10 @@ static void TestAirborneMistAndGlows(void) {
 }
 
 static void TestFullDepthMist(void) {
-  DioramaProjection projection=RakedApronProjection();projection.voxel_scenery=true;
-  projection.texture_x_origin=0;projection.texture_width=projection.texture_height=512;
+  DioramaProjection projection = RakedApronProjection();
+  projection.voxel_scenery = true;
+  projection.texture_x_origin = 0;
+  projection.texture_width = projection.texture_height = 512;
   projection.bg1_plane=(DioramaPlaneProjection){.valid=true,.u1=1,.v1=1,.z_world=-.24f};
   projection.bg1_high_plane=(DioramaPlaneProjection){.valid=true,.u1=1,.v1=1};
   ActionEffectProjectionContext context={.diorama_projection=&projection,
@@ -3354,27 +3603,37 @@ static void TestFullDepthMist(void) {
   ActionEffectSourceBatch source={.context=context,.primitives=p,.capacity=512};
 #define BUILD_DEPTH() CHECK(ActionSceneDecorationRender_Build(&frame,e->render_layer,true,true, \
     ActionEffectSource_ProjectPoint,NULL,&source,&batch))
-  BUILD_DEPTH();const unsigned base=source.count;CHECK(base>0);
+  BUILD_DEPTH();
+  const unsigned base = source.count;
+  CHECK(base > 0);
   memcpy(narrow,p,base*sizeof(*p));
-  e->field_style.voxel_depth=1;source.count=0;BUILD_DEPTH();
-  CHECK(source.count==base*3);memcpy(full,p,source.count*sizeof(*p));
+  e->field_style.voxel_depth = 1;
+  source.count = 0;
+  BUILD_DEPTH();
+  CHECK(source.count == base * 3);
+  memcpy(full, p, source.count * sizeof(*p));
   unsigned bands[3]={0};
   for(unsigned i=0;i<source.count;++i) {
     CHECK((unsigned)p[i].origin[2]&64u);
-    const float depth=p[i].points[5][3];CHECK(depth==0||depth==.5f||depth==1);
+    const float depth = p[i].points[5][3];
+    CHECK(depth == 0 || depth == .5f || depth == 1);
     ++bands[(unsigned)(depth*2)];
     /* Every slice retains the source shape and divides, rather than adds,
      * optical density. Three coincident slices recover the authored alpha. */
     bool found=false;
     for(unsigned j=0;j<base;++j)if(!memcmp(p[i].points,narrow[j].points,5*sizeof(p[i].points[0]))) {
       CHECK(fabsf(1-powf(1-p[i].colors[0][3],3)-narrow[j].colors[0][3])<.00001f);
-      found=true;break;
+      found = true;
+      break;
     }
     CHECK(found);
   }
   CHECK(bands[0]==base&&bands[1]==base&&bands[2]==base);
-  source.count=0;source.context.diorama_projection=NULL;source.context.staged_voxel_scenery=true;
-  BUILD_DEPTH();CHECK(source.count==base*3&&!memcmp(full,p,source.count*sizeof(*p)));
+  source.count = 0;
+  source.context.diorama_projection = NULL;
+  source.context.staged_voxel_scenery = true;
+  BUILD_DEPTH();
+  CHECK(source.count == base * 3 && !memcmp(full, p, source.count * sizeof(*p)));
   projection.voxel_scenery=false;
   CHECK(ActionSceneDecorationRender_Build(&frame,e->render_layer,true,true,
     ActionEffectProjection_ProjectPoint,NULL,&context,&flat));
@@ -3382,13 +3641,17 @@ static void TestFullDepthMist(void) {
   CHECK(ActionSceneDecorationRender_Build(&frame,e->render_layer,true,true,
     ActionEffectProjection_ProjectPoint,NULL,&context,&ordinary));
   CHECK(SceneBatchesEqual(&flat,&ordinary));
-  projection.voxel_scenery=true;e->field_style.voxel_depth=1;
+  projection.voxel_scenery = true;
+  e->field_style.voxel_depth = 1;
   projection.bg1_high_plane.capture_offset=(ArRenderPointF){64,32};
-  ActionEffectLocalRect envelope;CHECK(ActionEffectProjection_ViewBounds(&context,e,&envelope));
+  ActionEffectLocalRect envelope;
+  CHECK(ActionEffectProjection_ViewBounds(&context, e, &envelope));
   for(unsigned end=0;end<2;++end) {
-    ActionEffectProjectionContext volume;DioramaProjection resolved;
+    ActionEffectProjectionContext volume;
+    DioramaProjection resolved;
     CHECK(ActionEffectProjection_VolumeContext(&context,(float)end,&volume,&resolved));
-    float x0,y0,x1,y1;CHECK(Diorama_PlaneCaptureBounds(&resolved,&resolved.bg1_plane,&x0,&y0,&x1,&y1));
+    float x0, y0, x1, y1;
+    CHECK(Diorama_PlaneCaptureBounds(&resolved, &resolved.bg1_plane, &x0, &y0, &x1, &y1));
     const ArRenderPointF origin=ActionEffectProjection_CaptureOrigin(&context,e);
     CHECK(envelope.x0<=x0-origin.x&&envelope.x1>=x1-origin.x);
     CHECK(envelope.y0<=y0-origin.y&&envelope.y1>=y1-origin.y);
@@ -3422,7 +3685,9 @@ static void TestFullDepthMist(void) {
 
 static void TestVoxelContactPlanes(void) {
   DioramaProjection projection=RakedApronProjection();
-  projection.texture_x_origin=0;projection.texture_width=4096;projection.texture_height=2048;
+  projection.texture_x_origin = 0;
+  projection.texture_width = 4096;
+  projection.texture_height = 2048;
   projection.bg1_plane=(DioramaPlaneProjection){.valid=true,.u1=1,.v1=1,.z_world=-.22f};
   projection.bg1_high_plane=(DioramaPlaneProjection){.valid=true,.u1=1,.v1=1};
   projection.bg2_high_plane=projection.bg1_high_plane;
@@ -3430,31 +3695,44 @@ static void TestVoxelContactPlanes(void) {
   static ActionEffectSourcePrimitive primitives[kActionSourceMaximumPrimitives];
   static ActionSceneEffectRenderBatch actual,expected,scratch;
   ActionSceneEffectFrame frame={.decoration_count=1,.decoration_visible_count=1};
-  const unsigned kinds[]={kActionEffect_CaveDrips,kActionEffect_LandingDust,kActionEffect_CaveWater,kActionEffect_CaveMist,kActionEffect_TempleGroundMist};
+  const unsigned kinds[] = {kActionEffect_CaveDrips, kActionEffect_LandingDust,
+                            kActionEffect_CaveWater, kActionEffect_CaveMist,
+                            kActionEffect_TempleGroundMist};
   for(unsigned family=0;family<sizeof(kinds)/sizeof(*kinds);++family) {
     const bool dust=family==1,water=family==2 || family==3,ground=family==4;
-    const unsigned original=water?kActionEffectProjectionPlane_Bg2High:kActionEffectProjectionPlane_Bg1;
-    frame.decorations[0]=(ActionEffectInstance){
-      .kind=kinds[family],
-      .phase=kActionEffectPhase_CaveEnvironment,.source_mask=0xff,
-      .flags=kActionEffectFlag_Visible,.generation=1,.phase_ticks=dust?12:0,
-      .visual=dust?3:2,.world_x=dust?128:1024,.world_y=dust?192:0,
-      .render_layer=ground?kActionEffectRenderLayer_Bg1Mist:family==2?kActionEffectRenderLayer_Bg2HighPlane:
-          dust || family==3?kActionEffectRenderLayer_WorldDust:kActionEffectRenderLayer_WorldOverlay,
-      .projection_plane=original,
-      .geometry={.kind=kActionEffectGeometry_Rect,.data.rect={-1024,0,1024,1280}}};
+    const unsigned original =
+        water ? kActionEffectProjectionPlane_Bg2High : kActionEffectProjectionPlane_Bg1;
+    frame.decorations[0] = (ActionEffectInstance){
+        .kind = kinds[family],
+        .phase = kActionEffectPhase_CaveEnvironment,
+        .source_mask = 0xff,
+        .flags = kActionEffectFlag_Visible,
+        .generation = 1,
+        .phase_ticks = dust ? 12 : 0,
+        .visual = dust ? 3 : 2,
+        .world_x = dust ? 128 : 1024,
+        .world_y = dust ? 192 : 0,
+        .render_layer = ground                ? kActionEffectRenderLayer_Bg1Mist
+                        : family == 2         ? kActionEffectRenderLayer_Bg2HighPlane
+                        : dust || family == 3 ? kActionEffectRenderLayer_WorldDust
+                                              : kActionEffectRenderLayer_WorldOverlay,
+        .projection_plane = original,
+        .geometry = {.kind = kActionEffectGeometry_Rect, .data.rect = {-1024, 0, 1024, 1280}}};
     if(dust)frame.decorations[0].geometry.data.rect=(ActionEffectLocalRect){-104,-72,104,2};
     if(ground) {
-      frame.decorations[0].world_x=128;frame.decorations[0].world_y=192;
+      frame.decorations[0].world_x = 128;
+      frame.decorations[0].world_y = 192;
       frame.decorations[0].geometry.data.rect=(ActionEffectLocalRect){0,-26,64,0};
     }
     for(unsigned voxel=0;voxel<2;++voxel) {
       projection.voxel_scenery=voxel;
       ActionEffectProjectionContext context={.diorama_projection=&projection};
-      ActionEffectSourceBatch source={.context=context,.primitives=primitives,.capacity=kActionSourceMaximumPrimitives};
+      ActionEffectSourceBatch source = {
+          .context = context, .primitives = primitives, .capacity = kActionSourceMaximumPrimitives};
       const unsigned layer=frame.decorations[0].render_layer;
-      CHECK(ActionSceneDecorationRender_Build(&frame,layer,false,true,ActionEffectSource_ProjectPoint,
-          ActionEffectSource_ClipBounds,&source,&scratch));
+      CHECK(ActionSceneDecorationRender_Build(&frame, layer, false, true,
+                                              ActionEffectSource_ProjectPoint,
+                                              ActionEffectSource_ClipBounds, &source, &scratch));
       CHECK(source.count>0 && !source.failed);
       /* Deferred plane slots 5+priority encode nonzero OBJ priorities. */
       const unsigned plane=!voxel?original:family?7u:kActionEffectProjectionPlane_Bg1High;
@@ -3462,30 +3740,41 @@ static void TestVoxelContactPlanes(void) {
         CHECK(primitives[i].meta[1]==plane);
         if(voxel&&family)CHECK(primitives[i].meta[2]==2);
       }
-      CHECK(ActionSceneDecorationRender_Build(&frame,layer,false,true,ActionEffectProjection_ProjectPoint,
-          ActionEffectProjection_ClipBounds,&context,&actual));
-      DioramaProjection reference=projection;reference.voxel_scenery=false;
+      CHECK(ActionSceneDecorationRender_Build(
+          &frame, layer, false, true, ActionEffectProjection_ProjectPoint,
+          ActionEffectProjection_ClipBounds, &context, &actual));
+      DioramaProjection reference = projection;
+      reference.voxel_scenery = false;
       if(voxel) {
         if(water)reference.bg2_high_plane=projection.object_planes[2];
-        else reference.bg1_plane=dust || ground?projection.object_planes[2]:projection.bg1_high_plane;
+        else
+          reference.bg1_plane =
+              dust || ground ? projection.object_planes[2] : projection.bg1_high_plane;
       }
       context.diorama_projection=&reference;
-      CHECK(ActionSceneDecorationRender_Build(&frame,layer,false,true,ActionEffectProjection_ProjectPoint,
-          ActionEffectProjection_ClipBounds,&context,&expected));
+      CHECK(ActionSceneDecorationRender_Build(
+          &frame, layer, false, true, ActionEffectProjection_ProjectPoint,
+          ActionEffectProjection_ClipBounds, &context, &expected));
       CHECK(actual.vertex_count>0 && SceneBatchesEqual(&actual,&expected));
       CHECK(frame.decorations[0].projection_plane==original);
     }
   }
   frame.decoration_count=0;
   frame.authored_count=1;
-  frame.authored[0]=(ActionEffectInstance){
-    .kind=kActionEffect_AuthoredSpray,.flags=kActionEffectFlag_Visible,
-    .world_x=128,.world_y=192,.particle_count=12,.particle_lifetime=64,.pulse_ticks=31,
-    .render_layer=kActionEffectRenderLayer_WorldDust,.projection_plane=kActionEffectProjectionPlane_Bg1,
-    .tuning={.active=1,.intensity=1,.color=0xffffff},
-    .particle_style={.size_min=.25f,.size_max=.65f,.color_end=0x91b6c9,.seed=195},
-    .field_style={.placement=2,.activity=1},
-    .geometry={.kind=kActionEffectGeometry_Rect,.data.rect={-32,-30,32,30}},
+  frame.authored[0] = (ActionEffectInstance){
+      .kind = kActionEffect_AuthoredSpray,
+      .flags = kActionEffectFlag_Visible,
+      .world_x = 128,
+      .world_y = 192,
+      .particle_count = 12,
+      .particle_lifetime = 64,
+      .pulse_ticks = 31,
+      .render_layer = kActionEffectRenderLayer_WorldDust,
+      .projection_plane = kActionEffectProjectionPlane_Bg1,
+      .tuning = {.active = 1, .intensity = 1, .color = 0xffffff},
+      .particle_style = {.size_min = .25f, .size_max = .65f, .color_end = 0x91b6c9, .seed = 195},
+      .field_style = {.placement = 2, .activity = 1},
+      .geometry = {.kind = kActionEffectGeometry_Rect, .data.rect = {-32, -30, 32, 30}},
   };
   ActionEffectInstance *authored=&frame.authored[0];
   for(unsigned family=0;family<4;++family) {
@@ -3519,8 +3808,10 @@ static void TestVoxelContactPlanes(void) {
   /* Waterfall contact plumes use playfield placement on the rear BG1
    * source. They must not inherit the walking-depth remap used by foreground
    * impacts. CPU and retained/deferred generation share the same anchor. */
-  authored->kind=kActionEffect_AuthoredSpray;authored->field_style.debris=0;
-  authored->field_style.landing=0;authored->field_style.placement=1;
+  authored->kind = kActionEffect_AuthoredSpray;
+  authored->field_style.debris = 0;
+  authored->field_style.landing = 0;
+  authored->field_style.placement = 1;
   authored->render_layer=kActionEffectRenderLayer_Bg1Mist;
   for(unsigned voxel=0;voxel<2;++voxel) {
     projection.voxel_scenery=voxel;
@@ -3530,15 +3821,18 @@ static void TestVoxelContactPlanes(void) {
     CHECK(ActionSceneDecorationRender_Build(&frame,authored->render_layer,false,true,
         ActionEffectSource_ProjectPoint,NULL,&source,&scratch));
     CHECK(source.count&&!source.failed);
-    for(unsigned i=0;i<source.count;++i)CHECK(primitives[i].meta[1]==kActionEffectProjectionPlane_Bg1);
+    for (unsigned i = 0; i < source.count; ++i)
+      CHECK(primitives[i].meta[1] == kActionEffectProjectionPlane_Bg1);
     CHECK(ActionSceneDecorationRender_Build(&frame,authored->render_layer,false,true,
         ActionEffectProjection_ProjectPoint,NULL,&context,&actual));
-    DioramaProjection reference=projection;reference.voxel_scenery=false;
+    DioramaProjection reference = projection;
+    reference.voxel_scenery = false;
     context.diorama_projection=&reference;
     CHECK(ActionSceneDecorationRender_Build(&frame,authored->render_layer,false,true,
         ActionEffectProjection_ProjectPoint,NULL,&context,&expected));
     CHECK(actual.vertex_count&&SceneBatchesEqual(&actual,&expected));
-    CHECK(authored->projection_plane==kActionEffectProjectionPlane_Bg1&&authored->field_style.placement==1);
+    CHECK(authored->projection_plane == kActionEffectProjectionPlane_Bg1 &&
+          authored->field_style.placement == 1);
   }
 }
 static void TestLandingParticleGeometry(void) {
@@ -3661,7 +3955,8 @@ static bool MoonTestProjection(void *userdata, const ActionEffectInstance *effec
   return true;
 }
 
-static bool SceneAlphaAt(const ActionSceneEffectRenderBatch *batch, float x, float y, float *alpha) {
+static bool SceneAlphaAt(const ActionSceneEffectRenderBatch *batch, float x, float y,
+                         float *alpha) {
   for (int i = 0; i < batch->index_count; i += 3) {
     const ArRenderVertex2D *a = &batch->vertices[batch->indices[i]];
     const ArRenderVertex2D *b = &batch->vertices[batch->indices[i+1]];
@@ -3683,7 +3978,8 @@ static bool SceneAlphaAt(const ActionSceneEffectRenderBatch *batch, float x, flo
   return false;
 }
 
-static bool SceneAdditiveAlphaAt(const ActionSceneEffectRenderBatch *batch, float x, float y, float *alpha) {
+static bool SceneAdditiveAlphaAt(const ActionSceneEffectRenderBatch *batch, float x, float y,
+                                 float *alpha) {
   *alpha = 0;
   bool covered = false;
   for (int i = 0; i < batch->index_count; i += 3) {
@@ -3985,13 +4281,20 @@ static void TestBloodpoolGeometry(void) {
 static void TestVoxelMarshMistOwnership(void) {
   ActionSceneEffectFrame frame = {.decoration_count=1,.decoration_visible_count=1};
   frame.decorations[0] = (ActionEffectInstance){
-    .kind=kActionEffect_BloodpoolMist,.phase=kActionEffectPhase_BloodpoolEnvironment,
-    .flags=kActionEffectFlag_Visible,.source_mask=1,.world_x=512,.world_y=480,
-    .render_layer=kActionEffectRenderLayer_Bg2HighAlpha,.projection_plane=kActionEffectProjectionPlane_Bg1,
-    .geometry={.kind=kActionEffectGeometry_Rect,.data.rect={-384,-48,384,32}},
+      .kind = kActionEffect_BloodpoolMist,
+      .phase = kActionEffectPhase_BloodpoolEnvironment,
+      .flags = kActionEffectFlag_Visible,
+      .source_mask = 1,
+      .world_x = 512,
+      .world_y = 480,
+      .render_layer = kActionEffectRenderLayer_Bg2HighAlpha,
+      .projection_plane = kActionEffectProjectionPlane_Bg1,
+      .geometry = {.kind = kActionEffectGeometry_Rect, .data.rect = {-384, -48, 384, 32}},
   };
   DioramaProjection projection = RakedApronProjection();
-  projection.texture_x_origin=0;projection.texture_width=1024;projection.texture_height=512;
+  projection.texture_x_origin = 0;
+  projection.texture_width = 1024;
+  projection.texture_height = 512;
   projection.bg1_plane=(DioramaPlaneProjection){.valid=true,.u1=1,.v1=1};
   ActionEffectProjectionContext context={.diorama_projection=&projection};
   static ActionSceneEffectRenderBatch batch;
@@ -4364,12 +4667,18 @@ static void TestCastleWaterGeometry(void) {
   static ActionSceneEffectRenderBatch batch, repeat;
   ActionSceneEffectFrame frame = {.decoration_count = 1, .decoration_visible_count = 1};
   ActionEffectInstance *e = &frame.decorations[0];
-  *e = (ActionEffectInstance){.kind = kActionEffect_CastleWater,
-    .phase = kActionEffectPhase_CastleEnvironment, .visual = 5, .source_mask = 255,
-    .world_y = 944, .phase_ticks = 123, .flags = kActionEffectFlag_Visible|kActionEffectFlag_ClipToRect,
-    .render_layer = kActionEffectRenderLayer_Bg1Plane, .projection_plane = kActionEffectProjectionPlane_Bg1,
-    .geometry = {.kind = kActionEffectGeometry_Rect, .data.rect = {592,0,1744,16}},
-    .clip_rect = {592,0,1744,16},
+  *e = (ActionEffectInstance){
+      .kind = kActionEffect_CastleWater,
+      .phase = kActionEffectPhase_CastleEnvironment,
+      .visual = 5,
+      .source_mask = 255,
+      .world_y = 944,
+      .phase_ticks = 123,
+      .flags = kActionEffectFlag_Visible | kActionEffectFlag_ClipToRect,
+      .render_layer = kActionEffectRenderLayer_Bg1Plane,
+      .projection_plane = kActionEffectProjectionPlane_Bg1,
+      .geometry = {.kind = kActionEffectGeometry_Rect, .data.rect = {592, 0, 1744, 16}},
+      .clip_rect = {592, 0, 1744, 16},
   };
   for (unsigned phase = 0; phase < 512; phase += 17) {
     e->phase_ticks = (uint16_t)phase;
@@ -4576,13 +4885,13 @@ static void TestCastleGeometry(void) {
     const float (*probes)[2] = sills[s].room == 8 ? boss_probe :
         sills[s].arch_radius == 4 ? pointed_probe : broad_probe;
     const unsigned probe_count = sills[s].room == 8 ? 7 : sills[s].arch_radius == 4 ? 2 : 4;
-    for (unsigned probe = 0; probe < probe_count; probe++) for (int side = -1; side <= 1; side += 2) {
-      float alpha;
-      SceneAdditiveAlphaAt(&batch,sills[s].x+side*(probes[probe][0]+.137f),
-          sills[s].arch_y+probes[probe][1]+.173f,&alpha);
-      CHECK(alpha < .04f);
-    }
-
+    for (unsigned probe = 0; probe < probe_count; probe++)
+      for (int side = -1; side <= 1; side += 2) {
+        float alpha;
+        SceneAdditiveAlphaAt(&batch, sills[s].x + side * (probes[probe][0] + .137f),
+                             sills[s].arch_y + probes[probe][1] + .173f, &alpha);
+        CHECK(alpha < .04f);
+      }
   }
   /* The accepted soft wash must fan symmetrically from the sill, without
    * an authored lean or interpolation bias. */
@@ -4765,12 +5074,16 @@ static void TestMoonRaysStayContinuousAcrossSkyboxBands(void) {
     .ws_extra = 120, .ws_extra_top = 64, .diorama_projection = &projection,
   };
   ActionEffectInstance moon = {
-    .kind = kActionEffect_BloodpoolMoonlight, .world_x = 112, .world_y = 62,
-    .phase = kActionEffectPhase_BloodpoolEnvironment, .visual = 1,
-    .flags = kActionEffectFlag_Visible | kActionEffectFlag_ClippedMesh | kActionEffectFlag_StaticAnchor,
-    .render_layer = kActionEffectRenderLayer_Bg2Plane,
-    .projection_plane = kActionEffectProjectionPlane_Bg2,
-    .geometry = {.kind = kActionEffectGeometry_Rect, .data.rect = {-384,0,384,194}},
+      .kind = kActionEffect_BloodpoolMoonlight,
+      .world_x = 112,
+      .world_y = 62,
+      .phase = kActionEffectPhase_BloodpoolEnvironment,
+      .visual = 1,
+      .flags = kActionEffectFlag_Visible | kActionEffectFlag_ClippedMesh |
+               kActionEffectFlag_StaticAnchor,
+      .render_layer = kActionEffectRenderLayer_Bg2Plane,
+      .projection_plane = kActionEffectProjectionPlane_Bg2,
+      .geometry = {.kind = kActionEffectGeometry_Rect, .data.rect = {-384, 0, 384, 194}},
   };
   ArRenderPointF upper, lower;
   CHECK(ActionEffectProjection_ProjectPoint(&context,&moon,32,74,&upper));
@@ -4928,8 +5241,11 @@ static void TestAuthoredEmitters(void) {
   CHECK(repeat.vertex_count==0 && repeat.index_count==0);
 }
 
-static bool FloorClip(void *context, const ActionEffectInstance *effect, ActionEffectLocalRect *out) {
-  (void)effect;*out=*(const ActionEffectLocalRect *)context;return true;
+static bool FloorClip(void *context, const ActionEffectInstance *effect,
+                      ActionEffectLocalRect *out) {
+  (void)effect;
+  *out = *(const ActionEffectLocalRect *)context;
+  return true;
 }
 
 static void TestHighWaterGeometry(void) {
@@ -4945,26 +5261,36 @@ static void TestHighWaterGeometry(void) {
     .field_style={.placement=3,.amplitude=.55f,.drift=43},
     .tuning={.active=1,.intensity=1.05f,.color=0x9ddafa},
     .geometry={.kind=kActionEffectGeometry_Rect,.data.rect={-48,-4,48,4}}};
-  CHECK(ActionSceneDecorationRender_Build(&frame,e->render_layer,true,true,IdentityProjection,NULL,NULL,&first));
+  CHECK(ActionSceneDecorationRender_Build(&frame, e->render_layer, true, true, IdentityProjection,
+                                          NULL, NULL, &first));
   CHECK(first.vertex_count>0);
-  CHECK(ActionSceneDecorationRender_Build(&frame,kActionEffectRenderLayer_Bg2Alpha,true,true,IdentityProjection,NULL,NULL,&other));
+  CHECK(ActionSceneDecorationRender_Build(&frame, kActionEffectRenderLayer_Bg2Alpha, true, true,
+                                          IdentityProjection, NULL, NULL, &other));
   CHECK(other.vertex_count==0); /* The distant backdrop does not own the water. */
   e->pulse_ticks=227;
-  CHECK(ActionSceneDecorationRender_Build(&frame,e->render_layer,true,true,IdentityProjection,NULL,NULL,&other));
+  CHECK(ActionSceneDecorationRender_Build(&frame, e->render_layer, true, true, IdentityProjection,
+                                          NULL, NULL, &other));
   CHECK(!SceneBatchesEqual(&first,&other));
   e->pulse_ticks=180;
-  CHECK(ActionSceneDecorationRender_Build(&frame,e->render_layer,true,true,IdentityProjection,NULL,NULL,&other));
+  CHECK(ActionSceneDecorationRender_Build(&frame, e->render_layer, true, true, IdentityProjection,
+                                          NULL, NULL, &other));
   CHECK(SceneBatchesEqual(&first,&other));
-  CHECK(ActionSceneDecorationRender_Build(&frame,e->render_layer,true,false,IdentityProjection,NULL,NULL,&other));
+  CHECK(ActionSceneDecorationRender_Build(&frame, e->render_layer, true, false, IdentityProjection,
+                                          NULL, NULL, &other));
   CHECK(other.vertex_count==0);
-  e->kind=kActionEffect_AuthoredCloud;e->particle_count=0;
+  e->kind = kActionEffect_AuthoredCloud;
+  e->particle_count = 0;
   e->render_layer=kActionEffectRenderLayer_Bg2HighAlpha;
   e->geometry.data.rect=(ActionEffectLocalRect){-80,-12,80,12};
-  e->field_style.textured=1;e->field_style.rolling=.65f;e->field_style.strands=2;
-  CHECK(ActionSceneDecorationRender_Build(&frame,e->render_layer,true,true,IdentityProjection,NULL,NULL,&other));
+  e->field_style.textured = 1;
+  e->field_style.rolling = .65f;
+  e->field_style.strands = 2;
+  CHECK(ActionSceneDecorationRender_Build(&frame, e->render_layer, true, true, IdentityProjection,
+                                          NULL, NULL, &other));
   CHECK(other.vertex_count>0); /* Both additive water and alpha mist admit the placement. */
   e->field_style.placement=4;
-  CHECK(!ActionSceneDecorationRender_Build(&frame,e->render_layer,true,true,IdentityProjection,NULL,NULL,&other));
+  CHECK(!ActionSceneDecorationRender_Build(&frame, e->render_layer, true, true, IdentityProjection,
+                                           NULL, NULL, &other));
 }
 
 static void TestDiffuseSoftLight(void) {
@@ -4972,29 +5298,49 @@ static void TestDiffuseSoftLight(void) {
   static ActionSceneEffectRenderBatch material,diffuse,receiver;
   frame=(ActionSceneEffectFrame){.authored_count=1};
   ActionEffectInstance *e=&frame.authored[0];
-  *e=(ActionEffectInstance){.kind=kActionEffect_AuthoredLight,.generation=77,
-    .flags=kActionEffectFlag_Visible,.world_x=128,.world_y=160,
-    .projection_plane=kActionEffectProjectionPlane_Bg1,.render_layer=kActionEffectRenderLayer_Bg1Plane,
-    .particle_lifetime=240,.tuning={.active=1,.color=0x8ecff7,.intensity=1.8f,.reach=1,
-      .light_receivers=7,.light_receivers_set=1},
-    .geometry={.kind=kActionEffectGeometry_Rect,.data.rect={-64,-48,64,48}}};
-#define BUILD_DIFFUSE(dst) CHECK(ActionSceneDecorationRender_Build(&frame,e->render_layer,true,true,IdentityProjection,NULL,NULL,&dst))
+  *e = (ActionEffectInstance){
+      .kind = kActionEffect_AuthoredLight,
+      .generation = 77,
+      .flags = kActionEffectFlag_Visible,
+      .world_x = 128,
+      .world_y = 160,
+      .projection_plane = kActionEffectProjectionPlane_Bg1,
+      .render_layer = kActionEffectRenderLayer_Bg1Plane,
+      .particle_lifetime = 240,
+      .tuning = {.active = 1,
+                 .color = 0x8ecff7,
+                 .intensity = 1.8f,
+                 .reach = 1,
+                 .light_receivers = 7,
+                 .light_receivers_set = 1},
+      .geometry = {.kind = kActionEffectGeometry_Rect, .data.rect = {-64, -48, 64, 48}}};
+#define BUILD_DIFFUSE(dst)                                                                         \
+  CHECK(ActionSceneDecorationRender_Build(&frame, e->render_layer, true, true, IdentityProjection, \
+                                          NULL, NULL, &dst))
   BUILD_DIFFUSE(material);
-  e->field_style.scatter=.5f;BUILD_DIFFUSE(diffuse);
+  e->field_style.scatter = .5f;
+  BUILD_DIFFUSE(diffuse);
   CHECK(diffuse.vertex_count==material.vertex_count&&diffuse.vertex_count==97);
   for(int i=0;i<diffuse.vertex_count;++i) {
-    CHECK(!memcmp(&diffuse.vertices[i].position,&material.vertices[i].position,sizeof(ArRenderPointF)));
+    CHECK(!memcmp(&diffuse.vertices[i].position, &material.vertices[i].position,
+                  sizeof(ArRenderPointF)));
     CHECK(fabsf(diffuse.vertices[i].color.a-material.vertices[i].color.a*.5f)<.00001f);
   }
   for(unsigned target=1;target<=4;target*=2) {
-    frame.light_receiver=target;BUILD_DIFFUSE(receiver);
+    frame.light_receiver = target;
+    BUILD_DIFFUSE(receiver);
     CHECK(SceneBatchesEqual(&material,&receiver)); /* Scattering cannot dim receiver light. */
   }
-  frame.light_receiver=0;e->tuning.light_receivers=0;BUILD_DIFFUSE(receiver);
+  frame.light_receiver = 0;
+  e->tuning.light_receivers = 0;
+  BUILD_DIFFUSE(receiver);
   CHECK(SceneBatchesEqual(&diffuse,&receiver)); /* A visible halo can have no receivers. */
-  e->field_style.scatter=0;BUILD_DIFFUSE(receiver);CHECK(receiver.vertex_count==0);
+  e->field_style.scatter = 0;
+  BUILD_DIFFUSE(receiver);
+  CHECK(receiver.vertex_count == 0);
   e->field_style.scatter=1.1f;
-  CHECK(!ActionSceneDecorationRender_Build(&frame,e->render_layer,true,true,IdentityProjection,NULL,NULL,&receiver));
+  CHECK(!ActionSceneDecorationRender_Build(&frame, e->render_layer, true, true, IdentityProjection,
+                                           NULL, NULL, &receiver));
 #undef BUILD_DIFFUSE
 }
 static void TestRippleSoftLight(void) {
@@ -5008,35 +5354,57 @@ static void TestRippleSoftLight(void) {
     .tuning={.active=1,.color=0x9bd9f3,.intensity=1.4f,.light_receivers=7,.light_receivers_set=1},
     .field_style={.ripple=1,.amplitude=6,.drift=19},
     .geometry={.kind=kActionEffectGeometry_Rect,.data.rect={-72,-18,72,18}}};
-#define BUILD_RIPPLE(dst) CHECK(ActionSceneDecorationRender_Build(&frame,e->render_layer,true,false,IdentityProjection,NULL,NULL,&dst))
-  BUILD_RIPPLE(first);CHECK(first.vertex_count==18); /* Two small meshes carry the curved texture detail. */
+#define BUILD_RIPPLE(dst)                                                                          \
+  CHECK(ActionSceneDecorationRender_Build(&frame, e->render_layer, true, false,                    \
+                                          IdentityProjection, NULL, NULL, &dst))
+  BUILD_RIPPLE(first);
+  CHECK(first.vertex_count == 18); /* Two small meshes carry the curved texture detail. */
   for(unsigned tick=1;tick<=285;tick+=284) {
-    e->pulse_ticks=tick;BUILD_RIPPLE(other);CHECK(other.vertex_count==first.vertex_count);
+    e->pulse_ticks = tick;
+    BUILD_RIPPLE(other);
+    CHECK(other.vertex_count == first.vertex_count);
     for(int i=0;i<first.vertex_count;++i) {
       CHECK(hypotf(other.vertices[i].position.x-first.vertices[i].position.x,
           other.vertices[i].position.y-first.vertices[i].position.y)<.4f);
       CHECK(fabsf(other.vertices[i].color.a-first.vertices[i].color.a)<.01f);
     }
   }
-  e->pulse_ticks=97;BUILD_RIPPLE(other);CHECK(!SceneBatchesEqual(&first,&other));
-  e->pulse_ticks=286;BUILD_RIPPLE(other);CHECK(SceneBatchesEqual(&first,&other));
-  e->pulse_ticks=0;BUILD_RIPPLE(other);CHECK(SceneBatchesEqual(&first,&other));
+  e->pulse_ticks = 97;
+  BUILD_RIPPLE(other);
+  CHECK(!SceneBatchesEqual(&first, &other));
+  e->pulse_ticks = 286;
+  BUILD_RIPPLE(other);
+  CHECK(SceneBatchesEqual(&first, &other));
+  e->pulse_ticks = 0;
+  BUILD_RIPPLE(other);
+  CHECK(SceneBatchesEqual(&first, &other));
   for(unsigned receiver=1;receiver<=4;receiver*=2) {
-    frame.light_receiver=receiver;BUILD_RIPPLE(first);
-    e->pulse_ticks=97;BUILD_RIPPLE(other);CHECK(!SceneBatchesEqual(&first,&other));
+    frame.light_receiver = receiver;
+    BUILD_RIPPLE(first);
+    e->pulse_ticks = 97;
+    BUILD_RIPPLE(other);
+    CHECK(!SceneBatchesEqual(&first, &other));
     e->pulse_ticks=0;
   }
-  frame.light_receiver=0;e->field_style.ripple=0;
-  BUILD_RIPPLE(first);e->pulse_ticks=97;BUILD_RIPPLE(other);CHECK(SceneBatchesEqual(&first,&other));
-  e->field_style.ripple=1;e->field_style.softness=.2f;e->field_style.amplitude=14;
+  frame.light_receiver = 0;
+  e->field_style.ripple = 0;
+  BUILD_RIPPLE(first);
+  e->pulse_ticks = 97;
+  BUILD_RIPPLE(other);
+  CHECK(SceneBatchesEqual(&first, &other));
+  e->field_style.ripple = 1;
+  e->field_style.softness = .2f;
+  e->field_style.amplitude = 14;
   e->geometry.data.rect=(ActionEffectLocalRect){-128,-96,128,96};
-  e->tuning.illumination_set=1;e->tuning.illumination=1;
+  e->tuning.illumination_set = 1;
+  e->tuning.illumination = 1;
   BUILD_RIPPLE(first);
   /* Compare independent object and atmospheric samplers, including the
    * quantized mask and both overlapping layers across triangle boundaries. */
   static ActionReceiverLighting receivers;
   receivers=(ActionReceiverLighting){.frame=&frame,.player=first};
-  unsigned illuminated=0,samples=0;float peak=0;
+  unsigned illuminated = 0, samples = 0;
+  float peak = 0;
   for(int y=-95;y<96;y+=3)for(int x=-127;x<128;x+=4) {
     const float wx=e->world_x+x,wy=e->world_y+y;
     const ArRenderColorF incoming=ActionSoftLight_Sample(e,wx,wy);
@@ -5046,20 +5414,28 @@ static void TestRippleSoftLight(void) {
     CHECK(fabsf(multiply[1]-1-incoming.g)<.0005f);
     CHECK(fabsf(multiply[2]-1-incoming.b)<.0005f);
     CHECK(isfinite(incoming.a)&&incoming.a>=0);
-    peak=fmaxf(peak,incoming.a);illuminated+=incoming.a>.001f;++samples;
+    peak = fmaxf(peak, incoming.a);
+    illuminated += incoming.a > .001f;
+    ++samples;
   }
-  CHECK(peak>.1f&&illuminated>0&&illuminated<samples*3/4); /* Curved highlights and open dark areas. */
-  e->field_style.softness=1;unsigned softer=0;
+  CHECK(peak > .1f && illuminated > 0 &&
+        illuminated < samples * 3 / 4); /* Curved highlights and open dark areas. */
+  e->field_style.softness = 1;
+  unsigned softer = 0;
   for(int y=-95;y<96;y+=3)for(int x=-127;x<128;x+=4)
     softer+=ActionSoftLight_Sample(e,e->world_x+x,e->world_y+y).a>.001f;
   CHECK(softer>illuminated*1.2f);
   e->field_style.softness=NAN;
-  CHECK(!ActionSceneDecorationRender_Build(&frame,e->render_layer,true,false,IdentityProjection,NULL,NULL,&other));
+  CHECK(!ActionSceneDecorationRender_Build(&frame, e->render_layer, true, false, IdentityProjection,
+                                           NULL, NULL, &other));
   e->field_style.softness=.2f;
   e->field_style.ripple=2;
-  CHECK(!ActionSceneDecorationRender_Build(&frame,e->render_layer,true,false,IdentityProjection,NULL,NULL,&other));
-  e->field_style.ripple=1;e->field_style.amplitude=NAN;
-  CHECK(!ActionSceneDecorationRender_Build(&frame,e->render_layer,true,false,IdentityProjection,NULL,NULL,&other));
+  CHECK(!ActionSceneDecorationRender_Build(&frame, e->render_layer, true, false, IdentityProjection,
+                                           NULL, NULL, &other));
+  e->field_style.ripple = 1;
+  e->field_style.amplitude = NAN;
+  CHECK(!ActionSceneDecorationRender_Build(&frame, e->render_layer, true, false, IdentityProjection,
+                                           NULL, NULL, &other));
 #undef BUILD_RIPPLE
 }
 static void TestIceCrystalLighting(void) {
@@ -5067,15 +5443,29 @@ static void TestIceCrystalLighting(void) {
   static ActionSceneEffectRenderBatch lit,dark,changed;
   frame=(ActionSceneEffectFrame){.authored_count=2};
   ActionEffectInstance *e=&frame.authored[0],*light=&frame.authored[1];
-  *e=(ActionEffectInstance){.kind=kActionEffect_AuthoredParticleArea,
-      .flags=kActionEffectFlag_Visible,.world_x=128,.world_y=128,
-      .render_layer=kActionEffectRenderLayer_Bg1Mist,.projection_plane=kActionEffectProjectionPlane_Bg1,
-      .particle_count=12,.particle_lifetime=1037,.pulse_ticks=180,
-      .tuning={.active=1,.color=0xb8dded,.intensity=1},
-      .particle_style={.size_min=.7f,.size_max=1.25f,.color_end=0x8ab7d4,.seed=621,
-          .wander=2,.spread=1,.travel_x=16,.travel_y=24},
-      .field_style={.pattern=kActionParticle_IceCrystals,.canopy_response=.75f,.twinkle=.35f},
-      .geometry={.kind=kActionEffectGeometry_Rect,.data.rect={-128,-128,128,128}}};
+  *e = (ActionEffectInstance){
+      .kind = kActionEffect_AuthoredParticleArea,
+      .flags = kActionEffectFlag_Visible,
+      .world_x = 128,
+      .world_y = 128,
+      .render_layer = kActionEffectRenderLayer_Bg1Mist,
+      .projection_plane = kActionEffectProjectionPlane_Bg1,
+      .particle_count = 12,
+      .particle_lifetime = 1037,
+      .pulse_ticks = 180,
+      .tuning = {.active = 1, .color = 0xb8dded, .intensity = 1},
+      .particle_style = {.size_min = .7f,
+                         .size_max = 1.25f,
+                         .color_end = 0x8ab7d4,
+                         .seed = 621,
+                         .wander = 2,
+                         .spread = 1,
+                         .travel_x = 16,
+                         .travel_y = 24},
+      .field_style = {.pattern = kActionParticle_IceCrystals,
+                      .canopy_response = .75f,
+                      .twinkle = .35f},
+      .geometry = {.kind = kActionEffectGeometry_Rect, .data.rect = {-128, -128, 128, 128}}};
   *light=(ActionEffectInstance){.kind=kActionEffect_AuthoredLight,.flags=kActionEffectFlag_Visible,
       .world_x=128,.world_y=128,.render_layer=kActionEffectRenderLayer_Bg1Plane,
       .projection_plane=kActionEffectProjectionPlane_Bg1,
@@ -5084,9 +5474,13 @@ static void TestIceCrystalLighting(void) {
       .geometry={.kind=kActionEffectGeometry_Rect,.data.rect={-256,-256,256,256}}};
   /* Alpha matter renders with the lighting pass disabled. It still samples
    * incident light; that pass flag is not the user's global lighting switch. */
-#define BUILD_ICE(dst) CHECK(ActionSceneDecorationRender_Build(&frame,e->render_layer,false,true,IdentityProjection,NULL,NULL,&dst))
-  BUILD_ICE(lit);CHECK(lit.vertex_count>0);
-  light->tuning.illumination=0;BUILD_ICE(dark);
+#define BUILD_ICE(dst)                                                                             \
+  CHECK(ActionSceneDecorationRender_Build(&frame, e->render_layer, false, true,                    \
+                                          IdentityProjection, NULL, NULL, &dst))
+  BUILD_ICE(lit);
+  CHECK(lit.vertex_count > 0);
+  light->tuning.illumination = 0;
+  BUILD_ICE(dark);
   CHECK(lit.vertex_count==dark.vertex_count);
   unsigned brighter=0;
   for(int i=0;i<lit.vertex_count;++i) {
@@ -5094,47 +5488,83 @@ static void TestIceCrystalLighting(void) {
     brighter+=lit.vertices[i].color.a>dark.vertices[i].color.a+.01f;
   }
   CHECK(brighter>0); /* Decorative glare with zero illumination cannot light ice. */
-  light->tuning.illumination=2;light->field_style.scatter=1;BUILD_ICE(changed);
+  light->tuning.illumination = 2;
+  light->field_style.scatter = 1;
+  BUILD_ICE(changed);
   CHECK(SceneBatchesEqual(&lit,&changed)); /* Visible diffusion is independent. */
-  light->tuning.light_receivers=6;BUILD_ICE(changed);CHECK(SceneBatchesEqual(&dark,&changed));
-  light->tuning.light_receivers=7;light->flags|=kActionEffectFlag_LightingOff;
-  BUILD_ICE(changed);CHECK(SceneBatchesEqual(&dark,&changed));
-  light->flags&=~kActionEffectFlag_LightingOff;light->projection_plane=kActionEffectProjectionPlane_Bg2;
-  BUILD_ICE(changed);CHECK(SceneBatchesEqual(&dark,&changed));
+  light->tuning.light_receivers = 6;
+  BUILD_ICE(changed);
+  CHECK(SceneBatchesEqual(&dark, &changed));
+  light->tuning.light_receivers = 7;
+  light->flags |= kActionEffectFlag_LightingOff;
+  BUILD_ICE(changed);
+  CHECK(SceneBatchesEqual(&dark, &changed));
+  light->flags &= ~kActionEffectFlag_LightingOff;
+  light->projection_plane = kActionEffectProjectionPlane_Bg2;
+  BUILD_ICE(changed);
+  CHECK(SceneBatchesEqual(&dark, &changed));
   light->projection_plane=kActionEffectProjectionPlane_Bg1;
-  e->pulse_ticks=181;BUILD_ICE(changed);CHECK(changed.vertex_count==lit.vertex_count);
+  e->pulse_ticks = 181;
+  BUILD_ICE(changed);
+  CHECK(changed.vertex_count == lit.vertex_count);
   for(int i=0;i<lit.vertex_count;++i) {
     CHECK(hypotf(changed.vertices[i].position.x-lit.vertices[i].position.x,
         changed.vertices[i].position.y-lit.vertices[i].position.y)<.1f);
     CHECK(fabsf(changed.vertices[i].color.a-lit.vertices[i].color.a)<.01f);
   }
-  e->pulse_ticks=180;BUILD_ICE(changed);CHECK(SceneBatchesEqual(&lit,&changed));
-  ActionEffectProjectionContext context={.visible_width=512,.snes_height=512,.viewport={0,0,512,512}};
+  e->pulse_ticks = 180;
+  BUILD_ICE(changed);
+  CHECK(SceneBatchesEqual(&lit, &changed));
+  ActionEffectProjectionContext context = {
+      .visible_width = 512, .snes_height = 512, .viewport = {0, 0, 512, 512}};
   light->tuning.illumination=0;
   CHECK(ActionSceneDecorationRender_Build(&frame,e->render_layer,false,true,
       ActionEffectProjection_ProjectPoint,NULL,&context,&dark));
   CHECK(dark.vertex_count>0);
-  light->tuning.illumination=2;context.atmosphere_unlit=true;
+  light->tuning.illumination = 2;
+  context.atmosphere_unlit = true;
   CHECK(ActionSceneDecorationRender_Build(&frame,e->render_layer,false,true,
       ActionEffectProjection_ProjectPoint,NULL,&context,&changed));
-  CHECK(SceneBatchesEqual(&dark,&changed)); /* Global lighting off leaves only the dim suspended grain. */
-  e->tuning.intensity=4;e->field_style.twinkle=1;BUILD_ICE(changed);
-  for(int i=0;i<changed.vertex_count;++i)CHECK(changed.vertices[i].color.a>=0&&changed.vertices[i].color.a<=1);
-  e->tuning.intensity=1;e->field_style.twinkle=.35f;
-  e->field_style.softness=.75f;BUILD_ICE(changed);CHECK(changed.vertex_count>lit.vertex_count);
+  CHECK(SceneBatchesEqual(&dark,
+                          &changed)); /* Global lighting off leaves only the dim suspended grain. */
+  e->tuning.intensity = 4;
+  e->field_style.twinkle = 1;
+  BUILD_ICE(changed);
+  for (int i = 0; i < changed.vertex_count; ++i)
+    CHECK(changed.vertices[i].color.a >= 0 && changed.vertices[i].color.a <= 1);
+  e->tuning.intensity = 1;
+  e->field_style.twinkle = .35f;
+  e->field_style.softness = .75f;
+  BUILD_ICE(changed);
+  CHECK(changed.vertex_count > lit.vertex_count);
   e->field_style.softness=1.1f;
-  CHECK(!ActionSceneDecorationRender_Build(&frame,e->render_layer,false,true,IdentityProjection,NULL,NULL,&changed));
-  e->field_style.softness=.75f;e->kind=kActionEffect_AuthoredParticlePath;
-  e->field_style.activity=1;e->field_style.point_count=2;
-  e->field_style.points[0].x=-80;e->field_style.points[0].y=-60;
-  e->field_style.points[1].x=80;e->field_style.points[1].y=60;
-  BUILD_ICE(changed);CHECK(changed.vertex_count>0);
+  CHECK(!ActionSceneDecorationRender_Build(&frame, e->render_layer, false, true, IdentityProjection,
+                                           NULL, NULL, &changed));
+  e->field_style.softness = .75f;
+  e->kind = kActionEffect_AuthoredParticlePath;
+  e->field_style.activity = 1;
+  e->field_style.point_count = 2;
+  e->field_style.points[0].x = -80;
+  e->field_style.points[0].y = -60;
+  e->field_style.points[1].x = 80;
+  e->field_style.points[1].y = 60;
+  BUILD_ICE(changed);
+  CHECK(changed.vertex_count > 0);
   /* The same light transports into haze without changing its density/shape. */
-  e->kind=kActionEffect_AuthoredCloud;e->particle_count=0;e->field_style.point_count=0;
-  e->field_style.textured=1;e->field_style.rolling=.35f;e->field_style.strands=3;
-  e->field_style.drift=8;e->field_style.amplitude=2;e->tuning.intensity=.09f;
-  light->tuning.illumination=0;BUILD_ICE(dark);
-  light->tuning.illumination=2;BUILD_ICE(lit);CHECK(lit.vertex_count==dark.vertex_count&&lit.vertex_count>0);
+  e->kind = kActionEffect_AuthoredCloud;
+  e->particle_count = 0;
+  e->field_style.point_count = 0;
+  e->field_style.textured = 1;
+  e->field_style.rolling = .35f;
+  e->field_style.strands = 3;
+  e->field_style.drift = 8;
+  e->field_style.amplitude = 2;
+  e->tuning.intensity = .09f;
+  light->tuning.illumination = 0;
+  BUILD_ICE(dark);
+  light->tuning.illumination = 2;
+  BUILD_ICE(lit);
+  CHECK(lit.vertex_count == dark.vertex_count && lit.vertex_count > 0);
   brighter=0;
   for(int i=0;i<lit.vertex_count;++i) {
     CHECK(!memcmp(&lit.vertices[i].position,&dark.vertices[i].position,sizeof(ArRenderPointF)));
@@ -5142,33 +5572,55 @@ static void TestIceCrystalLighting(void) {
     brighter+=lit.vertices[i].color.b>dark.vertices[i].color.b+.001f;
   }
   CHECK(brighter>0);
-  light->field_style.scatter=0;BUILD_ICE(changed);CHECK(SceneBatchesEqual(&lit,&changed));
-  light->field_style.ripple=1;light->field_style.amplitude=6;light->field_style.drift=19;
-  light->particle_lifetime=286;light->geometry.data.rect=(ActionEffectLocalRect){-256,-64,256,64};
-  light->field_style.softness=.2f;light->pulse_ticks=0;BUILD_ICE(lit);
+  light->field_style.scatter = 0;
+  BUILD_ICE(changed);
+  CHECK(SceneBatchesEqual(&lit, &changed));
+  light->field_style.ripple = 1;
+  light->field_style.amplitude = 6;
+  light->field_style.drift = 19;
+  light->particle_lifetime = 286;
+  light->geometry.data.rect = (ActionEffectLocalRect){-256, -64, 256, 64};
+  light->field_style.softness = .2f;
+  light->pulse_ticks = 0;
+  BUILD_ICE(lit);
   bool crossed=false;
   for(unsigned tick=7;tick<286;tick+=7) {
-    light->pulse_ticks=tick;BUILD_ICE(changed);
+    light->pulse_ticks = tick;
+    BUILD_ICE(changed);
     crossed|=!SceneBatchesEqual(&lit,&changed);
   }
   CHECK(crossed); /* Thin bands can miss a sparse haze patch at a given instant. */
-  light->pulse_ticks=286;BUILD_ICE(changed);CHECK(SceneBatchesEqual(&lit,&changed));
+  light->pulse_ticks = 286;
+  BUILD_ICE(changed);
+  CHECK(SceneBatchesEqual(&lit, &changed));
 #undef BUILD_ICE
 }
 static void TestStarfieldGeometry(void) {
   ActionSceneEffectFrame frame={.authored_count=1};
   ActionEffectInstance *e=&frame.authored[0];
-  *e=(ActionEffectInstance){.kind=kActionEffect_AuthoredStarfield,
-      .flags=kActionEffectFlag_Visible|kActionEffectFlag_StaticAnchor,
-      .projection_plane=kActionEffectProjectionPlane_Bg2,.render_layer=kActionEffectRenderLayer_Bg2Weather,
-      .particle_count=64,.particle_lifetime=1200,.tuning={.active=1,.color=0xcbdcf8,.intensity=2,.reach=1},
-      .particle_style={.active=1,.size_min=.45f,.size_max=1.2f,.spread=1,.seed=61437,.color_end=0x7982b9},
-      .field_style={.twinkle=.25f},.geometry={.kind=kActionEffectGeometry_Rect,.data.rect={-192,-48,192,48}}};
+  *e = (ActionEffectInstance){
+      .kind = kActionEffect_AuthoredStarfield,
+      .flags = kActionEffectFlag_Visible | kActionEffectFlag_StaticAnchor,
+      .projection_plane = kActionEffectProjectionPlane_Bg2,
+      .render_layer = kActionEffectRenderLayer_Bg2Weather,
+      .particle_count = 64,
+      .particle_lifetime = 1200,
+      .tuning = {.active = 1, .color = 0xcbdcf8, .intensity = 2, .reach = 1},
+      .particle_style = {.active = 1,
+                         .size_min = .45f,
+                         .size_max = 1.2f,
+                         .spread = 1,
+                         .seed = 61437,
+                         .color_end = 0x7982b9},
+      .field_style = {.twinkle = .25f},
+      .geometry = {.kind = kActionEffectGeometry_Rect, .data.rect = {-192, -48, 192, 48}}};
   static ActionSceneEffectRenderBatch first,other;
-  CHECK(ActionSceneDecorationRender_Build(&frame,e->render_layer,true,false,IdentityProjection,NULL,NULL,&first));
+  CHECK(ActionSceneDecorationRender_Build(&frame, e->render_layer, true, false, IdentityProjection,
+                                          NULL, NULL, &first));
   CHECK(first.vertex_count>0);
   e->pulse_ticks=300;
-  CHECK(ActionSceneDecorationRender_Build(&frame,e->render_layer,true,false,IdentityProjection,NULL,NULL,&other));
+  CHECK(ActionSceneDecorationRender_Build(&frame, e->render_layer, true, false, IdentityProjection,
+                                          NULL, NULL, &other));
   CHECK(other.vertex_count==first.vertex_count && other.index_count==first.index_count);
   unsigned changed=0;
   for(int i=0;i<first.vertex_count;++i) {
@@ -5177,44 +5629,63 @@ static void TestStarfieldGeometry(void) {
   }
   CHECK(changed>0&&changed<(unsigned)first.vertex_count/2); /* Most stars remain steady. */
   e->pulse_ticks=1200;
-  CHECK(ActionSceneDecorationRender_Build(&frame,e->render_layer,true,false,IdentityProjection,NULL,NULL,&other));
+  CHECK(ActionSceneDecorationRender_Build(&frame, e->render_layer, true, false, IdentityProjection,
+                                          NULL, NULL, &other));
   CHECK(SceneBatchesEqual(&first,&other));
-  e->field_style.sky.colors=128;e->field_style.scatter=.2f;
-  CHECK(ActionSceneDecorationRender_Build(&frame,e->render_layer,true,false,IdentityProjection,NULL,NULL,&other));
+  e->field_style.sky.colors = 128;
+  e->field_style.scatter = .2f;
+  CHECK(ActionSceneDecorationRender_Build(&frame, e->render_layer, true, false, IdentityProjection,
+                                          NULL, NULL, &other));
   CHECK(!other.vertex_count); /* Missing artwork facts never reveal masked stars/haze. */
-  e->sky_visibility.valid=1;memset(e->sky_visibility.alpha,255,sizeof(e->sky_visibility.alpha));
-  CHECK(ActionSceneDecorationRender_Build(&frame,e->render_layer,true,false,IdentityProjection,NULL,NULL,&other));
+  e->sky_visibility.valid = 1;
+  memset(e->sky_visibility.alpha, 255, sizeof(e->sky_visibility.alpha));
+  CHECK(ActionSceneDecorationRender_Build(&frame, e->render_layer, true, false, IdentityProjection,
+                                          NULL, NULL, &other));
   CHECK(other.vertex_count>first.vertex_count);
   memset(e->sky_visibility.alpha,0,sizeof(e->sky_visibility.alpha));
-  CHECK(ActionSceneDecorationRender_Build(&frame,e->render_layer,true,false,IdentityProjection,NULL,NULL,&other));
+  CHECK(ActionSceneDecorationRender_Build(&frame, e->render_layer, true, false, IdentityProjection,
+                                          NULL, NULL, &other));
   CHECK(!other.vertex_count);
   e->field_style.sky.colors=0;
-  CHECK(ActionSceneDecorationRender_Build(&frame,e->render_layer,false,true,IdentityProjection,NULL,NULL,&other));
+  CHECK(ActionSceneDecorationRender_Build(&frame, e->render_layer, false, true, IdentityProjection,
+                                          NULL, NULL, &other));
   CHECK(!other.vertex_count);
 }
 static void TestAurora(void) {
   ActionSceneEffectFrame frame={.authored_count=1};
   ActionEffectInstance *e=&frame.authored[0];
-  *e=(ActionEffectInstance){.kind=kActionEffect_AuthoredAurora,
-      .flags=kActionEffectFlag_Visible|kActionEffectFlag_StaticAnchor,
-      .projection_plane=kActionEffectProjectionPlane_Bg2,
-      .render_layer=kActionEffectRenderLayer_Bg2Weather,.particle_lifetime=3600,
-      .tuning={.active=1,.color=0x73c6ae,.intensity=1.6f,.reach=1},
-      .particle_style={.seed=61202,.color_end=0x588eb1},
-      .field_style={.strands=2,.amplitude=12,.drift=6,.angle=-10,.softness=.6f,.twinkle=.35f,.gust=.85f},
-      .geometry={.kind=kActionEffectGeometry_Rect,.data.rect={-192,-52,192,52}}};
+  *e = (ActionEffectInstance){
+      .kind = kActionEffect_AuthoredAurora,
+      .flags = kActionEffectFlag_Visible | kActionEffectFlag_StaticAnchor,
+      .projection_plane = kActionEffectProjectionPlane_Bg2,
+      .render_layer = kActionEffectRenderLayer_Bg2Weather,
+      .particle_lifetime = 3600,
+      .tuning = {.active = 1, .color = 0x73c6ae, .intensity = 1.6f, .reach = 1},
+      .particle_style = {.seed = 61202, .color_end = 0x588eb1},
+      .field_style = {.strands = 2,
+                      .amplitude = 12,
+                      .drift = 6,
+                      .angle = -10,
+                      .softness = .6f,
+                      .twinkle = .35f,
+                      .gust = .85f},
+      .geometry = {.kind = kActionEffectGeometry_Rect, .data.rect = {-192, -52, 192, 52}}};
   static ActionSceneEffectRenderBatch first,other;
-  CHECK(ActionSceneDecorationRender_Build(&frame,e->render_layer,true,false,IdentityProjection,NULL,NULL,&first));
+  CHECK(ActionSceneDecorationRender_Build(&frame, e->render_layer, true, false, IdentityProjection,
+                                          NULL, NULL, &first));
   CHECK(first.vertex_count>0 && first.vertex_count<1024);
-  CHECK(ActionSceneDecorationRender_Build(&frame,e->render_layer,true,false,IdentityProjection,NULL,NULL,&other));
+  CHECK(ActionSceneDecorationRender_Build(&frame, e->render_layer, true, false, IdentityProjection,
+                                          NULL, NULL, &other));
   CHECK(SceneBatchesEqual(&first,&other));
   e->pulse_ticks=3600;
-  CHECK(ActionSceneDecorationRender_Build(&frame,e->render_layer,true,false,IdentityProjection,NULL,NULL,&other));
+  CHECK(ActionSceneDecorationRender_Build(&frame, e->render_layer, true, false, IdentityProjection,
+                                          NULL, NULL, &other));
   CHECK(SceneBatchesEqual(&first,&other));
   /* Slow, continuous folds and brightness, including the loop boundary. */
   for(unsigned tick=1;tick<=3599;tick+=3598) {
     e->pulse_ticks=tick;
-    CHECK(ActionSceneDecorationRender_Build(&frame,e->render_layer,true,false,IdentityProjection,NULL,NULL,&other));
+    CHECK(ActionSceneDecorationRender_Build(&frame, e->render_layer, true, false,
+                                            IdentityProjection, NULL, NULL, &other));
     CHECK(other.vertex_count==first.vertex_count && other.index_count==first.index_count);
     for(int i=0;i<first.vertex_count;++i) {
       CHECK(hypotf(first.vertices[i].position.x-other.vertices[i].position.x,
@@ -5226,38 +5697,49 @@ static void TestAurora(void) {
     }
   }
   e->pulse_ticks=900;
-  CHECK(ActionSceneDecorationRender_Build(&frame,e->render_layer,true,false,IdentityProjection,NULL,NULL,&other));
+  CHECK(ActionSceneDecorationRender_Build(&frame, e->render_layer, true, false, IdentityProjection,
+                                          NULL, NULL, &other));
   CHECK(!SceneBatchesEqual(&first,&other));
-  e->pulse_ticks=0;e->particle_style.seed++;
-  CHECK(ActionSceneDecorationRender_Build(&frame,e->render_layer,true,false,IdentityProjection,NULL,NULL,&other));
+  e->pulse_ticks = 0;
+  e->particle_style.seed++;
+  CHECK(ActionSceneDecorationRender_Build(&frame, e->render_layer, true, false, IdentityProjection,
+                                          NULL, NULL, &other));
   CHECK(!SceneBatchesEqual(&first,&other));
   ActionEffectLocalRect clip={-80,-10,80,30};
-  CHECK(ActionSceneDecorationRender_Build(&frame,e->render_layer,true,false,IdentityProjection,FloorClip,&clip,&other));
+  CHECK(ActionSceneDecorationRender_Build(&frame, e->render_layer, true, false, IdentityProjection,
+                                          FloorClip, &clip, &other));
   CHECK(other.vertex_count>0);
   for(int i=0;i<other.vertex_count;++i) {
     CHECK(other.vertices[i].position.x>=clip.x0 && other.vertices[i].position.x<=clip.x1);
     CHECK(other.vertices[i].position.y>=clip.y0 && other.vertices[i].position.y<=clip.y1);
   }
-  CHECK(ActionSceneDecorationRender_Build(&frame,e->render_layer,false,true,IdentityProjection,NULL,NULL,&other));
+  CHECK(ActionSceneDecorationRender_Build(&frame, e->render_layer, false, true, IdentityProjection,
+                                          NULL, NULL, &other));
   CHECK(other.vertex_count==0);
   /* Reflected gradients use the same slow envelope; steady gradients retain
    * their old appearance. The spatial shape must not move with the light. */
-  e->kind=kActionEffect_AuthoredGradient;e->render_layer=kActionEffectRenderLayer_WorldOverlay;
-  e->projection_plane=kActionEffectProjectionPlane_Bg1;e->field_style.angle=0;
+  e->kind = kActionEffect_AuthoredGradient;
+  e->render_layer = kActionEffectRenderLayer_WorldOverlay;
+  e->projection_plane = kActionEffectProjectionPlane_Bg1;
+  e->field_style.angle = 0;
   e->pulse_ticks=0;
-  CHECK(ActionSceneDecorationRender_Build(&frame,e->render_layer,true,false,IdentityProjection,NULL,NULL,&first));
+  CHECK(ActionSceneDecorationRender_Build(&frame, e->render_layer, true, false, IdentityProjection,
+                                          NULL, NULL, &first));
   e->pulse_ticks=1800;
-  CHECK(ActionSceneDecorationRender_Build(&frame,e->render_layer,true,false,IdentityProjection,NULL,NULL,&other));
+  CHECK(ActionSceneDecorationRender_Build(&frame, e->render_layer, true, false, IdentityProjection,
+                                          NULL, NULL, &other));
   CHECK(first.vertex_count>0 && other.vertex_count==first.vertex_count);
   for(int i=0;i<first.vertex_count;++i) {
     CHECK(!memcmp(&first.vertices[i].position,&other.vertices[i].position,sizeof(ArRenderPointF)));
     CHECK(fabsf(other.vertices[i].color.a-first.vertices[i].color.a*.65f)<.00001f);
   }
   e->field_style.twinkle=0;
-  CHECK(ActionSceneDecorationRender_Build(&frame,e->render_layer,true,false,IdentityProjection,NULL,NULL,&other));
+  CHECK(ActionSceneDecorationRender_Build(&frame, e->render_layer, true, false, IdentityProjection,
+                                          NULL, NULL, &other));
   CHECK(SceneBatchesEqual(&first,&other));
 }
-static bool DriftingMoteClip(void *context, const ActionEffectInstance *effect, ActionEffectLocalRect *out) {
+static bool DriftingMoteClip(void *context, const ActionEffectInstance *effect,
+                             ActionEffectLocalRect *out) {
   (void)context;
   /* Birth area [-8,8] is offscreen; the rightward drift must still be built. */
   if(effect->geometry.data.rect.x1<=40)return false;
@@ -5271,14 +5753,27 @@ static bool DriftingMoteProjection(void *context, const ActionEffectInstance *ef
 static void TestAuthoredMoteStyle(void) {
   ActionSceneEffectFrame frame={.authored_count=1};
   ActionEffectInstance *e=&frame.authored[0];
-  *e=(ActionEffectInstance){.kind=kActionEffect_AuthoredMotes,.generation=77,.pulse_generation=77,
-      .flags=kActionEffectFlag_Visible,.world_x=100,.world_y=200,
-      .render_layer=kActionEffectRenderLayer_WorldOverlay,.projection_plane=kActionEffectProjectionPlane_Bg1,
-      .particle_count=32,.particle_lifetime=180,.pulse_ticks=37,
-      .tuning={.active=1,.intensity=1,.reach=1,.color=0xff0000},
-      .geometry={.kind=kActionEffectGeometry_Rect,.data.rect={-8,-32,8,32}},
-      .particle_style={.active=1,.size_min=1.5f,.size_max=1.5f,.travel_x=80,.travel_y=160,
-          .seed=UINT32_MAX,.color_end=0x0000ff}};
+  *e = (ActionEffectInstance){
+      .kind = kActionEffect_AuthoredMotes,
+      .generation = 77,
+      .pulse_generation = 77,
+      .flags = kActionEffectFlag_Visible,
+      .world_x = 100,
+      .world_y = 200,
+      .render_layer = kActionEffectRenderLayer_WorldOverlay,
+      .projection_plane = kActionEffectProjectionPlane_Bg1,
+      .particle_count = 32,
+      .particle_lifetime = 180,
+      .pulse_ticks = 37,
+      .tuning = {.active = 1, .intensity = 1, .reach = 1, .color = 0xff0000},
+      .geometry = {.kind = kActionEffectGeometry_Rect, .data.rect = {-8, -32, 8, 32}},
+      .particle_style = {.active = 1,
+                         .size_min = 1.5f,
+                         .size_max = 1.5f,
+                         .travel_x = 80,
+                         .travel_y = 160,
+                         .seed = UINT32_MAX,
+                         .color_end = 0x0000ff}};
   static ActionSceneEffectRenderBatch a,b;
   CHECK(ActionSceneDecorationRender_Build(&frame,kActionEffectRenderLayer_WorldOverlay,
       false,true,IdentityProjection,NULL,NULL,&a));
@@ -5328,12 +5823,20 @@ static void TestAuthoredMoteStyle(void) {
 }
 static void TestAuthoredFloorMist(void) {
   ActionSceneEffectFrame frame={.authored_count=1};
-  frame.authored[0]=(ActionEffectInstance){.kind=kActionEffect_AuthoredFloorMist,
-      .flags=kActionEffectFlag_Visible,.world_x=128,.world_y=112,.generation=41,
-      .render_layer=kActionEffectRenderLayer_Bg1Mist,.projection_plane=kActionEffectProjectionPlane_Bg1,
-      .particle_lifetime=240,.pulse_ticks=50,.tuning={.color=0x91bedf,.intensity=1,.active=1},
-      .geometry={.kind=kActionEffectGeometry_Rect,.data.rect={-64,-32,64,32}}};
-  frame.authored_floor[0]=(ActionEffectFloorField){.count=2,.spans={{64,112,128,26},{128,176,144,26}}};
+  frame.authored[0] = (ActionEffectInstance){
+      .kind = kActionEffect_AuthoredFloorMist,
+      .flags = kActionEffectFlag_Visible,
+      .world_x = 128,
+      .world_y = 112,
+      .generation = 41,
+      .render_layer = kActionEffectRenderLayer_Bg1Mist,
+      .projection_plane = kActionEffectProjectionPlane_Bg1,
+      .particle_lifetime = 240,
+      .pulse_ticks = 50,
+      .tuning = {.color = 0x91bedf, .intensity = 1, .active = 1},
+      .geometry = {.kind = kActionEffectGeometry_Rect, .data.rect = {-64, -32, 64, 32}}};
+  frame.authored_floor[0] =
+      (ActionEffectFloorField){.count = 2, .spans = {{64, 112, 128, 26}, {128, 176, 144, 26}}};
   static ActionSceneEffectRenderBatch a,b;
   ActionEffectLocalRect clip={-48,-16,40,28};
   CHECK(ActionSceneDecorationRender_Build(&frame,kActionEffectRenderLayer_Bg1Mist,false,true,
@@ -5380,15 +5883,19 @@ static void TestVoxelGroundFogOwnership(void) {
   frame.authored[0].tuning=(ActionEffectTuning){.color=0x91bedf,.intensity=1,.active=1};
   frame.authored_floor[0]=(ActionEffectFloorField){.count=1,.spans={{128,192,192,26}}};
   DioramaProjection projection=RakedApronProjection();
-  projection.texture_x_origin=0;projection.texture_width=512;projection.texture_height=256;
+  projection.texture_x_origin = 0;
+  projection.texture_width = 512;
+  projection.texture_height = 256;
   projection.bg1_plane=(DioramaPlaneProjection){.valid=true,.u1=1,.v1=1};
   ActionEffectProjectionContext context={.diorama_projection=&projection};
-  CHECK(ActionSceneDecorationRender_Build(&frame,layer,false,true,ActionEffectProjection_ProjectPoint,
-      ActionEffectProjection_ClipBounds,&context,&batch));
+  CHECK(ActionSceneDecorationRender_Build(&frame, layer, false, true,
+                                          ActionEffectProjection_ProjectPoint,
+                                          ActionEffectProjection_ClipBounds, &context, &batch));
   CHECK(batch.vertex_count>0);
   projection.voxel_fog_claims=kDioramaFog_Floor;
-  CHECK(ActionSceneDecorationRender_Build(&frame,layer,false,true,ActionEffectProjection_ProjectPoint,
-      ActionEffectProjection_ClipBounds,&context,&batch));
+  CHECK(ActionSceneDecorationRender_Build(&frame, layer, false, true,
+                                          ActionEffectProjection_ProjectPoint,
+                                          ActionEffectProjection_ClipBounds, &context, &batch));
   CHECK(batch.vertex_count==0 && batch.index_count==0);
 
   /* The worker stages packets without the final view projection. It must
@@ -5405,16 +5912,28 @@ static void TestGroundSnowCover(void) {
   static ActionSceneEffectRenderBatch still,pressed,changed,clipped,top,top_pressed;
   frame=(ActionSceneEffectFrame){.authored_count=1};
   ActionEffectInstance *e=&frame.authored[0];
-  *e=(ActionEffectInstance){.kind=kActionEffect_AuthoredCloud,.generation=77,
-      .flags=kActionEffectFlag_Visible,.world_x=128,.world_y=200,
-      .render_layer=kActionEffectRenderLayer_WorldDust,.projection_plane=kActionEffectProjectionPlane_Bg1,
-      .particle_lifetime=240,.pulse_ticks=180,
-      .tuning={.active=1,.color=0xd8e6f6,.intensity=2,.reach=1},
-      .particle_style={.size_min=.5f,.size_max=1,.color_end=0xfff4df,.seed=621,.spread=1},
-      .field_style={.strands=4,.placement=2,.ground_depth=4,
-          .point_count=4,.points={{-128,0},{0,0},{32,32},{128,32}}},
-      .geometry={.kind=kActionEffectGeometry_Rect,.data.rect={-128,-8,128,40}}};
-#define BUILD_COVER(dst) CHECK(ActionSceneDecorationRender_Build(&frame,kActionEffectRenderLayer_WorldDust,false,true,IdentityProjection,NULL,NULL,&dst))
+  *e = (ActionEffectInstance){
+      .kind = kActionEffect_AuthoredCloud,
+      .generation = 77,
+      .flags = kActionEffectFlag_Visible,
+      .world_x = 128,
+      .world_y = 200,
+      .render_layer = kActionEffectRenderLayer_WorldDust,
+      .projection_plane = kActionEffectProjectionPlane_Bg1,
+      .particle_lifetime = 240,
+      .pulse_ticks = 180,
+      .tuning = {.active = 1, .color = 0xd8e6f6, .intensity = 2, .reach = 1},
+      .particle_style =
+          {.size_min = .5f, .size_max = 1, .color_end = 0xfff4df, .seed = 621, .spread = 1},
+      .field_style = {.strands = 4,
+                      .placement = 2,
+                      .ground_depth = 4,
+                      .point_count = 4,
+                      .points = {{-128, 0}, {0, 0}, {32, 32}, {128, 32}}},
+      .geometry = {.kind = kActionEffectGeometry_Rect, .data.rect = {-128, -8, 128, 40}}};
+#define BUILD_COVER(dst)                                                                           \
+  CHECK(ActionSceneDecorationRender_Build(&frame, kActionEffectRenderLayer_WorldDust, false, true, \
+                                          IdentityProjection, NULL, NULL, &dst))
   BUILD_COVER(still);
   CHECK(SampleForestLight(&still,80,197,false)>.9f);
   CHECK(SampleForestLight(&still,80,195,false)==0);
@@ -5428,43 +5947,66 @@ static void TestGroundSnowCover(void) {
   CHECK(SampleForestLight(&pressed,80,199,false)>.9f); /* Boots stay partly buried. */
   CHECK(SampleForestLight(&pressed,200,229,false)==0);
   CHECK(SampleForestLight(&pressed,200,231,false)>.9f);
-  CHECK(fabsf(SampleForestLight(&pressed,112,197,false)-SampleForestLight(&still,112,197,false))<.001f);
-  e->pulse_ticks=999;BUILD_COVER(changed);CHECK(SceneBatchesEqual(&pressed,&changed));
-  e->pulse_ticks=0;BUILD_COVER(changed);CHECK(SceneBatchesEqual(&pressed,&changed));
+  CHECK(fabsf(SampleForestLight(&pressed, 112, 197, false) -
+              SampleForestLight(&still, 112, 197, false)) < .001f);
+  e->pulse_ticks = 999;
+  BUILD_COVER(changed);
+  CHECK(SceneBatchesEqual(&pressed, &changed));
+  e->pulse_ticks = 0;
+  BUILD_COVER(changed);
+  CHECK(SceneBatchesEqual(&pressed, &changed));
   ActionEffectLocalRect clip={-60,-6,88,35};
   CHECK(ActionSceneDecorationRender_Build(&frame,kActionEffectRenderLayer_WorldDust,false,true,
       IdentityProjection,FloorClip,&clip,&clipped));
   for(float x=70;x<210;x+=3)for(float y=195;y<234;y+=.7f)
     CHECK(fabsf(SampleForestLight(&pressed,x,y,false)-SampleForestLight(&clipped,x,y,false))<.001f);
-  frame.actors[0].feet_y-=20;frame.actors[1].feet_y-=20;
-  BUILD_COVER(changed);CHECK(SceneBatchesEqual(&still,&changed)); /* Jump clears contact. */
-  frame.actors[0].feet_y=200;frame.actors[0].visible=0;
-  BUILD_COVER(changed);CHECK(SceneBatchesEqual(&still,&changed));
+  frame.actors[0].feet_y -= 20;
+  frame.actors[1].feet_y -= 20;
+  BUILD_COVER(changed);
+  CHECK(SceneBatchesEqual(&still, &changed)); /* Jump clears contact. */
+  frame.actors[0].feet_y = 200;
+  frame.actors[0].visible = 0;
+  BUILD_COVER(changed);
+  CHECK(SceneBatchesEqual(&still, &changed));
   /* Painted platforms expose a broad top behind the walking edge. It must
    * occupy the scenery alpha pass without changing foreground boot overlap. */
-#define BUILD_TOP(dst) CHECK(ActionSceneDecorationRender_Build(&frame,kActionEffectRenderLayer_Bg1Mist,false,true,IdentityProjection,NULL,NULL,&dst))
-  BUILD_TOP(top);CHECK(!top.vertex_count);
+#define BUILD_TOP(dst)                                                                             \
+  CHECK(ActionSceneDecorationRender_Build(&frame, kActionEffectRenderLayer_Bg1Mist, false, true,   \
+                                          IdentityProjection, NULL, NULL, &dst))
+  BUILD_TOP(top);
+  CHECK(!top.vertex_count);
   e->field_style.ground_width=8;
-  BUILD_COVER(changed);CHECK(SceneBatchesEqual(&still,&changed));
+  BUILD_COVER(changed);
+  CHECK(SceneBatchesEqual(&still, &changed));
   BUILD_TOP(top);
   CHECK(SampleForestLight(&top,80,191,false)>.5f);
   CHECK(SampleForestLight(&top,80,187,false)==0);
   CHECK(SampleForestLight(&top,144,207,false)>.5f); /* Same slope, offset rear edge. */
   CHECK(SampleForestLight(&top,80,199,false)==0); /* Front lip owns this band. */
-  frame.actors[0].visible=1;frame.actors[1].feet_y=232;
-  BUILD_COVER(changed);CHECK(SceneBatchesEqual(&pressed,&changed));
-  BUILD_TOP(top_pressed);CHECK(!SceneBatchesEqual(&top,&top_pressed));
+  frame.actors[0].visible = 1;
+  frame.actors[1].feet_y = 232;
+  BUILD_COVER(changed);
+  CHECK(SceneBatchesEqual(&pressed, &changed));
+  BUILD_TOP(top_pressed);
+  CHECK(!SceneBatchesEqual(&top, &top_pressed));
   CHECK(SampleForestLight(&top_pressed,80,197,false)>.5f); /* Depression meets lip. */
   clip=(ActionEffectLocalRect){-60,-16,88,35};
   CHECK(ActionSceneDecorationRender_Build(&frame,kActionEffectRenderLayer_Bg1Mist,false,true,
       IdentityProjection,FloorClip,&clip,&clipped));
   for(float x=70;x<210;x+=3)for(float y=185;y<234;y+=.7f)
-    CHECK(fabsf(SampleForestLight(&top_pressed,x,y,false)-SampleForestLight(&clipped,x,y,false))<.001f);
-  e->pulse_ticks=900;BUILD_TOP(changed);CHECK(SceneBatchesEqual(&top_pressed,&changed));
-  frame.actors[0].feet_y-=20;frame.actors[1].feet_y-=20;
-  BUILD_TOP(changed);CHECK(SceneBatchesEqual(&top,&changed));
-  e->field_style.wake=1;e->particle_count=24;
-  BUILD_TOP(changed);CHECK(SceneBatchesEqual(&top,&changed)); /* No duplicate grains. */
+      CHECK(fabsf(SampleForestLight(&top_pressed, x, y, false) -
+                  SampleForestLight(&clipped, x, y, false)) < .001f);
+  e->pulse_ticks = 900;
+  BUILD_TOP(changed);
+  CHECK(SceneBatchesEqual(&top_pressed, &changed));
+  frame.actors[0].feet_y -= 20;
+  frame.actors[1].feet_y -= 20;
+  BUILD_TOP(changed);
+  CHECK(SceneBatchesEqual(&top, &changed));
+  e->field_style.wake = 1;
+  e->particle_count = 24;
+  BUILD_TOP(changed);
+  CHECK(SceneBatchesEqual(&top, &changed)); /* No duplicate grains. */
   e->field_style.ground_width=25;
   CHECK(!ActionSceneDecorationRender_Build(&frame,kActionEffectRenderLayer_Bg1Mist,false,true,
       IdentityProjection,NULL,NULL,&changed));
@@ -5488,54 +6030,87 @@ static void TestSlopePowder(void) {
   static ActionSceneEffectRenderBatch first,next;
   frame=(ActionSceneEffectFrame){.authored_count=1,.actor_count=1};
   ActionEffectInstance *e=&frame.authored[0];
-  *e=(ActionEffectInstance){.kind=kActionEffect_AuthoredCloud,.generation=77,.pulse_generation=77,
-      .flags=kActionEffectFlag_Visible,.world_x=128,.world_y=200,
-      .render_layer=kActionEffectRenderLayer_WorldDust,.projection_plane=kActionEffectProjectionPlane_Bg1,
-      .particle_lifetime=240,.pulse_ticks=180,.tuning={.active=1,.color=0xd8e6f6,.intensity=2,.reach=1},
-      .particle_style={.size_min=.6f,.size_max=.6f,.color_end=0xffffff,.seed=621,.spread=1},
-      .field_style={.strands=1,.wake=1,.placement=2,.ground_depth=4,.point_count=2,.points={{-128,128},{128,-128}}},
-      .geometry={.kind=kActionEffectGeometry_Rect,.data.rect={-128,-128,128,128}}};
+  *e = (ActionEffectInstance){
+      .kind = kActionEffect_AuthoredCloud,
+      .generation = 77,
+      .pulse_generation = 77,
+      .flags = kActionEffectFlag_Visible,
+      .world_x = 128,
+      .world_y = 200,
+      .render_layer = kActionEffectRenderLayer_WorldDust,
+      .projection_plane = kActionEffectProjectionPlane_Bg1,
+      .particle_lifetime = 240,
+      .pulse_ticks = 180,
+      .tuning = {.active = 1, .color = 0xd8e6f6, .intensity = 2, .reach = 1},
+      .particle_style =
+          {.size_min = .6f, .size_max = .6f, .color_end = 0xffffff, .seed = 621, .spread = 1},
+      .field_style = {.strands = 1,
+                      .wake = 1,
+                      .placement = 2,
+                      .ground_depth = 4,
+                      .point_count = 2,
+                      .points = {{-128, 128}, {128, -128}}},
+      .geometry = {.kind = kActionEffectGeometry_Rect, .data.rect = {-128, -128, 128, 128}}};
   frame.actors[0]=(ActionEffectActor){.generation=3,.player=1,.visible=1,.body_radius=8,
       .wake={.x=128,.y=200,.dx=2,.strength=.55f}};
   for(int direction=-1;direction<=1;direction+=2) {
-    e->field_style.points[0].y=-direction*128;e->field_style.points[1].y=direction*128;
+    e->field_style.points[0].y = -direction * 128;
+    e->field_style.points[1].y = direction * 128;
     frame.actors[0].wake.dx=-direction*2; /* Uphill in either direction. */
-    CHECK(ActionSceneDecorationRender_Build(&frame,e->render_layer,true,true,IdentityProjection,NULL,NULL,&first));
-    ArRenderPointF corners[4];unsigned corner=0,puffs=0;
+    CHECK(ActionSceneDecorationRender_Build(&frame, e->render_layer, true, true, IdentityProjection,
+                                            NULL, NULL, &first));
+    ArRenderPointF corners[4];
+    unsigned corner = 0, puffs = 0;
     for(int i=0;i<first.vertex_count;++i) {
       const ArRenderVertex2D *v=&first.vertices[i];
       if(!IsCloudBodyMask(v->tex_coord))continue;
       corners[corner++]=v->position;
       if(corner<4)continue;
-      corner=0;++puffs;
-      float x=0,y=0;for(unsigned j=0;j<4;++j){x+=corners[j].x*.25f;y+=corners[j].y*.25f;}
+      corner = 0;
+      ++puffs;
+      float x = 0, y = 0;
+      for (unsigned j = 0; j < 4; ++j) {
+        x += corners[j].x * .25f;
+        y += corners[j].y * .25f;
+      }
       const float surface=200+direction*(x-128),clearance=(surface-y)/sqrtf(2);
       CHECK(clearance>0&&clearance<18); /* Powder stays close to the slope. */
       const float slope=(corners[1].y-corners[0].y)/(corners[1].x-corners[0].x);
       CHECK(direction*slope>.5f&&direction*slope<1.01f);
     }
     CHECK(puffs==kActionGroundWakePuffs&&corner==0);
-    CHECK(ActionSceneDecorationRender_Build(&frame,e->render_layer,true,true,IdentityProjection,NULL,NULL,&next));
+    CHECK(ActionSceneDecorationRender_Build(&frame, e->render_layer, true, true, IdentityProjection,
+                                            NULL, NULL, &next));
     CHECK(SceneBatchesEqual(&first,&next));
     /* Normal offsets near a downhill path end must not create negative fades. */
     for(unsigned tick=0;tick<48;++tick) {
-      e->pulse_ticks=180+tick;frame.actors[0].wake.x=128+direction*(90+(int)(tick%38));
+      e->pulse_ticks = 180 + tick;
+      frame.actors[0].wake.x = 128 + direction * (90 + (int)(tick % 38));
       frame.actors[0].wake.y=200+direction*(frame.actors[0].wake.x-128);
-      CHECK(ActionSceneDecorationRender_Build(&frame,e->render_layer,true,true,IdentityProjection,NULL,NULL,&next));
+      CHECK(ActionSceneDecorationRender_Build(&frame, e->render_layer, true, true,
+                                              IdentityProjection, NULL, NULL, &next));
       for(int i=0;i<next.vertex_count;++i)
         CHECK(next.vertices[i].color.a>=0&&next.vertices[i].color.a<=1);
     }
-    e->pulse_ticks=180;frame.actors[0].wake.x=128;frame.actors[0].wake.y=200;
+    e->pulse_ticks = 180;
+    frame.actors[0].wake.x = 128;
+    frame.actors[0].wake.y = 200;
   }
   /* At an authored crest the tangent blends across a footprint, instead of
    * rotating a whole clump abruptly when its centre crosses one path point. */
   e->field_style.point_count=3;
-  e->field_style.points[0].y=0;e->field_style.points[1].x=0;e->field_style.points[1].y=0;
-  e->field_style.points[2].x=128;e->field_style.points[2].y=-128;
+  e->field_style.points[0].y = 0;
+  e->field_style.points[1].x = 0;
+  e->field_style.points[1].y = 0;
+  e->field_style.points[2].x = 128;
+  e->field_style.points[2].y = -128;
   for(unsigned tick=0;tick<48;++tick) {
-    e->pulse_ticks=180+tick;frame.actors[0].wake.x=105+tick;
-    frame.actors[0].wake.y=200-fmaxf(0,(float)tick-23);frame.actors[0].wake.dx=1;
-    CHECK(ActionSceneDecorationRender_Build(&frame,e->render_layer,true,true,IdentityProjection,NULL,NULL,&next));
+    e->pulse_ticks = 180 + tick;
+    frame.actors[0].wake.x = 105 + tick;
+    frame.actors[0].wake.y = 200 - fmaxf(0, (float)tick - 23);
+    frame.actors[0].wake.dx = 1;
+    CHECK(ActionSceneDecorationRender_Build(&frame, e->render_layer, true, true, IdentityProjection,
+                                            NULL, NULL, &next));
     for(int i=0;i<next.vertex_count;++i)
       CHECK(isfinite(next.vertices[i].position.x)&&isfinite(next.vertices[i].position.y));
   }
@@ -5545,32 +6120,58 @@ static void TestReactiveSnow(void) {
   static ActionSceneEffectRenderBatch still,player,both,changed,unlit;
   frame=(ActionSceneEffectFrame){.authored_count=2,.actor_count=2};
   ActionEffectInstance *e=&frame.authored[0],*sun=&frame.authored[1];
-  *e=(ActionEffectInstance){.kind=kActionEffect_AuthoredCloud,.generation=77,.pulse_generation=77,
-      .flags=kActionEffectFlag_Visible,.world_x=128,.world_y=200,
-      .render_layer=kActionEffectRenderLayer_WorldDust,.projection_plane=kActionEffectProjectionPlane_Bg1,
-      .particle_count=24,.particle_lifetime=240,.pulse_ticks=180,
-      .tuning={.active=1,.color=0xd8e6f6,.intensity=1,.reach=1},
-      .particle_style={.size_min=.5f,.size_max=1,.color_end=0xfff4df,.seed=621,.wander=3,.spread=1},
-      .field_style={.strands=4,.softness=.8f,.drift=48,.amplitude=6,.wake=1,.canopy_response=.7f,.twinkle=.9f,
-          .point_count=2,.points={{-128,0},{128,0}}},
-      .geometry={.kind=kActionEffectGeometry_Rect,.data.rect={-128,-32,128,32}}};
+  *e = (ActionEffectInstance){
+      .kind = kActionEffect_AuthoredCloud,
+      .generation = 77,
+      .pulse_generation = 77,
+      .flags = kActionEffectFlag_Visible,
+      .world_x = 128,
+      .world_y = 200,
+      .render_layer = kActionEffectRenderLayer_WorldDust,
+      .projection_plane = kActionEffectProjectionPlane_Bg1,
+      .particle_count = 24,
+      .particle_lifetime = 240,
+      .pulse_ticks = 180,
+      .tuning = {.active = 1, .color = 0xd8e6f6, .intensity = 1, .reach = 1},
+      .particle_style = {.size_min = .5f,
+                         .size_max = 1,
+                         .color_end = 0xfff4df,
+                         .seed = 621,
+                         .wander = 3,
+                         .spread = 1},
+      .field_style = {.strands = 4,
+                      .softness = .8f,
+                      .drift = 48,
+                      .amplitude = 6,
+                      .wake = 1,
+                      .canopy_response = .7f,
+                      .twinkle = .9f,
+                      .point_count = 2,
+                      .points = {{-128, 0}, {128, 0}}},
+      .geometry = {.kind = kActionEffectGeometry_Rect, .data.rect = {-128, -32, 128, 32}}};
   *sun=(ActionEffectInstance){.kind=kActionEffect_AuthoredGradient,.flags=kActionEffectFlag_Visible,
       .world_x=128,.world_y=144,.render_layer=kActionEffectRenderLayer_Bg1Plane,
       .projection_plane=kActionEffectProjectionPlane_Bg1,
       .tuning={.active=1,.color=0xfff3cf,.intensity=1,.illumination=1,.illumination_set=1},
       .particle_style={.color_end=0xfff3cf},
       .geometry={.kind=kActionEffectGeometry_Rect,.data.rect={-256,-128,256,128}}};
-#define BUILD_SNOW(dst,lit) CHECK(ActionSceneDecorationRender_Build(&frame,kActionEffectRenderLayer_WorldDust,lit,true,IdentityProjection,NULL,NULL,&dst))
-  BUILD_SNOW(still,true);CHECK(still.vertex_count>0);
+#define BUILD_SNOW(dst, lit)                                                                       \
+  CHECK(ActionSceneDecorationRender_Build(&frame, kActionEffectRenderLayer_WorldDust, lit, true,   \
+                                          IdentityProjection, NULL, NULL, &dst))
+  BUILD_SNOW(still, true);
+  CHECK(still.vertex_count > 0);
   frame.actors[0]=(ActionEffectActor){.generation=3,.player=1,.visible=1,.body_radius=8,
       .wake={.x=80,.y=200,.dx=3,.strength=1}};
-  BUILD_SNOW(player,true);CHECK(player.vertex_count>still.vertex_count);
+  BUILD_SNOW(player, true);
+  CHECK(player.vertex_count > still.vertex_count);
   frame.actors[1]=(ActionEffectActor){.generation=4,.visible=1,.body_radius=8,
       .wake={.x=180,.y=200,.dx=-3,.strength=1}};
-  BUILD_SNOW(both,true);CHECK(both.vertex_count>player.vertex_count);
+  BUILD_SNOW(both, true);
+  CHECK(both.vertex_count > player.vertex_count);
   CHECK(both.vertex_count<=still.vertex_count+kActionFieldWakeCount*(16*kActionGroundWakePuffs+
       4*(kActionGroundWakeGrains-kActionGroundWakePuffs))+24*4);
-  BUILD_SNOW(changed,true);CHECK(SceneBatchesEqual(&both,&changed));
+  BUILD_SNOW(changed, true);
+  CHECK(SceneBatchesEqual(&both, &changed));
   frame.actors[0].wake.strength=frame.actors[1].wake.strength=.3f;
   BUILD_SNOW(changed,true);
   /* Ordinary walking must retain dense powder cores, not just enlarge faint
@@ -5586,7 +6187,8 @@ static void TestReactiveSnow(void) {
   frame.actor_count=1;
   float previous_coverage=0;
   for(unsigned i=0;i<48;++i) {
-    e->pulse_ticks=180+i*2;BUILD_SNOW(changed,true);
+    e->pulse_ticks = 180 + i * 2;
+    BUILD_SNOW(changed, true);
     float coverage=0;
     for(int j=0;j<changed.vertex_count;++j) {
       const ArRenderVertex2D *v=&changed.vertices[j];
@@ -5596,30 +6198,48 @@ static void TestReactiveSnow(void) {
     if(i)CHECK(fabsf(coverage-previous_coverage)<previous_coverage*.16f);
     previous_coverage=coverage;
   }
-  e->pulse_ticks=180;frame.actor_count=2;
+  e->pulse_ticks = 180;
+  frame.actor_count = 2;
   frame.actors[0].wake.age=frame.actors[1].wake.age=kActionActorWakeTicks;
-  BUILD_SNOW(changed,true);CHECK(SceneBatchesEqual(&still,&changed));
+  BUILD_SNOW(changed, true);
+  CHECK(SceneBatchesEqual(&still, &changed));
   frame.actors[0].wake.age=frame.actors[1].wake.age=0;
   frame.actors[0].wake.y=frame.actors[1].wake.y=150;
-  BUILD_SNOW(changed,true);CHECK(SceneBatchesEqual(&still,&changed));
+  BUILD_SNOW(changed, true);
+  CHECK(SceneBatchesEqual(&still, &changed));
   frame.actor_count=0;
-  BUILD_SNOW(unlit,false);CHECK(!SceneBatchesEqual(&still,&unlit));
+  BUILD_SNOW(unlit, false);
+  CHECK(!SceneBatchesEqual(&still, &unlit));
   sun->flags|=kActionEffectFlag_LightingOff;
-  BUILD_SNOW(changed,true);CHECK(SceneBatchesEqual(&unlit,&changed));
-  sun->flags&=~kActionEffectFlag_LightingOff;sun->tuning.illumination=0;
-  BUILD_SNOW(changed,true);CHECK(SceneBatchesEqual(&unlit,&changed));
+  BUILD_SNOW(changed, true);
+  CHECK(SceneBatchesEqual(&unlit, &changed));
+  sun->flags &= ~kActionEffectFlag_LightingOff;
+  sun->tuning.illumination = 0;
+  BUILD_SNOW(changed, true);
+  CHECK(SceneBatchesEqual(&unlit, &changed));
   e->field_style.twinkle=0;
-  BUILD_SNOW(changed,false);CHECK(SceneBatchesEqual(&unlit,&changed));
+  BUILD_SNOW(changed, false);
+  CHECK(SceneBatchesEqual(&unlit, &changed));
   /* Airborne flakes respond around a body, independently of floor contact. */
-  e->kind=kActionEffect_AuthoredParticleArea;e->particle_count=16;
-  e->field_style.point_count=0;e->field_style.pattern=kActionParticle_Snow;
+  e->kind = kActionEffect_AuthoredParticleArea;
+  e->particle_count = 16;
+  e->field_style.point_count = 0;
+  e->field_style.pattern = kActionParticle_Snow;
   e->geometry.data.rect=(ActionEffectLocalRect){-128,-128,128,128};
-  BUILD_SNOW(still,false);CHECK(still.vertex_count>=4);
-  float x=0,y=0;for(unsigned i=0;i<4;++i){x+=still.vertices[i].position.x*.25f;y+=still.vertices[i].position.y*.25f;}
-  frame.actor_count=1;frame.actors[0].wake=(ActionActorWake){.x=x,.y=y+20,.dx=3,.strength=1};
-  BUILD_SNOW(changed,false);CHECK(!SceneBatchesEqual(&still,&changed));
+  BUILD_SNOW(still, false);
+  CHECK(still.vertex_count >= 4);
+  float x = 0, y = 0;
+  for (unsigned i = 0; i < 4; ++i) {
+    x += still.vertices[i].position.x * .25f;
+    y += still.vertices[i].position.y * .25f;
+  }
+  frame.actor_count = 1;
+  frame.actors[0].wake = (ActionActorWake){.x = x, .y = y + 20, .dx = 3, .strength = 1};
+  BUILD_SNOW(changed, false);
+  CHECK(!SceneBatchesEqual(&still, &changed));
   frame.actors[0].wake.age=kActionActorWakeTicks;
-  BUILD_SNOW(changed,false);CHECK(SceneBatchesEqual(&still,&changed));
+  BUILD_SNOW(changed, false);
+  CHECK(SceneBatchesEqual(&still, &changed));
 #undef BUILD_SNOW
 }
 
@@ -5636,22 +6256,29 @@ static void TestRetainedShadowParity(void) {
   ActionEffectProjectionContext context = {.visible_width=768, .snes_height=544,
       .viewport={0,0,1280,800}, .ws_extra=256};
   DioramaProjection sky = RakedApronProjection();
-  sky.texture_width=768;sky.texture_height=544;
-  sky.output_width=1280;sky.output_height=800;
+  sky.texture_width = 768;
+  sky.texture_height = 544;
+  sky.output_width = 1280;
+  sky.output_height = 800;
   sky.bg2_skybox=(DioramaSkyboxProjection){.count=2,.active_band=0,
       .bands={{0,0,768,200,0,.5f},{0,200,768,544,.5f,1}}};
   for (unsigned family = 0; family < 3; ++family) {
     context.diorama_projection=family==2?&sky:NULL;
     frame = (ActionSceneEffectFrame){.decoration_count=1,.decoration_visible_count=1};
     ActionEffectInstance *e = &frame.decorations[0];
-    *e = (ActionEffectInstance){.flags=kActionEffectFlag_Visible,
-        .kind=family?kActionEffect_BloodpoolMoonlight:kActionEffect_ForestForwardLight,
-        .phase=family?kActionEffectPhase_BloodpoolEnvironment:kActionEffectPhase_ForestCanopyLight,
-        .render_layer=family?kActionEffectRenderLayer_Bg2Plane:kActionEffectRenderLayer_ForegroundLight,
-        .projection_plane=family?kActionEffectProjectionPlane_Bg2:kActionEffectProjectionPlane_BetweenBackgrounds,
-        .geometry={.kind=kActionEffectGeometry_Rect,.data.rect={-384,0,384,544}}};
+    *e = (ActionEffectInstance){
+        .flags = kActionEffectFlag_Visible,
+        .kind = family ? kActionEffect_BloodpoolMoonlight : kActionEffect_ForestForwardLight,
+        .phase =
+            family ? kActionEffectPhase_BloodpoolEnvironment : kActionEffectPhase_ForestCanopyLight,
+        .render_layer =
+            family ? kActionEffectRenderLayer_Bg2Plane : kActionEffectRenderLayer_ForegroundLight,
+        .projection_plane = family ? kActionEffectProjectionPlane_Bg2
+                                   : kActionEffectProjectionPlane_BetweenBackgrounds,
+        .geometry = {.kind = kActionEffectGeometry_Rect, .data.rect = {-384, 0, 384, 544}}};
     if (family==2) { e->flags|=kActionEffectFlag_StaticAnchor; e->world_y=62; }
-    frame.moon_field_valid=true;frame.moon_field=*ActionMoonField_Bundled();
+    frame.moon_field_valid = true;
+    frame.moon_field = *ActionMoonField_Bundled();
     for (unsigned step = 0; step < 20; ++step) {
       /* The lake's animated UV strip must not invalidate a static moon's
        * visibility; switching its source band or moving BG1 must do so. */
@@ -5660,18 +6287,23 @@ static void TestRetainedShadowParity(void) {
       sky.bg2_skybox.bands[1].x1=768+(float)step;
       if (step==8) sky.bg2_skybox.bands[0].x0+=4;
       if (step==14) sky.bg1_plane.capture_offset.x+=8;
-      e->phase_ticks=(uint16_t)(step*123); e->pulse_ticks=e->phase_ticks;
+      e->phase_ticks = (uint16_t)(step * 123);
+      e->pulse_ticks = e->phase_ticks;
       if (step%3==0) {
         frame.scenery=(ActionMoonlightOcclusion){.valid=1,.count=1,
             .rectangles={{-120,(int16_t)(120+step),200,(int16_t)(135+step)}}};
         frame.moonlight=frame.scenery;
-        context.bg1_camera_x=(int16_t)step*3;context.bg2_camera_x=(int16_t)step;
+        context.bg1_camera_x = (int16_t)step * 3;
+        context.bg2_camera_x = (int16_t)step;
         context.viewport.w=1280+(int)step;
         e->world_x=(int16_t)step*4;
       }
       if (step==7) { frame.scenery.count=0;frame.moonlight.count=0; }
       if (step==11) frame.moon_field.Shadow[0]*=.8f;
-      if (step==13) { e->flags|=kActionEffectFlag_ClipToRect;e->clip_rect=(ActionEffectLocalRect){-160,20,300,490}; }
+      if (step == 13) {
+        e->flags |= kActionEffectFlag_ClipToRect;
+        e->clip_rect = (ActionEffectLocalRect){-160, 20, 300, 490};
+      }
       CHECK(ActionSceneDecorationRender_Build(&frame,ActionEffectReceivers_Layer(e),true,false,
           ActionEffectProjection_ProjectPoint,ActionEffectProjection_ClipBounds,&context,&warm));
       CHECK(ActionSceneDecorationRender_Build(&frame,ActionEffectReceivers_Layer(e),true,false,
@@ -5729,7 +6361,9 @@ static void TestAutoFlatProjection(void) {
 
 static void TestDioramaEffectsUseDrawnGuards(void) {
   DioramaProjection projection=RakedApronProjection();
-  projection.texture_width=640;projection.texture_height=352;projection.texture_x_origin=64;
+  projection.texture_width = 640;
+  projection.texture_height = 352;
+  projection.texture_x_origin = 64;
   projection.bg1_plane=(DioramaPlaneProjection){.valid=true,.u0=64.f/640,.u1=560.f/640,
       .v1=1,.capture_apron=64,.capture_offset={-1.25f,.5f}};
   projection.object_planes[2]=projection.bg1_plane;
@@ -5740,7 +6374,8 @@ static void TestDioramaEffectsUseDrawnGuards(void) {
   ArRenderPointF point,expected;
   ActionEffectLocalRect bounds;
   for(unsigned object=0;object<2;++object) {
-    effect.projection_plane=object?kActionEffectProjectionPlane_Obj:kActionEffectProjectionPlane_Bg1;
+    effect.projection_plane =
+        object ? kActionEffectProjectionPlane_Obj : kActionEffectProjectionPlane_Bg1;
     effect.obj_priority=2;
     CHECK(ActionEffectProjection_ViewBounds(&context,&effect,&bounds));
     CHECK(bounds.x0==-62.75f && bounds.x1==561.25f);
@@ -5761,14 +6396,17 @@ static void TestDioramaEffectsUseDrawnGuards(void) {
   projection.bg1_plane.capture_apron=64;
   CHECK(ActionEffectProjection_ProjectPoint(&context,&effect,-10,0,&point));
   /* Clipping meshes and particle birth cells must agree with point effects. */
-  effect.geometry=(ActionEffectGeometry){.kind=kActionEffectGeometry_Rect,.data.rect={-80,-200,600,200}};
+  effect.geometry = (ActionEffectGeometry){.kind = kActionEffectGeometry_Rect,
+                                           .data.rect = {-80, -200, 600, 200}};
   CHECK(ActionEffectProjection_ClipBounds(&context,&effect,&bounds));
   CHECK(bounds.x0==-62.75f && bounds.x1==561.25f);
 }
 
 static void TestVoxelEffectsUseFullSourceExtent(void) {
   DioramaProjection projection=RakedApronProjection();
-  projection.texture_width=640;projection.texture_height=352;projection.texture_x_origin=64;
+  projection.texture_width = 640;
+  projection.texture_height = 352;
+  projection.texture_x_origin = 64;
   const float u0=64.f/640,u1=560.f/640,scale=1.2f;
   projection.bg1_plane=(DioramaPlaneProjection){.valid=true,
       .u0=(u0+u1)*.5f-(u1-u0)*.5f/scale,.u1=(u0+u1)*.5f+(u1-u0)*.5f/scale,
@@ -5778,9 +6416,12 @@ static void TestVoxelEffectsUseFullSourceExtent(void) {
   ActionEffectProjectionContext context={.bg1_camera_x=752,.bg1_camera_y=144,
       .ws_extra=120,.ws_extra_top=64,.diorama_projection=&projection};
   ActionEffectInstance effect=SceneEffect(kActionEffect_AuthoredCloud,632);
-  effect.world_y=256;effect.projection_plane=kActionEffectProjectionPlane_Bg1;
-  effect.geometry=(ActionEffectGeometry){.kind=kActionEffectGeometry_Rect,.data.rect={-80,-200,600,200}};
-  ArRenderPointF point,expected;ActionEffectLocalRect bounds;
+  effect.world_y = 256;
+  effect.projection_plane = kActionEffectProjectionPlane_Bg1;
+  effect.geometry = (ActionEffectGeometry){.kind = kActionEffectGeometry_Rect,
+                                           .data.rect = {-80, -200, 600, 200}};
+  ArRenderPointF point, expected;
+  ActionEffectLocalRect bounds;
   CHECK(ActionEffectProjection_ClipBounds(&context,&effect,&bounds));
   CHECK(bounds.x0==1.25f && bounds.x1==497.25f && bounds.y0==-176.5f && bounds.y1==175.5f);
   CHECK(ActionEffectProjection_ProjectPoint(&context,&effect,10,0,&point));
@@ -5801,7 +6442,9 @@ static void TestVoxelEffectsUseFullSourceExtent(void) {
 
 static void TestWaterfallEffectsUseFiniteLowerGuard(void) {
   DioramaProjection projection=RakedApronProjection();
-  projection.texture_width=640;projection.texture_height=352;projection.texture_x_origin=64;
+  projection.texture_width = 640;
+  projection.texture_height = 352;
+  projection.texture_x_origin = 64;
   const float u0=64.f/640,u1=560.f/640,scale=3.45f/3.25f;
   projection.bg1_plane=(DioramaPlaneProjection){.valid=true,.capture_apron=64,
       .u0=(u0+u1)*.5f-(u1-u0)*.5f/scale,.u1=(u0+u1)*.5f+(u1-u0)*.5f/scale,
@@ -5810,15 +6453,18 @@ static void TestWaterfallEffectsUseFiniteLowerGuard(void) {
   ActionEffectProjectionContext context={.bg1_camera_x=72,.bg1_camera_y=16,
       .ws_extra=120,.ws_extra_top=64,.diorama_projection=&projection};
   const DioramaProjection native=projection;
-  const unsigned kinds[]={kActionEffect_AuthoredCloud,kActionEffect_AuthoredSpray,kActionEffect_AuthoredParticleArea};
+  const unsigned kinds[] = {kActionEffect_AuthoredCloud, kActionEffect_AuthoredSpray,
+                            kActionEffect_AuthoredParticleArea};
   for(unsigned i=0;i<sizeof(kinds)/sizeof(kinds[0]);++i) {
     ActionEffectInstance effect=SceneEffect(kinds[i],256);
     effect.world_y=322; /* CaptureY370: within actual47-row continuation. */
     effect.flags=kActionEffectFlag_Visible;
     effect.projection_plane=kActionEffectProjectionPlane_Bg1;
     effect.render_layer=i?kActionEffectRenderLayer_WorldDust:kActionEffectRenderLayer_Bg2Alpha;
-    effect.geometry=(ActionEffectGeometry){.kind=kActionEffectGeometry_Rect,.data.rect={-20,-30,20,30}};
-    effect.field_style.rolling=.7f;effect.field_style.textured=1;
+    effect.geometry =
+        (ActionEffectGeometry){.kind = kActionEffectGeometry_Rect, .data.rect = {-20, -30, 20, 30}};
+    effect.field_style.rolling = .7f;
+    effect.field_style.textured = 1;
     ArRenderPointF point,unchanged,expected;
     ActionEffectLocalRect clip;
     projection=native;
@@ -5852,7 +6498,8 @@ static void TestWaterfallEffectsUseFiniteLowerGuard(void) {
     const ActionEffectInstance original=effect;
     projection=native;
     CHECK(!ActionEffectProjection_ProjectPoint(&context,&effect,0,0,&point));
-    CHECK(!memcmp(&effect,&original,sizeof(effect))); /* No alpha, priority, position or recipe mutation. */
+    CHECK(!memcmp(&effect, &original,
+                  sizeof(effect))); /* No alpha, priority, position or recipe mutation. */
   }
 }
 

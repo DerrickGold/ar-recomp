@@ -1209,7 +1209,8 @@ RecompReturn ActRaiser_RegionalSkullUse(CpuState *cpu) {
       !ArRegionalSession_BeginSkullWait(&s_campaign.active,&s_skull_frames))
     ActRaiserHleFatal("Cannot capture Magic Skull transaction");
   s_skull_active=s_skull_delegate=true;
-  if (s_trace) RuntimeLog_Printf("[regional] Magic Skull post-effect wait=%u begin\n",s_skull_frames);
+  if (s_trace)
+    RuntimeLog_Printf("[regional] Magic Skull post-effect wait=%u begin\n", s_skull_frames);
   RecompReturn result=bank_01_9EE7_M1X0(cpu);
   s_skull_active=s_skull_delegate=false;
   if (s_trace) RuntimeLog_Printf("[regional] Magic Skull return=%u\n",(unsigned)result);
@@ -1409,14 +1410,16 @@ RecompReturn ActRaiser_RegionalSpeedScale(CpuState *cpu) {
 static void ReportLairDivergence(unsigned previous) {
   const unsigned changed=s_campaign.active.lairs.diverged_towns & ~previous;
   if (changed)
-    RuntimeLog_Printf("[regional] unaccounted lair stock write; retained histories quarantined for towns=%02x\n",
+    RuntimeLog_Printf(
+        "[regional] unaccounted lair stock write; retained histories quarantined for towns=%02x\n",
         changed);
 }
 static void ReportReloadDivergence(unsigned previous) {
   const unsigned changed=s_campaign.active.reloads.diverged_towns & ~previous;
   if (changed)
-    RuntimeLog_Printf("[regional] unaccounted lair delay write; retained delays quarantined for towns=%02x\n",
-            changed);
+    RuntimeLog_Printf(
+        "[regional] unaccounted lair delay write; retained delays quarantined for towns=%02x\n",
+        changed);
 }
 void ActRaiserRegional_CheckLairHistory(CpuState *cpu) {
   if (!s_campaign.active_valid || s_lair_seed_pending) return;
@@ -1493,10 +1496,10 @@ static void ActivateLairAccounting(CpuState *cpu) {
   if (result == kArRegionalLairProjection_Ready) {
     s_campaign.active = next;
     if (s_trace)
-      RuntimeLog_Printf("[regional] retained lair projection activated: seeds=%u house=%u score=%u/%u/%u\n",
-              (unsigned)target.seeds, (unsigned)target.house_credit,
-              (unsigned)target.score_conversion, (unsigned)target.score_operation,
-              (unsigned)target.score_route);
+      RuntimeLog_Printf(
+          "[regional] retained lair projection activated: seeds=%u house=%u score=%u/%u/%u\n",
+          (unsigned)target.seeds, (unsigned)target.house_credit, (unsigned)target.score_conversion,
+          (unsigned)target.score_operation, (unsigned)target.score_route);
   } else {
     s_campaign.active.lairs = next.lairs; /* Preserve mismatch evidence, not the staged policy. */
     ReportLairDivergence(previous);
@@ -1521,7 +1524,8 @@ static void TryInitializeLairs(CpuState *cpu) {
       ActRaiserLairReloads_Initialize(&next.reloads, cpu)) {
     s_campaign.active=next;
     s_lair_seed_pending=false;
-    if (s_trace) RuntimeLog_Printf("[regional] exact lair histories initialized for new campaign\n");
+    if (s_trace)
+      RuntimeLog_Printf("[regional] exact lair histories initialized for new campaign\n");
   }
 }
 RecompReturn ActRaiser_RegionalLairSeed(CpuState *cpu) {
@@ -1878,7 +1882,8 @@ RecompReturn ActRaiser_RegionalTitle(CpuState *cpu) {
     /* A historical seed cannot be inferred from SRAM or current preferences.
      * Preserve the saved regional rules; never roll a developed campaign. */
     s_campaign.active.randomizer=RandomizerConfig_Default();
-    RuntimeLog_Printf("[randomizer] legacy save has no recorded seed; using unrandomized content\n");
+    RuntimeLog_Printf(
+        "[randomizer] legacy save has no recorded seed; using unrandomized content\n");
   }
   if(!Randomizer_BindCampaign(&s_campaign.active.randomizer))
     ActRaiserHleFatal("Cannot bind this campaign's randomizer recipe; saves preserved");

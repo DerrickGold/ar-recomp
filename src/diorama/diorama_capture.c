@@ -56,7 +56,8 @@ void DioramaCapture_CaptureFrame(FrameSlot *frame, const SrPpuFrameSnapshot *ppu
   if (!frame->diorama_active) return;
   frame->diorama_plane_request_mask = RequestedPlanes();
   if(frame->diorama_voxel || (frame->diorama_trunk && frame->diorama_trunk_settings.enabled)) {
-    frame->diorama_plane_request_mask|=SourcePlanes(SR_PPU_OVERLAY_BG1)|SourcePlanes(SR_PPU_OVERLAY_BG2);
+    frame->diorama_plane_request_mask |=
+        SourcePlanes(SR_PPU_OVERLAY_BG1) | SourcePlanes(SR_PPU_OVERLAY_BG2);
   }
   if (!ppu) return;
   const uint8_t independent=frame->diorama_voxel?s_independent_subscreen_sources:0;

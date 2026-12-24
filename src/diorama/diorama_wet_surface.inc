@@ -43,8 +43,9 @@ static void WetSurfacePrepare(const DioramaScene *scene, const DioramaViewGeomet
       !ActionVoxel_Active(scene->voxel_geometry, scene->map_group, scene->map_number)) return;
   const float fade = 1.f - scene->native_bloom_dimming;
   const ActionVoxelProfile profile = ActionVoxel_Profile(scene->voxel_geometry);
-  if (profile == kActionVoxelProfile_FillmoreCave && scene->environment_lighting && frame->water_field_valid &&
-      !frame->decoration_overflow && frame->decoration_count <= kActionSceneDecorationMaxInstances) {
+  if (profile == kActionVoxelProfile_FillmoreCave && scene->environment_lighting &&
+      frame->water_field_valid && !frame->decoration_overflow &&
+      frame->decoration_count <= kActionSceneDecorationMaxInstances) {
     const ActionWaterField *field = &frame->water_field;
     for (unsigned i = 0; i < frame->decoration_count; ++i) {
       const ActionEffectInstance *e = &frame->decorations[i];
@@ -75,11 +76,15 @@ static void WetSurfacePrepare(const DioramaScene *scene, const DioramaViewGeomet
   if (!scene->environment_particles || frame->authored_count > kActionAuthoredMaxInstances) return;
   for (unsigned i = 0; i < frame->authored_count; ++i) {
     const ActionEffectInstance *e = &frame->authored[i];
-    if (!(e->flags & kActionEffectFlag_Visible) || e->projection_plane != kActionEffectProjectionPlane_Bg1) continue;
+    if (!(e->flags & kActionEffectFlag_Visible) ||
+        e->projection_plane != kActionEffectProjectionPlane_Bg1)
+      continue;
     const bool jungle_drip = profile == kActionVoxelProfile_MarahnaJungle &&
-        e->kind == kActionEffect_AuthoredDrips && e->field_style.placement == 2 && !e->field_style.debris;
-    const bool wet_edge = e->kind == kActionEffect_AuthoredContour && e->field_style.placement == 1 &&
-        e->field_style.point_count == 2 && e->field_style.points[0].y == e->field_style.points[1].y;
+                             e->kind == kActionEffect_AuthoredDrips &&
+                             e->field_style.placement == 2 && !e->field_style.debris;
+    const bool wet_edge = e->kind == kActionEffect_AuthoredContour &&
+                          e->field_style.placement == 1 && e->field_style.point_count == 2 &&
+                          e->field_style.points[0].y == e->field_style.points[1].y;
     if (!jungle_drip && !wet_edge) continue;
     const uint32_t rgb = e->tuning.color;
     const float strength = fminf(1, e->tuning.intensity * .4f) * fade;
@@ -88,11 +93,16 @@ static void WetSurfacePrepare(const DioramaScene *scene, const DioramaViewGeomet
     const float left = wet_edge ? e->field_style.points[0].x : -12;
     const float right = wet_edge ? e->field_style.points[1].x : 12;
     const float contact_y = wet_edge ? e->field_style.points[0].y : e->geometry.data.rect.y1;
-    WetSurfaceAdd((WetSurfacePatch){.x = e->world_x + (left + right) * .5f, .y = e->world_y + contact_y,
-        .half_width = (right - left) * .5f, .depth = .23f, .spill = 2.5f,
-        .phase = e->pulse_ticks * .035f + i, .pool = e->field_style.ripple != 0,
-        .body = {tint.r * .46f, tint.g * .62f, tint.b * .68f, tint.a * .40f},
-        .lip = {tint.r, tint.g, tint.b, tint.a * .35f}});
+    WetSurfaceAdd(
+        (WetSurfacePatch){.x = e->world_x + (left + right) * .5f,
+                          .y = e->world_y + contact_y,
+                          .half_width = (right - left) * .5f,
+                          .depth = .23f,
+                          .spill = 2.5f,
+                          .phase = e->pulse_ticks * .035f + i,
+                          .pool = e->field_style.ripple != 0,
+                          .body = {tint.r * .46f, tint.g * .62f, tint.b * .68f, tint.a * .40f},
+                          .lip = {tint.r, tint.g, tint.b, tint.a * .35f}});
   }
 }
 
@@ -104,7 +114,8 @@ static bool WetSurfaceMayTouch(float x0, float x1, float y0, float y1, bool pool
     const WetSurfacePatch *patch = &s_wet_surface.patch[i];
     const float margin = patch->contour ? 24 : 7;
     if (patch->pool == pool && x1 > patch->x - patch->half_width &&
-        x0 < patch->x + patch->half_width && bottom >= patch->y - margin && top <= patch->y + margin)
+        x0 < patch->x + patch->half_width && bottom >= patch->y - margin &&
+        top <= patch->y + margin)
       return true;
   }
   return false;
@@ -150,8 +161,12 @@ static void WetSurfaceQuad(const DioramaCapture *capture, const DioramaViewGeome
   }
   if (DioramaVoxelQuadOutsideViewport(&s_wet_surface.vertices[base], g->width, g->height)) return;
   int32_t *indices = &s_wet_surface.indices[s_wet_surface.quads * 6];
-  indices[0] = base; indices[1] = base + 1; indices[2] = base + 2;
-  indices[3] = base; indices[4] = base + 2; indices[5] = base + 3;
+  indices[0] = base;
+  indices[1] = base + 1;
+  indices[2] = base + 2;
+  indices[3] = base;
+  indices[4] = base + 2;
+  indices[5] = base + 3;
   ++s_wet_surface.quads;
 }
 
@@ -183,7 +198,8 @@ static void WetSurfaceGather(const DioramaCapture *capture, const DioramaViewGeo
       WetSurfaceQuad(capture, g, cap, u, opacity, (float[2]){0,(finish-near)/(far-near)},
           (float[2]){.22f,.22f}, body, false);
       if (near <= .0001f) {
-        ArRenderColorF lip = patch->lip; lip.a *= shimmer;
+        ArRenderColorF lip = patch->lip;
+        lip.a *= shimmer;
         WetSurfaceQuad(capture, g, cap, u, opacity, (float[2]){0,0},
             (float[2]){.22f,-patch->spill * shimmer * opacity[0]},
             (ArRenderColorF[2]){lip, {lip.r,lip.g,lip.b,0}}, true);

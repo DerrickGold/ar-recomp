@@ -326,18 +326,19 @@ static bool RenderAll(SDL_Renderer *renderer, const char *output_dir,
   Scene3D_BuildViewProjection(
       &camera, kRenderWidth, kRenderHeight, matrix);
   const SimBackgroundVoxelRenderParams params = {
-    .detail = kSimBackgroundVoxelDetail_Ultra,
-    .lod = kSimBackgroundVoxelLod_Fixed,
-    .shading = kSimBackgroundVoxelShading_MaterialAware,
-    .style = kSimBackgroundVoxelStyle_Varied,
-    .facing = kSimBackgroundVoxelFacing_PerModel,
-    .render_scale = kSimBackgroundVoxelRenderScale_PixelClean,
-    .landscape_height_pct = 0,
-    .light_azimuth_deg = 0,
-    .light_elevation_deg = getenv("AR_AUDIT_LIGHT_ELEVATION") ? atoi(getenv("AR_AUDIT_LIGHT_ELEVATION")) : 85,
-    .source = {0, 0, kSourcePixels, kSourcePixels},
-    .viewport = {0, 0, kRenderWidth, kRenderHeight},
-    .matrix = matrix,
+      .detail = kSimBackgroundVoxelDetail_Ultra,
+      .lod = kSimBackgroundVoxelLod_Fixed,
+      .shading = kSimBackgroundVoxelShading_MaterialAware,
+      .style = kSimBackgroundVoxelStyle_Varied,
+      .facing = kSimBackgroundVoxelFacing_PerModel,
+      .render_scale = kSimBackgroundVoxelRenderScale_PixelClean,
+      .landscape_height_pct = 0,
+      .light_azimuth_deg = 0,
+      .light_elevation_deg =
+          getenv("AR_AUDIT_LIGHT_ELEVATION") ? atoi(getenv("AR_AUDIT_LIGHT_ELEVATION")) : 85,
+      .source = {0, 0, kSourcePixels, kSourcePixels},
+      .viewport = {0, 0, kRenderWidth, kRenderHeight},
+      .matrix = matrix,
   };
   static const char *town_names[6] = {
     "Fillmore", "Bloodpool", "Kasandora",
@@ -563,7 +564,8 @@ static bool RenderAll(SDL_Renderer *renderer, const char *output_dir,
       object.development_level = family ? 1 : 0;
       object.flags = kSimBackgroundVoxel_UnderConstruction;
       object.animation_phase = (uint8_t)phase;
-      snprintf(filename, sizeof(filename), "construction-%s-%d", family ? "canvas" : "straw", phase);
+      snprintf(filename, sizeof(filename), "construction-%s-%d", family ? "canvas" : "straw",
+               phase);
       snprintf(label, sizeof(label), "%s shelter - %s", family ? "Canvas" : "Straw",
           phase ? "partial covering" : "lashed pole frame");
       rendered = EmitEntry(renderer, &params, output_dir, states, "Supplementary states",
@@ -574,18 +576,24 @@ static bool RenderAll(SDL_Renderer *renderer, const char *output_dir,
     object.development_level = 0;
     object.flags = kSimBackgroundVoxel_UnderConstruction | kSimBackgroundVoxel_AlternateFacing;
     object.animation_phase = (uint8_t)phase;
-    rendered = EmitEntry(renderer, &params, output_dir, states, "Supplementary states",
-        phase ? "construction-straw-alternate-1" : "construction-straw-alternate-0",
-        phase ? "Straw hut alternate - partial crest covering" : "Straw hut alternate - crest frame",
-        object);
+    rendered =
+        EmitEntry(renderer, &params, output_dir, states, "Supplementary states",
+                  phase ? "construction-straw-alternate-1" : "construction-straw-alternate-0",
+                  phase ? "Straw hut alternate - partial crest covering"
+                        : "Straw hut alternate - crest frame",
+                  object);
   }
   for (int axis = 0; rendered && axis < 2; axis++) {
     object = BaseObject(kSimBackgroundVoxel_Bridge, 1);
     object.flags = kSimBackgroundVoxel_UnderConstruction;
-    object.bridge_axis = axis ? kSimBackgroundBridgeAxis_NorthSouth : kSimBackgroundBridgeAxis_EastWest;
-    object.cell_x = axis ? 2 : 1; object.cell_y = axis ? 1 : 2;
-    object.bridge_bank_a_x = axis ? 2 : 0; object.bridge_bank_a_y = axis ? 0 : 2;
-    object.bridge_bank_b_x = axis ? 2 : 3; object.bridge_bank_b_y = axis ? 3 : 2;
+    object.bridge_axis =
+        axis ? kSimBackgroundBridgeAxis_NorthSouth : kSimBackgroundBridgeAxis_EastWest;
+    object.cell_x = axis ? 2 : 1;
+    object.cell_y = axis ? 1 : 2;
+    object.bridge_bank_a_x = axis ? 2 : 0;
+    object.bridge_bank_a_y = axis ? 0 : 2;
+    object.bridge_bank_b_x = axis ? 2 : 3;
+    object.bridge_bank_b_y = axis ? 3 : 2;
     rendered = EmitEntry(renderer, &params, output_dir, states, "Supplementary states",
         axis ? "construction-bridge-ns" : "construction-bridge-ew",
         axis ? "Bridge construction - north/south" : "Bridge construction - east/west", object);

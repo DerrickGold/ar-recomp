@@ -1,6 +1,8 @@
 #ifndef AR_PERFORMANCE_REPORT_H
 #define AR_PERFORMANCE_REPORT_H
 
+/* Buffered performance reports and their output lifecycle. */
+
 #include <stddef.h>
 #include <stdio.h>
 

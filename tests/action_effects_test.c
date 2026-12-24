@@ -2906,11 +2906,14 @@ static void TestCastleGalleryAndWaterCapture(void) {
   memset(ram,0,sizeof(ram));
   ram[0x18] = 2;
   ram[0x19] = 7;
-  Write16(ram,0x2E,1024); Write16(ram,0x30,1024);
-  Write16(ram,0x32,256); Write16(ram,0x34,256);
+  Write16(ram, 0x2E, 1024);
+  Write16(ram, 0x30, 1024);
+  Write16(ram, 0x32, 256);
+  Write16(ram, 0x34, 256);
   Write16(ram,0x46,0x8000);
   Write16(ram,0x4A,0xC000);
-  Write16(ram,0x52,0x2100); Write16(ram,0x56,0x2900);
+  Write16(ram, 0x52, 0x2100);
+  Write16(ram, 0x56, 0x2900);
   const uint16_t window[] = {0x04EE,0x44EE,0x04FE,0x44FE};
   for (unsigned i = 0; i < 4; i++) Write16(ram,0x2100+0x44*8+i*2,window[i]);
   ram[CaveTestTileAddress(0x8000,1024,0,1008)] = 0x09;
@@ -2929,7 +2932,8 @@ static void TestCastleGalleryAndWaterCapture(void) {
     ram[CaveTestTileAddress(0x8000,1024,windows[i][0],128)] = (uint8_t)windows[i][3];
     ram[CaveTestTileAddress(0x8000,1024,windows[i][1],203)] = (uint8_t)windows[i][4];
   }
-  ram[0xC037] = 0x10; ram[0xC048] = 0x05;
+  ram[0xC037] = 0x10;
+  ram[0xC048] = 0x05;
   memcpy(before,ram,sizeof(ram));
   ActionSceneEffects_CaptureFrame(&observer,&frame,ram,sizeof(ram),1);
   ActionEnvironmentalEffects_CaptureFrame(&observer,&frame,ram,sizeof(ram));
@@ -2945,7 +2949,9 @@ static void TestCastleGalleryAndWaterCapture(void) {
   /* BG2 water is blended into BG1 scenery, with an empty row above it. */
   memset(ram+0x8000,0,0x5000);
   ram[0x19] = 5;
-  Write16(ram,0x2E,1792); Write16(ram,0x32,1792); Write16(ram,0x34,1024);
+  Write16(ram, 0x2E, 1792);
+  Write16(ram, 0x32, 1792);
+  Write16(ram, 0x34, 1024);
   ram[CaveTestTileAddress(0x8000,1792,0,1008)] = 0x09;
   ram[CaveTestTileAddress(0x8000,1792,1776,0)] = 0xA3;
   const uint16_t surface[] = {0x0470,0x0471,0x0402,0x0403};
@@ -3043,7 +3049,8 @@ static void TestBloodpoolEnvironmentCapture(void) {
     }
     CHECK(frame.decorations[2].world_x == 112 && frame.decorations[2].world_y == 62);
     for(unsigned family=0;family<7;++family)
-      CHECK(!!(frame.decorations[family].flags&kActionEffectFlag_StaticAnchor)==(family==2||family==6));
+      CHECK(!!(frame.decorations[family].flags & kActionEffectFlag_StaticAnchor) ==
+            (family == 2 || family == 6));
     CHECK(!memcmp(before,ram,sizeof(ram)));
   }
   /* Capture the retained native HDMA table, not a reconstruction from clock
@@ -3906,64 +3913,128 @@ static void TestBloodpoolFireballDeathLifetime(void) {
 
 static void TestGenericActorFacts(void) {
   static uint8_t ram[kActRaiserWramSize],unchanged[kActRaiserWramSize];
-  static ActionSceneEffectFrame frame;static ActionEffectObserver observer;
-  memset(ram,0,sizeof(ram));ActionEffectObserver_Reset(&observer);ram[0x18]=2;ram[0x19]=1;
+  static ActionSceneEffectFrame frame;
+  static ActionEffectObserver observer;
+  memset(ram, 0, sizeof(ram));
+  ActionEffectObserver_Reset(&observer);
+  ram[0x18] = 2;
+  ram[0x19] = 1;
   const unsigned parent=0x12e0,child=0x1320;
-  for(unsigned at=parent;at<=child;at+=0x40){Write16(ram,at+2,120);Write16(ram,at+4,96);Write16(ram,at+0x16,0x5000);
-    ram[at+0x18]=0x7e;Write16(ram,at+0x20,0x5220);Write16(ram,at+0x32,0xb786);}
-  Write16(ram,parent+0x1a,7);Write16(ram,child+0x1a,1);Write16(ram,child+0x3a,parent);Write16(ram,child+0x12,0xb90d);
-  memcpy(unchanged,ram,sizeof(ram));ActionSceneEffects_CaptureFrame(&observer,&frame,ram,sizeof(ram),1);
-  CHECK(!memcmp(ram,unchanged,sizeof(ram)));CHECK(frame.actor_count==2&&frame.effect_count==0);
-  CHECK(frame.actors[1].source==0xb786&&frame.actors[1].parent_source==0xb786&&frame.actors[1].state==1&&frame.actors[1].handler==0xb90d);
+  for (unsigned at = parent; at <= child; at += 0x40) {
+    Write16(ram, at + 2, 120);
+    Write16(ram, at + 4, 96);
+    Write16(ram, at + 0x16, 0x5000);
+    ram[at + 0x18] = 0x7e;
+    Write16(ram, at + 0x20, 0x5220);
+    Write16(ram, at + 0x32, 0xb786);
+  }
+  Write16(ram, parent + 0x1a, 7);
+  Write16(ram, child + 0x1a, 1);
+  Write16(ram, child + 0x3a, parent);
+  Write16(ram, child + 0x12, 0xb90d);
+  memcpy(unchanged, ram, sizeof(ram));
+  ActionSceneEffects_CaptureFrame(&observer, &frame, ram, sizeof(ram), 1);
+  CHECK(!memcmp(ram, unchanged, sizeof(ram)));
+  CHECK(frame.actor_count == 2 && frame.effect_count == 0);
+  CHECK(frame.actors[1].source == 0xb786 && frame.actors[1].parent_source == 0xb786 &&
+        frame.actors[1].state == 1 && frame.actors[1].handler == 0xb90d);
   const uint32_t generation=frame.actors[1].generation;
-  ActionSceneEffects_CaptureFrame(&observer,&frame,ram,sizeof(ram),7);CHECK(frame.actors[1].generation==generation&&frame.actors[1].age==7);
-  ActionSceneEffects_CaptureFrame(&observer,&frame,ram,sizeof(ram),0);CHECK(frame.actors[1].age==7);
-  Write16(ram,child,0x4000);ActionSceneEffects_CaptureFrame(&observer,&frame,ram,sizeof(ram),1);CHECK(frame.actor_count==1);
-  Write16(ram,child,0);ActionSceneEffects_CaptureFrame(&observer,&frame,ram,sizeof(ram),1);CHECK(frame.actors[1].generation!=generation&&frame.actors[1].age==0);
-  const uint32_t replacement=frame.actors[1].generation;ram[0x19]=2;ActionSceneEffects_CaptureFrame(&observer,&frame,ram,sizeof(ram),1);CHECK(frame.actors[1].generation!=replacement);
+  ActionSceneEffects_CaptureFrame(&observer, &frame, ram, sizeof(ram), 7);
+  CHECK(frame.actors[1].generation == generation && frame.actors[1].age == 7);
+  ActionSceneEffects_CaptureFrame(&observer, &frame, ram, sizeof(ram), 0);
+  CHECK(frame.actors[1].age == 7);
+  Write16(ram, child, 0x4000);
+  ActionSceneEffects_CaptureFrame(&observer, &frame, ram, sizeof(ram), 1);
+  CHECK(frame.actor_count == 1);
+  Write16(ram, child, 0);
+  ActionSceneEffects_CaptureFrame(&observer, &frame, ram, sizeof(ram), 1);
+  CHECK(frame.actors[1].generation != generation && frame.actors[1].age == 0);
+  const uint32_t replacement = frame.actors[1].generation;
+  ram[0x19] = 2;
+  ActionSceneEffects_CaptureFrame(&observer, &frame, ram, sizeof(ram), 1);
+  CHECK(frame.actors[1].generation != replacement);
 }
 
 static void TestActorMistWakes(void) {
   ActionEffectActor old={.generation=1,.visible=1,.body_radius=8,.x=100,.y=120,.feet_y=144};
   ActionEffectActor actor=old;
-  ActionEffectActor_UpdateWake(&actor,NULL,1);CHECK(actor.wake.strength==0);
-  actor.x+=3;ActionEffectActor_UpdateWake(&actor,&old,1);
+  ActionEffectActor_UpdateWake(&actor, NULL, 1);
+  CHECK(actor.wake.strength == 0);
+  actor.x += 3;
+  ActionEffectActor_UpdateWake(&actor, &old, 1);
   CHECK(actor.wake.strength==1&&actor.wake.x==103&&actor.wake.y==144&&actor.wake.dx==3);
-  old=actor;ActionEffectActor_UpdateWake(&actor,&old,0);CHECK(!memcmp(&actor.wake,&old.wake,sizeof(actor.wake)));
+  old = actor;
+  ActionEffectActor_UpdateWake(&actor, &old, 0);
+  CHECK(!memcmp(&actor.wake, &old.wake, sizeof(actor.wake)));
   for(unsigned i=0;i<89;++i){old=actor;ActionEffectActor_UpdateWake(&actor,&old,1);}
   CHECK(actor.wake.strength==1&&actor.wake.age==89&&actor.wake.x==103);
-  old=actor;ActionEffectActor_UpdateWake(&actor,&old,1);CHECK(actor.wake.strength==0);
-  old=actor;actor.x+=128;ActionEffectActor_UpdateWake(&actor,&old,1);CHECK(actor.wake.strength==0);
-  old=actor;actor.x+=2;actor.generation++;ActionEffectActor_UpdateWake(&actor,&old,1);CHECK(actor.wake.strength==0);
-  old=actor;actor.x+=2;actor.body_radius=0;ActionEffectActor_UpdateWake(&actor,&old,1);CHECK(actor.wake.strength==0);
+  old = actor;
+  ActionEffectActor_UpdateWake(&actor, &old, 1);
+  CHECK(actor.wake.strength == 0);
+  old = actor;
+  actor.x += 128;
+  ActionEffectActor_UpdateWake(&actor, &old, 1);
+  CHECK(actor.wake.strength == 0);
+  old = actor;
+  actor.x += 2;
+  actor.generation++;
+  ActionEffectActor_UpdateWake(&actor, &old, 1);
+  CHECK(actor.wake.strength == 0);
+  old = actor;
+  actor.x += 2;
+  actor.body_radius = 0;
+  ActionEffectActor_UpdateWake(&actor, &old, 1);
+  CHECK(actor.wake.strength == 0);
   /* Constant 0.75px/tick motion quantizes into alternating 1px/2px samples.
    * The captured wake should remain near the mean, rather than pulsing by 2x. */
   actor=(ActionEffectActor){.generation=7,.visible=1,.body_radius=8,.x=100,.y=120,.feet_y=144};
   float minimum=1,maximum=0,previous=0;
   for(unsigned i=0;i<40;++i) {
-    old=actor;actor.x+=(i&1)?2:1;ActionEffectActor_UpdateWake(&actor,&old,2);
+    old = actor;
+    actor.x += (i & 1) ? 2 : 1;
+    ActionEffectActor_UpdateWake(&actor, &old, 2);
     if(i>20) {
-      minimum=fminf(minimum,actor.wake.strength);maximum=fmaxf(maximum,actor.wake.strength);
+      minimum = fminf(minimum, actor.wake.strength);
+      maximum = fmaxf(maximum, actor.wake.strength);
       CHECK(fabsf(actor.wake.strength-previous)<.025f);
     }
     previous=actor.wake.strength;
   }
   CHECK(minimum>.23f&&maximum<.27f);
-  old=actor;ActionEffectActor_UpdateWake(&actor,&old,0);CHECK(!memcmp(&actor.wake,&old.wake,sizeof(actor.wake)));
-  old=actor;actor.x+=3;ActionEffectActor_UpdateWake(&actor,&old,5);CHECK(actor.wake.strength==0);
+  old = actor;
+  ActionEffectActor_UpdateWake(&actor, &old, 0);
+  CHECK(!memcmp(&actor.wake, &old.wake, sizeof(actor.wake)));
+  old = actor;
+  actor.x += 3;
+  ActionEffectActor_UpdateWake(&actor, &old, 5);
+  CHECK(actor.wake.strength == 0);
   /* Exercise native body qualification, including projectile exclusion. */
-  static uint8_t ram[kActRaiserWramSize];static ActionEffectObserver observer;static ActionSceneEffectFrame frame;
-  memset(ram,0,sizeof(ram));ActionEffectObserver_Reset(&observer);ram[0x18]=5;ram[0x19]=1;
+  static uint8_t ram[kActRaiserWramSize];
+  static ActionEffectObserver observer;
+  static ActionSceneEffectFrame frame;
+  memset(ram, 0, sizeof(ram));
+  ActionEffectObserver_Reset(&observer);
+  ram[0x18] = 5;
+  ram[0x19] = 1;
   const unsigned body=0x12e0,shot=0x1320;
   for(unsigned at=body;at<=shot;at+=0x40) {
-    Write16(ram,at+2,120);Write16(ram,at+4,96);Write16(ram,at+0x16,0x5000);ram[at+0x18]=0x7e;
-    Write16(ram,at+0x20,0x5220);Write16(ram,at+0x32,0xc123);
-    Write16(ram,at+0x0a,8);Write16(ram,at+0x0e,8);Write16(ram,at+0x0c,16);Write16(ram,at+0x10,16);
+    Write16(ram, at + 2, 120);
+    Write16(ram, at + 4, 96);
+    Write16(ram, at + 0x16, 0x5000);
+    ram[at + 0x18] = 0x7e;
+    Write16(ram, at + 0x20, 0x5220);
+    Write16(ram, at + 0x32, 0xc123);
+    Write16(ram, at + 0x0a, 8);
+    Write16(ram, at + 0x0e, 8);
+    Write16(ram, at + 0x0c, 16);
+    Write16(ram, at + 0x10, 16);
   }
-  Write16(ram,body+0x2c,5);Write16(ram,shot+0x3a,body);
+  Write16(ram, body + 0x2c, 5);
+  Write16(ram, shot + 0x3a, body);
   ActionSceneEffects_CaptureFrame(&observer,&frame,ram,sizeof(ram),1);
   CHECK(frame.actor_count==2&&frame.actors[0].body_radius==8&&frame.actors[1].body_radius==0);
-  Write16(ram,body+2,123);Write16(ram,shot+2,123);
+  Write16(ram, body + 2, 123);
+  Write16(ram, shot + 2, 123);
   ActionSceneEffects_CaptureFrame(&observer,&frame,ram,sizeof(ram),1);
   CHECK(frame.actors[0].wake.strength==1&&frame.actors[1].wake.strength==0);
   Write16(ram,kActRaiserWram_Bg1CameraX,500);

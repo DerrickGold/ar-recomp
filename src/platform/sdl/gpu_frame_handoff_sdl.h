@@ -1,5 +1,7 @@
 #ifndef AR_GPU_FRAME_HANDOFF_SDL_H
 #define AR_GPU_FRAME_HANDOFF_SDL_H
+
+/* Packing and unpacking frame planes for GPU handoff. */
 #include "action_scene_pass_sdl.h"
 
 enum { kArGpuFrameHandoffMaximumPlanes = 16 };

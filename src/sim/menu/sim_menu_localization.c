@@ -11,7 +11,8 @@
 static ActRaiserTextStylePlan s_menu_help_style;
 static ArTextBidiSpans s_menu_help_bidi;
 static uint16_t s_menu_help_offsets[kSimMenuHelpTextCapacity+1];
-static ArLocalizationInlineObjectSnapshot s_menu_help_objects[kArLocalizationFrameInlineObjectCapacity];
+static ArLocalizationInlineObjectSnapshot
+    s_menu_help_objects[kArLocalizationFrameInlineObjectCapacity];
 static uint8_t s_menu_help_object_count;
 size_t SimMenuLocalization_HelpRevealOffset(const SimMenuHelpPage *help,size_t source) {
   if (source<=help->source_start) return 0;
@@ -162,15 +163,18 @@ bool SimMenuLocalization_PrepareHelp(
     size_t count=0;
     for (size_t i=0;i<source->inline_object_count;++i) {
       ArDialogueInlineObject object=source->inline_objects[i];
-      if (object.end_utf8_byte<=help->source_start || object.end_utf8_byte>help->source_end) continue;
+      if (object.end_utf8_byte <= help->source_start || object.end_utf8_byte > help->source_end)
+        continue;
       if (count>=kArLocalizationFrameInlineObjectCapacity) return false;
       object.end_utf8_byte-=help->source_start;
       objects[count++]=object;
     }
     size_t normalized;
-    if (!ActRaiserLocalizationText_Normalize(source->utf8+help->source_start,bytes,
-        objects,count,true,help->text,sizeof(help->text),&normalized,
-        s_menu_help_objects,kArLocalizationFrameInlineObjectCapacity,&s_menu_help_object_count,offsets)) return false;
+    if (!ActRaiserLocalizationText_Normalize(
+            source->utf8 + help->source_start, bytes, objects, count, true, help->text,
+            sizeof(help->text), &normalized, s_menu_help_objects,
+            kArLocalizationFrameInlineObjectCapacity, &s_menu_help_object_count, offsets))
+      return false;
     help->bytes=(uint32_t)normalized;
   }
   char error[256];
@@ -205,12 +209,13 @@ void SimMenuLocalization_AppendHelp(
     if (next <= revealed) ++visible;
     at = next;
   }
-  if(!ArLocalizationFrame_AddScreenTextWithObjects(frame,700,40,156,176,56,
-    help->text,help->bytes,visible,total,
-    /* Zero is an invalid snapshot revision; page zero at byte zero is the
-     * most common Help page and must be published too. */
-    (((uint64_t)help->authored_page<<32) | help->source_start)+1,
-    help->direction,7,kArLocalizationTextLayout_DialogueWindow,s_menu_help_objects,s_menu_help_object_count)) return;
+  if (!ArLocalizationFrame_AddScreenTextWithObjects(
+          frame, 700, 40, 156, 176, 56, help->text, help->bytes, visible, total,
+          /* Zero is an invalid snapshot revision; page zero at byte zero is the
+           * most common Help page and must be published too. */
+          (((uint64_t)help->authored_page << 32) | help->source_start) + 1, help->direction, 7,
+          kArLocalizationTextLayout_DialogueWindow, s_menu_help_objects, s_menu_help_object_count))
+    return;
   ArLocalizationTextLanguage language={.direction=help->direction};
   snprintf(language.locale,sizeof(language.locale),"%s",help->locale);
   ArLocalizationFrame_SetTextLanguage(frame,&language);

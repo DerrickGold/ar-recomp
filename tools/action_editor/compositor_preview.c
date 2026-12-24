@@ -149,7 +149,8 @@ bool DioramaEffectBackend_IsAvailable(ArRenderDevice *d, DioramaEffectKind k) {
   (void)d;
   return WebAvailable(k == kDioramaEffect_NativeBloom ? 6 : k) != 0;
 }
-bool DioramaEffectBackend_BindNativeBloom(ArRenderDevice *d, const DioramaNativeBloomEffectParams *p) {
+bool DioramaEffectBackend_BindNativeBloom(ArRenderDevice *d,
+                                          const DioramaNativeBloomEffectParams *p) {
   (void)d;
   const float a[8]={p->step_x,p->step_y,p->threshold,p->mode,p->saturation,p->contrast,p->gain,0};
   return WebEffect(6,a,8)!=0;
@@ -175,25 +176,67 @@ bool DioramaEffectBackend_BindPrioritySurface(ArRenderDevice *d,
   float a[] = {p->width,p->height,p->high_band,p->additive};
   return WebEffect(3,a,4) != 0;
 }
-bool DioramaEffectBackend_BindSceneryLight(ArRenderDevice *d, const DioramaSceneryLightEffectParams *p) {
+bool DioramaEffectBackend_BindSceneryLight(ArRenderDevice *d,
+                                           const DioramaSceneryLightEffectParams *p) {
   int w,h;
   if (!ArRenderDevice_GetOutputSize(d,&w,&h) || w<=0 || h<=0) return false;
   const ArRenderRectF uv = p->light_uv.w>0 ? p->light_uv : (ArRenderRectF){0,0,1,1};
   if(ArRenderTexture_IsValid(p->attributes)) {
     const ArRenderRectF source=p->attributes_uv.w>0?p->attributes_uv:(ArRenderRectF){0,0,1,1};
-    const float a[19]={p->texel_width,p->texel_height,p->blur_radius,p->rim_strength,
-        uv.w/w,uv.h/h,uv.x,1-uv.y-uv.h,source.x,source.y,source.w,source.h,p->lower_content_v_max,0,0,0,
-        (float)p->attributes.value,(float)p->illumination.value,(float)p->enemy_illumination.value};
+    const float a[19] = {p->texel_width,
+                         p->texel_height,
+                         p->blur_radius,
+                         p->rim_strength,
+                         uv.w / w,
+                         uv.h / h,
+                         uv.x,
+                         1 - uv.y - uv.h,
+                         source.x,
+                         source.y,
+                         source.w,
+                         source.h,
+                         p->lower_content_v_max,
+                         0,
+                         0,
+                         0,
+                         (float)p->attributes.value,
+                         (float)p->illumination.value,
+                         (float)p->enemy_illumination.value};
     return WebEffect(5,a,19)!=0;
   }
   const ArRenderRectF source=p->attributes_uv.w>0?p->attributes_uv:(ArRenderRectF){0,0,1,1};
-  float a[181]={p->texel_width,p->texel_height,p->blur_radius,p->lower_content_v_max,
-      p->priority.width,p->priority.height,p->priority.high_band,p->priority.additive,
-      uv.w/w,uv.h/h,uv.x,1-uv.y-uv.h,p->shade.r,p->shade.g,p->shade.b,p->mode,
-      p->grade.strength,p->grade.saturation,0,0,
-      ((p->grade.shadows>>16)&255)/255.f,((p->grade.shadows>>8)&255)/255.f,(p->grade.shadows&255)/255.f,0,
-      ((p->grade.highlights>>16)&255)/255.f,((p->grade.highlights>>8)&255)/255.f,(p->grade.highlights&255)/255.f,0,
-      source.x,source.y,source.w,source.h};
+  float a[181] = {p->texel_width,
+                  p->texel_height,
+                  p->blur_radius,
+                  p->lower_content_v_max,
+                  p->priority.width,
+                  p->priority.height,
+                  p->priority.high_band,
+                  p->priority.additive,
+                  uv.w / w,
+                  uv.h / h,
+                  uv.x,
+                  1 - uv.y - uv.h,
+                  p->shade.r,
+                  p->shade.g,
+                  p->shade.b,
+                  p->mode,
+                  p->grade.strength,
+                  p->grade.saturation,
+                  0,
+                  0,
+                  ((p->grade.shadows >> 16) & 255) / 255.f,
+                  ((p->grade.shadows >> 8) & 255) / 255.f,
+                  (p->grade.shadows & 255) / 255.f,
+                  0,
+                  ((p->grade.highlights >> 16) & 255) / 255.f,
+                  ((p->grade.highlights >> 8) & 255) / 255.f,
+                  (p->grade.highlights & 255) / 255.f,
+                  0,
+                  source.x,
+                  source.y,
+                  source.w,
+                  source.h};
   _Static_assert(sizeof(DioramaHeat)==36*sizeof(float), "scenery heat std140 layout");
   memcpy(a+32,&p->heat,sizeof(p->heat));
   memcpy(a+68,&p->cloud_light,sizeof(p->cloud_light));
@@ -201,7 +244,10 @@ bool DioramaEffectBackend_BindSceneryLight(ArRenderDevice *d, const DioramaScene
   a[180]=(float)p->illumination.value;
   return WebEffect(4,a,181) != 0;
 }
-bool DioramaEffectBackend_PrepareSceneryLight(ArRenderDevice *d) { (void)d; return WebAvailable(4) != 0; }
+bool DioramaEffectBackend_PrepareSceneryLight(ArRenderDevice *d) {
+  (void)d;
+  return WebAvailable(4) != 0;
+}
 bool DioramaEffectBackend_Unbind(ArRenderDevice *d) { (void)d; return WebEffect(-1,NULL,0) != 0; }
 void DioramaEffectBackend_Reset(ArRenderDevice *d) { (void)DioramaEffectBackend_Unbind(d); }
 
@@ -251,7 +297,8 @@ int DioramaPreview_Load(unsigned size) {
 }
 bool DioramaPreview_Begin(int width, int height) {
   if (width < 1 || height < 1 || width > 2048 || height > 2048) return false;
-  s_width = width; s_height = height;
+  s_width = width;
+  s_height = height;
   return Target(NULL, ArRenderTexture_Invalid()) && Viewport(NULL, NULL) &&
       Clip(NULL, NULL) && Clear(NULL, (ArRenderColorF){0,0,0,1});
 }

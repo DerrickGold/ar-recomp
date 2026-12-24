@@ -101,7 +101,8 @@ static void FinishBackgroundPacket(void) {
   static bool reported;
   if (!reported) {
     reported = true;
-    RuntimeLog_Printf("[gpu-bg-capture] first packet=%ux%u mask=%u\n", p->words[0], p->words[1], p->words[2]);
+    RuntimeLog_Printf("[gpu-bg-capture] first packet=%ux%u mask=%u\n", p->words[0], p->words[1],
+                      p->words[2]);
   }
   if (!p->words[2]) return;
   const DioramaGpuCaptureMode mode = BackgroundPacketMode();
@@ -122,8 +123,10 @@ static void FinishBackgroundPacket(void) {
         const uint32_t got = SrPpuBgPacket_Color(p, bg, band, x, y);
         const uint32_t expected = pixels ? pixels[y * p->words[0] + x] : 0;
         if (got != expected) {
-          if (mismatches++ == 0) RuntimeLog_Printf("[gpu-bg-capture] mismatch bg=%u band=%u x=%u y=%u got=%08x expected=%08x\n",
-              bg, band, x, y, got, expected);
+          if (mismatches++ == 0)
+            RuntimeLog_Printf(
+                "[gpu-bg-capture] mismatch bg=%u band=%u x=%u y=%u got=%08x expected=%08x\n", bg,
+                band, x, y, got, expected);
           ready = false;
         }
       }
@@ -136,7 +139,8 @@ static void FinishBackgroundPacket(void) {
       if (p->owned_sources & (1u << bg)) {
         for (unsigned y = 0; y < p->words[1]; ++y) {
           const unsigned row = SrPpuBgPacket_Row(bg, y);
-          if (p->words[SR_PPU_BG_PACKET_HEADER_WORDS + row * SR_PPU_BG_PACKET_ROW_WORDS] < 2) continue;
+          if (p->words[SR_PPU_BG_PACKET_HEADER_WORDS + row * SR_PPU_BG_PACKET_ROW_WORDS] < 2)
+            continue;
           for (unsigned band = 0; band < 3; ++band) {
             uint32_t *dst = (uint32_t *)g_diorama_layer_pixels[planes[bg][band]];
             if (dst) for (unsigned x = 0; x < p->words[0]; ++x)
@@ -145,7 +149,8 @@ static void FinishBackgroundPacket(void) {
         }
       }
       p->owned_sources &= ~(1u << bg);
-      p->words[2] &= ~(1u << bg); ++rejected;
+      p->words[2] &= ~(1u << bg);
+      ++rejected;
     }
   }
   if ((p->words[2] & 4u) && validate && s_live_diorama_skybox.data) {
@@ -166,8 +171,10 @@ static void FinishBackgroundPacket(void) {
     unsigned full_add_rows = 0;
     if (p->words[7]) for (unsigned y = 0; y < p->words[1]; ++y)
       full_add_rows += p->words[p->words[7] + y] != 0;
-    RuntimeLog_Printf("[gpu-bg-capture] frames=%u rejected-sources=%u mismatch-frames=%u mask=%u owned=%u full-add-rows=%u\n",
-        frames, rejected, mismatch_frames, p->words[2], p->owned_sources, full_add_rows);
+    RuntimeLog_Printf("[gpu-bg-capture] frames=%u rejected-sources=%u mismatch-frames=%u mask=%u "
+                      "owned=%u full-add-rows=%u\n",
+                      frames, rejected, mismatch_frames, p->words[2], p->owned_sources,
+                      full_add_rows);
   }
   if (p->words[2]) s_live_background_packet = p;
 }
@@ -675,13 +682,13 @@ static SrResult ActRaiser_DrawPpuFrameTransaction(
       /* These dedicated, disjoint planes belong to scanout until it returns.
        * Host sprite synthesis writes them only afterward. Normal line observers
        * read registers, not OBJ pixels; shape tracing retains per-line clears. */
-      .flags = profile_diorama && !scanout_context.shape_trace && BulkObjClearEnabled() && scanout_api &&
-          (scanout_api->capabilities & SR_RUNNER_CAP_PPU_BULK_OBJ_CLEAR)
-          ? SR_PPU_SCANOUT_BULK_OBJ_CLEAR : 0u,
+      .flags = profile_diorama && !scanout_context.shape_trace && BulkObjClearEnabled() &&
+                       scanout_api && (scanout_api->capabilities & SR_RUNNER_CAP_PPU_BULK_OBJ_CLEAR)
+                   ? SR_PPU_SCANOUT_BULK_OBJ_CLEAR
+                   : 0u,
       .lifetime_generation = scanout_generations.lifetime_generation,
       .hdma_suppress_mask = 0u,
-      .line_callback = observe_lines
-          ? ActRaiser_PpuScanoutLineCallback : NULL,
+      .line_callback = observe_lines ? ActRaiser_PpuScanoutLineCallback : NULL,
       .irq_callback = ActRaiser_PpuScanoutIrqCallback,
       .user_data = &scanout_context,
       .background_packet = PrepareBackgroundPacket(profile_diorama),

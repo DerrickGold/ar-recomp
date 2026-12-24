@@ -12,7 +12,8 @@ static bool BuildOpaqueRearBacking(ActionVoxelGeometry *c,const CastleMaterial *
     if((material->complete_rear_matte ? material->kind[q]==kVoxelRearOnly && pixel
                                      : !(material->words[q]&0x2000) || !pixel) ||
        MaterialTransparent(material,edit,x,y))continue;
-    fill.colors[y*16+x]=0x8000|ink;any=true;
+    fill.colors[y * 16 + x] = 0x8000 | ink;
+    any = true;
   }
   return !any || AppendRearFill(c,&fill);
 }

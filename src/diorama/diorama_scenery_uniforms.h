@@ -15,7 +15,8 @@ typedef struct DioramaSceneryUniforms {
 static inline void DioramaSceneryUniforms_Init(DioramaSceneryUniforms *out,
     const DioramaSceneryLightEffectParams *params, int width, int height) {
   const ArRenderRectF uv = params->light_uv.w > 0 ? params->light_uv : (ArRenderRectF){0,0,1,1};
-  const ArRenderRectF source = params->attributes_uv.w > 0 ? params->attributes_uv : (ArRenderRectF){0,0,1,1};
+  const ArRenderRectF source =
+      params->attributes_uv.w > 0 ? params->attributes_uv : (ArRenderRectF){0, 0, 1, 1};
   *out = (DioramaSceneryUniforms){{
     params->texel_width, params->texel_height, params->blur_radius, params->lower_content_v_max,
     params->priority.width, params->priority.height,
@@ -41,7 +42,8 @@ typedef struct DioramaActorUniforms { float values[16]; } DioramaActorUniforms;
 static inline void DioramaActorUniforms_Init(DioramaActorUniforms *out,
     const DioramaSceneryLightEffectParams *params, int width, int height) {
   const ArRenderRectF uv = params->light_uv.w > 0 ? params->light_uv : (ArRenderRectF){0,0,1,1};
-  const ArRenderRectF source = params->attributes_uv.w > 0 ? params->attributes_uv : (ArRenderRectF){0,0,1,1};
+  const ArRenderRectF source =
+      params->attributes_uv.w > 0 ? params->attributes_uv : (ArRenderRectF){0, 0, 1, 1};
   *out = (DioramaActorUniforms){{
     params->texel_width, params->texel_height, params->blur_radius, params->rim_strength,
     uv.w/width, uv.h/height, uv.x, uv.y,

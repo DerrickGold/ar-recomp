@@ -1,5 +1,7 @@
 #ifndef AR_ACTION_PROJECTILE_FIELD_H
 #define AR_ACTION_PROJECTILE_FIELD_H
+
+/* Projectile effect definitions and per-frame source placement. */
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>

@@ -34,14 +34,17 @@ static inline void CloudMotion_Bank(const CloudBankMotion *s,unsigned i,uint32_t
     const float y=s->y+ry+lift+(height-2*ry-2*lift)*(.2f+.6f*depth)+
         sinf(phase*2+CloudNoise_Seed(seed^73)*6.2831853f)*lift;
     for(unsigned tier=0;tier<2;++tier)
-      patches[tier]=(CloudBankPatch){x,y,rx,ry,fminf(.94f,s->intensity*(tier?.90f:.82f)*(.75f+.25f*depth))};
+      patches[tier] = (CloudBankPatch){
+          x, y, rx, ry, fminf(.94f, s->intensity * (tier ? .90f : .82f) * (.75f + .25f * depth))};
     return;
   }
   const float cycle=phase+CloudNoise_Seed(seed)*6.2831853f;
   const float rx=fminf(width*.45f,spacing*(.72f+.18f*CloudNoise_Seed(seed^11)));
   const float drift=fminf(fabsf(s->drift),fmaxf(0,(width-2*rx)*.15f))*(s->drift<0?-1:1);
   const float inset=rx+fabsf(drift);
-  const float x=s->x+inset+(width-2*inset)*(i+.35f+.3f*CloudNoise_Seed(seed^43))/s->strands+sinf(cycle)*drift;
+  const float x = s->x + inset +
+                  (width - 2 * inset) * (i + .35f + .3f * CloudNoise_Seed(seed ^ 43)) / s->strands +
+                  sinf(cycle) * drift;
   const float y=s->y+height*(.55f+.14f*CloudNoise_Seed(seed^91))+sinf(cycle*2)*s->amplitude;
   const float roll=s->rolling*sinf(cycle),ry=height*(.30f+.08f*CloudNoise_Seed(seed^3));
   for(unsigned tier=0;tier<2;++tier) {

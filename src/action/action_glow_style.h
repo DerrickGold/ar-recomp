@@ -1,5 +1,7 @@
 #ifndef AR_ACTION_GLOW_STYLE_H
 #define AR_ACTION_GLOW_STYLE_H
+
+/* Shape, color and orientation settings for an action glow. */
 #include "render/render_types.h"
 typedef struct ActionEffectGlowStyle {
   float radius_x, radius_y;

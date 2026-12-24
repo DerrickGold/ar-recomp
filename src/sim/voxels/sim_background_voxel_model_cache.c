@@ -215,7 +215,8 @@ bool SimBackgroundVoxelModelCache_Reserve(uint32_t minimum_entries) {
     for (int way = 0; way < kSimBackgroundVoxelModelCacheWays; way++) {
       const SimBackgroundVoxelModelCacheEntry *source = &CacheSet(set)[way];
       if (!source->valid) continue;
-      const uint32_t destination_set = SimBackgroundVoxelModelKey_Hash(&source->key) & (new_sets - 1);
+      const uint32_t destination_set =
+          SimBackgroundVoxelModelKey_Hash(&source->key) & (new_sets - 1);
       SimBackgroundVoxelModelCacheEntry *destination =
           expanded + destination_set * kSimBackgroundVoxelModelCacheWays;
       for (int i = 0; i < kSimBackgroundVoxelModelCacheWays; i++) {

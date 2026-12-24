@@ -10,5 +10,6 @@ typedef struct ActionEffectPreviewEvent {
 } ActionEffectPreviewEvent;
 unsigned ActionEffectPreview_Count(void);
 unsigned ActionEffectPreview_Kind(unsigned index);
-bool ActionEffectPreview_Build(const ActionEffectPreviewEvent *event,uint16_t clock,ActionEffectInstance *out);
+bool ActionEffectPreview_Build(const ActionEffectPreviewEvent *event, uint16_t clock,
+                               ActionEffectInstance *out);
 #endif

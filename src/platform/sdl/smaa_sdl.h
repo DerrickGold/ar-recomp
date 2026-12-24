@@ -1,6 +1,8 @@
 #ifndef AR_SMAA_SDL_H
 #define AR_SMAA_SDL_H
 
+/* SDL resources and draw operations for subpixel morphological antialiasing. */
+
 #include <SDL3/SDL.h>
 #include "render/render_types.h"
 

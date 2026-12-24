@@ -99,11 +99,14 @@ static bool DeathHeimWaterGeometry(void *ctx, ArRenderTexture texture,
         for (unsigned row = 0; row <= 64; ++row) {
           const ArRenderPointF native = DeathHeimWaterSourcePoint(probe,
               (ArRenderPointF){side ? r->width+2.f : -2.f, row*r->height/64.f});
-          if (native.y < capture->authentic_y0+144 || native.y > capture->authentic_y0+224) continue;
+          if (native.y < capture->authentic_y0 + 144 || native.y > capture->authentic_y0 + 224)
+            continue;
           ++probe->edge_samples;
           if (native.x < covered_left-.025f || native.x > covered_right+.025f)
-            fprintf(stderr,"DH water coverage: scenario%u frame%u extra%d source(%g,%g) covered[%g,%g]\n",
-                probe->scenario,probe->frame,extra,native.x,native.y,covered_left,covered_right);
+            fprintf(stderr,
+                    "DH water coverage: scenario%u frame%u extra%d source(%g,%g) covered[%g,%g]\n",
+                    probe->scenario, probe->frame, extra, native.x, native.y, covered_left,
+                    covered_right);
           assert(native.x >= covered_left-.025f && native.x <= covered_right+.025f);
         }
     }
@@ -129,10 +132,14 @@ static unsigned DeathHeimWaterFixture(unsigned scenario) {
         .usage=kArRenderTextureUsage_Streaming}, &textures[i]));
     pixels[i]=&present;
   }
-  ActionVoxelGeometry *voxel=ActionVoxel_Create(); assert(voxel);
-  voxel->active_group=7; voxel->active_room=1; voxel->profile=kActionVoxelProfile_DeathHeim;
+  ActionVoxelGeometry *voxel = ActionVoxel_Create();
+  assert(voxel);
+  voxel->active_group = 7;
+  voxel->active_room = 1;
+  voxel->profile = kActionVoxelProfile_DeathHeim;
   voxel->settings=ActionVoxel_SettingsForRoom(7,1);
-  voxel->width=voxel->height=512; voxel->ready=true;
+  voxel->width = voxel->height = 512;
+  voxel->ready = true;
   DioramaCapture capture={.width=scenario==2?256:624, .height=352, .authentic_y0=64,
       .obj_apron=scenario==2?64:8, .textures=textures, .pixels=pixels};
   DioramaView view={.viewport={0,0,1280,800}, .visible_width=capture.width,
@@ -148,7 +155,8 @@ static unsigned DeathHeimWaterFixture(unsigned scenario) {
   DeathHeimWaterProbe probe={.capture=&capture, .projection=&projection,
       .source=textures[SR_PPU_OVERLAY_BG2], .expected=scenario<4||scenario==7, .scenario=scenario};
   s_death_heim_water=&probe;
-  r.capture=&capture; r.projection=&projection;
+  r.capture = &capture;
+  r.projection = &projection;
   const bool camera_grid=scenario==2||scenario==7;
   const unsigned frames=camera_grid?27:2;
   unsigned retained_resources=0;
@@ -159,7 +167,8 @@ static unsigned DeathHeimWaterFixture(unsigned scenario) {
       view.camera.tilt_y=((int)((frame/3)%3)-1)*.7f;
       view.camera.distance=(float[]){2,8,20}[frame/9];
     } else if (frame) view.camera.tilt_y += .001f;
-    assert(PresentationOutcome_IsUsable(Diorama_Composite(&device,&capture,&view,&scene,&projection)));
+    assert(PresentationOutcome_IsUsable(
+        Diorama_Composite(&device, &capture, &view, &scene, &projection)));
     if (frame) assert(r.creates==retained_resources);
     retained_resources=r.creates;
   }
@@ -170,14 +179,16 @@ static unsigned DeathHeimWaterFixture(unsigned scenario) {
   /* Absent native water cannot create an attachment. Active Voxel deliberately
    * enables native scenery slots, so a plane mask is not a visibility oracle. */
   pixels[SR_PPU_OVERLAY_BG2]=NULL;
-  assert(PresentationOutcome_IsUsable(Diorama_Composite(&device,&capture,&view,&scene,&projection)));
+  assert(PresentationOutcome_IsUsable(
+      Diorama_Composite(&device, &capture, &view, &scene, &projection)));
   assert(probe.draws==expected_draws);
   s_death_heim_water=NULL;
   ActionVoxel_Release(voxel);
   Diorama_ResetCompositorResources(&device);
   for (unsigned i=0; i<kDioramaPlane_Count; ++i) Destroy(&r,textures[i]);
   assert(!r.live);
-  printf("Death Heim water case %u: %u draws, %u extensions, %u maximum quads, %u covered edge rays\n",
-      scenario,probe.draws,probe.extensions,probe.max_quads,probe.edge_samples);
+  printf(
+      "Death Heim water case %u: %u draws, %u extensions, %u maximum quads, %u covered edge rays\n",
+      scenario, probe.draws, probe.extensions, probe.max_quads, probe.edge_samples);
   return s_count;
 }

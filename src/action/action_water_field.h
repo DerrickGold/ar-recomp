@@ -1,5 +1,7 @@
 #ifndef AR_ACTION_WATER_FIELD_H
 #define AR_ACTION_WATER_FIELD_H
+
+/* Pool and waterfall definitions for action rooms. */
 #include "render/render_types.h"
 #include <stdbool.h>
 #include <stddef.h>

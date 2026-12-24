@@ -24,7 +24,8 @@ void SettingsSession_Start(void) {
     const SettingsSaveHost host = SettingsPersistence_Host(s_settings_writer);
     Settings_SetSaveHost(&host);
     if (!s_settings_writer)
-      RuntimeLog_Printf("[settings] background writer unavailable; using durable synchronous saves\n");
+      RuntimeLog_Printf(
+          "[settings] background writer unavailable; using durable synchronous saves\n");
   }
 }
 
@@ -55,6 +56,7 @@ bool SettingsSession_Finish(bool fatal_session) {
     settings_save_ok = Settings_Save(settings_path);
   }
   if (!settings_save_ok)
-    RuntimeLog_Printf("[settings] shutdown write failed; recent preferences may not have been saved\n");
+    RuntimeLog_Printf(
+        "[settings] shutdown write failed; recent preferences may not have been saved\n");
   return settings_save_ok;
 }

@@ -1,5 +1,5 @@
-#ifndef AR_ROOM_BENCHMARK_PROBE_H
-#define AR_ROOM_BENCHMARK_PROBE_H
+#ifndef AR_BENCHMARK_PROBE_H
+#define AR_BENCHMARK_PROBE_H
 
 #include <limits.h>
 

@@ -25,11 +25,13 @@ static bool DepthSubmit(void *userdata, ArRenderDevice *device,
   const DioramaSceneryLightEffectParams *lighting = draw->lighting;
   if(lighting && lighting->heat_owned.mode>0) {
     if(!draw->heat_world_xy||draw->native_actor||!draw->clip_w) {
-      s_depth_failed=true;return false;
+      s_depth_failed = true;
+      return false;
     }
     for(int i=0;i<draw->vertex_count;++i)
       if(!isfinite(draw->heat_world_xy[i].x)||!isfinite(draw->heat_world_xy[i].y)) {
-        s_depth_failed=true;return false;
+        s_depth_failed = true;
+        return false;
       }
   }
   const bool lit = lighting && ArRenderTexture_IsValid(lighting->illumination);
@@ -66,8 +68,10 @@ static bool DepthSubmit(void *userdata, ArRenderDevice *device,
     s_depth_failed = true;
     return false;
   }
-  const DioramaDepthMode mode = draw->native_actor ? kDioramaDepth_NativeActor :
-      (draw->read_only_depth || draw->blend == kArRenderBlendMode_Add) ? kDioramaDepth_Read : kDioramaDepth_Write;
+  const DioramaDepthMode mode = draw->native_actor ? kDioramaDepth_NativeActor
+                                : (draw->read_only_depth || draw->blend == kArRenderBlendMode_Add)
+                                    ? kDioramaDepth_Read
+                                    : kDioramaDepth_Write;
   const bool drawn = WebDepthGeometry((int)draw->texture.value, draw->vertices,
       draw->vertex_count, draw->indices, draw->index_count, draw->blend,
       0, 0, -1, draw->depths, draw->clip_w, mode,draw->heat_world_xy) != 0;

@@ -850,7 +850,8 @@ static bool SnapshotValues(ArDialogueStableState *state,
     const int button=ArButtonPrompt_Index(name,&icon);
     if (!resolver && button>=0) {
       value.kind=icon ? kArLanguagePlaceholder_Icon : kArLanguagePlaceholder_LocalizedText;
-      snprintf(value.text,sizeof(value.text),"%s",icon?default_buttons.buttons[button].icon:default_buttons.buttons[button].label);
+      snprintf(value.text, sizeof(value.text), "%s",
+               icon ? default_buttons.buttons[button].icon : default_buttons.buttons[button].label);
     } else if (!resolver && ArAbilityName_Find(name)) {
       value.kind=kArLanguagePlaceholder_LocalizedText;
       if (!ArAbilityName_Copy(source ? source->effective_pack : NULL,

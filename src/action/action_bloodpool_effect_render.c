@@ -18,10 +18,12 @@ static float MoonLowRayStrength(const ActionMoonField *f, float slope) {
   return light;
 }
 
-static bool WaterReflection(const float *color, ActionEffectGeometryWriter *writer, const ActionEffectInstance *effect,
-    const ActionEffectLocalRect *clip, float x, float y, float rx, float ry, float opacity,
-    ActionEffectProjectPointFn project_point, void *userdata) {
-  const ArRenderColorF clear = {color[0],color[1],color[2],0}, bright = {clear.r,clear.g,clear.b,opacity};
+static bool WaterReflection(const float *color, ActionEffectGeometryWriter *writer,
+                            const ActionEffectInstance *effect, const ActionEffectLocalRect *clip,
+                            float x, float y, float rx, float ry, float opacity,
+                            ActionEffectProjectPointFn project_point, void *userdata) {
+  const ArRenderColorF clear = {color[0], color[1], color[2], 0},
+                       bright = {clear.r, clear.g, clear.b, opacity};
   const ArRenderVertex2D vertices[] = {
     {{x-rx,y},clear,{0,0}}, {{x,y-ry},bright,{0,0}},
     {{x+rx,y},clear,{0,0}}, {{x,y+ry},bright,{0,0}},
@@ -34,8 +36,9 @@ static bool WaterReflection(const float *color, ActionEffectGeometryWriter *writ
   return true;
 }
 
-static bool MoonClip(const ActionMoonField *f, const ActionEffectInstance *effect, ActionEffectClipBoundsFn clip_bounds,
-    void *userdata, ActionEffectLocalRect *clip) {
+static bool MoonClip(const ActionMoonField *f, const ActionEffectInstance *effect,
+                     ActionEffectClipBoundsFn clip_bounds, void *userdata,
+                     ActionEffectLocalRect *clip) {
   *clip = effect->geometry.data.rect;
   if (clip_bounds && !clip_bounds(userdata,effect,clip)) return false;
   if (effect->flags & kActionEffectFlag_ClipToRect) {
@@ -52,32 +55,45 @@ static bool MoonClip(const ActionMoonField *f, const ActionEffectInstance *effec
   return RectIsSane(clip) && clip->x0 < clip->x1 && clip->y0 < clip->y1;
 }
 
-static bool MoonReflection(const ActionMoonField *f, ActionEffectGeometryWriter *writer, const ActionEffectInstance *effect,
-    ActionEffectProjectPointFn project_point, ActionEffectClipBoundsFn clip_bounds,
-    void *userdata) {
+static bool MoonReflection(const ActionMoonField *f, ActionEffectGeometryWriter *writer,
+                           const ActionEffectInstance *effect,
+                           ActionEffectProjectPointFn project_point,
+                           ActionEffectClipBoundsFn clip_bounds, void *userdata) {
   if(!((unsigned)f->Components[0]&2))return true;
   ActionEffectLocalRect clip;
   if (!MoonClip(f, effect,clip_bounds,userdata,&clip)) return true;
-  clip.y0 = fmaxf(clip.y0,f->ReflectionRows[1]); /* Native distant lake begins below the dark horizon. */
+  clip.y0 =
+      fmaxf(clip.y0, f->ReflectionRows[1]); /* Native distant lake begins below the dark horizon. */
   if (clip.y0 >= clip.y1) return true;
   ActionEffectInstance mesh = *effect;
   mesh.flags |= kActionEffectFlag_ClippedMesh;
   const float cloud = BloodpoolCloudTransmission(f, effect->phase_ticks);
-  if (!AppendSceneSoftPatch(writer,&mesh,&clip,f->ReflectionGlow[0],f->ReflectionGlow[1],f->ReflectionGlow[2],f->ReflectionGlow[3],
-          (ArRenderColorF){f->ReflectionGlowColor[0],f->ReflectionGlowColor[1],f->ReflectionGlowColor[2],f->ReflectionGlowColor[3]*cloud},0,project_point,userdata)) return false;
+  if (!AppendSceneSoftPatch(writer, &mesh, &clip, f->ReflectionGlow[0], f->ReflectionGlow[1],
+                            f->ReflectionGlow[2], f->ReflectionGlow[3],
+                            (ArRenderColorF){f->ReflectionGlowColor[0], f->ReflectionGlowColor[1],
+                                             f->ReflectionGlowColor[2],
+                                             f->ReflectionGlowColor[3] * cloud},
+                            0, project_point, userdata))
+    return false;
   for (unsigned row = 0; row < (unsigned)f->ReflectionRows[0]; row++) {
     const uint32_t seed = DeterministicHash_Mix32(row*0x9E3779B9u+(unsigned)f->Seeds[0]);
-    const float t = ((effect->phase_ticks+seed)&((unsigned)f->ReflectionMotion[0]-1))*f->ReflectionMotion[1];
+    const float t = ((effect->phase_ticks + seed) & ((unsigned)f->ReflectionMotion[0] - 1)) *
+                    f->ReflectionMotion[1];
     const float spread = f->ReflectionMotion[2]+row*f->ReflectionMotion[3];
     for (int part = -1; part <= 1; part++) {
       if (part && ((seed >> (part+2)) & 3u) == 0) continue;
       const float x = part*spread*f->ReflectionMotion[4]+f->ReflectionMotion[5]*sinf(t+part);
-      const float y = f->ReflectionRows[2]+row*f->ReflectionRows[3]+f->ReflectionRows[4]*HashUnit(seed^0x48u);
+      const float y = f->ReflectionRows[2] + row * f->ReflectionRows[3] +
+                      f->ReflectionRows[4] * HashUnit(seed ^ 0x48u);
       const float strength = part ? f->ReflectionGain[0] : f->ReflectionGain[1];
-      const float alpha = cloud*strength*(f->ReflectionGain[2]+f->ReflectionGain[3]*cosf(t+part)) *
-          fminf(1,(y-f->ReflectionRows[1])/f->ReflectionGain[4])*fminf(1,(f->Window[3]-y)/f->ReflectionGain[5]);
-      const float width = spread*(f->ReflectionShape[0]+f->ReflectionShape[1]*HashUnit(seed^((unsigned)part+2u)));
-      if (!WaterReflection(f->ReflectionColor, writer,&mesh,&clip,x,y,width,f->ReflectionShape[2],alpha,project_point,userdata))
+      const float alpha = cloud * strength *
+                          (f->ReflectionGain[2] + f->ReflectionGain[3] * cosf(t + part)) *
+                          fminf(1, (y - f->ReflectionRows[1]) / f->ReflectionGain[4]) *
+                          fminf(1, (f->Window[3] - y) / f->ReflectionGain[5]);
+      const float width = spread * (f->ReflectionShape[0] +
+                                    f->ReflectionShape[1] * HashUnit(seed ^ ((unsigned)part + 2u)));
+      if (!WaterReflection(f->ReflectionColor, writer, &mesh, &clip, x, y, width,
+                           f->ReflectionShape[2], alpha, project_point, userdata))
         return false;
     }
   }
@@ -91,9 +107,11 @@ _Static_assert(kDistantWaveRows*kDistantWaveCopies*4*7 + 7400 <=
                    kActionSceneEffectRenderMaxIndices,
                "distant wave caps must leave room for moon rays and reflections");
 
-bool AppendBloodpoolWaveCaps(const ActionMoonField *f, ActionEffectGeometryWriter *writer, const ActionEffectInstance *effect,
-    const ActionBloodpoolDetails *details, ActionEffectProjectPointFn project_point,
-    ActionEffectClipBoundsFn clip_bounds, void *userdata) {
+bool AppendBloodpoolWaveCaps(const ActionMoonField *f, ActionEffectGeometryWriter *writer,
+                             const ActionEffectInstance *effect,
+                             const ActionBloodpoolDetails *details,
+                             ActionEffectProjectPointFn project_point,
+                             ActionEffectClipBoundsFn clip_bounds, void *userdata) {
   if(!((unsigned)f->Components[0]&8))return true;
   if (!details || !details->water_scroll_valid) return true;
   ActionEffectLocalRect clip;
@@ -120,7 +138,8 @@ bool AppendBloodpoolWaveCaps(const ActionMoonField *f, ActionEffectGeometryWrite
         (details->water_scroll[scroll_row]&255u)-effect->world_x;
     const int first = (int)ceilf((clip.x0-width-origin)/256);
     const int last = (int)floorf((clip.x1+width-origin)/256);
-    const float phase = ((effect->phase_ticks+(seed>>8))&((unsigned)f->WaveMotion[0]-1))*f->WaveMotion[1];
+    const float phase =
+        ((effect->phase_ticks + (seed >> 8)) & ((unsigned)f->WaveMotion[0] - 1)) * f->WaveMotion[1];
     const float shimmer = .5f+.5f*sinf(phase);
     float flash = fmaxf(0,sinf(phase*f->WaveMotion[2]+row));
     flash *= flash;
@@ -128,12 +147,17 @@ bool AppendBloodpoolWaveCaps(const ActionMoonField *f, ActionEffectGeometryWrite
     flash *= flash;
     for (int copy = first; copy <= last; copy++) {
       const float x = origin+copy*256;
-      const float exposure = f->WaveGain[0]+f->WaveGain[1]*SceneSoftFalloff(x/(f->WaveGain[2]+row*f->WaveGain[3]));
+      const float exposure =
+          f->WaveGain[0] +
+          f->WaveGain[1] * SceneSoftFalloff(x / (f->WaveGain[2] + row * f->WaveGain[3]));
       const float alpha = cloud*exposure*(f->WaveGain[4]+f->WaveGain[5]*shimmer);
-      if (!WaterReflection(f->ReflectionColor, writer,&mesh,&clip,x,y,width,f->WaveShape[3],alpha,project_point,userdata))
+      if (!WaterReflection(f->ReflectionColor, writer, &mesh, &clip, x, y, width, f->WaveShape[3],
+                           alpha, project_point, userdata))
         return false;
-      if (!WaterReflection(f->ReflectionColor, writer,&mesh,&clip,x+width*f->WaveShape[4],y,f->WaveShape[5],f->WaveShape[6],
-              cloud*exposure*f->WaveGain[6]*flash,project_point,userdata)) return false;
+      if (!WaterReflection(f->ReflectionColor, writer, &mesh, &clip, x + width * f->WaveShape[4], y,
+                           f->WaveShape[5], f->WaveShape[6],
+                           cloud * exposure * f->WaveGain[6] * flash, project_point, userdata))
+        return false;
     }
   }
   return true;
@@ -409,9 +433,12 @@ static bool AppendMoonRayMesh(const ActionMoonField *f, ActionEffectGeometryWrit
   /* Two overlapping depth families. Broad, steep rays reach the low lake;
    * shorter, brighter fans catch the haze around the middle walkways. A local
    * near shadow can dim the latter without erasing the distant ray beneath it. */
-  _Static_assert((int)kActionMoonFieldColumns==(int)kActionMoonlightColumns &&
-      (int)kActionMoonFieldRows==(int)kActionMoonlightRows,"prepared mesh matches fixed renderer budget");
-  const float pulse = (f->Pulse[2]+f->Pulse[3]*sinf((mesh->phase_ticks&((unsigned)f->Pulse[0]-1))*f->Pulse[1])) *
+  _Static_assert((int)kActionMoonFieldColumns == (int)kActionMoonlightColumns &&
+                     (int)kActionMoonFieldRows == (int)kActionMoonlightRows,
+                 "prepared mesh matches fixed renderer budget");
+  const float pulse =
+      (f->Pulse[2] +
+       f->Pulse[3] * sinf((mesh->phase_ticks & ((unsigned)f->Pulse[0] - 1)) * f->Pulse[1])) *
       BloodpoolCloudTransmission(f, mesh->phase_ticks);
   /* Unshadowed exterior haze needs fewer samples than Act 1's fine platform
    * penumbras. Both densities sample the same fixed angular/radial profile. */
@@ -437,10 +464,12 @@ static bool AppendMoonRayMesh(const ActionMoonField *f, ActionEffectGeometryWrit
         for (unsigned fan = 0; fan < 5; fan++)
           near_light += row_profile[3+fan]*column_profile[3+fan];
         const float exposure = visibility ? visibility[(sample*kActionMoonlightRows+row)*step] : 1;
-        const float alpha = fminf(f->RayGain[0],(f->RayGain[1]*far_light*far_fade+f->RayGain[2]*near_light*exposure) *
-            start*angular_fade*pulse*gain);
+        const float alpha = fminf(f->RayGain[0], (f->RayGain[1] * far_light * far_fade +
+                                                  f->RayGain[2] * near_light * exposure) *
+                                                     start * angular_fade * pulse * gain);
         const unsigned at = row*2+column;
-        vertices[at] = (ArRenderVertex2D){{slope*y,y},{f->RayColor[0],f->RayColor[1],f->RayColor[2],alpha},{0,0}};
+        vertices[at] = (ArRenderVertex2D){
+            {slope * y, y}, {f->RayColor[0], f->RayColor[1], f->RayColor[2], alpha}, {0, 0}};
         if (deferred) {
           vertices[at].color.a = f->RayGain[2]*near_light*start*angular_fade*pulse*gain;
           vertices[at].tex_coord.x = 1+(writer->source->light_count-1)*kActionSourceMaxLightPoints+
@@ -476,20 +505,24 @@ bool AppendBloodpoolMoonlight(const ActionMoonField *f,
   mesh.flags |= kActionEffectFlag_ClippedMesh;
   if (writer->source) {
     ActionEffectSourceBatch *b=writer->source;
-    ActionEffectSourceLightJob *job=ActionEffectSource_BeginLight(b,&mesh,&mesh,f,occlusion,0,&clip);
+    ActionEffectSourceLightJob *job =
+        ActionEffectSource_BeginLight(b, &mesh, &mesh, f, occlusion, 0, &clip);
     if(!job)return false;
-    for(unsigned col=0;col<kActionMoonlightColumns;++col)for(unsigned row=0;row<kActionMoonlightRows;++row) {
-      const unsigned at=col*kActionMoonlightRows+row;
-      job->data.points[at][0]=MoonSlope(f,col)*MoonRow(f,row);
-      job->data.points[at][1]=MoonRow(f,row);
-    }
+    for (unsigned col = 0; col < kActionMoonlightColumns; ++col)
+      for (unsigned row = 0; row < kActionMoonlightRows; ++row) {
+        const unsigned at = col * kActionMoonlightRows + row;
+        job->data.points[at][0] = MoonSlope(f, col) * MoonRow(f, row);
+        job->data.points[at][1] = MoonRow(f, row);
+      }
     job->data.meta[0]=kActionMoonlightColumns*kActionMoonlightRows;
-    b->lit_triangles=true;b->light_cap=f->RayGain[0];
+    b->lit_triangles = true;
+    b->light_cap = f->RayGain[0];
     const bool ok=AppendMoonRayMesh(f,writer,&mesh,&clip,NULL,1,project_point,userdata);
     b->lit_triangles=false;
     return ok;
   }
-  if (!MoonVisibilityField(f, &mesh,occlusion,scratch,project_point,clip_bounds,userdata)) return true;
+  if (!MoonVisibilityField(f, &mesh, occlusion, scratch, project_point, clip_bounds, userdata))
+    return true;
   return AppendMoonRayMesh(f, writer,&mesh,&clip,scratch->visibility,1,project_point,userdata);
 }
 
@@ -537,11 +570,14 @@ float BloodpoolMoonProjection_Light(
   return MoonLowRayStrength(f, slope)*SceneSoftFalloff(slope/f->RayShape[1]);
 }
 
-bool AppendBloodpoolWaterMoonlight(const ActionMoonField *f, const ActionMarshField *m, ActionEffectGeometryWriter *writer,
-    const ActionEffectInstance *water, const ActionEffectInstance *moon,
-    const ActionMoonlightOcclusion *occlusion, ActionMoonlightRenderScratch *scratch,
-    ActionEffectProjectPointFn project_point, ActionEffectClipBoundsFn clip_bounds,
-    void *userdata) {
+bool AppendBloodpoolWaterMoonlight(const ActionMoonField *f, const ActionMarshField *m,
+                                   ActionEffectGeometryWriter *writer,
+                                   const ActionEffectInstance *water,
+                                   const ActionEffectInstance *moon,
+                                   const ActionMoonlightOcclusion *occlusion,
+                                   ActionMoonlightRenderScratch *scratch,
+                                   ActionEffectProjectPointFn project_point,
+                                   ActionEffectClipBoundsFn clip_bounds, void *userdata) {
   if (!moon || !occlusion || !occlusion->valid ||
       occlusion->count > kActionMoonlightMaxOccluders || !water->source_mask) return true;
   ActionEffectLocalRect clip = water->geometry.data.rect;
@@ -566,7 +602,9 @@ bool AppendBloodpoolWaterMoonlight(const ActionMoonField *f, const ActionMarshFi
    * Its slope ratio is invariant under perspective, unlike subtracting BG1
    * and BG2 world coordinates or assuming equal screen scales. */
   BloodpoolMoonProjection projection;
-  if (!writer->source && !BloodpoolMoonProjection_Init(f, &projection,&source,project_point,userdata)) return true;
+  if (!writer->source &&
+      !BloodpoolMoonProjection_Init(f, &projection, &source, project_point, userdata))
+    return true;
 
   enum { kWaterRows = 5, kWaterColumns = 194 };
   _Static_assert(kWaterRows*kWaterColumns <= kActionMoonlightColumns*kActionMoonlightRows,
@@ -577,7 +615,9 @@ bool AppendBloodpoolWaterMoonlight(const ActionMoonField *f, const ActionMarshFi
   const int last = (int)ceilf((water->world_x+clip.x1)/4);
   const unsigned columns = (unsigned)(last-first+1);
   if (columns > kWaterColumns) return false;
-  const float pulse = (f->Pulse[2]+f->Pulse[3]*sinf((moon->phase_ticks&((unsigned)f->Pulse[0]-1))*f->Pulse[1])) *
+  const float pulse =
+      (f->Pulse[2] +
+       f->Pulse[3] * sinf((moon->phase_ticks & ((unsigned)f->Pulse[0] - 1)) * f->Pulse[1])) *
       BloodpoolCloudTransmission(f, moon->phase_ticks);
   ActionEffectSourceLightJob *job=writer->source?
       ActionEffectSource_BeginLight(writer->source,&source,&mesh,f,occlusion,1,&clip):NULL;
@@ -588,7 +628,8 @@ bool AppendBloodpoolWaterMoonlight(const ActionMoonField *f, const ActionMarshFi
     for (unsigned row = 0; row < kWaterRows; row++) {
       const unsigned at = col*kWaterRows+row;
       if(job) {
-        job->data.points[at][0]=x;job->data.points[at][1]=rows[row];
+        job->data.points[at][0] = x;
+        job->data.points[at][1] = rows[row];
         scratch->visibility[at]=m->WaterLight[0]*exposure[row]*pulse;
         continue;
       }
@@ -611,8 +652,8 @@ bool AppendBloodpoolWaterMoonlight(const ActionMoonField *f, const ActionMarshFi
      * authored intersection depth gives it a surface shadow, unlike the three
      * depths integrated through haze. The finite moon softens the edge. */
     for (unsigned i = 0; i < kMoonSources; i++) {
-      const ArRenderPointF crossing = {
-        sources[i].x*f->Shadow[4]+point.x*f->Shadow[5],sources[i].y*f->Shadow[4]+point.y*f->Shadow[5]};
+      const ArRenderPointF crossing = {sources[i].x * f->Shadow[4] + point.x * f->Shadow[5],
+                                       sources[i].y * f->Shadow[4] + point.y * f->Shadow[5]};
       blocked += MoonCoverage(&field,crossing)/kMoonSources;
     }
     scratch->visibility[at] *= fmaxf(0,1-blocked);
@@ -638,9 +679,14 @@ bool AppendBloodpoolWaterMoonlight(const ActionMoonField *f, const ActionMarshFi
         for (unsigned row = 0; row < kWaterRows; row++) {
           const unsigned at = row*2+side;
           const float alpha = scratch->visibility[(col+side)*kWaterRows+row];
-          vertices[at] = (ArRenderVertex2D){{x+side*4,rows[row]},{m->WaterLight[1],m->WaterLight[2],m->WaterLight[3],alpha},{0,0}};
-          if(job)vertices[at].tex_coord.x=1+(writer->source->light_count-1)*kActionSourceMaxLightPoints+
-              (col+side)*kWaterRows+row;
+          vertices[at] =
+              (ArRenderVertex2D){{x + side * 4, rows[row]},
+                                 {m->WaterLight[1], m->WaterLight[2], m->WaterLight[3], alpha},
+                                 {0, 0}};
+          if (job)
+            vertices[at].tex_coord.x =
+                1 + (writer->source->light_count - 1) * kActionSourceMaxLightPoints +
+                (col + side) * kWaterRows + row;
           mapped[at] = side ? -1 : previous[row];
         }
       }
@@ -657,7 +703,8 @@ bool AppendBloodpoolWaterMoonlight(const ActionMoonField *f, const ActionMarshFi
   return true;
 }
 
-bool AppendBloodpoolTimberMoonlight(const ActionMoonField *f, const ActionMarshField *m, ActionEffectGeometryWriter *writer,
+bool AppendBloodpoolTimberMoonlight(
+    const ActionMoonField *f, const ActionMarshField *m, ActionEffectGeometryWriter *writer,
     const ActionEffectInstance *effect, const ActionEffectInstance *moon,
     const ActionBloodpoolDetails *details, const ActionMoonlightOcclusion *occlusion,
     ActionMoonlightRenderScratch *scratch, ActionEffectProjectPointFn project_point,
@@ -671,7 +718,9 @@ bool AppendBloodpoolTimberMoonlight(const ActionMoonField *f, const ActionMarshF
   mesh.flags |= kActionEffectFlag_ClippedMesh;
   source.flags |= kActionEffectFlag_ClippedMesh;
   BloodpoolMoonProjection projection;
-  if (!writer->source && !BloodpoolMoonProjection_Init(f, &projection,&source,project_point,userdata)) return true;
+  if (!writer->source &&
+      !BloodpoolMoonProjection_Init(f, &projection, &source, project_point, userdata))
+    return true;
   ActionEffectSourceLightJob *job=writer->source?
       ActionEffectSource_BeginLight(writer->source,&source,&mesh,f,occlusion,2,&clip):NULL;
   if(writer->source&&!job)return false;
@@ -680,15 +729,18 @@ bool AppendBloodpoolTimberMoonlight(const ActionMoonField *f, const ActionMarshF
     const ActionBloodpoolTimber *edge = &details->timber[i];
     const float x = (edge->x0+edge->x1)*.5f-effect->world_x;
     const float y = edge->y-effect->world_y;
-    if (edge->x0 < m->Bounds[0] || edge->x1 > m->Bounds[2] || edge->x1 <= edge->x0 || edge->y < m->Bounds[1] || edge->y >= m->Surface[0])
+    if (edge->x0 < m->Bounds[0] || edge->x1 > m->Bounds[2] || edge->x1 <= edge->x0 ||
+        edge->y < m->Bounds[1] || edge->y >= m->Surface[0])
       return true;
     if (x < clip.x0-8 || x > clip.x1+8 || y < clip.y0-1 || y > clip.y1) continue;
     if(job) {
-      job->data.points[count][0]=x;job->data.points[count][1]=y;
+      job->data.points[count][0] = x;
+      job->data.points[count][1] = y;
       scratch->visibility[count]=1;
     } else {
       if (!project_point(userdata,&mesh,x,y,&scratch->points[count])) return true;
-      scratch->visibility[count] = BloodpoolMoonProjection_Light(&projection,scratch->points[count]);
+      scratch->visibility[count] =
+          BloodpoolMoonProjection_Light(&projection, scratch->points[count]);
     }
     selected[count++] = i;
   }
@@ -697,7 +749,11 @@ bool AppendBloodpoolTimberMoonlight(const ActionMoonField *f, const ActionMarshF
   ArRenderPointF sources[kMoonSources];
   if (!job && !PrepareMoonCoverage(f, &source,occlusion,scratch,count,&field,sources,
           project_point,clip_bounds,userdata)) return true;
-  if(job){job->data.meta[0]=count;writer->source->lit_triangles=true;writer->source->light_cap=1e9f;}
+  if (job) {
+    job->data.meta[0] = count;
+    writer->source->lit_triangles = true;
+    writer->source->light_cap = 1e9f;
+  }
   const float cloud = BloodpoolCloudTransmission(f, effect->phase_ticks);
   for (unsigned i = 0; i < count; i++) {
     const ActionBloodpoolTimber *edge = &details->timber[selected[i]];
@@ -707,15 +763,24 @@ bool AppendBloodpoolTimberMoonlight(const ActionMoonField *f, const ActionMarshF
                                       sources[s].y*f->Shadow[4]+scratch->points[i].y*f->Shadow[5]};
       blocked += MoonCoverage(&field,crossing)/kMoonSources;
     }
-    const uint32_t seed = DeterministicHash_Mix32((unsigned)edge->x0+(unsigned)edge->y*(unsigned)m->Seeds[0]);
-    const float t = ((effect->phase_ticks+seed)&((unsigned)m->TimberMotion[0]-1))*m->TimberMotion[1];
-    const float alpha = m->TimberGain[0]*cloud*scratch->visibility[i]*fmaxf(0,1-blocked)*(m->TimberGain[1]+m->TimberGain[2]*cosf(t));
-    const float x0 = edge->x0+m->TimberShape[0]-effect->world_x, x1 = edge->x1-m->TimberShape[0]-effect->world_x;
+    const uint32_t seed =
+        DeterministicHash_Mix32((unsigned)edge->x0 + (unsigned)edge->y * (unsigned)m->Seeds[0]);
+    const float t =
+        ((effect->phase_ticks + seed) & ((unsigned)m->TimberMotion[0] - 1)) * m->TimberMotion[1];
+    const float alpha = m->TimberGain[0] * cloud * scratch->visibility[i] * fmaxf(0, 1 - blocked) *
+                        (m->TimberGain[1] + m->TimberGain[2] * cosf(t));
+    const float x0 = edge->x0 + m->TimberShape[0] - effect->world_x,
+                x1 = edge->x1 - m->TimberShape[0] - effect->world_x;
     const float mid = (x0+x1)*.5f, y = edge->y+m->TimberShape[1]-effect->world_y;
-    const ArRenderColorF clear = {m->TimberColor[0],m->TimberColor[1],m->TimberColor[2],0}, lit = {m->TimberColor[0],m->TimberColor[1],m->TimberColor[2],alpha};
+    const ArRenderColorF clear = {m->TimberColor[0], m->TimberColor[1], m->TimberColor[2], 0},
+                         lit = {m->TimberColor[0], m->TimberColor[1], m->TimberColor[2], alpha};
     ArRenderVertex2D vertices[] = {
-      {{x0,y},clear,{0,0}},{{mid,y},lit,{0,0}},{{x1,y},clear,{0,0}},
-      {{x0,y+m->TimberShape[2]},clear,{0,0}},{{mid,y+m->TimberShape[2]},clear,{0,0}},{{x1,y+m->TimberShape[2]},clear,{0,0}},
+        {{x0, y}, clear, {0, 0}},
+        {{mid, y}, lit, {0, 0}},
+        {{x1, y}, clear, {0, 0}},
+        {{x0, y + m->TimberShape[2]}, clear, {0, 0}},
+        {{mid, y + m->TimberShape[2]}, clear, {0, 0}},
+        {{x1, y + m->TimberShape[2]}, clear, {0, 0}},
     };
     if(job)for(unsigned v=0;v<6;++v)
       vertices[v].tex_coord.x=1+(writer->source->light_count-1)*kActionSourceMaxLightPoints+i;
@@ -773,14 +838,22 @@ bool AppendBloodpoolEnvironment(const ActionMoonField *f, const ActionMarshField
       if (anchor < left || anchor >= right) continue;
       const float edge = fminf(1,fminf(anchor-left,right-anchor)/cells[2]);
       if (mist) {
-        const float t = ((effect->phase_ticks+seed) & ((unsigned)m->MistMotion[0]-1))*m->MistMotion[1];
-        const float drift = sinf(t), rx = m->MistShape[0]+m->MistShape[1]*HashUnit(seed ^ (unsigned)m->Seeds[4]);
+        const float t =
+            ((effect->phase_ticks + seed) & ((unsigned)m->MistMotion[0] - 1)) * m->MistMotion[1];
+        const float drift = sinf(t),
+                    rx = m->MistShape[0] + m->MistShape[1] * HashUnit(seed ^ (unsigned)m->Seeds[4]);
         const float ry = m->MistShape[2]+m->MistShape[3]*HashUnit(seed ^ (unsigned)m->Seeds[5]);
         const float x = anchor + m->MistMotion[2]*drift-effect->world_x;
-        const float y = m->MistMotion[3]-m->MistMotion[4]*HashUnit(seed ^ (unsigned)m->Seeds[6])+m->MistMotion[5]*cosf(t);
-        const float opacity = edge*(m->MistGain[0]+m->MistGain[1]*HashUnit(seed ^ (unsigned)m->Seeds[7]))*(m->MistGain[2]+m->MistGain[3]*drift);
-        if (!AppendSceneSoftPatch(writer,&mesh,&region,x,y,rx,ry,
-                (ArRenderColorF){m->MistColor[0],m->MistColor[1],m->MistColor[2],opacity},m->MistMotion[6]*drift,project_point,userdata))
+        const float y = m->MistMotion[3] -
+                        m->MistMotion[4] * HashUnit(seed ^ (unsigned)m->Seeds[6]) +
+                        m->MistMotion[5] * cosf(t);
+        const float opacity =
+            edge * (m->MistGain[0] + m->MistGain[1] * HashUnit(seed ^ (unsigned)m->Seeds[7])) *
+            (m->MistGain[2] + m->MistGain[3] * drift);
+        if (!AppendSceneSoftPatch(
+                writer, &mesh, &region, x, y, rx, ry,
+                (ArRenderColorF){m->MistColor[0], m->MistColor[1], m->MistColor[2], opacity},
+                m->MistMotion[6] * drift, project_point, userdata))
           return false;
       } else {
         /* Two shallow rows with independent phases, spacing and exposure.
@@ -792,13 +865,19 @@ bool AppendBloodpoolEnvironment(const ActionMoonField *f, const ActionMarshField
           const float t = ((effect->phase_ticks+salt) & mask)/(float)(mask+1);
           const float pulse = sinf(t*3.14159265f);
           const float x = anchor+m->WaterMotion[2]*sinf(t*m->WaterMotion[3])-effect->world_x;
-          const float y = m->WaterMotion[4]+row*m->WaterMotion[5]+m->WaterMotion[6]*HashUnit(salt ^ (unsigned)m->Seeds[8]);
-          const float opacity = edge*(m->WaterGain[0]+m->WaterGain[1]*HashUnit(salt ^ (unsigned)m->Seeds[9]))*(m->WaterGain[2]+m->WaterGain[3]*pulse*pulse);
+          const float y = m->WaterMotion[4] + row * m->WaterMotion[5] +
+                          m->WaterMotion[6] * HashUnit(salt ^ (unsigned)m->Seeds[8]);
+          const float opacity =
+              edge * (m->WaterGain[0] + m->WaterGain[1] * HashUnit(salt ^ (unsigned)m->Seeds[9])) *
+              (m->WaterGain[2] + m->WaterGain[3] * pulse * pulse);
           const float width = m->WaterShape[0]+m->WaterShape[1]*HashUnit(salt);
-          if (!WaterReflection(m->WaterColor, writer,&mesh,&region,x,y,width*m->WaterShape[2],m->WaterShape[3],opacity*m->WaterShape[4],
-                  project_point,userdata)) return false;
-          if (!WaterReflection(m->WaterColor, writer,&mesh,&region,x,y,width,m->WaterShape[5],opacity,
-                  project_point,userdata)) return false;
+          if (!WaterReflection(m->WaterColor, writer, &mesh, &region, x, y,
+                               width * m->WaterShape[2], m->WaterShape[3],
+                               opacity * m->WaterShape[4], project_point, userdata))
+            return false;
+          if (!WaterReflection(m->WaterColor, writer, &mesh, &region, x, y, width, m->WaterShape[5],
+                               opacity, project_point, userdata))
+            return false;
         }
       }
     }

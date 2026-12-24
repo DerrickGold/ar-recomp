@@ -64,9 +64,12 @@ uint8_t ActionEffectReceivers_SurfaceLayer(const ActionEffectInstance *e) {
       layer == kActionEffectRenderLayer_Bg1HighPlane) return layer;
   /* BG2 atmosphere keeps its original depth. Only sources with configured
    * receivers also illuminate foreground materials; a sky color wash does not. */
-  if ((e->tuning.light_receivers_set || ActionLightKind_DefaultReceivers(e->kind) != kActionReceiver_Scenery) &&
-      (layer == kActionEffectRenderLayer_Bg2Plane || layer == kActionEffectRenderLayer_Bg2HighPlane ||
-       layer == kActionEffectRenderLayer_Bg2Alpha)) return kActionEffectRenderLayer_Bg1Plane;
+  if ((e->tuning.light_receivers_set ||
+       ActionLightKind_DefaultReceivers(e->kind) != kActionReceiver_Scenery) &&
+      (layer == kActionEffectRenderLayer_Bg2Plane ||
+       layer == kActionEffectRenderLayer_Bg2HighPlane ||
+       layer == kActionEffectRenderLayer_Bg2Alpha))
+    return kActionEffectRenderLayer_Bg1Plane;
   return kActionEffectRenderLayer_Count;
 }
 bool ActionEffectReceivers_SurfaceLight(const ActionEffectInstance *e) {
@@ -81,17 +84,25 @@ bool ActionEffectReceivers_VoxelCombatLight(const ActionEffectInstance *e) {
       (ActionEffectReceivers_Mask(e) & kActionReceiver_Scenery);
 }
 
-bool ActionEffectReceivers_HasSurfaceLightsForView(const ActionSceneEffectFrame *frame, bool voxel) {
+bool ActionEffectReceivers_HasSurfaceLightsForView(const ActionSceneEffectFrame *frame,
+                                                   bool voxel) {
   if (!frame || frame->decoration_count > kActionSceneDecorationMaxInstances ||
-      frame->authored_count > kActionAuthoredMaxInstances || frame->effect_count > kActionSceneEffectMaxInstances)
+      frame->authored_count > kActionAuthoredMaxInstances ||
+      frame->effect_count > kActionSceneEffectMaxInstances)
     return false;
   for (unsigned list = 0; list < 3; ++list) {
-    const ActionEffectInstance *entries = list == 2 ? frame->effects : list ? frame->authored : frame->decorations;
-    const unsigned count = list == 2 ? frame->effect_count : list ? frame->authored_count : frame->decoration_count;
+    const ActionEffectInstance *entries = list == 2 ? frame->effects
+                                          : list    ? frame->authored
+                                                    : frame->decorations;
+    const unsigned count = list == 2 ? frame->effect_count
+                           : list    ? frame->authored_count
+                                     : frame->decoration_count;
     for (unsigned i = 0; i < count; ++i) {
       ActionEffectInstance effective = entries[i];
-      effective.tuning.light_receivers = ActionEffectReceivers_FamilyMask(&entries[i], &frame->members);
-      effective.tuning.light_receivers_set |= effective.tuning.light_receivers != ActionEffectReceivers_Mask(&entries[i]);
+      effective.tuning.light_receivers =
+          ActionEffectReceivers_FamilyMask(&entries[i], &frame->members);
+      effective.tuning.light_receivers_set |=
+          effective.tuning.light_receivers != ActionEffectReceivers_Mask(&entries[i]);
       const ActionEffectInstance *e = &effective;
       if ((e->flags & kActionEffectFlag_Visible) && !(e->flags & kActionEffectFlag_LightingOff) &&
           (ActionEffectReceivers_Mask(e) & kActionReceiver_Scenery) &&
@@ -108,12 +119,17 @@ bool ActionEffectReceivers_HasSurfaceLights(const ActionSceneEffectFrame *frame)
 
 bool ActionEffectReceivers_HasActors(const ActionSceneEffectFrame *frame, bool lighting_enabled) {
   if (!frame || frame->decoration_count > kActionSceneDecorationMaxInstances ||
-      frame->authored_count > kActionAuthoredMaxInstances || frame->effect_count > kActionSceneEffectMaxInstances)
+      frame->authored_count > kActionAuthoredMaxInstances ||
+      frame->effect_count > kActionSceneEffectMaxInstances)
     return false;
   const unsigned actors = kActionReceiver_Player | kActionReceiver_Enemies;
   for (unsigned list = 0; list < 3; ++list) {
-    const ActionEffectInstance *entries = list == 2 ? frame->effects : list ? frame->authored : frame->decorations;
-    const unsigned count = list == 2 ? frame->effect_count : list ? frame->authored_count : frame->decoration_count;
+    const ActionEffectInstance *entries = list == 2 ? frame->effects
+                                          : list    ? frame->authored
+                                                    : frame->decorations;
+    const unsigned count = list == 2 ? frame->effect_count
+                           : list    ? frame->authored_count
+                                     : frame->decoration_count;
     for (unsigned i = 0; i < count; ++i) {
       const ActionEffectInstance *e = &entries[i];
       if (!(e->flags & kActionEffectFlag_Visible)) continue;
@@ -129,11 +145,17 @@ bool ActionEffectReceivers_HasActors(const ActionSceneEffectFrame *frame, bool l
 }
 bool ActionEffectReceivers_MapsMatch(const ActionSceneEffectFrame *frame, unsigned a, unsigned b) {
   if (!frame || frame->decoration_count > kActionSceneDecorationMaxInstances ||
-      frame->authored_count > kActionAuthoredMaxInstances || frame->effect_count > kActionSceneEffectMaxInstances ||
-      frame->members.count > kActionNativeMemberMax) return false;
+      frame->authored_count > kActionAuthoredMaxInstances ||
+      frame->effect_count > kActionSceneEffectMaxInstances ||
+      frame->members.count > kActionNativeMemberMax)
+    return false;
   for(unsigned list=0;list<3;++list) {
-    const ActionEffectInstance *entries=list==2?frame->effects:list?frame->authored:frame->decorations;
-    const unsigned count=list==2?frame->effect_count:list?frame->authored_count:frame->decoration_count;
+    const ActionEffectInstance *entries = list == 2 ? frame->effects
+                                          : list    ? frame->authored
+                                                    : frame->decorations;
+    const unsigned count = list == 2 ? frame->effect_count
+                           : list    ? frame->authored_count
+                                     : frame->decoration_count;
     for(unsigned i=0;i<count;++i) {
       const ActionEffectInstance *e=&entries[i];
       if(!(e->flags&kActionEffectFlag_Visible)||(e->flags&kActionEffectFlag_LightingOff)||
@@ -152,9 +174,11 @@ bool ActionEffectReceivers_MapsMatch(const ActionSceneEffectFrame *frame, unsign
   return true;
 }
 typedef struct ReceiverProjection {int x,y,bg2_x,bg2_y;} ReceiverProjection;
-bool ActionEffectReceivers_ProjectPoint(void *context,const ActionEffectInstance *e,float x,float y,ArRenderPointF *point) {
+bool ActionEffectReceivers_ProjectPoint(void *context, const ActionEffectInstance *e, float x,
+                                        float y, ArRenderPointF *point) {
   const ReceiverProjection *p=context;
-  const bool bg2=e->projection_plane==kActionEffectProjectionPlane_Bg2 || e->projection_plane==kActionEffectProjectionPlane_Bg2High;
+  const bool bg2 = e->projection_plane == kActionEffectProjectionPlane_Bg2 ||
+                   e->projection_plane == kActionEffectProjectionPlane_Bg2High;
   const bool between=e->projection_plane==kActionEffectProjectionPlane_BetweenBackgrounds;
   const float camera_x=ActionStorm_CustomParallax(e)?p->x*e->field_style.storm.parallax_x:
       between?(p->x+p->bg2_x)/2:bg2?p->bg2_x:p->x;
@@ -163,27 +187,42 @@ bool ActionEffectReceivers_ProjectPoint(void *context,const ActionEffectInstance
   return isfinite(point->x)&&isfinite(point->y);
 }
 static bool Clip(void *context,const ActionEffectInstance *e,ActionEffectLocalRect *clip) {
-  const ReceiverProjection *p=context;ArRenderPointF origin;ActionEffectReceivers_ProjectPoint(context,e,0,0,&origin);
+  const ReceiverProjection *p = context;
+  ArRenderPointF origin;
+  ActionEffectReceivers_ProjectPoint(context, e, 0, 0, &origin);
   *clip=e->geometry.data.rect;
-  clip->x0=fmaxf(clip->x0,p->x-384-origin.x);clip->x1=fminf(clip->x1,p->x+640-origin.x);
-  clip->y0=fmaxf(clip->y0,p->y-128-origin.y);clip->y1=fminf(clip->y1,p->y+352-origin.y);
+  clip->x0 = fmaxf(clip->x0, p->x - 384 - origin.x);
+  clip->x1 = fminf(clip->x1, p->x + 640 - origin.x);
+  clip->y0 = fmaxf(clip->y0, p->y - 128 - origin.y);
+  clip->y1 = fminf(clip->y1, p->y + 352 - origin.y);
   return clip->x1>clip->x0&&clip->y1>clip->y0;
 }
-bool ActionEffectReceivers_Prepare(const ActionSceneEffectFrame *frame,
-    unsigned group,unsigned room,int camera_x,int camera_y,int bg2_x,int bg2_y,bool lighting_enabled,ActionReceiverLighting *out) {
-  if(!frame||!out||frame->effect_count>kActionSceneEffectMaxInstances||frame->authored_count>kActionAuthoredMaxInstances||frame->decoration_count>kActionSceneDecorationMaxInstances)return false;
-  out->frame=frame;out->dim_receivers=0;
+bool ActionEffectReceivers_Prepare(const ActionSceneEffectFrame *frame, unsigned group,
+                                   unsigned room, int camera_x, int camera_y, int bg2_x, int bg2_y,
+                                   bool lighting_enabled, ActionReceiverLighting *out) {
+  if (!frame || !out || frame->effect_count > kActionSceneEffectMaxInstances ||
+      frame->authored_count > kActionAuthoredMaxInstances ||
+      frame->decoration_count > kActionSceneDecorationMaxInstances)
+    return false;
+  out->frame = frame;
+  out->dim_receivers = 0;
   out->dimming=ActionEnvironment_NativeBg1Dimming(frame,group,room);
   out->ramp=ActionEnvironment_Bg1DimmingRamp(frame,group,room);
   ReceiverProjection projection={camera_x,camera_y,bg2_x,bg2_y};
   unsigned light_receivers=0;
   bool same_receivers=true;
   for(unsigned list=0;list<3;++list){
-    const ActionEffectInstance *entries=list==2?frame->effects:list?frame->authored:frame->decorations;
-    const unsigned count=list==2?frame->effect_count:list?frame->authored_count:frame->decoration_count;
+    const ActionEffectInstance *entries = list == 2 ? frame->effects
+                                          : list    ? frame->authored
+                                                    : frame->decorations;
+    const unsigned count = list == 2 ? frame->effect_count
+                           : list    ? frame->authored_count
+                                     : frame->decoration_count;
     for(unsigned i=0;i<count;++i){const ActionEffectInstance *e=&entries[i];
       if(!(e->flags&kActionEffectFlag_Visible))continue;
-      if(e->tuning.dim_receivers_set&&(e->kind==kActionEffect_CaveAmbientLight||e->kind==kActionEffect_CastleLight))out->dim_receivers|=e->tuning.dim_receivers;
+      if (e->tuning.dim_receivers_set &&
+          (e->kind == kActionEffect_CaveAmbientLight || e->kind == kActionEffect_CastleLight))
+        out->dim_receivers |= e->tuning.dim_receivers;
       if(ActionEffectReceivers_IsLight(e->kind)) {
         const unsigned mask=ActionEffectReceivers_FamilyMask(e,&frame->members);
         light_receivers|=mask;
@@ -194,7 +233,8 @@ bool ActionEffectReceivers_Prepare(const ActionSceneEffectFrame *frame,
   for (unsigned i = 0; i < frame->members.count && i < kActionNativeMemberMax; ++i) {
     const ActionNativeMember *m = &frame->members.records[i];
     if (m->enabled && m->light_receivers_set &&
-        !!(m->light_receivers & kActionReceiver_Player) != !!(m->light_receivers & kActionReceiver_Enemies))
+        !!(m->light_receivers & kActionReceiver_Player) !=
+            !!(m->light_receivers & kActionReceiver_Enemies))
       same_receivers = false;
   }
   for(unsigned role=0;role<2;++role) {
@@ -203,7 +243,8 @@ bool ActionEffectReceivers_Prepare(const ActionSceneEffectFrame *frame,
     const unsigned receiver=role?kActionReceiver_Enemies:kActionReceiver_Player;
     if(!lighting_enabled||!(light_receivers&receiver))continue;
     if(role&&same_receivers) {
-      batch->vertex_count=out->player.vertex_count;batch->index_count=out->player.index_count;
+      batch->vertex_count = out->player.vertex_count;
+      batch->index_count = out->player.index_count;
       memcpy(batch->vertices,out->player.vertices,batch->vertex_count*sizeof(batch->vertices[0]));
       memcpy(batch->indices,out->player.indices,batch->index_count*sizeof(batch->indices[0]));
       continue;
@@ -214,11 +255,16 @@ bool ActionEffectReceivers_Prepare(const ActionSceneEffectFrame *frame,
     ActionSceneEffectFrame selected=*frame;
     selected.light_receiver = receiver;
     for(unsigned list=0;list<3;++list) {
-      ActionEffectInstance *entries=list==2?selected.effects:list?selected.authored:selected.decorations;
-      const unsigned count=list==2?selected.effect_count:list?selected.authored_count:selected.decoration_count;
+      ActionEffectInstance *entries = list == 2 ? selected.effects
+                                      : list    ? selected.authored
+                                                : selected.decorations;
+      const unsigned count = list == 2 ? selected.effect_count
+                             : list    ? selected.authored_count
+                                       : selected.decoration_count;
       for(unsigned i=0;i<count;++i) {
         ActionEffectInstance *e=&entries[i];
-        if(!ActionEffectReceivers_IsLight(e->kind)||!(ActionEffectReceivers_FamilyMask(e,&frame->members)&receiver))
+        if (!ActionEffectReceivers_IsLight(e->kind) ||
+            !(ActionEffectReceivers_FamilyMask(e, &frame->members) & receiver))
           e->flags&=(uint8_t)~kActionEffectFlag_Visible;
       }
     }
@@ -226,12 +272,17 @@ bool ActionEffectReceivers_Prepare(const ActionSceneEffectFrame *frame,
      * scratch sequentially; no geometry or allocations escape into the PPU. */
     static ActionSceneEffectRenderBatch scratch;
     for(unsigned layer=0;layer<kActionEffectRenderLayer_Count;++layer) {
-      if(!ActionSceneDecorationRender_Build(&selected,layer,lighting_enabled,false,ActionEffectReceivers_ProjectPoint,Clip,&projection,&scratch))return false;
+      if (!ActionSceneDecorationRender_Build(&selected, layer, lighting_enabled, false,
+                                             ActionEffectReceivers_ProjectPoint, Clip, &projection,
+                                             &scratch))
+        return false;
       if(batch->vertex_count+scratch.vertex_count>kActionSceneEffectRenderMaxVertices ||
           batch->index_count+scratch.index_count>kActionSceneEffectRenderMaxIndices)return false;
       const int base=batch->vertex_count;
-      memcpy(batch->vertices+base,scratch.vertices,scratch.vertex_count*sizeof(scratch.vertices[0]));
-      for(int i=0;i<scratch.index_count;++i)batch->indices[batch->index_count++]=base+scratch.indices[i];
+      memcpy(batch->vertices + base, scratch.vertices,
+             scratch.vertex_count * sizeof(scratch.vertices[0]));
+      for (int i = 0; i < scratch.index_count; ++i)
+        batch->indices[batch->index_count++] = base + scratch.indices[i];
       batch->vertex_count+=scratch.vertex_count;
     }
   }
@@ -242,7 +293,9 @@ static bool TopLeft(ArRenderPointF a,ArRenderPointF b) {
 }
 static void Sample(const ActionSceneEffectRenderBatch *batch,float x,float y,float light[3]) {
   for(int i=0;i<batch->index_count;i+=3) {
-    const ArRenderVertex2D *a=&batch->vertices[batch->indices[i]],*b=&batch->vertices[batch->indices[i+1]],*c=&batch->vertices[batch->indices[i+2]];
+    const ArRenderVertex2D *a = &batch->vertices[batch->indices[i]],
+                           *b = &batch->vertices[batch->indices[i + 1]],
+                           *c = &batch->vertices[batch->indices[i + 2]];
     if(x<fminf(a->position.x,fminf(b->position.x,c->position.x)) ||
         x>fmaxf(a->position.x,fmaxf(b->position.x,c->position.x)) ||
         y<fminf(a->position.y,fminf(b->position.y,c->position.y)) ||
@@ -251,15 +304,22 @@ static void Sample(const ActionSceneEffectRenderBatch *batch,float x,float y,flo
         (b->position.y-a->position.y)*(c->position.x-a->position.x);
     if(fabsf(area)<.00001f)continue;
     if(area<0){const ArRenderVertex2D *swap=b;b=c;c=swap;area=-area;}
-    float w0=(c->position.x-b->position.x)*(y-b->position.y)-(c->position.y-b->position.y)*(x-b->position.x);
-    float w1=(a->position.x-c->position.x)*(y-c->position.y)-(a->position.y-c->position.y)*(x-c->position.x);
-    float w2=(b->position.x-a->position.x)*(y-a->position.y)-(b->position.y-a->position.y)*(x-a->position.x);
+    float w0 = (c->position.x - b->position.x) * (y - b->position.y) -
+               (c->position.y - b->position.y) * (x - b->position.x);
+    float w1 = (a->position.x - c->position.x) * (y - c->position.y) -
+               (a->position.y - c->position.y) * (x - c->position.x);
+    float w2 = (b->position.x - a->position.x) * (y - a->position.y) -
+               (b->position.y - a->position.y) * (x - a->position.x);
     /* World-space cancellation at shared vertices can leave tiny positive
      * edge values. Snap relative to triangle area before applying ownership. */
     const float epsilon=area*.00001f;
-    if(fabsf(w0)<=epsilon)w0=0;if(fabsf(w1)<=epsilon)w1=0;if(fabsf(w2)<=epsilon)w2=0;
-    if(w0<0||w1<0||w2<0 || (w0==0&&!TopLeft(b->position,c->position)) ||
-        (w1==0&&!TopLeft(c->position,a->position)) || (w2==0&&!TopLeft(a->position,b->position)))continue;
+    if (fabsf(w0) <= epsilon) w0 = 0;
+    if (fabsf(w1) <= epsilon) w1 = 0;
+    if (fabsf(w2) <= epsilon) w2 = 0;
+    if (w0 < 0 || w1 < 0 || w2 < 0 || (w0 == 0 && !TopLeft(b->position, c->position)) ||
+        (w1 == 0 && !TopLeft(c->position, a->position)) ||
+        (w2 == 0 && !TopLeft(a->position, b->position)))
+      continue;
     const float t=w0/area,u=w1/area,v=w2/area;
     const float alpha=(a->color.a*t+b->color.a*u+c->color.a*v)*ActionEffectMasks_Sample(
         a->tex_coord.x*t+b->tex_coord.x*u+c->tex_coord.x*v,
@@ -270,19 +330,25 @@ static void Sample(const ActionSceneEffectRenderBatch *batch,float x,float y,flo
   }
 }
 
-float ActionEffectReceivers_Ambient(const ActionReceiverLighting *lighting, unsigned receiver, float x, float y) {
+float ActionEffectReceivers_Ambient(const ActionReceiverLighting *lighting, unsigned receiver,
+                                    float x, float y) {
   float factor=1;
   if(lighting&&lighting->frame) {
-    if(lighting->dim_receivers&receiver)factor*=1-SceneryDimming_Amount(lighting->dimming,lighting->ramp,x,y);
+    if (lighting->dim_receivers & receiver)
+      factor *= 1 - SceneryDimming_Amount(lighting->dimming, lighting->ramp, x, y);
     const ActionSceneEffectFrame *frame=lighting->frame;
     for(unsigned i=0;i<frame->authored_count;++i) {
       const ActionEffectInstance *e=&frame->authored[i];
       if(!ActionExposure_Matches(e,e,receiver))continue;
       bool previous=false;
-      for(unsigned j=0;j<i;++j)if(ActionExposure_Matches(e,&frame->authored[j],receiver))previous=true;
+      for (unsigned j = 0; j < i; ++j)
+        if (ActionExposure_Matches(e, &frame->authored[j], receiver)) previous = true;
       if(previous)continue;
-      const ActionEffectInstance *boxes[kActionAuthoredMaxInstances];unsigned count=0;
-      for(unsigned j=i;j<frame->authored_count;++j)if(ActionExposure_Matches(e,&frame->authored[j],receiver))boxes[count++]=&frame->authored[j];
+      const ActionEffectInstance *boxes[kActionAuthoredMaxInstances];
+      unsigned count = 0;
+      for (unsigned j = i; j < frame->authored_count; ++j)
+        if (ActionExposure_Matches(e, &frame->authored[j], receiver))
+          boxes[count++] = &frame->authored[j];
       factor*=ActionExposure_Union(boxes,count,x,y);
     }
   }
@@ -307,5 +373,6 @@ void ActionEffectReceivers_Sample(const ActionReceiverLighting *lighting,unsigne
    * colors exactly. Colored sources restore brightness with their own tint;
    * unlike an additive color wash, black stays black and detail keeps its
    * contrast. Both scenery blend passes describe incoming light here. */
-  for(unsigned i=0;i<3;++i)multiply[i]=fmaxf(0,fminf(kActionReceiverMaxIllumination,factor+light[i]));
+  for (unsigned i = 0; i < 3; ++i)
+    multiply[i] = fmaxf(0, fminf(kActionReceiverMaxIllumination, factor + light[i]));
 }

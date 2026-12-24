@@ -5,7 +5,8 @@
 
 /* Effective, immutable particle parameters. Older recipes keep their existing
  * size distribution, source-derived seed and one-field-height rise per cycle. */
-static inline ActionEffectParticleStyle ActionAuthoredParticles_Default(float height, uint32_t seed) {
+static inline ActionEffectParticleStyle ActionAuthoredParticles_Default(float height,
+                                                                        uint32_t seed) {
   return (ActionEffectParticleStyle){.size_min=.35f,.size_max=.75f,
       .travel_y=-height,.wander=2,.spread=1,.seed=seed,.active=1};
 }

@@ -55,7 +55,8 @@ static void IceSurfaceGather(const DioramaCapture *capture,const DioramaViewGeom
   const int cell_y=(int)floorf((cap->from.y+cap->to.y)/32);
   const int first=(int)floorf((cap->from.x-3)/16),last=(int)floorf((cap->to.x+3)/16);
   for(int cell=first;cell<=last;++cell) {
-    const uint32_t seed=DeterministicHash_Mix32((uint32_t)cell*0x9e3779b9u^(uint32_t)cell_y*0x85ebca6bu);
+    const uint32_t seed =
+        DeterministicHash_Mix32((uint32_t)cell * 0x9e3779b9u ^ (uint32_t)cell_y * 0x85ebca6bu);
     if(seed&1)continue;
     const float pulse=fmaxf(0,sinf((s_ice_surface.clock+(seed%600))*6.2831853f/(210+(seed%121))));
     const float strength=pulse*pulse*pulse*pulse;

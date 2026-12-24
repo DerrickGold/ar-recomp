@@ -568,7 +568,9 @@ static void CheckAnimalPenClassification(void) {
   static uint32_t pixels[kSimTownCanvasPixels * kSimTownCanvasPixels];
   SimBackgroundVoxelScene scene;
   uint8_t *record = wram + kRecords + 3 * kRecordsPerTown;
-  record[0] = 16; record[1] = 24; record[2] = 0x85;
+  record[0] = 16;
+  record[1] = 24;
+  record[2] = 0x85;
   for (int row = 0; row < 2; row++)
     for (int column = 0; column < 2; column++) {
       uint8_t tile = (uint8_t)(0xE0 + row * 8 + column);
@@ -714,8 +716,11 @@ static void CheckHouseFramesEndToEnd(void) {
           if (under_construction) {
             CHECK(MaterialFaces(&model, kSimVoxelMaterial_Wood) > 0);
             SimBackgroundVoxelHouseStyle family = SimBackgroundVoxelRegion_ObjectHouseStyle(house);
-            int group = family == kSimBackgroundHouseStyle_Yurt ? 1 :
-                family == kSimBackgroundHouseStyle_WhiteTent || family == kSimBackgroundHouseStyle_Tent ? 2 : 0;
+            int group = family == kSimBackgroundHouseStyle_Yurt ? 1
+                        : family == kSimBackgroundHouseStyle_WhiteTent ||
+                                family == kSimBackgroundHouseStyle_Tent
+                            ? 2
+                            : 0;
             uint8_t phase = frames[frame].animation_phase ? 1 : 0;
             int roof_faces = MaterialFaces(&model, kSimVoxelMaterial_Roof) +
                 MaterialFaces(&model, kSimVoxelMaterial_RoofLight);

@@ -13,7 +13,8 @@
 /* After the frame draw: arms the layer dump when this game frame is listed. */
 void DevAutomation_ArmScheduledDioramaDump(void);
 struct FrameSlot;
-/* After upload when available (NULL for pure headless): writes the screenshot scheduled for this game frame. */
+/* After upload when available (NULL for pure headless): writes the screenshot scheduled for this
+ * game frame. */
 void DevAutomation_CaptureScheduledScreenshot(const struct FrameSlot *uploaded_frame);
 /* Runner owner requests a main-thread boundary for due actions/captures. */
 bool DevAutomation_RequiresHostService(void);

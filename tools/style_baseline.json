@@ -2,14 +2,8 @@
  "src/action/action_room_mosaic.c": {
   "long-line": 3
  },
- "src/actraiser/actraiser_rtl.c": {
-  "long-line": 2
- },
- "src/app/performance_metrics.c": {
-  "long-line": 5
- },
  "src/app/settings.c": {
-  "long-line": 10
+  "long-line": 6
  },
  "src/localization/language_contract.c": {
   "long-line": 1
@@ -27,6 +21,6 @@
   "long-line": 3
  },
  "src/sim/menu/sim_menu_help.c": {
-  "long-line": 9
+  "long-line": 1
  }
 }

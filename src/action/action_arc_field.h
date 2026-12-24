@@ -1,5 +1,7 @@
 #ifndef AR_ACTION_ARC_FIELD_H
 #define AR_ACTION_ARC_FIELD_H
+
+/* Arc definitions, joint limits and prepared glow data for action scenes. */
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>

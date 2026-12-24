@@ -1,5 +1,7 @@
 #ifndef AR_ACTION_VOXEL_H
 #define AR_ACTION_VOXEL_H
+
+/* Voxel geometry and object edits for action rooms. */
 #include "action/action_room_scene.h"
 #include "diorama/diorama_layer_order.h"
 #include <math.h>
@@ -38,7 +40,8 @@ typedef struct VoxelAuthoredCell {
   int16_t surface_sample_x[7], surface_sample_y[7];
   uint8_t surface_sample_size[7];
   uint8_t surface_derived[7]; /* Native band resampling has no square crop provenance. */
-  uint8_t surface_native_x[7]; /* Keep native source columns when a reviewed band contains cutout gaps. */
+  uint8_t surface_native_x[7]; /* Keep native source columns when a reviewed band contains cutout
+                                  gaps. */
   uint32_t contour_start;
   uint16_t contour_count;
 } VoxelAuthoredCell;
@@ -56,7 +59,8 @@ typedef struct VoxelCellGeometry {
 enum { kVoxelAuthoredCellMax = 32768, kVoxelAuthoredArtMax = 8192,
        kVoxelAuthoredContourMax = 262144,
        kVoxelAuthoredVisibleArtMax = 4096 };
-uint16_t *ActionVoxel_RecordOwners(const DioramaVoxelEdits *,int x16,int y16,int width16,int height16);
+uint16_t *ActionVoxel_RecordOwners(const DioramaVoxelEdits *, int x16, int y16, int width16,
+                                   int height16);
 const VoxelAuthoredCell *ActionVoxel_AuthoredCells(const ActionVoxelGeometry *, unsigned *count);
 const VoxelAuthoredCell *ActionVoxel_AuthoredCellAt(const ActionVoxelGeometry *, int x16, int y16);
 const uint16_t *ActionVoxel_AuthoredArt(const ActionVoxelGeometry *, unsigned id);
@@ -273,12 +277,14 @@ typedef struct VoxelEdge {
   unsigned char native_actor_priority;
   unsigned char rear_mounted, neighbor_rear_mounted;
   unsigned char thin_trim, neighbor_thin_trim;
-  unsigned char raised_scenery, neighbor_raised_scenery; /* Extra relief with an unchanged rear attachment. */
+  unsigned char raised_scenery,
+      neighbor_raised_scenery; /* Extra relief with an unchanged rear attachment. */
   /* Native-pixel rise of the rear fold: the complete top edge for side0,
    * or the native top/bottom endpoints for a vertical side. Contact remains
    * fixed. flat_rear_join retains only the band size and suppresses the rise. */
   unsigned char rear_fold_top, rear_fold_bottom;
-  unsigned char flat_rear_join; /* Flat native-height deck; rear vegetation closes its former painted band. */
+  unsigned char
+      flat_rear_join; /* Flat native-height deck; rear vegetation closes its former painted band. */
   /* Optional opaque native-art square. Legacy reviewed caps use these with
    * surface_texture=0; verified patches use1; actual-edge inward sources use2.
    * World coordinates select artwork only, never lighting or geometry. */
@@ -286,12 +292,17 @@ typedef struct VoxelEdge {
   unsigned char top_sample_size;
   unsigned char surface_texture;
   unsigned char surface_derived; /* Cached native band; no unchanged square donor. */
-  unsigned char surface_native_x; /* Reviewed band keeps source pixel boundaries, including native cutout columns. */
+  unsigned char surface_native_x; /* Reviewed band keeps source pixel boundaries, including native
+                                     cutout columns. */
   uint16_t top_owned_art; /* One-based immutable donor; zero samples capture. */
-  unsigned char surface_top_material; /* Tiny soft riser shares its reviewed cap's world-X/depth art. */
-  unsigned char surface_finish; /* Reviewed material finish; appearance only, independent of cap UVs. */
-  unsigned char contour_skin; /* Reviewed hard diagonal: top/bottom material and its short closing risers. */
-  unsigned char snow_closing_riser[2]; /* Native supported Snow step below left/right cap endpoint,1..2px; effect metadata only. */
+  unsigned char
+      surface_top_material; /* Tiny soft riser shares its reviewed cap's world-X/depth art. */
+  unsigned char
+      surface_finish; /* Reviewed material finish; appearance only, independent of cap UVs. */
+  unsigned char
+      contour_skin; /* Reviewed hard diagonal: top/bottom material and its short closing risers. */
+  unsigned char snow_closing_riser[2]; /* Native supported Snow step below left/right cap
+                                          endpoint,1..2px; effect metadata only. */
   uint16_t source_owned_art[2]; /* One-based front/rear native source patches. */
   int16_t source_x[2], source_y[2]; /* World origin of each 16px source patch. */
   int16_t fold_origin_y;
@@ -315,22 +326,31 @@ typedef struct VoxelTrunkCurve {
   /* A sharp lip eases into a shallow shaft instead of rounding both ends. */
   unsigned char ease_out;
   unsigned char foreground; /* Keep a native foreground shaft ahead of actors. */
-  short round_x, round_width; /* Signed world-X return from a bark edge toward its full-depth center. */
+  short round_x,
+      round_width;    /* Signed world-X return from a bark edge toward its full-depth center. */
   float round_weight; /* Resolved cross-section, normalized to scenery recession. */
-  unsigned char native_lip; /* Keep a snow overhang's native front before returning into rear foliage. */
+  unsigned char
+      native_lip; /* Keep a snow overhang's native front before returning into rear foliage. */
   float section_offset, section_height; /* World Y origin/height of a continuous canopy section. */
 } VoxelTrunkCurve;
-const VoxelTrunkCurve *ActionVoxel_TrunkCurveForCell(const ActionVoxelGeometry *c,int tile_x,int tile_y);
-const VoxelTrunkCurve *ActionVoxel_TrunkCurveForEdge(const ActionVoxelGeometry *c,const VoxelEdge *edge);
-float ActionVoxel_TrunkFrontDepth(const ActionVoxelGeometry *c,const VoxelTrunkCurve *curve,float world_y);
-float ActionVoxel_TrunkBackDepth(const ActionVoxelGeometry *c,const VoxelTrunkCurve *curve,float world_y);
+const VoxelTrunkCurve *ActionVoxel_TrunkCurveForCell(const ActionVoxelGeometry *c, int tile_x,
+                                                     int tile_y);
+const VoxelTrunkCurve *ActionVoxel_TrunkCurveForEdge(const ActionVoxelGeometry *c,
+                                                     const VoxelEdge *edge);
+float ActionVoxel_TrunkFrontDepth(const ActionVoxelGeometry *c, const VoxelTrunkCurve *curve,
+                                  float world_y);
+float ActionVoxel_TrunkBackDepth(const ActionVoxelGeometry *c, const VoxelTrunkCurve *curve,
+                                 float world_y);
 /* Noncolliding shafts taper immediately below a supported capital, then
  * follow the rear wall so the next landing remains accessible from its side. */
 bool ActionVoxel_HasColumns(const ActionVoxelGeometry *c);
-const VoxelTrunkCurve *ActionVoxel_ColumnCurveForCell(const ActionVoxelGeometry *c,int tile_x,int tile_y);
-const VoxelTrunkCurve *ActionVoxel_ColumnCurveForEdge(const ActionVoxelGeometry *c,const VoxelEdge *edge);
+const VoxelTrunkCurve *ActionVoxel_ColumnCurveForCell(const ActionVoxelGeometry *c, int tile_x,
+                                                      int tile_y);
+const VoxelTrunkCurve *ActionVoxel_ColumnCurveForEdge(const ActionVoxelGeometry *c,
+                                                      const VoxelEdge *edge);
 void ActionVoxel_ColumnSection(const VoxelTrunkCurve *curve,float world_x,VoxelTrunkCurve *section);
-float ActionVoxel_ColumnFrontDepth(const ActionVoxelGeometry *c,const VoxelTrunkCurve *curve,float world_y);
+float ActionVoxel_ColumnFrontDepth(const ActionVoxelGeometry *c, const VoxelTrunkCurve *curve,
+                                   float world_y);
 /* A painted ground strip folds onto the back of the deck without moving the
  * native walking contact. Invalid depth inputs leave the original geometry. */
 static inline float ActionVoxel_RearFoldOffset(unsigned pixels,float local_depth,
@@ -384,7 +404,8 @@ typedef enum VoxelPatchKind {
 typedef struct VoxelPatch {
   short x, y, width, height;
   unsigned char high_priority, kind;
-  unsigned char surface_compiled; /* Includes an intentionally empty profile after authored ownership. */
+  unsigned char
+      surface_compiled; /* Includes an intentionally empty profile after authored ownership. */
   uint16_t surface_first, surface_count; /* Optional immutable native side-art cells. */
 } VoxelPatch;
 const VoxelPatch *ActionVoxel_Patches(const ActionVoxelGeometry *c, unsigned *count);
@@ -392,7 +413,8 @@ typedef struct VoxelProfileSurface {
   short x, y; /* Native 16px source cell, before mapping across profile depth. */
   uint16_t art_id; /* Zero-based pinned owned art; structural native ink only. */
 } VoxelProfileSurface;
-const VoxelProfileSurface *ActionVoxel_ProfileSurfaces(const ActionVoxelGeometry *c,unsigned *count);
+const VoxelProfileSurface *ActionVoxel_ProfileSurfaces(const ActionVoxelGeometry *c,
+                                                       unsigned *count);
 /* Native pool surface runs, independent of environmental-effects settings. */
 typedef struct VoxelWaterSurface {
   short x, y, width;
@@ -485,14 +507,17 @@ typedef struct ActionVoxelAnimation {
   size_t offset, bytes;
   unsigned phases;
 } ActionVoxelAnimation;
-bool ActionVoxel_DescribeAnimation(const ActionRoomScene *reference, ActionVoxelAnimation *animation);
+bool ActionVoxel_DescribeAnimation(const ActionRoomScene *reference,
+                                   ActionVoxelAnimation *animation);
 int ActionVoxel_MatchAnimationPhase(const ActionRoomScene *reference,
     const ActionVoxelAnimation *animation, const uint8_t *uploaded);
 
-enum { kActionVoxelCharacterBytes = 32,
-       kActionVoxelNativeCharacters = kActionRoomSceneCharacterBytes / kActionVoxelCharacterBytes,
-       kActionVoxelExtraCharacters = kActionRoomSceneExtraCharacterBytes / kActionVoxelCharacterBytes,
-       kActionVoxelCachedPhases = 4 };
+enum {
+  kActionVoxelCharacterBytes = 32,
+  kActionVoxelNativeCharacters = kActionRoomSceneCharacterBytes / kActionVoxelCharacterBytes,
+  kActionVoxelExtraCharacters = kActionRoomSceneExtraCharacterBytes / kActionVoxelCharacterBytes,
+  kActionVoxelCachedPhases = 4
+};
 typedef struct ActionVoxelCharacterSources {
   bool native[kActionVoxelNativeCharacters];
   bool extra[kActionVoxelExtraCharacters];

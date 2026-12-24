@@ -82,8 +82,10 @@ int ActionApron_Overflow(void) { return s_overflow; }
 int ActionApron_PeakCount(void) { return s_peak; }
 const SrPpuObjPart *ActionApron_Parts(void) { return s_parts; }
 
-bool ActionApron_AddOwnedPart(const ActionApronGeometry *g,int x,int y,uint16_t tile,uint8_t size,ActionApronReceiver receiver) {
+bool ActionApron_AddOwnedPart(const ActionApronGeometry *g, int x, int y, uint16_t tile,
+                              uint8_t size, ActionApronReceiver receiver) {
   if(!ActionApron_AddPart(g,x,y,tile,size))return false;
-  s_receivers[s_count-1]=receiver;return true;
+  s_receivers[s_count - 1] = receiver;
+  return true;
 }
 const ActionApronReceiver *ActionApron_Receivers(void) { return s_receivers; }

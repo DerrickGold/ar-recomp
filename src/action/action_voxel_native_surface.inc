@@ -10,7 +10,8 @@ static bool NativeSurfacePack(const VoxelNativeSurfaceColumn columns[16],
   if(!columns || !pixels || side>3 || first>=16 || !count || count>16-first ||
       !extent || extent>16)return false;
   for(unsigned p=first;p<first+count;++p) {
-    if(!columns[p].length || columns[p].length>extent || (!hold && columns[p].length!=extent))return false;
+    if (!columns[p].length || columns[p].length > extent || (!hold && columns[p].length != extent))
+      return false;
     for(unsigned d=0;d<columns[p].length;++d)
       if(!(columns[p].colors[d]&0x8000))return false;
   }
@@ -36,7 +37,9 @@ static bool NativeSurfacePack(const VoxelNativeSurfaceColumn columns[16],
 static bool NativeSurfacePackPrefix(const VoxelNativeSurfaceColumn columns[16],
     const bool terminal[16],unsigned first,unsigned count,unsigned side,
     unsigned extent,uint16_t pixels[256]) {
-  if(!columns || !terminal || !extent || extent>16 || first>=16 || !count || count>16-first)return false;
+  if (!columns || !terminal || !extent || extent > 16 || first >= 16 || !count ||
+      count > 16 - first)
+    return false;
   VoxelNativeSurfaceColumn expanded[16]={0};
   for(unsigned p=first;p<first+count;++p) {
     const unsigned length=columns[p].length;

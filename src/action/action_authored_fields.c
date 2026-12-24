@@ -26,36 +26,55 @@ static bool ExposureQuad(void *context,const float xs[2],const float ys[2],const
   ExposureWriter *out=context;
   const bool bright=ActionExposure_Brightness(&out->mesh)>1;
   const float points[4][2]={{xs[0],ys[0]},{xs[1],ys[0]},{xs[1],ys[1]},{xs[0],ys[1]}};
-  ArRenderVertex2D vertices[4];int mapped[4]={-1,-1,-1,-1};
+  ArRenderVertex2D vertices[4];
+  int mapped[4] = {-1, -1, -1, -1};
   for(unsigned i=0;i<4;++i) {
     const float delta=factors[i]-1;
-    vertices[i]=(ArRenderVertex2D){.position={points[i][0]-out->mesh.world_x,points[i][1]-out->mesh.world_y},
-      .color=bright?(ArRenderColorF){delta,delta,delta,1}:(ArRenderColorF){0,0,0,-delta}};
+    vertices[i] = (ArRenderVertex2D){
+        .position = {points[i][0] - out->mesh.world_x, points[i][1] - out->mesh.world_y},
+        .color =
+            bright ? (ArRenderColorF){delta, delta, delta, 1} : (ArRenderColorF){0, 0, 0, -delta}};
   }
   const int indices[]={0,1,2,0,2,3};
-  for(unsigned t=0;t<6;t+=3)if(!AppendSceneClippedTriangle(out->writer,&out->mesh,vertices,mapped,indices+t,&out->clip,out->project,out->context))return false;
+  for (unsigned t = 0; t < 6; t += 3)
+    if (!AppendSceneClippedTriangle(out->writer, &out->mesh, vertices, mapped, indices + t,
+                                    &out->clip, out->project, out->context))
+      return false;
   return true;
 }
-bool AppendExposureGroup(ActionEffectGeometryWriter *writer,const ActionEffectInstance *const *boxes,unsigned count,
-    ActionEffectProjectPointFn project,ActionEffectClipBoundsFn clip_fn,void *context) {
+bool AppendExposureGroup(ActionEffectGeometryWriter *writer,
+                         const ActionEffectInstance *const *boxes, unsigned count,
+                         ActionEffectProjectPointFn project, ActionEffectClipBoundsFn clip_fn,
+                         void *context) {
   if(!count)return true;
   ExposureWriter out={.writer=writer,.mesh=*boxes[0],.project=project,.context=context};
   ActionEffectLocalRect bounds=boxes[0]->geometry.data.rect;
-  bounds.x0+=out.mesh.world_x;bounds.x1+=out.mesh.world_x;bounds.y0+=out.mesh.world_y;bounds.y1+=out.mesh.world_y;
+  bounds.x0 += out.mesh.world_x;
+  bounds.x1 += out.mesh.world_x;
+  bounds.y0 += out.mesh.world_y;
+  bounds.y1 += out.mesh.world_y;
   for(unsigned i=0;i<count;++i) {
-    const ActionEffectInstance *e=boxes[i];const ActionEffectLocalRect *r=&e->geometry.data.rect;
+    const ActionEffectInstance *e = boxes[i];
+    const ActionEffectLocalRect *r = &e->geometry.data.rect;
     const float brightness=ActionExposure_Brightness(e);
     if(!isfinite(brightness)||brightness<0||brightness>2)return false;
-    for(unsigned j=0;j<4;++j)if(!isfinite(e->field_style.fade[j])||e->field_style.fade[j]<0||e->field_style.fade[j]>16384)return false;
-    bounds.x0=fminf(bounds.x0,e->world_x+r->x0);bounds.x1=fmaxf(bounds.x1,e->world_x+r->x1);
-    bounds.y0=fminf(bounds.y0,e->world_y+r->y0);bounds.y1=fmaxf(bounds.y1,e->world_y+r->y1);
+    for (unsigned j = 0; j < 4; ++j)
+      if (!isfinite(e->field_style.fade[j]) || e->field_style.fade[j] < 0 ||
+          e->field_style.fade[j] > 16384)
+        return false;
+    bounds.x0 = fminf(bounds.x0, e->world_x + r->x0);
+    bounds.x1 = fmaxf(bounds.x1, e->world_x + r->x1);
+    bounds.y0 = fminf(bounds.y0, e->world_y + r->y0);
+    bounds.y1 = fmaxf(bounds.y1, e->world_y + r->y1);
   }
   if(ActionExposure_Brightness(&out.mesh)==1)return true;
   out.mesh.flags|=kActionEffectFlag_ClippedMesh;
-  out.clip=(ActionEffectLocalRect){bounds.x0-out.mesh.world_x,bounds.y0-out.mesh.world_y,bounds.x1-out.mesh.world_x,bounds.y1-out.mesh.world_y};
+  out.clip = (ActionEffectLocalRect){bounds.x0 - out.mesh.world_x, bounds.y0 - out.mesh.world_y,
+                                     bounds.x1 - out.mesh.world_x, bounds.y1 - out.mesh.world_y};
   out.mesh.geometry.data.rect=out.clip;
   if(clip_fn&&!clip_fn(context,&out.mesh,&out.clip))return true;
-  bounds=(ActionEffectLocalRect){out.clip.x0+out.mesh.world_x,out.clip.y0+out.mesh.world_y,out.clip.x1+out.mesh.world_x,out.clip.y1+out.mesh.world_y};
+  bounds = (ActionEffectLocalRect){out.clip.x0 + out.mesh.world_x, out.clip.y0 + out.mesh.world_y,
+                                   out.clip.x1 + out.mesh.world_x, out.clip.y1 + out.mesh.world_y};
   return ActionExposure_Visit(boxes,count,&bounds,ExposureQuad,&out);
 }
 static ArRenderColorF FieldColor(uint32_t color) {
@@ -64,10 +83,13 @@ static ArRenderColorF FieldColor(uint32_t color) {
 /* A few broad, staggered reflections per flight, on the same quad. Keeping
  * the lifetime envelope separate prevents glints from reviving fading grains
  * or popping at the emitter boundary. Camera position never enters the clock. */
-static void Twinkle(float strength, uint32_t seed, float age, float envelope, ArRenderColorF *color) {
+static void Twinkle(float strength, uint32_t seed, float age, float envelope,
+                    ArRenderColorF *color) {
   if(strength<=0)return;
   float pulse=fmaxf(0,sinf(age*(12+10*HashUnit(seed^103))+HashUnit(seed^53)*6.2831853f));
-  pulse*=pulse;pulse*=pulse;pulse*=pulse;
+  pulse *= pulse;
+  pulse *= pulse;
+  pulse *= pulse;
   const float reflection=strength*pulse;
   color->r+=(1-color->r)*reflection;
   color->g+=(1-color->g)*reflection;
@@ -107,33 +129,54 @@ static ArRenderColorF DirectSkyLight(ActionEffectGeometryWriter *w,const ActionE
   }
   return incoming;
 }
-static ArRenderColorF FieldIncidentLight(ActionEffectGeometryWriter *w,const ActionEffectInstance *e,
-    float x,float y) {
+static ArRenderColorF FieldIncidentLight(ActionEffectGeometryWriter *w,
+                                         const ActionEffectInstance *e, float x, float y) {
   if(!w->frame||w->atmosphere_unlit)return (ArRenderColorF){0};
   const bool foreground=LightingWorldPlane(e->projection_plane)==kActionEffectProjectionPlane_Bg1;
-  const ActionSceneEffectFrame *f=w->frame;float strength=0;ArRenderColorF incoming={0};
+  const ActionSceneEffectFrame *f = w->frame;
+  float strength = 0;
+  ArRenderColorF incoming = {0};
   for(unsigned i=0;i<f->authored_count&&i<kActionAuthoredMaxInstances;++i) {
     const ActionEffectInstance *light=&f->authored[i];
-    if(!(light->flags&kActionEffectFlag_Visible)||(light->flags&kActionEffectFlag_LightingOff))continue;
+    if (!(light->flags & kActionEffectFlag_Visible) ||
+        (light->flags & kActionEffectFlag_LightingOff))
+      continue;
     if(light->kind==kActionEffect_AuthoredLight &&
         LightingWorldPlane(light->projection_plane)==LightingWorldPlane(e->projection_plane)) {
       const ArRenderColorF sample=ActionSoftLight_Sample(light,e->world_x+x,e->world_y+y);
-      strength+=sample.a;incoming.r+=sample.r;incoming.g+=sample.g;incoming.b+=sample.b;
+      strength += sample.a;
+      incoming.r += sample.r;
+      incoming.g += sample.g;
+      incoming.b += sample.b;
       continue;
     }
     if(!foreground||light->kind!=kActionEffect_AuthoredCanopy)continue;
     const float amount=ActionCanopy_Sample(light,&f->authored_floor[i],e->world_x+x,e->world_y+y);
     const ArRenderColorF color=FieldColor(light->tuning.color);
-    strength+=amount;incoming.r+=color.r*amount;incoming.g+=color.g*amount;incoming.b+=color.b*amount;
+    strength += amount;
+    incoming.r += color.r * amount;
+    incoming.g += color.g * amount;
+    incoming.b += color.b * amount;
   }
   const ArRenderColorF sky=DirectSkyLight(w,e,x,y);
-  strength+=sky.a;incoming.r+=sky.r;incoming.g+=sky.g;incoming.b+=sky.b;
+  strength += sky.a;
+  incoming.r += sky.r;
+  incoming.g += sky.g;
+  incoming.b += sky.b;
   if(foreground) {
-    if(!w->forest_light_ready){ActionForestLight_Prepare(f,&w->forest_light);w->forest_light_ready=true;}
-    const ArRenderColorF native=ActionForestLight_Sample(&w->forest_light,e->world_x+x,e->world_y+y);
-    incoming.r+=native.r;incoming.g+=native.g;incoming.b+=native.b;strength+=native.a;
+    if (!w->forest_light_ready) {
+      ActionForestLight_Prepare(f, &w->forest_light);
+      w->forest_light_ready = true;
+    }
+    const ArRenderColorF native =
+        ActionForestLight_Sample(&w->forest_light, e->world_x + x, e->world_y + y);
+    incoming.r += native.r;
+    incoming.g += native.g;
+    incoming.b += native.b;
+    strength += native.a;
   }
-  incoming.a=strength;return incoming;
+  incoming.a = strength;
+  return incoming;
 }
 /* Small reflective particles sample the same captured light transport as
  * terrain and mist. Dark pockets cannot sparkle merely because they are in
@@ -169,7 +212,9 @@ static void ParticleLightTint(ActionEffectGeometryWriter *w,const ActionEffectIn
 static void ReflectedPlantTint(ArRenderColorF light,float response,ArRenderColorF *tint) {
   if(response<=0)return;
   const float amount=fminf(1,light.a*3),shade=1-response*.22f;
-  tint->r*=shade; tint->g*=shade; tint->b*=shade;
+  tint->r *= shade;
+  tint->g *= shade;
+  tint->b *= shade;
   if(light.a>0) {
     const float mix=amount*response*.32f;
     tint->r+=mix*(fminf(1,light.r/light.a)-tint->r);
@@ -201,13 +246,16 @@ static ArRenderVertex2D GradientVertex(const ActionEffectInstance *e,unsigned co
   const float t=fmaxf(0,fminf(1,.5f+(x*dx+y*dy)/span));
   const float edge=fminf(fminf(col,4-col),fminf(row,4-row))*.25f;
   const float fade=e->field_style.softness>0?fminf(1,edge/(e->field_style.softness*.5f)):1;
-  ArRenderVertex2D out={.position={x,y},.color=MixColor(FieldColor(e->tuning.color),FieldColor(e->particle_style.color_end),t)};
+  ArRenderVertex2D out = {
+      .position = {x, y},
+      .color = MixColor(FieldColor(e->tuning.color), FieldColor(e->particle_style.color_end), t)};
   out.color.a=fminf(1,e->tuning.intensity*.18f)*fade*SkyLightEnvelope(e);
   return out;
 }
 static ArRenderColorF GradientLight(const ActionEffectInstance *e,float x,float y) {
   const ActionEffectLocalRect *r=&e->geometry.data.rect;
-  x-=e->world_x;y-=e->world_y;
+  x -= e->world_x;
+  y -= e->world_y;
   if(x<=r->x0||x>=r->x1||y<=r->y0||y>=r->y1)return (ArRenderColorF){0};
   const float u=(x-r->x0)*4/(r->x1-r->x0),v=(y-r->y0)*4/(r->y1-r->y0);
   const unsigned col=(unsigned)u,row=(unsigned)v;
@@ -219,13 +267,16 @@ static ArRenderColorF GradientLight(const ActionEffectInstance *e,float x,float 
   ArRenderColorF out={a.r*wa+b.r*wb+c.r*wc,a.g*wa+b.g*wb+c.g*wc,
       a.b*wa+b.b*wb+c.b*wc,a.a*wa+b.a*wb+c.a*wc};
   out.a*=e->tuning.illumination_set?e->tuning.illumination:ActionLightKind_Illumination(e->kind);
-  out.r*=out.a;out.g*=out.a;out.b*=out.a;
+  out.r *= out.a;
+  out.g *= out.a;
+  out.b *= out.a;
   return out;
 }
 /* Snow stays visible in shade. Only the extra specular flash needs incident
  * sunlight; turning lighting off cannot leave self-illuminated sparkles. */
-static void ReflectiveGrainTint(ActionEffectGeometryWriter *w,const ActionEffectInstance *e,
-    float x,float y,uint32_t seed,float age,float envelope,ArRenderColorF *tint,bool lighting,bool glint) {
+static void ReflectiveGrainTint(ActionEffectGeometryWriter *w, const ActionEffectInstance *e,
+                                float x, float y, uint32_t seed, float age, float envelope,
+                                ArRenderColorF *tint, bool lighting, bool glint) {
   const float response=e->field_style.canopy_response;
   const float twinkle=glint?e->field_style.twinkle:0;
   if(response<=0) {Twinkle(twinkle,seed,age,envelope,tint);return;}
@@ -235,10 +286,16 @@ static void ReflectiveGrainTint(ActionEffectGeometryWriter *w,const ActionEffect
     const unsigned plane=LightingWorldPlane(e->projection_plane);
     for(unsigned i=0;i<w->frame->authored_count&&i<kActionAuthoredMaxInstances;++i) {
       const ActionEffectInstance *light=&w->frame->authored[i];
-      if(light->kind!=kActionEffect_AuthoredGradient||!(light->flags&kActionEffectFlag_Visible)||
-          (light->flags&kActionEffectFlag_LightingOff)||LightingWorldPlane(light->projection_plane)!=plane)continue;
+      if (light->kind != kActionEffect_AuthoredGradient ||
+          !(light->flags & kActionEffectFlag_Visible) ||
+          (light->flags & kActionEffectFlag_LightingOff) ||
+          LightingWorldPlane(light->projection_plane) != plane)
+        continue;
       const ArRenderColorF sample=GradientLight(light,e->world_x+x,e->world_y+y);
-      incoming.r+=sample.r;incoming.g+=sample.g;incoming.b+=sample.b;incoming.a+=sample.a;
+      incoming.r += sample.r;
+      incoming.g += sample.g;
+      incoming.b += sample.b;
+      incoming.a += sample.a;
     }
   }
   const float lit=fminf(1,incoming.a*6);
@@ -272,10 +329,13 @@ bool ActionGroundCover_LightSamples(const ActionSceneEffectFrame *frame,
   return true;
 }
 
-static bool MaskQuad(ActionEffectGeometryWriter *,const ActionEffectInstance *,const ActionEffectLocalRect *,
-    const ArRenderPointF [4],const ArRenderPointF [4],ArRenderColorF,const float [4],ActionEffectProjectPointFn,void *);
-static bool MaskPatch(ActionEffectGeometryWriter *,const ActionEffectInstance *,const ActionEffectLocalRect *,
-    unsigned,float,float,float,float,ArRenderColorF,ActionEffectProjectPointFn,void *);
+static bool MaskQuad(ActionEffectGeometryWriter *, const ActionEffectInstance *,
+                     const ActionEffectLocalRect *, const ArRenderPointF[4],
+                     const ArRenderPointF[4], ArRenderColorF, const float[4],
+                     ActionEffectProjectPointFn, void *);
+static bool MaskPatch(ActionEffectGeometryWriter *, const ActionEffectInstance *,
+                      const ActionEffectLocalRect *, unsigned, float, float, float, float,
+                      ArRenderColorF, ActionEffectProjectPointFn, void *);
 /* Long holds and eased births/settling avoid the busy blinking of snow sparks.
  * Soft crystals reuse the glow atlas; near crystals keep a small faceted core. */
 static float CrystalEnvelope(float age) {
@@ -288,7 +348,8 @@ static bool IceCrystal(ActionEffectGeometryWriter *w,const ActionEffectInstance 
   const float softness=e->field_style.softness;
   if(!isfinite(softness)||softness<0||softness>1)return false;
   if(softness>0) {
-    ArRenderColorF halo=color;halo.a*=softness*.7f;
+    ArRenderColorF halo = color;
+    halo.a *= softness * .7f;
     const float radius=size*(1.25f+softness);
     if(!MaskPatch(w,e,clip,kActionMaskGlow,x,y,radius,radius,halo,project,context))return false;
   }
@@ -298,11 +359,14 @@ static bool IceCrystal(ActionEffectGeometryWriter *w,const ActionEffectInstance 
 static float WakeDisplacement(const ActionFieldWakes *wakes,float *x,float *y,bool ground) {
   float dx=0,dy=0,amount=0;
   for(unsigned i=0;i<kActionFieldWakeCount;++i) {
-    const ActionFieldWake *w=&wakes->bodies[i];if(w->strength<=0)continue;
+    const ActionFieldWake *w = &wakes->bodies[i];
+    if (w->strength <= 0) continue;
     const float u=(*x-w->x)/w->radius,v=(*y-w->y+(ground?8:20))/(ground?32:44);
     const float weight=w->strength*SceneSoftFalloff(u)*SceneSoftFalloff(v);
     const float side=w->dx<0?-1.f:w->dx>0?1.f:u<0?-1.f:1.f;
-    dx+=weight*(side*16+u*6);dy-=weight*(14+4*cosf(u*3.1415927f));amount+=weight;
+    dx += weight * (side * 16 + u * 6);
+    dy -= weight * (14 + 4 * cosf(u * 3.1415927f));
+    amount += weight;
   }
   *x+=dx;*y+=dy;return fminf(1,amount);
 }
@@ -310,30 +374,43 @@ static float WakeDisplacement(const ActionFieldWakes *wakes,float *x,float *y,bo
 /* A butterfly remains at a saved perch, then flies to the next with zero
  * endpoint velocity. The next cycle starts at that same perch: no respawn,
  * opacity blink or camera-dependent motion. Activity is the flying fraction. */
-static bool ButterflyPath(ActionEffectGeometryWriter *w,const ActionEffectInstance *e,
-    const ActionEffectLocalRect *clip,ActionEffectProjectPointFn project,void *context,bool lighting) {
+static bool ButterflyPath(ActionEffectGeometryWriter *w, const ActionEffectInstance *e,
+                          const ActionEffectLocalRect *clip, ActionEffectProjectPointFn project,
+                          void *context, bool lighting) {
   if(e->particle_count>4||!e->particle_lifetime)return false;
   for(unsigned i=0;i<e->particle_count;++i) {
     const ActionButterflyPose pose=ActionWoodland_Butterfly(e,i,w->frame);
-    const uint32_t seed=pose.seed;const float x=pose.x,y=pose.y;
-    const float size=e->particle_style.size_min+(e->particle_style.size_max-e->particle_style.size_min)*HashUnit(seed^27);
+    const uint32_t seed = pose.seed;
+    const float x = pose.x, y = pose.y;
+    const float size =
+        e->particle_style.size_min +
+        (e->particle_style.size_max - e->particle_style.size_min) * HashUnit(seed ^ 27);
     if(x+size*2<clip->x0||x-size*2>clip->x1||y+size*1.5f<clip->y0||y-size*1.5f>clip->y1)continue;
     const float flight=pose.flight,ticks=(e->pulse_ticks%4096)/4096.f*6.2831853f;
     const float flap=.12f+.88f*fabsf(sinf(ticks*448+HashUnit(seed^91)*6.28f));
     const float spread=.16f+.1f*(.5f+.5f*sinf(ticks*11+HashUnit(seed^17)*6.28f))+flight*flap;
-    ArRenderColorF wing=MixColor(FieldColor(e->tuning.color),FieldColor(e->particle_style.color_end),HashUnit(seed^53));
-    wing.a=fminf(1,e->tuning.intensity);PlantLightTint(w,e,x,y,&wing,lighting);
+    ArRenderColorF wing = MixColor(FieldColor(e->tuning.color),
+                                   FieldColor(e->particle_style.color_end), HashUnit(seed ^ 53));
+    wing.a = fminf(1, e->tuning.intensity);
+    PlantLightTint(w, e, x, y, &wing, lighting);
     for(unsigned side=0;side<2;++side) {
       const float sign=side?1:-1,reach=size*spread;
       const ArRenderPointF p[4]={{x,y-size},{x+sign*reach,y-size*1.1f},
           {x+sign*reach,y+size*.9f},{x,y+size*.8f}};
-      const ArRenderPointF uv[4]={ActionEffectMasks_Uv(kActionMaskButterflyWing,0,0),
-          ActionEffectMasks_Uv(kActionMaskButterflyWing,1,0),ActionEffectMasks_Uv(kActionMaskButterflyWing,1,1),
-          ActionEffectMasks_Uv(kActionMaskButterflyWing,0,1)};
-      ArRenderColorF tint=wing;if(!side){tint.r*=.83f;tint.g*=.83f;tint.b*=.83f;}
+      const ArRenderPointF uv[4] = {ActionEffectMasks_Uv(kActionMaskButterflyWing, 0, 0),
+                                    ActionEffectMasks_Uv(kActionMaskButterflyWing, 1, 0),
+                                    ActionEffectMasks_Uv(kActionMaskButterflyWing, 1, 1),
+                                    ActionEffectMasks_Uv(kActionMaskButterflyWing, 0, 1)};
+      ArRenderColorF tint = wing;
+      if (!side) {
+        tint.r *= .83f;
+        tint.g *= .83f;
+        tint.b *= .83f;
+      }
       if(!MaskQuad(w,e,clip,p,uv,tint,NULL,project,context))return false;
     }
-    ArRenderColorF body=FieldColor(0x55432d);body.a=wing.a;
+    ArRenderColorF body = FieldColor(0x55432d);
+    body.a = wing.a;
     const ArRenderPointF p[4]={{x-.22f,y-size*.75f},{x+.22f,y-size*.75f},
         {x+.22f,y+size*.8f},{x-.22f,y+size*.8f}},uv[4]={{0}};
     if(!MaskQuad(w,e,clip,p,uv,body,NULL,project,context))return false;
@@ -344,46 +421,62 @@ static bool ButterflyPath(ActionEffectGeometryWriter *w,const ActionEffectInstan
 /* Ordered paths support crest streamers, surface slides, falling grit and
  * sparse stationary glints. Reactive butterflies use captured woodland events;
  * every path remains analytic, without a persistent particle simulation. */
-static bool ParticlePath(ActionEffectGeometryWriter *w,const ActionEffectInstance *e,
-    const ActionEffectLocalRect *clip,ActionEffectProjectPointFn project,void *context,bool lighting) {
+static bool ParticlePath(ActionEffectGeometryWriter *w, const ActionEffectInstance *e,
+                         const ActionEffectLocalRect *clip, ActionEffectProjectPointFn project,
+                         void *context, bool lighting) {
   const ActionEffectFieldStyle *s=&e->field_style;
-  if(s->point_count<2||s->point_count>kActionContourMaxPoints||!isfinite(s->activity)||s->activity<.05f||s->activity>1||s->pattern>=kActionParticle_Count)return false;
-  if(s->pattern==kActionParticle_Butterflies)return ButterflyPath(w,e,clip,project,context,lighting);
+  if (s->point_count < 2 || s->point_count > kActionContourMaxPoints || !isfinite(s->activity) ||
+      s->activity < .05f || s->activity > 1 || s->pattern >= kActionParticle_Count)
+    return false;
+  if (s->pattern == kActionParticle_Butterflies)
+    return ButterflyPath(w, e, clip, project, context, lighting);
   float lengths[kActionContourMaxPoints]={0},total=0;
   for(unsigned i=1;i<s->point_count;++i) {
     const float length=hypotf(s->points[i].x-s->points[i-1].x,s->points[i].y-s->points[i-1].y);
     if(!isfinite(length)||length<.01f)return false;
     lengths[i]=total+=length;
   }
-  ActionEffectInstance source=*e;source.pulse_generation=e->particle_style.seed;
+  ActionEffectInstance source = *e;
+  source.pulse_generation = e->particle_style.seed;
   const bool glint=s->pattern==kActionParticle_Glints;
   const ActionEffectInstance *opening=ActionTrunk_Opening(w->frame,e->world_x,e->world_y);
   const float life=w->frame->trunk.gust;
-  const float gust=ActionTrunk_Gust(opening,opening?hypotf(e->world_x-opening->world_x,e->world_y-opening->world_y):0);
+  const float gust = ActionTrunk_Gust(
+      opening, opening ? hypotf(e->world_x - opening->world_x, e->world_y - opening->world_y) : 0);
   const float wind=ActionFieldMotion_Wind(e)*(opening?1-life*(.72f-.72f*gust):1);
   for(unsigned i=0;i<e->particle_count;++i) {
     const SceneParticleClock clock=SceneParticleClockAt(&source,e->pulse_ticks,i,
         (SceneParticleLifetime){e->particle_lifetime,9,127});
     if(clock.t>s->activity)continue;
     const float age=clock.t/s->activity;
-    const float t=glint?HashUnit(e->particle_style.seed^i*71):s->pattern==kActionParticle_Dust?age*age:age;
+    const float t = glint                                ? HashUnit(e->particle_style.seed ^ i * 71)
+                    : s->pattern == kActionParticle_Dust ? age * age
+                                                         : age;
     const float distance=t*total;
-    unsigned segment=1;while(segment+1<s->point_count&&distance>lengths[segment])++segment;
+    unsigned segment = 1;
+    while (segment + 1 < s->point_count && distance > lengths[segment])
+      ++segment;
     const float u=(distance-lengths[segment-1])/(lengths[segment]-lengths[segment-1]);
-    const float dx=s->points[segment].x-s->points[segment-1].x,dy=s->points[segment].y-s->points[segment-1].y;
+    const float dx = s->points[segment].x - s->points[segment - 1].x,
+                dy = s->points[segment].y - s->points[segment - 1].y;
     const float length=lengths[segment]-lengths[segment-1];
-    const float sway=sinf(age*9+HashUnit(clock.seed^57)*6)*e->particle_style.wander*sinf(age*3.1415927f);
+    const float sway = sinf(age * 9 + HashUnit(clock.seed ^ 57) * 6) * e->particle_style.wander *
+                       sinf(age * 3.1415927f);
     float x=s->points[segment-1].x+dx*u-dy/length*sway;
     float y=s->points[segment-1].y+dy*u+dx/length*sway;
     if(opening) {
       const float carried=life*gust*sinf(age*3.1415927f),dir=opening->world_x<512?1.f:-1.f;
-      x+=dir*carried*12;y+=carried*(5*sinf(age*5)-3);
+      x += dir * carried * 12;
+      y += carried * (5 * sinf(age * 5) - 3);
     }
-    const float size=e->particle_style.size_min+(e->particle_style.size_max-e->particle_style.size_min)*HashUnit(clock.seed^27);
+    const float size =
+        e->particle_style.size_min +
+        (e->particle_style.size_max - e->particle_style.size_min) * HashUnit(clock.seed ^ 27);
     const bool crystal=s->pattern==kActionParticle_IceCrystals;
     const float extent=size*(crystal?2.25f:2);
     if(x+extent<clip->x0||x-extent>clip->x1||y+extent<clip->y0||y-extent>clip->y1)continue;
-    ArRenderColorF color=MixColor(FieldColor(e->tuning.color),FieldColor(e->particle_style.color_end),age);
+    ArRenderColorF color =
+        MixColor(FieldColor(e->tuning.color), FieldColor(e->particle_style.color_end), age);
     float fade=crystal?CrystalEnvelope(age):fmaxf(0,sinf(age*3.1415927f));
     if(glint||s->pattern==kActionParticle_WaterGlints)fade=fade*fade*fade*fade;
     color.a=fminf(1,e->tuning.intensity*.65f*fade*wind);
@@ -396,18 +489,25 @@ static bool ParticlePath(ActionEffectGeometryWriter *w,const ActionEffectInstanc
     }
     if(s->pattern==kActionParticle_WaterGlints&&color.a<=.001f)continue;
     const bool air=s->pattern==kActionParticle_Dust || s->pattern==kActionParticle_Motes;
-    const bool ok=air?AppendSceneVolumeParticle(w,e,x,y,x-dx/length,y-dy/length,size*.65f,size,
-        .12f+.76f*HashUnit(e->particle_style.seed^i*0x9e3779b9u^0xD7u),color,project,context):
-        AppendSceneParticle(w,e,x,y,x-dx/length,y-dy/length,size*.65f,size*(glint?1.6f:1),color,project,context);
+    const bool ok =
+        air ? AppendSceneVolumeParticle(
+                  w, e, x, y, x - dx / length, y - dy / length, size * .65f, size,
+                  .12f + .76f * HashUnit(e->particle_style.seed ^ i * 0x9e3779b9u ^ 0xD7u), color,
+                  project, context)
+            : AppendSceneParticle(w, e, x, y, x - dx / length, y - dy / length, size * .65f,
+                                  size * (glint ? 1.6f : 1), color, project, context);
     if(!ok)return false;
   }
   return true;
 }
-static bool LeafParticle(ActionEffectGeometryWriter *,const ActionEffectInstance *,const ActionEffectLocalRect *,
-    float,float,float,float,float,float,ArRenderColorF,ActionEffectProjectPointFn,void *);
+static bool LeafParticle(ActionEffectGeometryWriter *, const ActionEffectInstance *,
+                         const ActionEffectLocalRect *, float, float, float, float, float, float,
+                         ArRenderColorF, ActionEffectProjectPointFn, void *);
 static bool FieldParticle(ActionEffectGeometryWriter *w, const ActionEffectInstance *e,
-    const ActionEffectInstance *clock_source, unsigned index, uint32_t seed, float birth_x, float birth_y, const ActionEffectLocalRect *clip,
-    const ActionFieldWakes *wakes,ActionEffectProjectPointFn project, void *context, bool lighting) {
+                          const ActionEffectInstance *clock_source, unsigned index, uint32_t seed,
+                          float birth_x, float birth_y, const ActionEffectLocalRect *clip,
+                          const ActionFieldWakes *wakes, ActionEffectProjectPointFn project,
+                          void *context, bool lighting) {
   const ActionEffectParticleStyle *s=&e->particle_style;
   const SceneParticleClock clock=SceneParticleClockAt(clock_source,e->pulse_ticks,index,
       (SceneParticleLifetime){e->particle_lifetime,0,0});
@@ -418,17 +518,28 @@ static bool FieldParticle(ActionEffectGeometryWriter *w, const ActionEffectInsta
   float width=size,reach=fmaxf(.6f,size*.8f),dx=s->travel_x,dy=s->travel_y;
   switch(e->field_style.pattern) {
     case kActionParticle_Leaves:
-      y+=sinf(t*12+phase)*s->wander*.25f;dx=cosf(t*12+phase);dy=sinf(t*12+phase);
-      width=size*(.3f+.7f*fabsf(sinf(t*9+phase)));reach=size*1.5f;break;
+      y += sinf(t * 12 + phase) * s->wander * .25f;
+      dx = cosf(t * 12 + phase);
+      dy = sinf(t * 12 + phase);
+      width = size * (.3f + .7f * fabsf(sinf(t * 9 + phase)));
+      reach = size * 1.5f;
+      break;
     case kActionParticle_Snow: x+=sinf(t*12+phase)*s->wander*.2f;break;
     case kActionParticle_Sand: width=size*.45f;reach=size*1.4f;break;
     case kActionParticle_Insects: case kActionParticle_Scarabs:
-      x+=sinf(t*18+phase)*s->wander*.3f;y+=cosf(t*15+phase)*s->wander*.3f;
-      width=size*.6f;reach=size*1.4f;break;
+      x += sinf(t * 18 + phase) * s->wander * .3f;
+      y += cosf(t * 15 + phase) * s->wander * .3f;
+      width = size * .6f;
+      reach = size * 1.4f;
+      break;
     case kActionParticle_Sparks: y+=24*t*t;reach=size*(1+2*(1-t));break;
     case kActionParticle_Glints: x=birth_x;y=birth_y;dx=0;dy=1;reach=size*1.6f;break;
     case kActionParticle_WaterGlints: dx=0;dy=1;width=size*1.5f;reach=size*.65f;break;
-    case kActionParticle_IceCrystals: dx=cosf(phase+t*1.5f);dy=sinf(phase+t*1.5f);width=reach=size*2.25f;break;
+    case kActionParticle_IceCrystals:
+      dx = cosf(phase + t * 1.5f);
+      dy = sinf(phase + t * 1.5f);
+      width = reach = size * 2.25f;
+      break;
     default: break;
   }
   if(e->field_style.wake>0)WakeDisplacement(wakes,&x,&y,false);
@@ -440,12 +551,15 @@ static bool FieldParticle(ActionEffectGeometryWriter *w, const ActionEffectInsta
   const bool crystal=e->field_style.pattern==kActionParticle_IceCrystals;
   const float fade=crystal?CrystalEnvelope(t):fmaxf(0,sinf(t*3.1415927f));
   color.a=fminf(1,e->tuning.intensity*.7f*fade);
-  if(e->field_style.pattern==kActionParticle_Glints||e->field_style.pattern==kActionParticle_WaterGlints) {
+  if (e->field_style.pattern == kActionParticle_Glints ||
+      e->field_style.pattern == kActionParticle_WaterGlints) {
     color.a=fminf(1,e->tuning.intensity*.7f*fade*fade*fade*fade);
   }
-  if(e->field_style.pattern==kActionParticle_Insects)color.a*=.5f+.5f*sinf(t*25+phase)*sinf(t*25+phase);
+  if (e->field_style.pattern == kActionParticle_Insects)
+    color.a *= .5f + .5f * sinf(t * 25 + phase) * sinf(t * 25 + phase);
   if(e->field_style.pattern==kActionParticle_Snow&&e->field_style.canopy_response>0)
-    ReflectiveGrainTint(w,e,x,y,clock.seed,t,fade*fminf(1,e->tuning.intensity),&color,lighting,true);
+    ReflectiveGrainTint(w, e, x, y, clock.seed, t, fade * fminf(1, e->tuning.intensity), &color,
+                        lighting, true);
   else if(crystal) {
     ParticleLightTint(w,e,x,y,&color,lighting);
     Twinkle(e->field_style.twinkle,clock.seed,t,fminf(1,color.a*1.25f),&color);
@@ -457,14 +571,16 @@ static bool FieldParticle(ActionEffectGeometryWriter *w, const ActionEffectInsta
   if(e->field_style.pattern==kActionParticle_WaterGlints&&color.a<=.001f)return true;
   if(e->field_style.textured&&e->field_style.pattern==kActionParticle_Leaves)
     return LeafParticle(w,e,clip,x,y,dx,dy,width,reach,color,project,context);
-  if(e->kind==kActionEffect_AuthoredParticleArea &&
-      (e->field_style.pattern==kActionParticle_Motes || e->field_style.pattern==kActionParticle_Dust))
+  if (e->kind == kActionEffect_AuthoredParticleArea &&
+      (e->field_style.pattern == kActionParticle_Motes ||
+       e->field_style.pattern == kActionParticle_Dust))
     return AppendSceneVolumeParticle(w,e,x,y,x-dx*.003f,y-dy*.003f,width,reach,
         .12f+.76f*HashUnit(seed^index*0x9e3779b9u^0xD7u),color,project,context);
   return AppendSceneParticle(w,e,x,y,x-dx*.003f,y-dy*.003f,width,reach,color,project,context);
 }
-static bool ParticleArea(ActionEffectGeometryWriter *w,const ActionEffectInstance *e,
-    const ActionEffectLocalRect *clip,ActionEffectProjectPointFn project,void *context,bool lighting) {
+static bool ParticleArea(ActionEffectGeometryWriter *w, const ActionEffectInstance *e,
+                         const ActionEffectLocalRect *clip, ActionEffectProjectPointFn project,
+                         void *context, bool lighting) {
   if(!ActionAuthoredParticles_Valid(&e->particle_style) || e->particle_count>16 ||
       e->field_style.pattern>=kActionParticle_Count||!isfinite(e->field_style.wake)||
       e->field_style.wake<0||e->field_style.wake>1)return false;
@@ -479,20 +595,28 @@ static bool ParticleArea(ActionEffectGeometryWriter *w,const ActionEffectInstanc
   const float y0=fmaxf(r->y0,clip->y0-fmaxf(0,s->travel_y)-pad)+e->world_y;
   const float y1=fminf(r->y1,clip->y1-fminf(0,s->travel_y)+pad)+e->world_y;
   if(x1<=x0 || y1<=y0)return true;
-  const int first_x=(int)floorf(x0/kActionParticleCellSize), last_x=(int)floorf(x1/kActionParticleCellSize);
-  const int first_y=(int)floorf(y0/kActionParticleCellSize), last_y=(int)floorf(y1/kActionParticleCellSize);
+  const int first_x = (int)floorf(x0 / kActionParticleCellSize),
+            last_x = (int)floorf(x1 / kActionParticleCellSize);
+  const int first_y = (int)floorf(y0 / kActionParticleCellSize),
+            last_y = (int)floorf(y1 / kActionParticleCellSize);
   if((last_x-first_x+1)*(last_y-first_y+1)>kActionParticleMaxCells)return false;
   const ActionFieldWakes wakes=ActionFieldMotion_Gather(w->frame,e,clip,false);
   ActionEffectInstance clock_source=*e;
   for(int cy=first_y;cy<=last_y;++cy)for(int cx=first_x;cx<=last_x;++cx) {
-    const uint32_t seed=DeterministicHash_Mix32(s->seed^(uint32_t)cx*0x9e3779b9u^(uint32_t)cy*0x85ebca6bu);
-    clock_source.pulse_generation=seed;
-    for(unsigned i=0;i<e->particle_count;++i) {
-      const float x=(cx+.5f+(HashUnit(seed^i*71u)-.5f)*s->spread)*kActionParticleCellSize-e->world_x;
-      const float y=(cy+HashUnit(seed^i*91u^51u))*kActionParticleCellSize-e->world_y;
-      if(x<r->x0 || x>r->x1 || y<r->y0 || y>r->y1)continue;
-      if(!FieldParticle(w,e,&clock_source,i,seed,x,y,clip,&wakes,project,context,lighting))return false;
-    }
+      const uint32_t seed = DeterministicHash_Mix32(s->seed ^ (uint32_t)cx * 0x9e3779b9u ^
+                                                    (uint32_t)cy * 0x85ebca6bu);
+      clock_source.pulse_generation = seed;
+      for (unsigned i = 0; i < e->particle_count; ++i) {
+        const float x =
+            (cx + .5f + (HashUnit(seed ^ i * 71u) - .5f) * s->spread) * kActionParticleCellSize -
+            e->world_x;
+        const float y =
+            (cy + HashUnit(seed ^ i * 91u ^ 51u)) * kActionParticleCellSize - e->world_y;
+        if (x < r->x0 || x > r->x1 || y < r->y0 || y > r->y1) continue;
+        if (!FieldParticle(w, e, &clock_source, i, seed, x, y, clip, &wakes, project, context,
+                           lighting))
+          return false;
+      }
   }
   return true;
 }
@@ -502,23 +626,31 @@ static bool Halo(ActionEffectGeometryWriter *w,const ActionEffectInstance *e,
     const ActionEffectLocalRect *clip,ActionEffectProjectPointFn project,void *context) {
   const float softness=e->field_style.softness;
   if(!isfinite(softness)||softness<0||softness>1)return false;
-  ActionEffectInstance mesh=*e;mesh.flags|=kActionEffectFlag_ClippedMesh;
+  ActionEffectInstance mesh = *e;
+  mesh.flags |= kActionEffectFlag_ClippedMesh;
   const ActionEffectLocalRect *r=&e->geometry.data.rect;
   const float rx=(r->x1-r->x0)*.5f,ry=(r->y1-r->y0)*.5f;
   /* A dark centre with a feathered inner edge, a colored rim and a diffuse
    * outer corona. Increasing softness widens the ring, never fills the disc. */
   const float radius[]={.86f-.30f*softness,.91f-.16f*softness,.94f,1};
   const float alpha[]={0,.22f,.08f,0};
-  ArRenderVertex2D vertices[128];int mapped[128];
+  ArRenderVertex2D vertices[128];
+  int mapped[128];
   for(unsigned ring=0;ring<4;++ring)for(unsigned i=0;i<32;++i) {
     const unsigned n=ring*32+i;
-    vertices[n]=(ArRenderVertex2D){.position={kCircle32[i][0]*rx*radius[ring],kCircle32[i][1]*ry*radius[ring]},
-      .color=MixColor(FieldColor(e->tuning.color),FieldColor(e->particle_style.color_end),ring/3.f)};
-    vertices[n].color.a=fminf(1,alpha[ring]*e->tuning.intensity);mapped[n]=-1;
+    vertices[n] = (ArRenderVertex2D){
+        .position = {kCircle32[i][0] * rx * radius[ring], kCircle32[i][1] * ry * radius[ring]},
+        .color = MixColor(FieldColor(e->tuning.color), FieldColor(e->particle_style.color_end),
+                          ring / 3.f)};
+    vertices[n].color.a = fminf(1, alpha[ring] * e->tuning.intensity);
+    mapped[n] = -1;
   }
   for(unsigned ring=0;ring<3;++ring)for(unsigned i=0;i<32;++i){
     const int a=ring*32+i,b=ring*32+(i+1)%32,triangles[]={a,b,a+32,b,b+32,a+32};
-    for(unsigned t=0;t<6;t+=3)if(!AppendSceneClippedTriangle(w,&mesh,vertices,mapped,triangles+t,clip,project,context))return false;
+    for (unsigned t = 0; t < 6; t += 3)
+      if (!AppendSceneClippedTriangle(w, &mesh, vertices, mapped, triangles + t, clip, project,
+                                      context))
+        return false;
   }
   return true;
 }
@@ -526,14 +658,21 @@ static bool LightGradient(ActionEffectGeometryWriter *w,const ActionEffectInstan
     const ActionEffectLocalRect *clip,ActionEffectProjectPointFn project,void *context) {
   const float softness=e->field_style.softness,angle=e->field_style.angle;
   if(!isfinite(softness)||softness<0||softness>1||!isfinite(angle)||fabsf(angle)>180)return false;
-  ActionEffectInstance mesh=*e;mesh.flags|=kActionEffectFlag_ClippedMesh;
-  ArRenderVertex2D vertices[25];int mapped[25];
+  ActionEffectInstance mesh = *e;
+  mesh.flags |= kActionEffectFlag_ClippedMesh;
+  ArRenderVertex2D vertices[25];
+  int mapped[25];
   for(unsigned row=0;row<5;++row)for(unsigned col=0;col<5;++col){
-    const unsigned n=row*5+col;vertices[n]=GradientVertex(e,col,row);mapped[n]=-1;
+      const unsigned n = row * 5 + col;
+      vertices[n] = GradientVertex(e, col, row);
+      mapped[n] = -1;
   }
   for(unsigned row=0;row<4;++row)for(unsigned col=0;col<4;++col){
     const int a=row*5+col,b=a+5,triangles[]={a,a+1,b,a+1,b+1,b};
-    for(unsigned t=0;t<6;t+=3)if(!AppendSceneClippedTriangle(w,&mesh,vertices,mapped,triangles+t,clip,project,context))return false;
+    for (unsigned t = 0; t < 6; t += 3)
+      if (!AppendSceneClippedTriangle(w, &mesh, vertices, mapped, triangles + t, clip, project,
+                                      context))
+        return false;
   }
   return true;
 }
@@ -542,21 +681,30 @@ static bool LightFan(ActionEffectGeometryWriter *w,const ActionEffectInstance *e
   const ActionEffectFieldStyle *s=&e->field_style;
   const ActionEffectLocalRect *r=&e->geometry.data.rect;
   const float width=r->x1-r->x0,length=r->y1-r->y0;
-  if(s->strands<1 || s->strands>32 || !isfinite(s->angle)||fabsf(s->angle)>180 ||
-      !isfinite(s->fan)||s->fan<0||s->fan>120||!isfinite(s->softness)||s->softness<0||s->softness>1)return false;
+  if (s->strands < 1 || s->strands > 32 || !isfinite(s->angle) || fabsf(s->angle) > 180 ||
+      !isfinite(s->fan) || s->fan < 0 || s->fan > 120 || !isfinite(s->softness) ||
+      s->softness < 0 || s->softness > 1)
+    return false;
   if(!isfinite(s->thickness)||s->thickness<0||s->thickness>1)return false;
   if(!isfinite(s->fade_in)||s->fade_in<0||s->fade_in>.5f)return false;
   /* Cloud openings vary transmission, not ray position. Keep the old static
    * fan exactly unchanged at zero; seeded phases make adjacent fans breathe
    * independently and remain deterministic when the editor seeks backward. */
   if(s->twinkle>0 && !e->particle_lifetime)return false;
-  const float phase=s->twinkle>0 ? (e->pulse_ticks%e->particle_lifetime)*6.2831853f/e->particle_lifetime : 0;
-  const float opening=s->twinkle>0 ? 1-s->twinkle*(.5f+.5f*sinf(phase+HashUnit(e->generation^113)*6.2831853f)) : 1;
-  ActionEffectInstance mesh=*e;mesh.flags|=kActionEffectFlag_ClippedMesh;
+  const float phase =
+      s->twinkle > 0 ? (e->pulse_ticks % e->particle_lifetime) * 6.2831853f / e->particle_lifetime
+                     : 0;
+  const float opening =
+      s->twinkle > 0
+          ? 1 - s->twinkle * (.5f + .5f * sinf(phase + HashUnit(e->generation ^ 113) * 6.2831853f))
+          : 1;
+  ActionEffectInstance mesh = *e;
+  mesh.flags |= kActionEffectFlag_ClippedMesh;
   const ArRenderColorF tint=FieldColor(e->tuning.color);
   const ActionEffectProjectionContext *air=SceneVoxelVolumeContext(w,e,project,context);
   const bool volume=air && !w->light_receiver && !air->scenery_lighting_only;
-  ActionEffectProjectionContext volume_context;DioramaProjection volume_projection;
+  ActionEffectProjectionContext volume_context;
+  DioramaProjection volume_projection;
   for(unsigned i=0;i<s->strands;++i) {
     const float u=(i+.5f)/s->strands;
     const uint32_t seed=e->generation^i*0x9e3779b9u;
@@ -566,7 +714,8 @@ static bool LightFan(ActionEffectGeometryWriter *w,const ActionEffectInstance *e
     const float depth=.12f+.76f*HashUnit(seed^0xD7u);
     void *band_context=context;
     if(volume && !w->source) {
-      if(!ActionEffectProjection_VolumeContext(air,depth,&volume_context,&volume_projection))return true;
+      if (!ActionEffectProjection_VolumeContext(air, depth, &volume_context, &volume_projection))
+        return true;
       band_context=&volume_context;
     }
     const unsigned first=w->vertex_count;
@@ -575,37 +724,57 @@ static bool LightFan(ActionEffectGeometryWriter *w,const ActionEffectInstance *e
     const bool fine=s->thickness>0&&s->thickness<1;
     const float origin=(u-.5f)*width+(fine?(HashUnit(seed^119)-.5f)*width/s->strands*.8f:0);
     const float reach=length*(fine?.55f+.45f*HashUnit(seed):.8f+.2f*HashUnit(seed));
-    const float radius=fmaxf(fine?.1f:.4f,width/s->strands*(.2f+.2f*HashUnit(seed^71))*(s->thickness>0?s->thickness:1));
-    const float transmission=opening*(s->twinkle>0 ? 1-s->twinkle*.35f*(.5f+.5f*sinf(phase+HashUnit(seed^151)*6.2831853f)) : 1);
+    const float radius =
+        fmaxf(fine ? .1f : .4f, width / s->strands * (.2f + .2f * HashUnit(seed ^ 71)) *
+                                    (s->thickness > 0 ? s->thickness : 1));
+    const float transmission =
+        opening *
+        (s->twinkle > 0
+             ? 1 - s->twinkle * .35f * (.5f + .5f * sinf(phase + HashUnit(seed ^ 151) * 6.2831853f))
+             : 1);
     const unsigned rows=s->fade_in>0?4:3;
     const float distances[4]={0,s->fade_in,.65f,1},opacity[4]={0,1,.55f,0};
-    ArRenderVertex2D vertices[12];int mapped[12];
+    ArRenderVertex2D vertices[12];
+    int mapped[12];
     for(unsigned row=0;row<rows;++row)for(unsigned col=0;col<3;++col) {
-      const unsigned n=row*3+col;const float t=s->fade_in>0?distances[row]:row*.5f,side=(float)col-1;
-      const float fade=s->fade_in>0?opacity[row]:(row==2?0:row==0?.65f:1);
-      vertices[n]=(ArRenderVertex2D){.position={origin+dx*reach*t+rx*side*radius*(1+2*t),
-        dy*reach*t+ry*side*radius*(1+2*t)},.color=tint};
-      vertices[n].color.a=col==1?transmission*fminf(1,e->tuning.intensity*(.10f+.06f*HashUnit(seed^27))*fade):0;
-      mapped[n]=-1;
+        const unsigned n = row * 3 + col;
+        const float t = s->fade_in > 0 ? distances[row] : row * .5f, side = (float)col - 1;
+        const float fade = s->fade_in > 0 ? opacity[row] : (row == 2 ? 0 : row == 0 ? .65f : 1);
+        vertices[n] = (ArRenderVertex2D){
+            .position = {origin + dx * reach * t + rx * side * radius * (1 + 2 * t),
+                         dy * reach * t + ry * side * radius * (1 + 2 * t)},
+            .color = tint};
+        vertices[n].color.a =
+            col == 1 ? transmission * fminf(1, e->tuning.intensity *
+                                                   (.10f + .06f * HashUnit(seed ^ 27)) * fade)
+                     : 0;
+        mapped[n] = -1;
     }
     for(unsigned row=0;row+1<rows;++row)for(unsigned col=0;col<2;++col) {
       const int a=row*3+col,b=a+3,triangles[]={a,a+1,b,a+1,b+1,b};
-      for(unsigned t=0;t<6;t+=3)if(!AppendSceneClippedTriangle(w,&mesh,vertices,mapped,triangles+t,clip,project,band_context))return false;
+      for (unsigned t = 0; t < 6; t += 3)
+        if (!AppendSceneClippedTriangle(w, &mesh, vertices, mapped, triangles + t, clip, project,
+                                        band_context))
+          return false;
     }
     if(volume && w->source && !ActionEffectSource_VolumeRange(w->source,first,depth))return false;
     if(s->shadows)ActionSceneryShadow_Apply(w,first,e,0,0,false,1,project,band_context);
   }
-  ArRenderColorF backdrop=tint;backdrop.a=opening*fminf(1,s->softness*e->tuning.intensity*.10f);
+  ArRenderColorF backdrop = tint;
+  backdrop.a = opening * fminf(1, s->softness * e->tuning.intensity * .10f);
   const float angle=s->angle*.0174532925f;
   if(!s->softness)return true;
   void *band_context=context;
   if(volume && !w->source) {
-    if(!ActionEffectProjection_VolumeContext(air,.5f,&volume_context,&volume_projection))return true;
+    if (!ActionEffectProjection_VolumeContext(air, .5f, &volume_context, &volume_projection))
+      return true;
     band_context=&volume_context;
   }
   const unsigned first=w->vertex_count;
-  if(!AppendSceneSoftPatch(w,&mesh,clip,sinf(angle)*length*.4f,cosf(angle)*length*.4f,
-      width*.5f+length*sinf(s->fan*.008726646f)*.4f,length*.48f,backdrop,sinf(angle)*length*.3f,project,band_context))return false;
+  if (!AppendSceneSoftPatch(w, &mesh, clip, sinf(angle) * length * .4f, cosf(angle) * length * .4f,
+                            width * .5f + length * sinf(s->fan * .008726646f) * .4f, length * .48f,
+                            backdrop, sinf(angle) * length * .3f, project, band_context))
+    return false;
   if(volume && w->source && !ActionEffectSource_VolumeRange(w->source,first,.5f))return false;
   /* Each shadow origin uses the same physical plane as its strand/halo. */
   if(s->shadows)ActionSceneryShadow_Apply(w,first,e,0,0,false,1,project,band_context);
@@ -613,29 +782,42 @@ static bool LightFan(ActionEffectGeometryWriter *w,const ActionEffectInstance *e
 }
 static bool WaterField(ActionEffectGeometryWriter *w,const ActionEffectInstance *e,
     const ActionEffectLocalRect *clip,ActionEffectProjectPointFn project,void *context) {
-  const ActionEffectLocalRect *r=&e->geometry.data.rect;const ActionEffectFieldStyle *s=&e->field_style;
+  const ActionEffectLocalRect *r = &e->geometry.data.rect;
+  const ActionEffectFieldStyle *s = &e->field_style;
   ArRenderColorF tint=FieldColor(e->tuning.color);
-  ActionEffectInstance mesh=*e;mesh.flags|=kActionEffectFlag_ClippedMesh;
-  ArRenderVertex2D vertices[18];int mapped[18];
+  ActionEffectInstance mesh = *e;
+  mesh.flags |= kActionEffectFlag_ClippedMesh;
+  ArRenderVertex2D vertices[18];
+  int mapped[18];
   const float phase=ActionWaterWave_Phase(e);
   for(unsigned i=0;i<9;++i)for(unsigned row=0;row<2;++row) {
-    const unsigned n=row*9+i;const float x=r->x0+(r->x1-r->x0)*i/8;
-    const float crest=r->y0+sinf(x*.05f+phase+s->drift*.01f)*s->amplitude;
-    vertices[n]=(ArRenderVertex2D){.position={x,crest+row*2},.color=tint};
-    vertices[n].color.a=fminf(1,e->tuning.intensity*.20f)*(row?0:1);mapped[n]=-1;
+      const unsigned n = row * 9 + i;
+      const float x = r->x0 + (r->x1 - r->x0) * i / 8;
+      const float crest = r->y0 + sinf(x * .05f + phase + s->drift * .01f) * s->amplitude;
+      vertices[n] = (ArRenderVertex2D){.position = {x, crest + row * 2}, .color = tint};
+      vertices[n].color.a = fminf(1, e->tuning.intensity * .20f) * (row ? 0 : 1);
+      mapped[n] = -1;
   }
   for(unsigned i=0;i<8;++i) {
     const int triangles[]={i,i+1,i+9,i+1,i+10,i+9};
-    for(unsigned t=0;t<6;t+=3)if(!AppendSceneClippedTriangle(w,&mesh,vertices,mapped,triangles+t,clip,project,context))return false;
+    for (unsigned t = 0; t < 6; t += 3)
+      if (!AppendSceneClippedTriangle(w, &mesh, vertices, mapped, triangles + t, clip, project,
+                                      context))
+        return false;
   }
   for(unsigned i=0;i<e->particle_count;++i) {
     const uint32_t seed=e->particle_style.seed^i*0x9e3779b9u;
-    const float x=r->x0+(r->x1-r->x0)*HashUnit(seed), y=r->y0+sinf(x*.05f+phase+s->drift*.01f)*s->amplitude;
+    const float x = r->x0 + (r->x1 - r->x0) * HashUnit(seed),
+                y = r->y0 + sinf(x * .05f + phase + s->drift * .01f) * s->amplitude;
     if(x<clip->x0||x>clip->x1||y<clip->y0||y>clip->y1)continue;
-    const SceneParticleClock clock=SceneParticleClockAt(e,e->pulse_ticks,i,(SceneParticleLifetime){e->particle_lifetime,0,0});
+    const SceneParticleClock clock = SceneParticleClockAt(
+        e, e->pulse_ticks, i, (SceneParticleLifetime){e->particle_lifetime, 0, 0});
     const float glint=fmaxf(0,sinf(phase+HashUnit(seed^71)*6)),glint_squared=glint*glint;
-    ArRenderColorF c=MixColor(tint,FieldColor(e->particle_style.color_end),clock.t);c.a=fminf(1,e->tuning.intensity*.7f*glint_squared*glint_squared);
-    const float size=e->particle_style.size_min+(e->particle_style.size_max-e->particle_style.size_min)*HashUnit(seed^11);
+    ArRenderColorF c = MixColor(tint, FieldColor(e->particle_style.color_end), clock.t);
+    c.a = fminf(1, e->tuning.intensity * .7f * glint_squared * glint_squared);
+    const float size =
+        e->particle_style.size_min +
+        (e->particle_style.size_max - e->particle_style.size_min) * HashUnit(seed ^ 11);
     if(!AppendSceneParticle(w,&mesh,x,y,x-1,y,size,size*2,c,project,context))return false;
   }
   return true;
@@ -650,11 +832,14 @@ static bool FallingWater(ActionEffectGeometryWriter *w,const ActionEffectInstanc
   if(!isfinite(s->activity)||s->activity<.05f||s->activity>1||s->ripple>1||
       s->debris>1||s->landing>2||(s->landing&&!s->debris)||(s->debris&&s->ripple)||
       !isfinite(s->canopy_response)||s->canopy_response<0||s->canopy_response>1)return false;
-  ActionEffectInstance source=*e;source.pulse_generation=e->particle_style.seed;
+  ActionEffectInstance source = *e;
+  source.pulse_generation = e->particle_style.seed;
   for(unsigned i=0;i<e->particle_count;++i) {
-    const SceneParticleClock clock=SceneParticleClockAt(&source,
-        s->debris?(unsigned)e->pulse_ticks+e->particle_lifetime-(i*4)%e->particle_lifetime:e->pulse_ticks,
-        s->debris?0:i,(SceneParticleLifetime){e->particle_lifetime,0,0});
+    const SceneParticleClock clock = SceneParticleClockAt(
+        &source,
+        s->debris ? (unsigned)e->pulse_ticks + e->particle_lifetime - (i * 4) % e->particle_lifetime
+                  : e->pulse_ticks,
+        s->debris ? 0 : i, (SceneParticleLifetime){e->particle_lifetime, 0, 0});
     float t=clock.t;
     if(e->kind==kActionEffect_AuthoredDrips) {
       t/=s->activity;
@@ -673,8 +858,13 @@ static bool FallingWater(ActionEffectGeometryWriter *w,const ActionEffectInstanc
         } else for(unsigned drop=0;drop<3;++drop) {
           const float dx=((int)drop-1)*8*age;
           const float y=r->y1-24*age*(1-age),size=.6f*(1-age)+.2f;
-          c.r=1;c.g=.55f-.3f*age;c.b=.05f;c.a=fminf(1,e->tuning.intensity)*(1-age);
-          if(!AppendSceneParticle(w,e,birth+dx,y,birth+dx-(int)drop+1,y+1-2*age,size,size*1.3f,c,project,context))return false;
+          c.r = 1;
+          c.g = .55f - .3f * age;
+          c.b = .05f;
+          c.a = fminf(1, e->tuning.intensity) * (1 - age);
+          if (!AppendSceneParticle(w, e, birth + dx, y, birth + dx - (int)drop + 1, y + 1 - 2 * age,
+                                   size, size * 1.3f, c, project, context))
+            return false;
         }
         continue;
       }
@@ -689,23 +879,30 @@ static bool FallingWater(ActionEffectGeometryWriter *w,const ActionEffectInstanc
           ArRenderColorF c=FieldColor(e->particle_style.color_end);
           c.a=fminf(1,e->tuning.intensity*.65f)*(1-age)*(1-age);
           ParticleLightTint(w,e,birth,r->y1,&c,true);
-          if(!MaskPatch(w,e,clip,kActionMaskRipple,birth,r->y1,2+8*age,.35f+1.3f*age,c,project,context))return false;
+          if (!MaskPatch(w, e, clip, kActionMaskRipple, birth, r->y1, 2 + 8 * age,
+                         .35f + 1.3f * age, c, project, context))
+            return false;
           continue;
         }
         t/=.7f;
       }
     }
-    const float size=e->particle_style.size_min+(e->particle_style.size_max-e->particle_style.size_min)*HashUnit(seed^27);
+    const float size =
+        e->particle_style.size_min +
+        (e->particle_style.size_max - e->particle_style.size_min) * HashUnit(seed ^ 27);
     float x=birth,y=r->y0+height*t*t,dy=1,reach=2;
     if(s->debris)reach=.8f+.5f*HashUnit(seed^37);
     if(e->kind==kActionEffect_AuthoredSpray) {
       x+=(HashUnit(clock.seed^71)-.5f)*height*t;
-      y=r->y1-height*3*t*(1-t);dy=t-.5f;reach=1;
+      y = r->y1 - height * 3 * t * (1 - t);
+      dy = t - .5f;
+      reach = 1;
     }
     /* Keep the visible tip/edge when its center has left the viewport. The
      * projected particle is clipped by the renderer, not at its source point. */
     if(x+size<clip->x0||x-size>clip->x1||y+size*reach<clip->y0||y-size*reach>clip->y1)continue;
-    ArRenderColorF c=MixColor(FieldColor(e->tuning.color),FieldColor(e->particle_style.color_end),t);
+    ArRenderColorF c =
+        MixColor(FieldColor(e->tuning.color), FieldColor(e->particle_style.color_end), t);
     c.a=fminf(1,e->tuning.intensity*.65f*sinf(t*3.1415927f));
     if(e->kind==kActionEffect_AuthoredDrips)ParticleLightTint(w,e,x,y,&c,true);
     if(!AppendSceneParticle(w,e,x,y,x,y-dy,size,size*reach,c,project,context))return false;
@@ -719,8 +916,10 @@ static bool RisingPlume(ActionEffectGeometryWriter *w,const ActionEffectInstance
     const ActionEffectLocalRect *clip,ActionEffectProjectPointFn project,void *context) {
   const ActionEffectLocalRect *r=&e->geometry.data.rect;
   const ActionEffectFieldStyle *s=&e->field_style;
-  if(!s->textured||s->plume!=1||!isfinite(s->activity)||s->activity<.05f||s->activity>1||
-      s->point_count||s->rolling||s->volume||s->rainbow||s->sparkle||s->wake||s->canopy_response)return false;
+  if (!s->textured || s->plume != 1 || !isfinite(s->activity) || s->activity < .05f ||
+      s->activity > 1 || s->point_count || s->rolling || s->volume || s->rainbow || s->sparkle ||
+      s->wake || s->canopy_response)
+    return false;
   const float width=r->x1-r->x0,height=r->y1-r->y0;
   for(unsigned i=0;i<s->strands;++i) {
     const unsigned seed=e->particle_style.seed^(i+1)*0x9e3779b9u;
@@ -734,11 +933,15 @@ static bool RisingPlume(ActionEffectGeometryWriter *w,const ActionEffectInstance
     const float x=(r->x0+r->x1)*.5f+drift*t*(.3f+.7f*HashUnit(cycle))*(s->drift<0?-1:1)+
         sinf(t*6+HashUnit(cycle^91)*6)*fminf(s->amplitude,rx*.5f)*t;
     const float y=r->y1-ry-fmaxf(0,height-2*ry)*t;
-    ArRenderColorF c=MixColor(FieldColor(e->tuning.color),FieldColor(e->particle_style.color_end),t);
-    const float fade=sinf(t*3.14159265f);c.a=fminf(.8f,e->tuning.intensity*.65f)*fade*fade;
+    ArRenderColorF c =
+        MixColor(FieldColor(e->tuning.color), FieldColor(e->particle_style.color_end), t);
+    const float fade = sinf(t * 3.14159265f);
+    c.a = fminf(.8f, e->tuning.intensity * .65f) * fade * fade;
     /* The broad rounded density mask keeps small puffs feathered. The thin
      * wisp sheet loses its narrow edge fade at this scale and reads as a box. */
-    if(!MaskPatch(w,e,clip,kActionMaskCloudBodyFirst+cycle%kActionMaskCloudCount,x,y,rx,ry,c,project,context))return false;
+    if (!MaskPatch(w, e, clip, kActionMaskCloudBodyFirst + cycle % kActionMaskCloudCount, x, y, rx,
+                   ry, c, project, context))
+      return false;
   }
   return true;
 }
@@ -746,21 +949,29 @@ static bool WetContour(ActionEffectGeometryWriter *w,const ActionEffectInstance 
     const ActionEffectLocalRect *clip,ActionEffectProjectPointFn project,void *context) {
   const ActionEffectFieldStyle *s=&e->field_style;
   if(s->point_count<2||s->point_count>kActionContourMaxPoints)return false;
-  ActionEffectInstance mesh=*e;mesh.flags|=kActionEffectFlag_ClippedMesh;
+  ActionEffectInstance mesh = *e;
+  mesh.flags |= kActionEffectFlag_ClippedMesh;
   const float phase=e->pulse_ticks*6.2831853f/e->particle_lifetime;
   for(unsigned i=1;i<s->point_count;++i) {
     const float ax=s->points[i-1].x,ay=s->points[i-1].y,bx=s->points[i].x,by=s->points[i].y;
     const ActionEffectLocalRect *r=&e->geometry.data.rect;
-    if(!isfinite(ax)||!isfinite(ay)||!isfinite(bx)||!isfinite(by)||ax<r->x0||ax>r->x1||ay<r->y0||ay>r->y1||
-        bx<r->x0||bx>r->x1||by<r->y0||by>r->y1)return false;
-    const float length=hypotf(bx-ax,by-ay);if(length<.001f)return false;
+    if (!isfinite(ax) || !isfinite(ay) || !isfinite(bx) || !isfinite(by) || ax < r->x0 ||
+        ax > r->x1 || ay < r->y0 || ay > r->y1 || bx < r->x0 || bx > r->x1 || by < r->y0 ||
+        by > r->y1)
+      return false;
+    const float length = hypotf(bx - ax, by - ay);
+    if (length < .001f) return false;
     const float nx=-(by-ay)/length*.7f,ny=(bx-ax)/length*.7f;
-    ArRenderColorF tint=FieldColor(e->tuning.color);tint.a=fminf(1,e->tuning.intensity*(.15f+.1f*sinf(phase+i)*sinf(phase+i)));
+    ArRenderColorF tint = FieldColor(e->tuning.color);
+    tint.a = fminf(1, e->tuning.intensity * (.15f + .1f * sinf(phase + i) * sinf(phase + i)));
     ArRenderVertex2D vertices[4]={
       {.position={ax+nx,ay+ny},.color=tint},{.position={bx+nx,by+ny},.color=tint},
       {.position={ax-nx,ay-ny},.color=tint},{.position={bx-nx,by-ny},.color=tint}};
     int mapped[4]={-1,-1,-1,-1};const int indices[]={0,1,2,1,3,2};
-    for(unsigned t=0;t<6;t+=3)if(!AppendSceneClippedTriangle(w,&mesh,vertices,mapped,indices+t,clip,project,context))return false;
+    for (unsigned t = 0; t < 6; t += 3)
+      if (!AppendSceneClippedTriangle(w, &mesh, vertices, mapped, indices + t, clip, project,
+                                      context))
+        return false;
   }
   return true;
 }
@@ -791,12 +1002,14 @@ static float CarriedGroundHeight(const ActionEffectFieldStyle *s, float x, float
 static float GroundPowderRadius(float size,float motion,float swell) {
   return (3.4f+4.2f*size)*(.65f+.5f*swell)*(.65f+.35f*motion);
 }
-static bool GroundGrains(ActionEffectGeometryWriter *w,const ActionEffectInstance *e,
-    const ActionEffectLocalRect *clip,const ActionFieldWakes *wakes,ActionEffectProjectPointFn project,void *context,bool lighting) {
+static bool GroundGrains(ActionEffectGeometryWriter *w, const ActionEffectInstance *e,
+                         const ActionEffectLocalRect *clip, const ActionFieldWakes *wakes,
+                         ActionEffectProjectPointFn project, void *context, bool lighting) {
   const ActionEffectFieldStyle *s=&e->field_style;
   const ActionEffectParticleStyle *style=&e->particle_style;
   const float left=s->points[0].x,right=s->points[s->point_count-1].x;
-  ActionEffectInstance clock_source=*e;clock_source.pulse_generation=style->seed;
+  ActionEffectInstance clock_source = *e;
+  clock_source.pulse_generation = style->seed;
   const float strength=ActionFieldMotion_Wind(e);
   for(unsigned i=0;i<e->particle_count;++i) {
     const SceneParticleClock clock=SceneParticleClockAt(&clock_source,e->pulse_ticks,i,
@@ -820,15 +1033,19 @@ static bool GroundGrains(ActionEffectGeometryWriter *w,const ActionEffectInstanc
     const float edge=fminf(1,fminf(x-left,right-x)/16);
     const float envelope=fmaxf(0,sinf(t*3.1415927f))*edge*strength;
     tint.a=fminf(.9f,e->tuning.intensity*.32f)*envelope;
-    ReflectiveGrainTint(w,e,x,y,clock.seed,t,envelope*fminf(1,e->tuning.intensity),&tint,lighting,true);
-    if(!AppendSceneParticle(w,e,x,y,x-wind*.003f,y+lift*.003f,size*.65f,size,tint,project,context))return false;
+    ReflectiveGrainTint(w, e, x, y, clock.seed, t, envelope * fminf(1, e->tuning.intensity), &tint,
+                        lighting, true);
+    if (!AppendSceneParticle(w, e, x, y, x - wind * .003f, y + lift * .003f, size * .65f, size,
+                             tint, project, context))
+      return false;
   }
   /* Dense, rounded clumps carry the mass of kicked-up powder; fine grains
    * catch the sun around them. Motion controls their spread and lift without
    * making an ordinary walking step almost transparent. The last cohort ages
    * out after movement stops, rather than spawning around a stationary body. */
   for(unsigned body=0;body<kActionFieldWakeCount;++body) {
-    const ActionFieldWake *wake=&wakes->bodies[body];if(wake->strength<=0)continue;
+    const ActionFieldWake *wake = &wakes->bodies[body];
+    if (wake->strength <= 0) continue;
     ActionEffectInstance powder=*e;
     if(body==0 && w->voxel_ground_cover_owned) {
       /* Keep the authored BG1 painter slot, but project the player's wake
@@ -845,7 +1062,8 @@ static bool GroundGrains(ActionEffectGeometryWriter *w,const ActionEffectInstanc
        * to appear together. Each birth fades in over roughly ten ticks. */
       const unsigned offset=puff?phase+i*48/kActionGroundWakePuffs+seed%5:seed;
       const float age=((e->pulse_ticks-(unsigned)wake->age+offset)%48)+(float)wake->age;
-      const float t=age/48;if(t>=1)continue;
+      const float t = age / 48;
+      if (t >= 1) continue;
       const float motion=sqrtf(wake->strength);
       const float side=wake->dx<0?-1.f:wake->dx>0?1.f:HashUnit(seed^3)<.5f?-1.f:1.f;
       /* A short kick follows the foot, then gravity carries loose snow down
@@ -860,7 +1078,9 @@ static bool GroundGrains(ActionEffectGeometryWriter *w,const ActionEffectInstanc
       const float lift=(puff?7+11*HashUnit(seed^71):12+18*HashUnit(seed^71))*motion;
       const float radius=puff?GroundPowderRadius(size,motion,sinf(t*3.1415927f)):size;
       const float ry=puff?radius*(.75f+.2f*HashUnit(seed^11)):size;
-      const float floor=puff?fminf(ActionFieldMotion_GroundHeight(s,x-radius),ActionFieldMotion_GroundHeight(s,x+radius)):ActionFieldMotion_GroundHeight(s,x);
+      const float floor = puff ? fminf(ActionFieldMotion_GroundHeight(s, x - radius),
+                                       ActionFieldMotion_GroundHeight(s, x + radius))
+                               : ActionFieldMotion_GroundHeight(s, x);
       const float old_y=fminf(wake->y-lift*4*t*(1-t),floor)-(puff?ry:size*2);
       const float slope=local_slope*grade,normal=1/sqrtf(1+slope*slope);
       const float hop=lift*(1-.68f*grade)*4*t*(1-t);
@@ -871,22 +1091,33 @@ static bool GroundGrains(ActionEffectGeometryWriter *w,const ActionEffectInstanc
       if(x<=left||x>=right)continue;
       const float extent_x=puff?(radius+fabsf(slope)*ry)*normal:radius;
       const float extent_y=puff?(fabsf(slope)*radius+ry)*normal:ry;
-      if(x+extent_x<clip->x0||x-extent_x>clip->x1||y+extent_y<clip->y0||y-extent_y>clip->y1)continue;
+      if (x + extent_x < clip->x0 || x - extent_x > clip->x1 || y + extent_y < clip->y0 ||
+          y - extent_y > clip->y1)
+        continue;
       ArRenderColorF tint=MixColor(FieldColor(e->tuning.color),FieldColor(style->color_end),t);
       const float enter=fminf(1,t*5),settle=fminf(1,(1-t)/.4f);
-      const float envelope=enter*enter*(3-2*enter)*settle*settle*(3-2*settle)*fminf(1,wake->strength*4)*
-          fminf(1,fminf(x-left,right-x)/12);
+      const float envelope = enter * enter * (3 - 2 * enter) * settle * settle * (3 - 2 * settle) *
+                             fminf(1, wake->strength * 4) *
+                             fminf(1, fminf(x - left, right - x) / 12);
       tint.a=fminf(1,e->tuning.intensity)*envelope;
       /* Fine ice gets one slow highlight during its short flight, rather
        * than repeating the longer ambient-grain sparkle cycle several times. */
       ReflectiveGrainTint(w,e,x,y,seed,t*.25f,envelope,&tint,lighting,!puff);
       if(puff) {
         const unsigned variant=seed%kActionMaskCloudCount;
-        ArRenderColorF body=tint;body.r*=.88f;body.g*=.94f;
-        if(!SlopedPowderPatch(w,&powder,clip,kActionMaskCloudBodyFirst+variant,x,y,radius,ry,slope,body,project,context))return false;
+        ArRenderColorF body = tint;
+        body.r *= .88f;
+        body.g *= .94f;
+        if (!SlopedPowderPatch(w, &powder, clip, kActionMaskCloudBodyFirst + variant, x, y, radius,
+                               ry, slope, body, project, context))
+          return false;
         ArRenderColorF crest=MixColor(tint,(ArRenderColorF){1,1,1,tint.a},.65f);crest.a*=.75f;
-        if(!SlopedPowderPatch(w,&powder,clip,kActionMaskCloudLightFirst+variant,x,y,radius,ry,slope,crest,project,context))return false;
-      } else if(!AppendSceneParticle(w,&powder,x,y,x+side,y+1,size*.85f,size*1.15f,tint,project,context))return false;
+        if (!SlopedPowderPatch(w, &powder, clip, kActionMaskCloudLightFirst + variant, x, y, radius,
+                               ry, slope, crest, project, context))
+          return false;
+      } else if (!AppendSceneParticle(w, &powder, x, y, x + side, y + 1, size * .85f, size * 1.15f,
+                                      tint, project, context))
+        return false;
     }
   }
   return true;
@@ -906,13 +1137,17 @@ static bool GroundCover(ActionEffectGeometryWriter *w,const ActionEffectInstance
       const ActionEffectActor *a=&w->frame->actors[i];
       if(!a->visible||!a->body_radius)continue;
       float x=a->x-e->world_x;
-      float strength=SceneSoftFalloff((a->feet_y-e->world_y-ActionFieldMotion_GroundHeight(path,x))/(path->ground_depth+2));
+      float strength =
+          SceneSoftFalloff((a->feet_y - e->world_y - ActionFieldMotion_GroundHeight(path, x)) /
+                           (path->ground_depth + 2));
       if(x<left||x>right)strength=0;
       if(strength<=0&&a->wake.age<kActionActorWakeTicks) {
         x=a->wake.x-e->world_x;
         const float age=a->wake.age/(float)kActionActorWakeTicks;
-        strength=.4f*path->wake*a->wake.strength*(1-age)*(1-age)*
-            SceneSoftFalloff((a->wake.y-e->world_y-ActionFieldMotion_GroundHeight(path,x))/(path->ground_depth+2));
+        strength =
+            .4f * path->wake * a->wake.strength * (1 - age) * (1 - age) *
+            SceneSoftFalloff((a->wake.y - e->world_y - ActionFieldMotion_GroundHeight(path, x)) /
+                             (path->ground_depth + 2));
       }
       if(x<left||x>right||x<clip->x0-16||x>clip->x1+16)continue;
       const unsigned slot=a->player?0:1;
@@ -920,7 +1155,8 @@ static bool GroundCover(ActionEffectGeometryWriter *w,const ActionEffectInstance
         pressure[slot]=(GroundPressure){x,fmaxf(6,fminf(12,a->body_radius)),strength};
     }
   }
-  float columns[kActionGroundCoverColumns];unsigned count=path->point_count;
+  float columns[kActionGroundCoverColumns];
+  unsigned count = path->point_count;
   for(unsigned i=0;i<count;++i)columns[i]=path->points[i].x;
   /* Insert contact samples without moving any terrain corners. The stable
    * base profile is interpolated from the original columns below, so walking
@@ -929,24 +1165,34 @@ static bool GroundCover(ActionEffectGeometryWriter *w,const ActionEffectInstance
     for(int offset=-1;offset<=1;++offset) {
       const float x=pressure[i].x+offset*pressure[i].radius;
       if(x<=left||x>=right)continue;
-      unsigned at=0;while(at<count&&columns[at]<x)++at;
+      unsigned at = 0;
+      while (at < count && columns[at] < x)
+        ++at;
       if((at<count&&columns[at]-x<.01f)||(at&&x-columns[at-1]<.01f))continue;
       for(unsigned j=count;j>at;--j)columns[j]=columns[j-1];
-      columns[at]=x;++count;
+      columns[at] = x;
+      ++count;
     }
   }
-  ActionEffectInstance mesh=*e;mesh.flags|=kActionEffectFlag_ClippedMesh;
-  ArRenderVertex2D vertices[kActionGroundCoverColumns*3];int mapped[kActionGroundCoverColumns*3];
+  ActionEffectInstance mesh = *e;
+  mesh.flags |= kActionEffectFlag_ClippedMesh;
+  ArRenderVertex2D vertices[kActionGroundCoverColumns * 3];
+  int mapped[kActionGroundCoverColumns * 3];
   for(unsigned col=0;col<count;++col) {
     const float x=columns[col],floor=ActionFieldMotion_GroundHeight(path,x);
-    unsigned segment=1;while(segment+1<path->point_count&&x>path->points[segment].x)++segment;
+    unsigned segment = 1;
+    while (segment + 1 < path->point_count && x > path->points[segment].x)
+      ++segment;
     const float t=(x-path->points[segment-1].x)/(path->points[segment].x-path->points[segment-1].x);
-    const float a=HashUnit(e->particle_style.seed^(segment-1)*71),b=HashUnit(e->particle_style.seed^segment*71);
+    const float a = HashUnit(e->particle_style.seed ^ (segment - 1) * 71),
+                b = HashUnit(e->particle_style.seed ^ segment * 71);
     const float edge=fminf(1,fminf(x-left,right-x)/12);
     const float settled_depth=path->ground_depth*(.82f+.18f*(a+(b-a)*t))*edge;
     float compression=0;
     for(unsigned i=0;i<kActionFieldWakeCount;++i)if(pressure[i].strength>0)
-      compression=fmaxf(compression,pressure[i].strength*SceneSoftFalloff((x-pressure[i].x)/pressure[i].radius));
+        compression =
+            fmaxf(compression, pressure[i].strength *
+                                   SceneSoftFalloff((x - pressure[i].x) / pressure[i].radius));
     const float depth=settled_depth*(1-.35f*fminf(1,compression));
     ArRenderColorF crest=FieldColor(e->particle_style.color_end),body=FieldColor(e->tuning.color);
     ReflectiveGrainTint(w,e,x,floor-depth,0,0,1,&crest,lighting,false);
@@ -963,20 +1209,26 @@ static bool GroundCover(ActionEffectGeometryWriter *w,const ActionEffectInstance
           row==0?floor-depth:row==1?floor:floor+1.5f;
       const ArRenderColorF tint=surface?(row==2?crest:MixColor(body,crest,.45f)):row==0?crest:body;
       vertices[n]=(ArRenderVertex2D){.position={x,y},.color=tint};
-      vertices[n].color.a=surface?(row==0?0:alpha*(row==1?.58f:.78f)):row==2?0:alpha;mapped[n]=-1;
+      vertices[n].color.a = surface    ? (row == 0 ? 0 : alpha * (row == 1 ? .58f : .78f))
+                            : row == 2 ? 0
+                                       : alpha;
+      mapped[n] = -1;
     }
   }
   for(unsigned col=0;col+1<count;++col)for(unsigned row=0;row<2;++row) {
     const int a=col*3+row,b=a+3,triangles[]={a,b,a+1,b,b+1,a+1};
     for(unsigned t=0;t<6;t+=3)
-      if(!AppendSceneClippedTriangle(w,&mesh,vertices,mapped,triangles+t,clip,project,context))return false;
+      if (!AppendSceneClippedTriangle(w, &mesh, vertices, mapped, triangles + t, clip, project,
+                                      context))
+        return false;
   }
   return true;
 }
 /* Overlapping gusts build on windward slopes, carry over crests and dissipate.
  * One bounded mesh is shared by CPU/WASM and GPU projection. */
 static bool GroundCloud(ActionEffectGeometryWriter *w, const ActionEffectInstance *e,
-    const ActionEffectLocalRect *clip, ActionEffectProjectPointFn project, void *context,bool lighting) {
+                        const ActionEffectLocalRect *clip, ActionEffectProjectPointFn project,
+                        void *context, bool lighting) {
   ActionEffectFieldStyle path = e->field_style;
   const ActionEffectFieldStyle *s = &path;
   if (s->point_count < 2 || s->point_count > kActionContourMaxPoints) return false;
@@ -999,8 +1251,10 @@ static bool GroundCloud(ActionEffectGeometryWriter *w, const ActionEffectInstanc
   const float wind_density=ActionFieldMotion_Wind(e);
   const ActionFieldWakes wakes=ActionFieldMotion_Gather(w->frame,e,clip,true);
   if(s->ground_depth>0)
-    return (w->voxel_ground_cover_owned||GroundCover(w,e,s,clip,project,context,lighting))&&
-        (e->render_layer==kActionEffectRenderLayer_Bg1Mist||GroundGrains(w,e,clip,&wakes,project,context,lighting));
+    return (w->voxel_ground_cover_owned ||
+            GroundCover(w, e, s, clip, project, context, lighting)) &&
+           (e->render_layer == kActionEffectRenderLayer_Bg1Mist ||
+            GroundGrains(w, e, clip, &wakes, project, context, lighting));
   struct { float centre, radius, weight; } gusts[24];
   for (unsigned i=0; i<s->strands; ++i) {
     const SceneParticleClock clock = SceneParticleClockAt(e,e->pulse_ticks,i,
@@ -1010,8 +1264,10 @@ static bool GroundCloud(ActionEffectGeometryWriter *w, const ActionEffectInstanc
     gusts[i].radius=(right-left)*(.12f+.08f*HashUnit(clock.seed^71))*(.65f+.7f*t);
     gusts[i].weight=swell*swell*wind_density;
   }
-  ActionEffectInstance mesh=*e; mesh.flags|=kActionEffectFlag_ClippedMesh;
-  ArRenderVertex2D vertices[kActionContourMaxPoints*4]; int mapped[kActionContourMaxPoints*4];
+  ActionEffectInstance mesh = *e;
+  mesh.flags |= kActionEffectFlag_ClippedMesh;
+  ArRenderVertex2D vertices[kActionContourMaxPoints * 4];
+  int mapped[kActionContourMaxPoints * 4];
   const ArRenderColorF tint=FieldColor(e->tuning.color);
   const float alpha[]={0,.55f,1,.35f};
   for (unsigned col=0; col<s->point_count; ++col) {
@@ -1033,7 +1289,9 @@ static bool GroundCloud(ActionEffectGeometryWriter *w, const ActionEffectInstanc
     for (unsigned row=0; row<4; ++row) {
       const unsigned n=col*4+row;
       vertices[n]=(ArRenderVertex2D){.position={x,base-height*(1-row/3.f)},.color=tint};
-      vertices[n].color.a=fminf(.85f,e->tuning.intensity*(.12f+.12f*s->softness)*density)*alpha[row]*edge;
+      vertices[n].color.a =
+          fminf(.85f, e->tuning.intensity * (.12f + .12f * s->softness) * density) * alpha[row] *
+          edge;
       if(row==3)vertices[n].color.a*=1-airborne;
       mapped[n]=-1;
     }
@@ -1041,7 +1299,9 @@ static bool GroundCloud(ActionEffectGeometryWriter *w, const ActionEffectInstanc
   for (unsigned col=0; col+1<s->point_count; ++col) for (unsigned row=0; row<3; ++row) {
     const int a=col*4+row,b=a+4,indices[]={a,b,a+1,b,b+1,a+1};
     for (unsigned t=0;t<6;t+=3)
-      if(!AppendSceneClippedTriangle(w,&mesh,vertices,mapped,indices+t,clip,project,context))return false;
+      if (!AppendSceneClippedTriangle(w, &mesh, vertices, mapped, indices + t, clip, project,
+                                      context))
+        return false;
   }
   return GroundGrains(w,e,clip,&wakes,project,context,lighting);
 }
@@ -1053,17 +1313,23 @@ static bool FlowerPatch(ActionEffectGeometryWriter *w,const ActionEffectInstance
     ActionEffectProjectPointFn project,void *context,bool lighting) {
   const ActionEffectFieldStyle *s=&e->field_style;
   if(!floor||!floor->count)return true;
-  if(s->strands<1||s->strands>kActionFlowerMaxPlants||s->flower_style>3||!e->particle_lifetime)return false;
+  if (s->strands < 1 || s->strands > kActionFlowerMaxPlants || s->flower_style > 3 ||
+      !e->particle_lifetime)
+    return false;
   const ActionFlowerMotion motion=ActionWoodland_FlowerMotion(w->frame,e);
   for(unsigned plant=0;plant<s->strands;++plant) {
-    ActionFlowerPose pose;if(!ActionWoodland_Flower(e,floor,plant,&motion,&pose))continue;
-    const uint32_t seed=pose.seed;const unsigned species=pose.species;
+    ActionFlowerPose pose;
+    if (!ActionWoodland_Flower(e, floor, plant, &motion, &pose)) continue;
+    const uint32_t seed = pose.seed;
+    const unsigned species = pose.species;
     const float x=pose.x,root=pose.root,back=pose.back,height=pose.height;
     ArRenderColorF stem=FieldColor(0x718e40),petal=FieldColor(pose.color);
     stem.a=petal.a=fminf(1,e->tuning.intensity);
     const float response=lighting&&!w->atmosphere_unlit?s->canopy_response:0;
-    const ArRenderColorF incoming=response>0?FieldIncidentLight(w,e,x,root-height):(ArRenderColorF){0};
-    ReflectedPlantTint(incoming,response,&stem);ReflectedPlantTint(incoming,response,&petal);
+    const ArRenderColorF incoming =
+        response > 0 ? FieldIncidentLight(w, e, x, root - height) : (ArRenderColorF){0};
+    ReflectedPlantTint(incoming, response, &stem);
+    ReflectedPlantTint(incoming, response, &petal);
     const float rx=3.5f-back*.08f;
     /* These stems are only a dozen native pixels tall. One sheared strip
      * preserves the fixed roots and moving tips while keeping dense beds
@@ -1071,16 +1337,20 @@ static bool FlowerPatch(ActionEffectGeometryWriter *w,const ActionEffectInstance
     const ArRenderPointF tip={pose.tip_x,pose.tip_y};
     const ArRenderPointF stem_points[4]={{x-rx,root},{x+rx,root},
         {tip.x+rx,tip.y},{tip.x-rx,tip.y}};
-    const ArRenderPointF stem_uv[4]={ActionEffectMasks_Uv(kActionMaskFlowerStem,0,1),
-        ActionEffectMasks_Uv(kActionMaskFlowerStem,1,1),
-        ActionEffectMasks_Uv(kActionMaskFlowerStem,1,0),ActionEffectMasks_Uv(kActionMaskFlowerStem,0,0)};
+    const ArRenderPointF stem_uv[4] = {ActionEffectMasks_Uv(kActionMaskFlowerStem, 0, 1),
+                                       ActionEffectMasks_Uv(kActionMaskFlowerStem, 1, 1),
+                                       ActionEffectMasks_Uv(kActionMaskFlowerStem, 1, 0),
+                                       ActionEffectMasks_Uv(kActionMaskFlowerStem, 0, 0)};
     if(!MaskQuad(w,e,clip,stem_points,stem_uv,stem,NULL,project,context))return false;
     const float size=(2.6f+.8f*HashUnit(seed^43))*(1-back*.025f);
     const float sx=species==1?size*.78f:species==2?size*.65f:size;
     const float sy=species==1?size*1.18f:species==2?size*.9f:size;
-    if(!MaskPatch(w,e,clip,kActionMaskFlowerFirst+species,tip.x,tip.y,sx,sy,petal,project,context))return false;
+    if (!MaskPatch(w, e, clip, kActionMaskFlowerFirst + species, tip.x, tip.y, sx, sy, petal,
+                   project, context))
+      return false;
     if(!species) {
-      ArRenderColorF center=FieldColor(0xd9b565);center.a=petal.a;
+      ArRenderColorF center = FieldColor(0xd9b565);
+      center.a = petal.a;
       ReflectedPlantTint(incoming,response,&center);
       const float size=.55f;
       const ArRenderPointF p[4]={{tip.x-size,tip.y-size},{tip.x+size,tip.y-size},
@@ -1103,7 +1373,9 @@ static bool FlowerPatch(ActionEffectGeometryWriter *w,const ActionEffectInstance
     color.a=fminf(1,e->tuning.intensity)*fminf(1,ticks/3)*fade*fade*(3-2*fade);
     PlantLightTint(w,e,x,y,&color,lighting);
     const float turn=phase+ticks*.065f,width=.65f*(.8f+.2f*cosf(turn));
-    if(!AppendSceneParticle(w,e,x,y,x-cosf(turn),y-sinf(turn),width,1.15f,color,project,context))return false;
+    if (!AppendSceneParticle(w, e, x, y, x - cosf(turn), y - sinf(turn), width, 1.15f, color,
+                             project, context))
+      return false;
   }
   return true;
 }
@@ -1128,14 +1400,18 @@ static bool FoliageShadow(ActionEffectGeometryWriter *w,const ActionEffectInstan
   const float leaf_size=fminf(spacing*.32f,height*.12f);
   const float max_bow=fminf(spacing*.10f,height*.08f);
   const float inset=fminf(width*.48f,leaf_size+max_bow+s->amplitude+2);
-  ActionEffectInstance mesh=*e;mesh.flags|=kActionEffectFlag_ClippedMesh;
+  ActionEffectInstance mesh = *e;
+  mesh.flags |= kActionEffectFlag_ClippedMesh;
   for(unsigned stem=0;stem<s->strands;++stem) {
     const uint32_t seed=e->particle_style.seed^(stem+1)*0x9e3779b9u;
     const float x=r->x0+inset+(width-2*inset)*(stem+.25f+.5f*HashUnit(seed))/s->strands;
     const float length=height*(.56f+.37f*HashUnit(seed^17));
     const float bow=max_bow*(HashUnit(seed^43)*2-1);
-    const ActionEffectInstance *opening=s->bare?ActionTrunk_Opening(w->frame,e->world_x,e->world_y):NULL;
-    const float gust=ActionTrunk_Gust(opening,opening?hypotf(e->world_x-opening->world_x,e->world_y-opening->world_y)+20:0);
+    const ActionEffectInstance *opening =
+        s->bare ? ActionTrunk_Opening(w->frame, e->world_x, e->world_y) : NULL;
+    const float gust = ActionTrunk_Gust(
+        opening,
+        opening ? hypotf(e->world_x - opening->world_x, e->world_y - opening->world_y) + 20 : 0);
     const float push=opening?(opening->world_x<512?1.f:-1.f)*w->frame->trunk.gust*gust:0;
     const float sway=(sinf(phase+HashUnit(seed^91)*6.2831853f)+push*1.7f)*s->amplitude;
     ArRenderColorF tint=FieldColor(e->tuning.color);
@@ -1157,12 +1433,16 @@ static bool FoliageShadow(ActionEffectGeometryWriter *w,const ActionEffectInstan
         vine[j].position=(ArRenderPointF){cs*p.x+sn*p.y,-sn*p.x+cs*p.y};
         vine[j].color.a=opacity*(s->bare?1.f:.55f);
         if(s->bare&&(j==0||j==3)) {
-          vine[j].color.r*=.6f;vine[j].color.g*=.6f;vine[j].color.b*=.6f;
+          vine[j].color.r *= .6f;
+          vine[j].color.g *= .6f;
+          vine[j].color.b *= .6f;
         }
       }
       int mapped[4]={-1,-1,-1,-1};const int triangles[]={0,1,2,0,2,3};
       for(unsigned j=0;j<6;j+=3)
-        if(!AppendSceneClippedTriangle(w,&mesh,vine,mapped,triangles+j,clip,project,context))return false;
+        if (!AppendSceneClippedTriangle(w, &mesh, vine, mapped, triangles + j, clip, project,
+                                        context))
+          return false;
 
       if(s->bare) {previous=tip;continue;}
 
@@ -1172,8 +1452,10 @@ static bool FoliageShadow(ActionEffectGeometryWriter *w,const ActionEffectInstan
       const float droop=reach*(.12f+.30f*HashUnit(leaf_seed^5));
       /* Pointed leaves with a broad shoulder; feather the outline while the
        * central vein remains legible on the flat olive background. */
-      const float shape[7][2]={{.43f,0},{0,0},{.28f,-.30f},{.68f,-.22f},{1,0},{.62f,.27f},{.24f,.25f}};
-      ArRenderVertex2D leaf[7];int leaf_mapped[7];
+      const float shape[7][2] = {{.43f, 0}, {0, 0},       {.28f, -.30f}, {.68f, -.22f},
+                                 {1, 0},    {.62f, .27f}, {.24f, .25f}};
+      ArRenderVertex2D leaf[7];
+      int leaf_mapped[7];
       for(unsigned j=0;j<7;++j) {
         const float u=shape[j][0],v=shape[j][1];
         const float px=tip.x+side*u*reach,py=tip.y+u*droop+v*reach;
@@ -1183,7 +1465,9 @@ static bool FoliageShadow(ActionEffectGeometryWriter *w,const ActionEffectInstan
       }
       for(int j=1;j<=6;++j) {
         const int triangle[]={0,j,j==6?1:j+1};
-        if(!AppendSceneClippedTriangle(w,&mesh,leaf,leaf_mapped,triangle,clip,project,context))return false;
+        if (!AppendSceneClippedTriangle(w, &mesh, leaf, leaf_mapped, triangle, clip, project,
+                                        context))
+          return false;
       }
       previous=tip;
     }
@@ -1196,19 +1480,22 @@ static bool FoliageShadow(ActionEffectGeometryWriter *w,const ActionEffectInstan
 static bool MaskQuad(ActionEffectGeometryWriter *w,const ActionEffectInstance *e,
     const ActionEffectLocalRect *clip,const ArRenderPointF p[4],const ArRenderPointF uv[4],
     ArRenderColorF color,const float opacity[4],ActionEffectProjectPointFn project,void *context) {
-  ActionEffectInstance mesh=*e;mesh.flags|=kActionEffectFlag_ClippedMesh;
+  ActionEffectInstance mesh = *e;
+  mesh.flags |= kActionEffectFlag_ClippedMesh;
   ArRenderVertex2D vertices[4];
   for(unsigned i=0;i<4;++i) {
     vertices[i]=(ArRenderVertex2D){.position=p[i],.color=color,.tex_coord=uv[i]};
     if(opacity)vertices[i].color.a*=opacity[i];
-    if(e->kind==kActionEffect_AuthoredCloud&&e->projection_plane==kActionEffectProjectionPlane_Bg2&&w->frame) {
+    if (e->kind == kActionEffect_AuthoredCloud &&
+        e->projection_plane == kActionEffectProjectionPlane_Bg2 && w->frame) {
       if(!w->cloud_light_ready) {
         w->cloud_light=ActionCloudLight_PrepareWithSun(w->frame,0,0,0,0,w->sun_directions);
         w->cloud_light_ready=true;
       }
       for(unsigned j=0;j<(unsigned)w->cloud_light.meta[0];++j) {
         const DioramaCloudLightRegion *r=&w->cloud_light.regions[j];
-        const CloudLightSample light=DioramaCloudLight_Sample(r,p[i].x+e->world_x,p[i].y+e->world_y);
+        const CloudLightSample light =
+            DioramaCloudLight_Sample(r, p[i].x + e->world_x, p[i].y + e->world_y);
         const float upper=light.edge*.25f+light.halo*r->core[1]+light.streak*r->core[2];
         const float echo=light.echo*r->core[3];
         const float weight=1-expf(-(upper+echo)*r->color[3]);
@@ -1219,7 +1506,9 @@ static bool MaskQuad(ActionEffectGeometryWriter *w,const ActionEffectInstance *e
           c->r*=1+(r->color[0]*1.1f-1)*weight;
           c->g*=1+(r->color[1]*1.1f-1)*weight;
           c->b*=1+(r->color[2]*1.1f-1)*weight;
-          c->r=fminf(1,c->r);c->g=fminf(1,c->g);c->b=fminf(1,c->b);
+          c->r = fminf(1, c->r);
+          c->g = fminf(1, c->g);
+          c->b = fminf(1, c->b);
         } else {
           c->r+=(r->color[0]-c->r)*weight;
           c->g+=(r->color[1]-c->g)*weight;
@@ -1252,13 +1541,16 @@ static bool SlopedPowderPatch(ActionEffectGeometryWriter *w,const ActionEffectIn
       ActionEffectMasks_Uv(cell,1,1),ActionEffectMasks_Uv(cell,0,1)};
   return MaskQuad(w,e,clip,p,uv,color,NULL,project,context);
 }
-static bool LeafParticle(ActionEffectGeometryWriter *w,const ActionEffectInstance *e,const ActionEffectLocalRect *clip,
-    float x,float y,float dx,float dy,float width,float reach,ArRenderColorF color,ActionEffectProjectPointFn project,void *context) {
+static bool LeafParticle(ActionEffectGeometryWriter *w, const ActionEffectInstance *e,
+                         const ActionEffectLocalRect *clip, float x, float y, float dx, float dy,
+                         float width, float reach, ArRenderColorF color,
+                         ActionEffectProjectPointFn project, void *context) {
   const ArRenderPointF p[4]={{x-dx*reach+dy*width,y-dy*reach-dx*width},
       {x+dx*reach+dy*width,y+dy*reach-dx*width},{x+dx*reach-dy*width,y+dy*reach+dx*width},
       {x-dx*reach-dy*width,y-dy*reach+dx*width}};
-  const ArRenderPointF uv[4]={ActionEffectMasks_Uv(kActionMaskLeaf,0,0),ActionEffectMasks_Uv(kActionMaskLeaf,1,0),
-      ActionEffectMasks_Uv(kActionMaskLeaf,1,1),ActionEffectMasks_Uv(kActionMaskLeaf,0,1)};
+  const ArRenderPointF uv[4] = {
+      ActionEffectMasks_Uv(kActionMaskLeaf, 0, 0), ActionEffectMasks_Uv(kActionMaskLeaf, 1, 0),
+      ActionEffectMasks_Uv(kActionMaskLeaf, 1, 1), ActionEffectMasks_Uv(kActionMaskLeaf, 0, 1)};
   return MaskQuad(w,e,clip,p,uv,color,NULL,project,context);
 }
 
@@ -1288,7 +1580,8 @@ static GlowOrbit GlowOrbitFor(const ActionEffectInstance *e,unsigned index) {
   const uint32_t seed=DeterministicHash_Mix32(s->seed^(index+1)*0x9e3779b9u);
   const bool fixed=e->field_style.glow_style==kActionGlow_Moss;
   const float wander=fixed?0:s->wander,travel_x=fixed?0:s->travel_x,travel_y=fixed?0:s->travel_y;
-  const float inset=fminf(.45f,(wander+fmaxf(fabsf(travel_x),fabsf(travel_y))*.5f)/fmaxf(4,fminf(r->x1-r->x0,r->y1-r->y0)));
+  const float inset = fminf(.45f, (wander + fmaxf(fabsf(travel_x), fabsf(travel_y)) * .5f) /
+                                      fmaxf(4, fminf(r->x1 - r->x0, r->y1 - r->y0)));
   const float bx=(HashUnit(seed^17)-.5f)*s->spread*(1-2*inset);
   const float by=(HashUnit(seed^31)-.5f)*(1-2*inset);
   return (GlowOrbit){.seed=seed,.phase=HashUnit(seed)*6.2831853f,
@@ -1298,9 +1591,10 @@ static GlowOrbit GlowOrbitFor(const ActionEffectInstance *e,unsigned index) {
 static ArRenderPointF GlowPositionAt(const GlowOrbit *orbit,float clock) {
   if(orbit->fixed)return (ArRenderPointF){orbit->x,orbit->y};
   const float motion=clock*6.2831853f;
-  return (ArRenderPointF){
-      orbit->x+sinf(motion*.71f+orbit->phase)*orbit->wander+sinf(motion*.23f+orbit->phase)*orbit->travel_x*.5f,
-      orbit->y+cosf(motion*.53f+orbit->phase)*orbit->wander*.55f+sinf(motion*.19f+orbit->phase)*orbit->travel_y*.5f};
+  return (ArRenderPointF){orbit->x + sinf(motion * .71f + orbit->phase) * orbit->wander +
+                              sinf(motion * .23f + orbit->phase) * orbit->travel_x * .5f,
+                          orbit->y + cosf(motion * .53f + orbit->phase) * orbit->wander * .55f +
+                              sinf(motion * .19f + orbit->phase) * orbit->travel_y * .5f};
 }
 static GlowPoint GlowPointAtTime(const ActionEffectInstance *e,const GlowOrbit *orbit,float clock) {
   const ActionEffectParticleStyle *s=&e->particle_style;
@@ -1312,7 +1606,8 @@ static GlowPoint GlowPointAtTime(const ActionEffectInstance *e,const GlowOrbit *
   if(e->field_style.glow_style!=kActionGlow_Insects) {
     pulse=.55f+.30f*sinf(clock*2.7f+phase)+.15f*sinf(clock*4.1f+phase*2);
   } else {
-    pulse=fmaxf(0,sinf(clock*(8+4*HashUnit(seed^71))+phase));pulse*=pulse;
+    pulse = fmaxf(0, sinf(clock * (8 + 4 * HashUnit(seed ^ 71)) + phase));
+    pulse *= pulse;
     pulse*=.45f+.55f*(.5f+.5f*sinf(clock*3.7f+phase*2));
   }
   if(e->field_style.glow_style==kActionGlow_Insects&&e->field_style.chorus>0) {
@@ -1327,7 +1622,8 @@ static GlowPoint GlowPointAtTime(const ActionEffectInstance *e,const GlowOrbit *
       const float answer_age=(age-delay)/.15f;
       const float answer=answer_age>0&&answer_age<1?sinf(answer_age*3.1415927f):0;
       const float window=sinf(age*3.1415927f)*sinf(age*3.1415927f);
-      pulse=fminf(1,pulse*(1-.65f*e->field_style.chorus*window)+e->field_style.chorus*answer*answer);
+      pulse = fminf(1, pulse * (1 - .65f * e->field_style.chorus * window) +
+                           e->field_style.chorus * answer * answer);
     }
   }
   const float glow=.10f+.90f*pulse;
@@ -1341,20 +1637,24 @@ static GlowPoint GlowPointAt(const ActionEffectInstance *e,unsigned index) {
   const GlowOrbit orbit=GlowOrbitFor(e,index);
   return GlowPointAtTime(e,&orbit,e->pulse_ticks/(float)e->particle_lifetime);
 }
-static bool Fireflies(ActionEffectGeometryWriter *w,const ActionEffectInstance *e,
-    const ActionEffectLocalRect *clip,bool lighting,bool particles,ActionEffectProjectPointFn project,void *context) {
+static bool Fireflies(ActionEffectGeometryWriter *w, const ActionEffectInstance *e,
+                      const ActionEffectLocalRect *clip, bool lighting, bool particles,
+                      ActionEffectProjectPointFn project, void *context) {
   const ActionEffectFieldStyle *s=&e->field_style;
-  if(e->particle_count>32||s->glow_style>=kActionGlow_Count||
-      !isfinite(s->chorus)||s->chorus<0||s->chorus>1||!isfinite(s->trail)||s->trail<0||s->trail>1)return false;
+  if (e->particle_count > 32 || s->glow_style >= kActionGlow_Count || !isfinite(s->chorus) ||
+      s->chorus < 0 || s->chorus > 1 || !isfinite(s->trail) || s->trail < 0 || s->trail > 1)
+    return false;
   float rear=0,front=0;
   const ActionEffectProjectionContext *air=AirContext(w,e,project,context,&rear,&front);
   for(unsigned i=0;i<e->particle_count;++i) {
     const GlowOrbit orbit=GlowOrbitFor(e,i);
     const float depth=rear+(front-rear)*HashUnit(orbit.seed^0xD7u);
-    ActionEffectProjectionContext volume_context;DioramaProjection volume_projection;
+    ActionEffectProjectionContext volume_context;
+    DioramaProjection volume_projection;
     void *point_context=context;
     if(air&&!w->source) {
-      if(!ActionEffectProjection_VolumeContext(air,depth,&volume_context,&volume_projection))return false;
+      if (!ActionEffectProjection_VolumeContext(air, depth, &volume_context, &volume_projection))
+        return false;
       point_context=&volume_context;
     }
     const unsigned first=w->vertex_count;
@@ -1364,7 +1664,9 @@ static bool Fireflies(ActionEffectGeometryWriter *w,const ActionEffectInstance *
     if(lighting) {
       const float radius=8+p.size*12;
       color.a=fminf(1,e->tuning.intensity*p.glow*.13f);
-      if(!MaskPatch(w,e,clip,kActionMaskGlow,p.x,p.y,radius,radius,color,project,point_context))return false;
+      if (!MaskPatch(w, e, clip, kActionMaskGlow, p.x, p.y, radius, radius, color, project,
+                     point_context))
+        return false;
     }
     if(particles) {
       if(s->glow_style==kActionGlow_Wisps&&s->trail>0) {
@@ -1384,7 +1686,8 @@ static bool Fireflies(ActionEffectGeometryWriter *w,const ActionEffectInstance *
           const unsigned cell=kActionMaskFogFirst+(e->particle_style.seed+i+j)%kActionMaskFogCount;
           const ArRenderPointF uv[4]={ActionEffectMasks_Uv(cell,0,0),ActionEffectMasks_Uv(cell,1,0),
               ActionEffectMasks_Uv(cell,1,1),ActionEffectMasks_Uv(cell,0,1)};
-          ArRenderColorF c=p.color;c.a=fminf(1,e->tuning.intensity*(.38f-.07f*j)*s->trail);
+          ArRenderColorF c = p.color;
+          c.a = fminf(1, e->tuning.intensity * (.38f - .07f * j) * s->trail);
           if(!MaskQuad(w,e,clip,corners,uv,c,NULL,project,point_context))return false;
         }
       }
@@ -1398,29 +1701,41 @@ static bool Fireflies(ActionEffectGeometryWriter *w,const ActionEffectInstance *
        * avoid hard diamond flicker under subpixel camera/rotation movement. */
       color=MixColor(color,(ArRenderColorF){1,1,.82f,1},.2f);
       color.a=fminf(1,e->tuning.intensity*(.10f+.90f*p.glow));
-      if(!MaskPatch(w,e,clip,kActionMaskFirefly,p.x,p.y,p.size*6,p.size*6,color,project,point_context))return false;
+      if (!MaskPatch(w, e, clip, kActionMaskFirefly, p.x, p.y, p.size * 6, p.size * 6, color,
+                     project, point_context))
+        return false;
     }
     if(air&&w->source&&!ActionEffectSource_VolumeRange(w->source,first,depth))return false;
   }
   return true;
 }
-static bool TexturedFoliage(ActionEffectGeometryWriter *w,const ActionEffectInstance *e,
-    const ActionEffectFloorField *floor,const ActionEffectLocalRect *clip,ActionEffectProjectPointFn project,void *context) {
+static bool TexturedFoliage(ActionEffectGeometryWriter *w, const ActionEffectInstance *e,
+                            const ActionEffectFloorField *floor, const ActionEffectLocalRect *clip,
+                            ActionEffectProjectPointFn project, void *context) {
   const ActionEffectFieldStyle *s=&e->field_style;
-  if(!s->strands||s->strands>8||!isfinite(s->softness)||s->softness<0||s->softness>1||(s->shadows&&(!floor||floor->count>kActionCanopyMaxSpans)))return false;
+  if (!s->strands || s->strands > 8 || !isfinite(s->softness) || s->softness < 0 ||
+      s->softness > 1 || (s->shadows && (!floor || floor->count > kActionCanopyMaxSpans)))
+    return false;
   const ActionEffectLocalRect *r=&e->geometry.data.rect;
   const float width=r->x1-r->x0,height=r->y1-r->y0,spacing=width/s->strands;
   const float phase=(e->pulse_ticks%e->particle_lifetime)*6.2831853f/e->particle_lifetime;
   const float angle=s->angle*.01745329252f,cs=cosf(angle),sn=sinf(angle);
   for(unsigned i=0;i<s->strands;++i) {
     const uint32_t seed=DeterministicHash_Mix32(e->particle_style.seed^(i+1)*71u);
-    const float rx=fminf(spacing*.48f,height*(s->crown?.65f:.20f)),length=height*(.67f+.31f*HashUnit(seed^3));
+    const float rx = fminf(spacing * .48f, height * (s->crown ? .65f : .20f)),
+                length = height * (.67f + .31f * HashUnit(seed ^ 3));
     const float x=r->x0+spacing*(i+.5f),sway=sinf(phase+HashUnit(seed^17)*6.2831853f)*s->amplitude;
-    ArRenderPointF p[4]={{x-rx,r->y0},{x+rx,r->y0},{x+rx+sway,r->y0+length},{x-rx+sway,r->y0+length}};
+    ArRenderPointF p[4] = {{x - rx, r->y0},
+                           {x + rx, r->y0},
+                           {x + rx + sway, r->y0 + length},
+                           {x - rx + sway, r->y0 + length}};
     const unsigned cell=s->crown?kActionMaskCrown:kActionMaskVineFirst+seed%kActionMaskVineCount;
     ArRenderPointF uv[4]={ActionEffectMasks_Uv(cell,0,0),ActionEffectMasks_Uv(cell,1,0),
         ActionEffectMasks_Uv(cell,1,1),ActionEffectMasks_Uv(cell,0,1)};
-    for(unsigned j=0;j<4;++j){const ArRenderPointF q=p[j];p[j]=(ArRenderPointF){cs*q.x+sn*q.y,-sn*q.x+cs*q.y};}
+    for (unsigned j = 0; j < 4; ++j) {
+      const ArRenderPointF q = p[j];
+      p[j] = (ArRenderPointF){cs * q.x + sn * q.y, -sn * q.x + cs * q.y};
+    }
     ArRenderColorF color=FieldColor(e->tuning.color);
     color.a=fminf(1,e->tuning.intensity)*(.75f+.25f*HashUnit(seed^91))*(1-s->softness*.3f);
     if(!s->shadows) {if(!MaskQuad(w,e,clip,p,uv,color,NULL,project,context))return false;continue;}
@@ -1430,7 +1745,9 @@ static bool TexturedFoliage(ActionEffectGeometryWriter *w,const ActionEffectInst
       const ActionEffectFloorSpan *span=&floor->spans[j];
       const ActionEffectLocalRect safe={fmaxf(clip->x0,span->x0-e->world_x),clip->y0,
           fminf(clip->x1,span->x1-e->world_x),fminf(clip->y1,span->y-e->world_y)};
-      if(safe.x1>safe.x0&&safe.y1>safe.y0&&!MaskQuad(w,e,&safe,p,uv,color,NULL,project,context))return false;
+      if (safe.x1 > safe.x0 && safe.y1 > safe.y0 &&
+          !MaskQuad(w, e, &safe, p, uv, color, NULL, project, context))
+        return false;
     }
   }
   return true;
@@ -1495,7 +1812,8 @@ static ArRenderPointF CanopyMaskUv(const CanopyMask *mask,float x,float y) {
   if(mask->orientation&4)v=1-v;
   return ActionEffectMasks_Uv(mask->cell,mask->offset_u+mask->crop*u,mask->offset_v+mask->crop*v);
 }
-float ActionCanopy_Sample(const ActionEffectInstance *e,const ActionEffectFloorField *hits,float world_x,float world_y) {
+float ActionCanopy_Sample(const ActionEffectInstance *e, const ActionEffectFloorField *hits,
+                          float world_x, float world_y) {
   if(!e||!hits||hits->count>kActionAuthoredFloorMaxSpans||!e->particle_lifetime)return 0;
   const ActionEffectLocalRect *r=&e->geometry.data.rect;
   const ActionEffectFieldStyle *s=&e->field_style;
@@ -1505,7 +1823,8 @@ float ActionCanopy_Sample(const ActionEffectInstance *e,const ActionEffectFloorF
   const float source_x=world_x-lean*(point.y-r->y0);
   for(unsigned i=0;i<hits->count;++i) {
     if(source_x<hits->spans[i].x0||source_x>hits->spans[i].x1)continue;
-    ArRenderPointF p[6];float edge[2];
+    ArRenderPointF p[6];
+    float edge[2];
     if(!CanopyStrip(e,hits,i,lean,p,edge))continue;
     const float alpha[6]={edge[0],edge[1],edge[1],edge[0],0,0};
     const unsigned triangles[4][3]={{0,1,2},{0,2,3},{3,2,4},{3,4,5}};
@@ -1519,8 +1838,10 @@ float ActionCanopy_Sample(const ActionEffectInstance *e,const ActionEffectFloorF
     if(opacity<=0)continue;
     const CanopyMask mask=CanopyMaskFor(e,lean);
     const ArRenderPointF uv=CanopyMaskUv(&mask,point.x,point.y);
-    const float illumination=e->tuning.illumination_set?e->tuning.illumination:ActionLightKind_Illumination(e->kind);
-    return opacity*ActionEffectMasks_Sample(uv.x,uv.y)*fminf(1,e->tuning.intensity*.42f)*illumination;
+    const float illumination =
+        e->tuning.illumination_set ? e->tuning.illumination : ActionLightKind_Illumination(e->kind);
+    return opacity * ActionEffectMasks_Sample(uv.x, uv.y) * fminf(1, e->tuning.intensity * .42f) *
+           illumination;
   }
   return 0;
 }
@@ -1531,8 +1852,11 @@ static bool CanopyLight(ActionEffectGeometryWriter *w,const ActionEffectInstance
     const ActionEffectFloorField *hits,const ActionEffectLocalRect *clip,
     ActionEffectProjectPointFn project,void *context) {
   const ActionEffectFieldStyle *s=&e->field_style;
-  if(!hits||hits->count>kActionAuthoredFloorMaxSpans||!isfinite(s->angle)||fabsf(s->angle)>70||
-      !isfinite(s->softness)||s->softness<0||s->softness>1||!isfinite(s->scatter)||s->scatter<0||s->scatter>1||!isfinite(s->bounce)||s->bounce<0||s->bounce>1)return false;
+  if (!hits || hits->count > kActionAuthoredFloorMaxSpans || !isfinite(s->angle) ||
+      fabsf(s->angle) > 70 || !isfinite(s->softness) || s->softness < 0 || s->softness > 1 ||
+      !isfinite(s->scatter) || s->scatter < 0 || s->scatter > 1 || !isfinite(s->bounce) ||
+      s->bounce < 0 || s->bounce > 1)
+    return false;
   const ActionEffectLocalRect *r=&e->geometry.data.rect;
   const float width=r->x1-r->x0,length=r->y1-r->y0,lean=tanf(s->angle*.01745329252f);
   if(!isfinite(width)||!isfinite(length)||width<=0||length<=0||!e->particle_lifetime)return false;
@@ -1546,7 +1870,8 @@ static bool CanopyLight(ActionEffectGeometryWriter *w,const ActionEffectInstance
     const float x0=hit->x0-e->world_x,x1=hit->x1-e->world_x;
     const float bottom=hit->y-e->world_y,reach=bottom-r->y0;
     if(reach<=0)continue;
-    ArRenderPointF p[6];float edges[2];
+    ArRenderPointF p[6];
+    float edges[2];
     if(!CanopyStrip(e,hits,i,lean,p,edges))continue;
     const float edge0=edges[0],edge1=edges[1];
     ArRenderPointF uv[4];
@@ -1582,7 +1907,8 @@ typedef struct MistPatch {
   uint32_t seed; /* Stable lobe identity, independent of view clipping. */
   ArRenderColorF tint;
 } MistPatch;
-static void AddMistPatch(MistPatch *patches,unsigned *count,const ActionEffectLocalRect *clip,MistPatch patch) {
+static void AddMistPatch(MistPatch *patches, unsigned *count, const ActionEffectLocalRect *clip,
+                         MistPatch patch) {
   if(patch.x+patch.rx<clip->x0||patch.x-patch.rx>clip->x1||
       patch.y+patch.ry<clip->y0||patch.y-patch.ry>clip->y1)return;
   patches[(*count)++]=patch;
@@ -1605,8 +1931,10 @@ static void TintMistPatches(ActionEffectGeometryWriter *w,const ActionEffectInst
   ArRenderColorF incoming[kRollingMistMaxPatches]={0};
   for(unsigned i=0;i<f->authored_count;++i) {
     const ActionEffectInstance *light=&f->authored[i];
-    if(!(light->flags&kActionEffectFlag_Visible)||(light->flags&kActionEffectFlag_LightingOff)||
-        LightingWorldPlane(light->projection_plane)!=LightingWorldPlane(e->projection_plane))continue;
+    if (!(light->flags & kActionEffectFlag_Visible) ||
+        (light->flags & kActionEffectFlag_LightingOff) ||
+        LightingWorldPlane(light->projection_plane) != LightingWorldPlane(e->projection_plane))
+      continue;
     if(light->kind==kActionEffect_AuthoredFireflies) {
       const ActionEffectLocalRect *r=&light->geometry.data.rect;
       const ActionEffectParticleStyle *style=&light->particle_style;
@@ -1616,9 +1944,12 @@ static void TintMistPatches(ActionEffectGeometryWriter *w,const ActionEffectInst
       struct { unsigned patch; float x,y; } samples[kRollingMistMaxPatches];
       unsigned sample_count=0;
       for(unsigned k=0;k<count;++k) {
-        const float x=e->world_x+patches[k].x-light->world_x,y=e->world_y+patches[k].y-light->world_y;
+        const float x = e->world_x + patches[k].x - light->world_x,
+                    y = e->world_y + patches[k].y - light->world_y;
         if(x<r->x0-pad||x>r->x1+pad||y<r->y0-pad||y>r->y1+pad)continue;
-        samples[sample_count].patch=k;samples[sample_count].x=x;samples[sample_count++].y=y;
+        samples[sample_count].patch = k;
+        samples[sample_count].x = x;
+        samples[sample_count++].y = y;
       }
       if(!sample_count||!light->particle_lifetime)continue;
       for(unsigned j=0;j<light->particle_count&&j<32;++j) {
@@ -1627,19 +1958,27 @@ static void TintMistPatches(ActionEffectGeometryWriter *w,const ActionEffectInst
           const float distance=hypotf(samples[k].x-p.x,samples[k].y-p.y)/(16+p.size*18);
           const float amount=SceneSoftFalloff(distance)*p.glow*light->tuning.intensity*.22f;
           ArRenderColorF *color=&incoming[samples[k].patch];
-          color->r+=p.color.r*amount;color->g+=p.color.g*amount;color->b+=p.color.b*amount;
+          color->r += p.color.r * amount;
+          color->g += p.color.g * amount;
+          color->b += p.color.b * amount;
         }
       }
     } else if(light->kind==kActionEffect_AuthoredLight) {
       for(unsigned k=0;k<count;++k) {
-        const ArRenderColorF sample=ActionSoftLight_Sample(light,e->world_x+patches[k].x,e->world_y+patches[k].y);
-        incoming[k].r+=sample.r;incoming[k].g+=sample.g;incoming[k].b+=sample.b;
+        const ArRenderColorF sample =
+            ActionSoftLight_Sample(light, e->world_x + patches[k].x, e->world_y + patches[k].y);
+        incoming[k].r += sample.r;
+        incoming[k].g += sample.g;
+        incoming[k].b += sample.b;
       }
     } else if(light->kind==kActionEffect_AuthoredCanopy) {
       const ArRenderColorF color=FieldColor(light->tuning.color);
       for(unsigned k=0;k<count;++k) {
-        const float amount=ActionCanopy_Sample(light,&f->authored_floor[i],e->world_x+patches[k].x,e->world_y+patches[k].y);
-        incoming[k].r+=color.r*amount;incoming[k].g+=color.g*amount;incoming[k].b+=color.b*amount;
+        const float amount = ActionCanopy_Sample(
+            light, &f->authored_floor[i], e->world_x + patches[k].x, e->world_y + patches[k].y);
+        incoming[k].r += color.r * amount;
+        incoming[k].g += color.g * amount;
+        incoming[k].b += color.b * amount;
       }
     }
   }
@@ -1716,15 +2055,19 @@ static bool MistRainbow(ActionEffectGeometryWriter *w,const ActionEffectInstance
   const float dx=foreground?w->frame->bg1_to_bg2_x:0;
   const float dy=foreground?w->frame->bg1_to_bg2_y:0;
   enum { columns=kActionMistRainbowColumns+1, rows=kActionMistRainbowRows+1 };
-  ArRenderVertex2D vertices[columns*rows];int mapped[columns*rows];
+  ArRenderVertex2D vertices[columns * rows];
+  int mapped[columns * rows];
   bool lit[columns*rows];
-  const ActionEffectProjectionContext *camera=project==ActionEffectProjection_ProjectPoint?context:NULL;
+  const ActionEffectProjectionContext *camera =
+      project == ActionEffectProjection_ProjectPoint ? context : NULL;
   ActionEffectProjectionContext output_camera;
   DioramaProjection output_projection;
   if(camera&&camera->diorama_projection&&camera->diorama_projection->bg2_skybox.to_texture) {
-    output_camera=*camera;output_projection=*camera->diorama_projection;
+    output_camera = *camera;
+    output_projection = *camera->diorama_projection;
     output_projection.bg2_skybox.to_texture=false;
-    output_camera.diorama_projection=&output_projection;camera=&output_camera;
+    output_camera.diorama_projection = &output_projection;
+    camera = &output_camera;
   }
   bool illuminated=false;
   for(unsigned row=0;row<rows;++row)for(unsigned col=0;col<columns;++col) {
@@ -1761,32 +2104,42 @@ static bool MistRainbow(ActionEffectGeometryWriter *w,const ActionEffectInstance
       const RainbowDirection ray=MistViewDirection(e,x,y,camera);
       float red=0,green=0,blue=0;
       for(unsigned j=0;j<4;++j)if(weights[j]>0) {
-        const float alignment=ray.x*w->sun_directions[0][j]+ray.y*w->sun_directions[1][j]+ray.z*w->sun_directions[2][j];
-        const RainbowDirection spectrum=RainbowSpectrum(alignment);
-        red+=weights[j]*spectrum.x;green+=weights[j]*spectrum.y;blue+=weights[j]*spectrum.z;
+          const float alignment = ray.x * w->sun_directions[0][j] +
+                                  ray.y * w->sun_directions[1][j] + ray.z * w->sun_directions[2][j];
+          const RainbowDirection spectrum = RainbowSpectrum(alignment);
+          red += weights[j] * spectrum.x;
+          green += weights[j] * spectrum.y;
+          blue += weights[j] * spectrum.z;
       }
       color=RainbowFinish(red,green,blue);
     }
     const unsigned at=row*columns+col;
-    lit[at]=receives_light;illuminated|=receives_light;
+    lit[at] = receives_light;
+    illuminated |= receives_light;
     vertices[at]=(ArRenderVertex2D){.position={x,y},.color=color};
     mapped[at]=-1;
   }
   if(!illuminated)return true;
-  ActionEffectInstance mesh=*e;mesh.flags|=kActionEffectFlag_ClippedMesh;
-  for(unsigned row=0;row<kActionMistRainbowRows;++row)for(unsigned col=0;col<kActionMistRainbowColumns;++col) {
-    const int a=(int)(row*columns+col),b=a+columns;
-    const int triangles[]={a,a+1,b+1,a,b+1,b};
-    for(unsigned t=0;t<6;t+=3) {
-      /* This depends only on captured droplets/illumination, never the view.
-       * Empty triangles can be omitted from retained packets altogether. */
-      if(!lit[triangles[t]]&&!lit[triangles[t+1]]&&!lit[triangles[t+2]])continue;
-      if(w->source) {
-        if(!ActionEffectSource_RainbowTriangle(w->source,&mesh,vertices,triangles+t,clip,w->sun_directions))return false;
-        w->vertex_count=(int)w->source->count;
-      } else if(!AppendSceneClippedTriangle(w,&mesh,vertices,mapped,triangles+t,clip,project,context))return false;
+  ActionEffectInstance mesh = *e;
+  mesh.flags |= kActionEffectFlag_ClippedMesh;
+  for (unsigned row = 0; row < kActionMistRainbowRows; ++row)
+    for (unsigned col = 0; col < kActionMistRainbowColumns; ++col) {
+      const int a = (int)(row * columns + col), b = a + columns;
+      const int triangles[] = {a, a + 1, b + 1, a, b + 1, b};
+      for (unsigned t = 0; t < 6; t += 3) {
+        /* This depends only on captured droplets/illumination, never the view.
+         * Empty triangles can be omitted from retained packets altogether. */
+        if (!lit[triangles[t]] && !lit[triangles[t + 1]] && !lit[triangles[t + 2]]) continue;
+        if (w->source) {
+          if (!ActionEffectSource_RainbowTriangle(w->source, &mesh, vertices, triangles + t, clip,
+                                                  w->sun_directions))
+            return false;
+          w->vertex_count = (int)w->source->count;
+        } else if (!AppendSceneClippedTriangle(w, &mesh, vertices, mapped, triangles + t, clip,
+                                               project, context))
+          return false;
+      }
     }
-  }
   return true;
 }
 /* Fixed slices share their projection across bodies, crests and sparkles.
@@ -1820,7 +2173,8 @@ static bool MistSparkles(ActionEffectGeometryWriter *w,const ActionEffectInstanc
   for(unsigned i=0;i<count;++i) {
     const MistPatch *p=&patches[i];
     if(p->crest>0||p->rx<=0||p->ry<=0||p->tint.a<=0)continue;
-    ActionEffectInstance source=*e;source.pulse_generation=p->seed;
+    ActionEffectInstance source = *e;
+    source.pulse_generation = p->seed;
     for(unsigned j=0;j<kActionMistSparklesPerStrand;++j) {
       const SceneParticleClock clock=SceneParticleClockAt(&source,e->pulse_ticks,j,
           (SceneParticleLifetime){72,5,63});
@@ -1842,7 +2196,9 @@ static bool MistSparkles(ActionEffectGeometryWriter *w,const ActionEffectInstanc
       const ArRenderColorF color={.65f+.35f*light.r/light.a,
           .65f+.35f*light.g/light.a,.65f+.35f*light.b/light.a,alpha};
       if(p->depth>0&&w->source) {
-        if(!AppendSceneVolumeParticle(w,e,x,y,x,y-1,size*1.3f,size*.7f,p->depth,color,project,context))return false;
+        if (!AppendSceneVolumeParticle(w, e, x, y, x, y - 1, size * 1.3f, size * .7f, p->depth,
+                                       color, project, context))
+          return false;
       } else {
         void *target=context;
         if(p->depth>0&&projection->base) {
@@ -1855,8 +2211,9 @@ static bool MistSparkles(ActionEffectGeometryWriter *w,const ActionEffectInstanc
   }
   return true;
 }
-static bool RollingMist(ActionEffectGeometryWriter *w,const ActionEffectInstance *e,
-    const ActionEffectLocalRect *clip,ActionEffectProjectPointFn project,void *context,bool lighting) {
+static bool RollingMist(ActionEffectGeometryWriter *w, const ActionEffectInstance *e,
+                        const ActionEffectLocalRect *clip, ActionEffectProjectPointFn project,
+                        void *context, bool lighting) {
   const ActionEffectFieldStyle *s=&e->field_style;
   const ActionEffectLocalRect *r=&e->geometry.data.rect;
   const float phase=(e->pulse_ticks%e->particle_lifetime)*6.2831853f/e->particle_lifetime;
@@ -1866,7 +2223,8 @@ static bool RollingMist(ActionEffectGeometryWriter *w,const ActionEffectInstance
   const CloudBankMotion motion={.x=r->x0,.y=r->y0,.width=r->x1-r->x0,.height=r->y1-r->y0,
     .drift=s->drift,.amplitude=s->amplitude,.rolling=s->rolling,.intensity=e->tuning.intensity,
     .phase=phase,.wind_phase=sinf(phase),.strands=s->strands,.volume=s->volume>0};
-  MistPatch patches[kRollingMistMaxPatches];unsigned count=0;
+  MistPatch patches[kRollingMistMaxPatches];
+  unsigned count = 0;
   for(unsigned i=0;i<s->strands;++i) {
     const uint32_t seed=e->particle_style.seed^(i+1)*0x9e3779b9u;
     CloudBankPatch pair[2];
@@ -1890,10 +2248,16 @@ static bool RollingMist(ActionEffectGeometryWriter *w,const ActionEffectInstance
   /* A fixed allowance per bank; prefer the player and then the strongest
    * nearby body. This never consumes native actor/sprite slots. */
   const ActionEffectActor *actors[2]={0};float weights[2]={0};
-  const unsigned actor_count=w->frame&&s->wake>0&&w->frame->actor_count<=kActionEffectActorMax?w->frame->actor_count:0;
+  const unsigned actor_count =
+      w->frame && s->wake > 0 && w->frame->actor_count <= kActionEffectActorMax
+          ? w->frame->actor_count
+          : 0;
   for(unsigned i=0;i<actor_count;++i) {
-    const ActionEffectActor *actor=&w->frame->actors[i];const ActionActorWake *wake=&actor->wake;
-    if(!actor->body_radius||!actor->visible||wake->strength<=0||wake->age>=kActionActorWakeTicks)continue;
+    const ActionEffectActor *actor = &w->frame->actors[i];
+    const ActionActorWake *wake = &actor->wake;
+    if (!actor->body_radius || !actor->visible || wake->strength <= 0 ||
+        wake->age >= kActionActorWakeTicks)
+      continue;
     const float x=wake->x-e->world_x,y=wake->y-e->world_y;
     const float edge=fminf(fminf(x-r->x0,r->x1-x),fminf(y-r->y0,r->y1-y));
     if(edge<=0)continue;
@@ -1902,17 +2266,25 @@ static bool RollingMist(ActionEffectGeometryWriter *w,const ActionEffectInstance
     if(weight>weights[slot]){actors[slot]=actor;weights[slot]=weight;}
   }
   for(unsigned i=0;i<2;++i)if(actors[i]) {
-    const ActionEffectActor *actor=actors[i];const ActionActorWake *wake=&actor->wake;
-    const float age=wake->age/(float)kActionActorWakeTicks,side=wake->dx<0?-1.f:1.f;
-    const float x=wake->x-e->world_x-side*(12+age*20)+s->drift*age*.2f;
-    const float y=wake->y-e->world_y-4-age*12;
-    AddMistPatch(patches,&count,clip,(MistPatch){.x=x,.y=y,
-        .rx=actor->body_radius+24+age*24,.ry=8+age*10,.crest=1,
-        .cell=kActionMaskFogFirst+actor->generation%kActionMaskFogCount,
-        .tint={.a=fminf(.65f,e->tuning.intensity*s->wake*weights[i]*.7f)}});
+      const ActionEffectActor *actor = actors[i];
+      const ActionActorWake *wake = &actor->wake;
+      const float age = wake->age / (float)kActionActorWakeTicks, side = wake->dx < 0 ? -1.f : 1.f;
+      const float x = wake->x - e->world_x - side * (12 + age * 20) + s->drift * age * .2f;
+      const float y = wake->y - e->world_y - 4 - age * 12;
+      AddMistPatch(
+          patches, &count, clip,
+          (MistPatch){
+              .x = x,
+              .y = y,
+              .rx = actor->body_radius + 24 + age * 24,
+              .ry = 8 + age * 10,
+              .crest = 1,
+              .cell = kActionMaskFogFirst + actor->generation % kActionMaskFogCount,
+              .tint = {.a = fminf(.65f, e->tuning.intensity * s->wake * weights[i] * .7f)}});
   }
   TintMistPatches(w,e,patches,count);
-  const bool lava_light=!w->atmosphere_unlit&&LightingWorldPlane(e->projection_plane)==kActionEffectProjectionPlane_Bg1;
+  const bool lava_light = !w->atmosphere_unlit && LightingWorldPlane(e->projection_plane) ==
+                                                      kActionEffectProjectionPlane_Bg1;
   /* A bank augmenting native foreground clouds needs matter behind its
    * silhouette. Reuse the lit lobes at three bounded, world-space depths;
    * retain the original front face and its native painter/priority slot.
@@ -1920,23 +2292,30 @@ static bool RollingMist(ActionEffectGeometryWriter *w,const ActionEffectInstance
   ActionEffectInstance interior;
   const ActionEffectProjectionContext *air=NULL;
   if(e->projection_plane==kActionEffectProjectionPlane_Bg1High && s->volume>0) {
-    interior=*e;interior.projection_plane=kActionEffectProjectionPlane_Bg1;
+    interior = *e;
+    interior.projection_plane = kActionEffectProjectionPlane_Bg1;
     air=SceneVoxelVolumeContext(w,&interior,project,context);
   }
   if(air && !air->light_receiver && !air->scenery_lighting_only &&
       (!w->frame || !w->frame->light_receiver)) {
     for(unsigned band=0;band<kActionCloudInteriorLayers;++band) {
       const float depth=1-.6f*s->volume*(1-band/(float)kActionCloudInteriorLayers);
-      ActionEffectProjectionContext volume_context;DioramaProjection volume_projection;
+      ActionEffectProjectionContext volume_context;
+      DioramaProjection volume_projection;
       void *band_context=context;
       if(!w->source) {
-        if(!ActionEffectProjection_VolumeContext(air,depth,&volume_context,&volume_projection))break;
+        if (!ActionEffectProjection_VolumeContext(air, depth, &volume_context, &volume_projection))
+          break;
         band_context=&volume_context;
       }
       const unsigned first=w->vertex_count;
       for(unsigned i=0;i<count;++i) {
-        const MistPatch *p=&patches[i];ArRenderColorF tint=p->tint;tint.a*=.65f;
-        if(!MaskPatch(w,&interior,clip,p->cell,p->x,p->y,p->rx,p->ry,tint,project,band_context))return false;
+        const MistPatch *p = &patches[i];
+        ArRenderColorF tint = p->tint;
+        tint.a *= .65f;
+        if (!MaskPatch(w, &interior, clip, p->cell, p->x, p->y, p->rx, p->ry, tint, project,
+                       band_context))
+          return false;
       }
       if(w->source && !ActionEffectSource_VolumeRange(w->source,first,depth))return false;
     }
@@ -1944,7 +2323,8 @@ static bool RollingMist(ActionEffectGeometryWriter *w,const ActionEffectInstance
   if(lava_light) {
     ArRenderPointF points[kRollingMistMaxLobes+2];
     float bursts[kRollingMistMaxLobes+2];
-    for(unsigned i=0;i<count;++i)points[i]=(ArRenderPointF){e->world_x+patches[i].x,e->world_y+patches[i].y};
+    for (unsigned i = 0; i < count; ++i)
+      points[i] = (ArRenderPointF){e->world_x + patches[i].x, e->world_y + patches[i].y};
     ActionLavaActivity_Sample(w->frame,points,count,bursts);
     for(unsigned i=0;i<count;++i) {
       const float burst=bursts[i];
@@ -1969,8 +2349,12 @@ static bool RollingMist(ActionEffectGeometryWriter *w,const ActionEffectInstance
     count+=extra;
   }
   if(bank_air)for(unsigned i=1;i<count;++i) {
-    const MistPatch patch=patches[i];unsigned j=i;
-    while(j && patches[j-1].depth>patch.depth){patches[j]=patches[j-1];--j;}
+      const MistPatch patch = patches[i];
+      unsigned j = i;
+      while (j && patches[j - 1].depth > patch.depth) {
+        patches[j] = patches[j - 1];
+        --j;
+      }
     patches[j]=patch;
   }
   MistProjectionCache projection;
@@ -1982,20 +2366,24 @@ static bool RollingMist(ActionEffectGeometryWriter *w,const ActionEffectInstance
     void *patch_context=projection.base?MistProjectionAt(&projection,p->depth):context;
     if(projection.base&&!patch_context)return false;
     const unsigned first=w->vertex_count;
-    if(!MaskPatch(w,e,clip,p->cell,p->x,p->y,p->rx,p->ry,p->tint,project,patch_context))return false;
-    if(bank_air && w->source && !ActionEffectSource_VolumeRange(w->source,first,p->depth))return false;
+    if (!MaskPatch(w, e, clip, p->cell, p->x, p->y, p->rx, p->ry, p->tint, project, patch_context))
+      return false;
+    if (bank_air && w->source && !ActionEffectSource_VolumeRange(w->source, first, p->depth))
+      return false;
   }
   if(!lighting)return true;
   /* The spectrum scatters inside the same bank; individual sparkles follow
    * their own billow rather than remaining pasted on the rear sheet. */
   if(s->rainbow>0) {
     const float preferred_depth=s->volume>0?(s->placement==2?1-s->volume*.3f:s->volume*.3f):.5f;
-    const float rainbow_depth=s->placement==1?rear+(front-rear)*.5f:fmaxf(rear,fminf(front,preferred_depth));
+    const float rainbow_depth = s->placement == 1 ? rear + (front - rear) * .5f
+                                                  : fmaxf(rear, fminf(front, preferred_depth));
     void *rainbow_context=projection.base?MistProjectionAt(&projection,rainbow_depth):context;
     if(projection.base&&!rainbow_context)return false;
     const unsigned first=w->vertex_count;
     if(!MistRainbow(w,e,patches,count,clip,project,rainbow_context))return false;
-    if(bank_air && w->source && !ActionEffectSource_VolumeRange(w->source,first,rainbow_depth))return false;
+    if (bank_air && w->source && !ActionEffectSource_VolumeRange(w->source, first, rainbow_depth))
+      return false;
   }
   return MistSparkles(w,e,patches,count,clip,project,context,&projection);
 }
@@ -2053,10 +2441,12 @@ static bool Starfield(ActionEffectGeometryWriter *w,const ActionEffectInstance *
   if(e->particle_count>kActionSkyMaxStars||!ActionAuthoredParticles_Valid(&e->particle_style)||
       !isfinite(s->scatter)||s->scatter<0||s->scatter>1||!isfinite(s->angle)||fabsf(s->angle)>70||
       e->projection_plane!=kActionEffectProjectionPlane_Bg2||s->placement!=0)return false;
-  ActionEffectInstance mesh=*e;mesh.flags|=kActionEffectFlag_ClippedMesh;
+  ActionEffectInstance mesh = *e;
+  mesh.flags |= kActionEffectFlag_ClippedMesh;
   const float phase=(e->pulse_ticks%e->particle_lifetime)*6.2831853f/e->particle_lifetime;
   if(s->scatter>0) {
-    ArRenderVertex2D vertices[(kActionSkyHazeSegments+1)*3];int mapped[(kActionSkyHazeSegments+1)*3];
+    ArRenderVertex2D vertices[(kActionSkyHazeSegments + 1) * 3];
+    int mapped[(kActionSkyHazeSegments + 1) * 3];
     for(unsigned col=0;col<=kActionSkyHazeSegments;++col)for(unsigned row=0;row<3;++row) {
       const unsigned n=col*3+row;
       const float edge=sinf(col*3.1415927f/kActionSkyHazeSegments);
@@ -2070,8 +2460,12 @@ static bool Starfield(ActionEffectGeometryWriter *w,const ActionEffectInstance *
     for(unsigned col=0;col<kActionSkyHazeSegments;++col)for(unsigned row=0;row<2;++row) {
       const int a=col*3+row,b=a+3,triangles[]={a,b,a+1,b,b+1,a+1};
       for(unsigned t=0;t<6;t+=3) {
-        if(vertices[triangles[t]].color.a<=0&&vertices[triangles[t+1]].color.a<=0&&vertices[triangles[t+2]].color.a<=0)continue;
-        if(!AppendSceneClippedTriangle(w,&mesh,vertices,mapped,triangles+t,clip,project,context))return false;
+        if (vertices[triangles[t]].color.a <= 0 && vertices[triangles[t + 1]].color.a <= 0 &&
+            vertices[triangles[t + 2]].color.a <= 0)
+          continue;
+        if (!AppendSceneClippedTriangle(w, &mesh, vertices, mapped, triangles + t, clip, project,
+                                        context))
+          return false;
       }
     }
   }
@@ -2081,18 +2475,26 @@ static bool Starfield(ActionEffectGeometryWriter *w,const ActionEffectInstance *
     const uint32_t seed=e->particle_style.seed^i*0x9e3779b9u;
     const ArRenderPointF p=ActionStarfield_Point(e,i);
     const float weight=ActionStarfield_Unit(seed^29),bright=weight>.82f?1:.4f+.35f*weight;
-    const float size=e->particle_style.size_min+(e->particle_style.size_max-e->particle_style.size_min)*weight*weight;
+    const float size = e->particle_style.size_min +
+                       (e->particle_style.size_max - e->particle_style.size_min) * weight * weight;
     /* Most stars stay steady. Independent phases and rates keep the brighter
      * minority gently shimmering without synchronized flashes or respawns. */
-    const float shimmer=weight>.72f?1-s->twinkle*(.5f+.5f*sinf(phase*(1+i%3)+ActionStarfield_Unit(seed^53)*6.2831853f)):1;
+    const float shimmer =
+        weight > .72f
+            ? 1 - s->twinkle * (.5f + .5f * sinf(phase * (1 + i % 3) +
+                                                 ActionStarfield_Unit(seed ^ 53) * 6.2831853f))
+            : 1;
     ArRenderColorF tint=FieldColor(e->tuning.color);
     tint.a=fminf(1,.65f*e->tuning.intensity)*bright*visibility*shimmer;
     const ArRenderPointF corners[]={{p.x-size,p.y},{p.x,p.y-size},{p.x+size,p.y},{p.x,p.y+size}};
-    ArRenderVertex2D vertices[4];int mapped[]={-1,-1,-1,-1};
+    ArRenderVertex2D vertices[4];
+    int mapped[] = {-1, -1, -1, -1};
     for(unsigned j=0;j<4;++j)vertices[j]=(ArRenderVertex2D){.position=corners[j],.color=tint};
     const int triangles[]={0,1,2,0,2,3};
     for(unsigned t=0;t<6;t+=3)
-      if(!AppendSceneClippedTriangle(w,&mesh,vertices,mapped,triangles+t,clip,project,context))return false;
+      if (!AppendSceneClippedTriangle(w, &mesh, vertices, mapped, triangles + t, clip, project,
+                                      context))
+        return false;
   }
   return true;
 }
@@ -2109,11 +2511,13 @@ static bool Aurora(ActionEffectGeometryWriter *w,const ActionEffectInstance *e,
   const float width=r->x1-r->x0,height=r->y1-r->y0;
   const float phase=(e->pulse_ticks%e->particle_lifetime)*6.2831853f/e->particle_lifetime;
   const float energy=SkyLightEnvelope(e),lean=tanf(s->angle*.01745329252f);
-  ActionEffectInstance mesh=*e;mesh.flags|=kActionEffectFlag_ClippedMesh;
+  ActionEffectInstance mesh = *e;
+  mesh.flags |= kActionEffectFlag_ClippedMesh;
   for(unsigned strand=0;strand<s->strands;++strand) {
     const uint32_t seed=e->particle_style.seed^strand*0x9e3779b9u;
     const float offset=HashUnit(seed)*6.2831853f;
-    ArRenderVertex2D vertices[(kActionAuroraSegments+1)*4];int mapped[(kActionAuroraSegments+1)*4];
+    ArRenderVertex2D vertices[(kActionAuroraSegments + 1) * 4];
+    int mapped[(kActionAuroraSegments + 1) * 4];
     for(unsigned col=0;col<=kActionAuroraSegments;++col) {
       const float u=col/(float)kActionAuroraSegments,spatial=u*6.2831853f;
       const float edge=sinf(u*3.1415927f);
@@ -2136,16 +2540,21 @@ static bool Aurora(ActionEffectGeometryWriter *w,const ActionEffectInstance *e,
         const float y=bottom+veil*rows[row];
         const float tint_mix=fminf(1,.16f+.2f*strand+.35f*(1-row/3.f));
         const float sweep=lean+.1f*activity*sinf(spatial+flow*2+offset);
-        vertices[n]=(ArRenderVertex2D){.position={x+sweep*(bottom-y),y},
-            .color=MixColor(FieldColor(e->tuning.color),FieldColor(e->particle_style.color_end),tint_mix)};
-        vertices[n].color.a=fminf(.75f,e->tuning.intensity*.22f)*alpha[row]*edge*edge*gathered*energy;
+        vertices[n] = (ArRenderVertex2D){.position = {x + sweep * (bottom - y), y},
+                                         .color = MixColor(FieldColor(e->tuning.color),
+                                                           FieldColor(e->particle_style.color_end),
+                                                           tint_mix)};
+        vertices[n].color.a =
+            fminf(.75f, e->tuning.intensity * .22f) * alpha[row] * edge * edge * gathered * energy;
         mapped[n]=-1;
       }
     }
     for(unsigned col=0;col<kActionAuroraSegments;++col)for(unsigned row=0;row<3;++row) {
       const int a=col*4+row,b=a+4,triangles[]={a,b,a+1,b,b+1,a+1};
       for(unsigned t=0;t<6;t+=3)
-        if(!AppendSceneClippedTriangle(w,&mesh,vertices,mapped,triangles+t,clip,project,context))return false;
+        if (!AppendSceneClippedTriangle(w, &mesh, vertices, mapped, triangles + t, clip, project,
+                                        context))
+          return false;
     }
   }
   return true;
@@ -2203,11 +2612,14 @@ static bool StormLightning(ActionEffectGeometryWriter *w, const ActionEffectInst
   return true;
 }
 
-bool AppendAuthoredField(ActionEffectGeometryWriter *w,const ActionEffectInstance *e,const ActionEffectFloorField *floor,bool lighting,bool particles,
-    ActionEffectProjectPointFn project,ActionEffectClipBoundsFn clip_fn,void *context) {
+bool AppendAuthoredField(ActionEffectGeometryWriter *w, const ActionEffectInstance *e,
+                         const ActionEffectFloorField *floor, bool lighting, bool particles,
+                         ActionEffectProjectPointFn project, ActionEffectClipBoundsFn clip_fn,
+                         void *context) {
   ActionEffectInstance anchored;
   if (e->kind == kActionEffect_AuthoredStorm &&
-      e->projection_plane == kActionEffectProjectionPlane_Bg2 && (e->flags & kActionEffectFlag_StaticAnchor)) {
+      e->projection_plane == kActionEffectProjectionPlane_Bg2 &&
+      (e->flags & kActionEffectFlag_StaticAnchor)) {
     anchored = *e;
     const int row = (int)floorf(ActionStorm_SourceY(e));
     anchored.world_y += row;
@@ -2217,16 +2629,22 @@ bool AppendAuthoredField(ActionEffectGeometryWriter *w,const ActionEffectInstanc
     anchored.clip_rect.y1 -= row;
     e = &anchored;
   }
-  ActionEffectInstance motion=*e;const ActionEffectLocalRect *r=&e->geometry.data.rect;
+  ActionEffectInstance motion = *e;
+  const ActionEffectLocalRect *r = &e->geometry.data.rect;
   const ActionEffectFieldStyle *s=&e->field_style;
-  if((e->kind==kActionEffect_AuthoredFireflies || e->kind==kActionEffect_AuthoredParticlePath || e->kind==kActionEffect_AuthoredParticleArea || e->kind==kActionEffect_AuthoredWater ||
-      e->kind==kActionEffect_AuthoredDrips || e->kind==kActionEffect_AuthoredSpray ||
-      e->kind==kActionEffect_AuthoredCloud) && !ActionAuthoredParticles_Valid(&e->particle_style))return false;
+  if ((e->kind == kActionEffect_AuthoredFireflies ||
+       e->kind == kActionEffect_AuthoredParticlePath ||
+       e->kind == kActionEffect_AuthoredParticleArea || e->kind == kActionEffect_AuthoredWater ||
+       e->kind == kActionEffect_AuthoredDrips || e->kind == kActionEffect_AuthoredSpray ||
+       e->kind == kActionEffect_AuthoredCloud) &&
+      !ActionAuthoredParticles_Valid(&e->particle_style))
+    return false;
   if(s->placement>3 || !isfinite(s->amplitude)||s->amplitude<0||s->amplitude>32 ||
       !isfinite(s->drift)||fabsf(s->drift)>128||!isfinite(s->gust)||s->gust<0||s->gust>1||
       !isfinite(s->wake)||s->wake<0||s->wake>1||
       !isfinite(s->twinkle)||s->twinkle<0||s->twinkle>1)return false;
-  if(e->kind==kActionEffect_AuthoredHeat||e->kind==kActionEffect_AuthoredCloudLight)return true; /* Background texture sampling owns this effect. */
+  if (e->kind == kActionEffect_AuthoredHeat || e->kind == kActionEffect_AuthoredCloudLight)
+    return true; /* Background texture sampling owns this effect. */
   if(e->kind==kActionEffect_AuthoredStorm) {
     /* The cloud halo extends past the strike region. Use its whole envelope
      * for admission; an offscreen bolt may still illuminate visible cloud. */
@@ -2236,20 +2654,27 @@ bool AppendAuthoredField(ActionEffectGeometryWriter *w,const ActionEffectInstanc
     if(!isfinite(s->angle)||fabsf(s->angle)>70)return false;
     const float pad=fabsf(s->drift)*(1+.45f*s->gust)+
         (fabsf(tanf(s->angle*.01745329252f))+.1f*s->gust)*(r->y1-r->y0);
-    motion.geometry.data.rect=(ActionEffectLocalRect){r->x0-pad,r->y0-s->amplitude-(r->y1-r->y0)*.01f,r->x1+pad,r->y1+s->amplitude};
+    motion.geometry.data.rect =
+        (ActionEffectLocalRect){r->x0 - pad, r->y0 - s->amplitude - (r->y1 - r->y0) * .01f,
+                                r->x1 + pad, r->y1 + s->amplitude};
   }
   if(e->kind==kActionEffect_AuthoredStarfield) {
     const float pad=e->particle_style.size_max;
     const float vertical=fabsf(tanf(s->angle*.01745329252f))*(r->x1-r->x0)*.1f+pad;
-    motion.geometry.data.rect=(ActionEffectLocalRect){r->x0-pad,r->y0-vertical,r->x1+pad,r->y1+vertical};
+    motion.geometry.data.rect =
+        (ActionEffectLocalRect){r->x0 - pad, r->y0 - vertical, r->x1 + pad, r->y1 + vertical};
   }
   if(e->kind==kActionEffect_AuthoredParticlePath) {
-    const float pad=fmaxf(e->particle_style.wander,s->pattern==kActionParticle_Butterflies&&s->wake>0?36:0)+e->particle_style.size_max*(s->pattern==kActionParticle_IceCrystals?2.25f:2);
+    const float pad =
+        fmaxf(e->particle_style.wander,
+              s->pattern == kActionParticle_Butterflies && s->wake > 0 ? 36 : 0) +
+        e->particle_style.size_max * (s->pattern == kActionParticle_IceCrystals ? 2.25f : 2);
     motion.geometry.data.rect=(ActionEffectLocalRect){r->x0-pad,r->y0-pad,r->x1+pad,r->y1+pad};
   }
   if(e->kind==kActionEffect_AuthoredCanopy) {
     const float lean=tanf(s->angle*.01745329252f)*(r->y1-r->y0);
-    motion.geometry.data.rect=(ActionEffectLocalRect){r->x0+fminf(0,lean),r->y0-16,r->x1+fmaxf(0,lean),r->y1+16};
+    motion.geometry.data.rect = (ActionEffectLocalRect){r->x0 + fminf(0, lean), r->y0 - 16,
+                                                        r->x1 + fmaxf(0, lean), r->y1 + 16};
   } else if(e->kind==kActionEffect_AuthoredFoliage) {
     if(!isfinite(s->angle)||fabsf(s->angle)>180)return false;
     const float angle=s->angle*.01745329252f;
@@ -2259,30 +2684,40 @@ bool AppendAuthoredField(ActionEffectGeometryWriter *w,const ActionEffectInstanc
     const float ey=fabsf(sinf(angle))*x+fabsf(cosf(angle))*y;
     motion.geometry.data.rect=(ActionEffectLocalRect){-ex,-ey,ex,ey};
   } else if(e->kind==kActionEffect_AuthoredFireflies) {
-    const float pad=e->particle_style.wander+fmaxf(fabsf(e->particle_style.travel_x),fabsf(e->particle_style.travel_y))*.5f+8+e->particle_style.size_max*12;
+    const float pad =
+        e->particle_style.wander +
+        fmaxf(fabsf(e->particle_style.travel_x), fabsf(e->particle_style.travel_y)) * .5f + 8 +
+        e->particle_style.size_max * 12;
     motion.geometry.data.rect=(ActionEffectLocalRect){r->x0-pad,r->y0-pad,r->x1+pad,r->y1+pad};
   } else if(e->kind==kActionEffect_AuthoredParticleArea) {
     const float pad=600+44*s->wake;
     motion.geometry.data.rect=(ActionEffectLocalRect){r->x0-pad,r->y0-pad,r->x1+pad,r->y1+pad};
   } else if(e->kind==kActionEffect_AuthoredWater) {
     const float pad=e->particle_style.size_max*3;
-    motion.geometry.data.rect=(ActionEffectLocalRect){r->x0-pad,r->y0-s->amplitude-pad,r->x1+pad,fmaxf(r->y1,r->y0+s->amplitude)+pad};
+    motion.geometry.data.rect =
+        (ActionEffectLocalRect){r->x0 - pad, r->y0 - s->amplitude - pad, r->x1 + pad,
+                                fmaxf(r->y1, r->y0 + s->amplitude) + pad};
   } else if(e->kind==kActionEffect_AuthoredDrips) {
     const float pad=fmaxf(s->ripple||s->landing?12:0,e->particle_style.size_max*2);
     motion.geometry.data.rect=(ActionEffectLocalRect){r->x0-pad,r->y0-pad,r->x1+pad,r->y1+pad};
   } else if(e->kind==kActionEffect_AuthoredCloud) {
-    motion.geometry.data.rect=(ActionEffectLocalRect){r->x0-fabsf(s->drift),r->y0-s->amplitude,r->x1+fabsf(s->drift),r->y1+s->amplitude};
+    motion.geometry.data.rect =
+        (ActionEffectLocalRect){r->x0 - fabsf(s->drift), r->y0 - s->amplitude,
+                                r->x1 + fabsf(s->drift), r->y1 + s->amplitude};
     if(s->point_count) {
-      float rise=(8+2*s->amplitude)*1.5f+e->particle_style.wander+e->particle_style.size_max*2+36*s->wake;
+      float rise = (8 + 2 * s->amplitude) * 1.5f + e->particle_style.wander +
+                   e->particle_style.size_max * 2 + 36 * s->wake;
       if(s->wake>0) {
         const float motion_strength=sqrtf(s->wake);
         const float radius=GroundPowderRadius(e->particle_style.size_max,motion_strength,1);
         const float pad=fmaxf(fabsf(s->drift),2*radius+18*motion_strength);
-        motion.geometry.data.rect.x0=r->x0-pad;motion.geometry.data.rect.x1=r->x1+pad;
+        motion.geometry.data.rect.x0 = r->x0 - pad;
+        motion.geometry.data.rect.x1 = r->x1 + pad;
         rise=fmaxf(rise,18*motion_strength+2*radius*.95f);
       }
       motion.geometry.data.rect.y0=r->y0-fmaxf(rise,s->ground_depth+s->ground_width);
-      if(s->ground_depth>0)motion.geometry.data.rect.y1=fmaxf(motion.geometry.data.rect.y1,r->y1+1.5f);
+      if (s->ground_depth > 0)
+        motion.geometry.data.rect.y1 = fmaxf(motion.geometry.data.rect.y1, r->y1 + 1.5f);
     }
   } else if(e->kind==kActionEffect_AuthoredFan) {
     const float extent=(r->x1-r->x0)*.5f+r->y1-r->y0;
@@ -2294,23 +2729,36 @@ bool AppendAuthoredField(ActionEffectGeometryWriter *w,const ActionEffectInstanc
       (w->source || project==ActionEffectProjection_ProjectPoint)) &&
       clip_fn&&!clip_fn(context,&motion,&visible))return true;
   switch(e->kind) {
-    case kActionEffect_AuthoredStorm: return !lighting || StormLightning(w,e,&visible,project,context);
-    case kActionEffect_AuthoredAurora: return !lighting || Aurora(w,e,&visible,project,context);
-    case kActionEffect_AuthoredStarfield: return !lighting || Starfield(w,e,&visible,project,context);
-    case kActionEffect_AuthoredCanopy: return !lighting || CanopyLight(w,e,floor,&visible,project,context);
-    case kActionEffect_AuthoredFoliage: return !particles || (s->flowers?FlowerPatch(w,e,floor,&visible,project,context,lighting):s->textured?TexturedFoliage(w,e,floor,&visible,project,context):FoliageShadow(w,e,&visible,project,context));
-    case kActionEffect_AuthoredFireflies: return Fireflies(w,e,&visible,lighting,particles,project,context);
-    case kActionEffect_AuthoredExposure: {
-      if(!lighting&&!particles)return true;
-      if(!(e->tuning.dim_receivers&kActionReceiver_Scenery))return true;
-      const ActionEffectInstance *boxes[]={e};
-      return AppendExposureGroup(w,boxes,1,project,clip_fn,context);
-    }
+  case kActionEffect_AuthoredStorm:
+    return !lighting || StormLightning(w, e, &visible, project, context);
+  case kActionEffect_AuthoredAurora:
+    return !lighting || Aurora(w, e, &visible, project, context);
+  case kActionEffect_AuthoredStarfield:
+    return !lighting || Starfield(w, e, &visible, project, context);
+  case kActionEffect_AuthoredCanopy:
+    return !lighting || CanopyLight(w, e, floor, &visible, project, context);
+  case kActionEffect_AuthoredFoliage:
+    return !particles ||
+           (s->flowers    ? FlowerPatch(w, e, floor, &visible, project, context, lighting)
+            : s->textured ? TexturedFoliage(w, e, floor, &visible, project, context)
+                          : FoliageShadow(w, e, &visible, project, context));
+  case kActionEffect_AuthoredFireflies:
+    return Fireflies(w, e, &visible, lighting, particles, project, context);
+  case kActionEffect_AuthoredExposure: {
+    if (!lighting && !particles) return true;
+    if (!(e->tuning.dim_receivers & kActionReceiver_Scenery)) return true;
+    const ActionEffectInstance *boxes[] = {e};
+    return AppendExposureGroup(w, boxes, 1, project, clip_fn, context);
+  }
     case kActionEffect_AuthoredHalo: return !lighting || Halo(w,e,&visible,project,context);
-    case kActionEffect_AuthoredGradient: return !lighting || LightGradient(w,e,&visible,project,context);
-    case kActionEffect_AuthoredContour: return !particles || WetContour(w,e,&visible,project,context);
-    case kActionEffect_AuthoredParticleArea: return !particles || ParticleArea(w,e,&visible,project,context,lighting);
-    case kActionEffect_AuthoredParticlePath: return !particles || ParticlePath(w,e,&visible,project,context,lighting);
+    case kActionEffect_AuthoredGradient:
+      return !lighting || LightGradient(w, e, &visible, project, context);
+    case kActionEffect_AuthoredContour:
+      return !particles || WetContour(w, e, &visible, project, context);
+    case kActionEffect_AuthoredParticleArea:
+      return !particles || ParticleArea(w, e, &visible, project, context, lighting);
+    case kActionEffect_AuthoredParticlePath:
+      return !particles || ParticlePath(w, e, &visible, project, context, lighting);
     case kActionEffect_AuthoredFan: {
       if (!lighting) return true;
       return LightFan(w,e,&visible,project,context);
@@ -2320,14 +2768,22 @@ bool AppendAuthoredField(ActionEffectGeometryWriter *w,const ActionEffectInstanc
       return !particles || FallingWater(w,e,&visible,project,context);
     case kActionEffect_AuthoredCloud: {
       if(!particles)return true;
-      if(!isfinite(s->ground_depth)||s->ground_depth<0||s->ground_depth>12||
-          (s->ground_depth>0&&(!s->point_count||s->placement!=2||e->projection_plane!=kActionEffectProjectionPlane_Bg1)))return false;
+      if (!isfinite(s->ground_depth) || s->ground_depth < 0 || s->ground_depth > 12 ||
+          (s->ground_depth > 0 && (!s->point_count || s->placement != 2 ||
+                                   e->projection_plane != kActionEffectProjectionPlane_Bg1)))
+        return false;
       if(!isfinite(s->ground_width)||s->ground_width<0||s->ground_width>24||
           (s->ground_width>0&&s->ground_depth<=0))return false;
-      if(s->strands<1||s->strands>kRollingMistMaxStrands||!isfinite(s->softness)||s->softness<0||s->softness>1)return false;
-      if(!isfinite(s->carry)||s->carry<0||s->carry>512||(!s->point_count&&(s->carry>0||e->particle_count)))return false;
-      if(!isfinite(s->rolling)||s->rolling<0||s->rolling>1||!isfinite(s->wake)||s->wake<0||s->wake>1||
-          !isfinite(s->canopy_response)||s->canopy_response<0||s->canopy_response>1)return false;
+      if (s->strands < 1 || s->strands > kRollingMistMaxStrands || !isfinite(s->softness) ||
+          s->softness < 0 || s->softness > 1)
+        return false;
+      if (!isfinite(s->carry) || s->carry < 0 || s->carry > 512 ||
+          (!s->point_count && (s->carry > 0 || e->particle_count)))
+        return false;
+      if (!isfinite(s->rolling) || s->rolling < 0 || s->rolling > 1 || !isfinite(s->wake) ||
+          s->wake < 0 || s->wake > 1 || !isfinite(s->canopy_response) || s->canopy_response < 0 ||
+          s->canopy_response > 1)
+        return false;
       if(!isfinite(s->volume)||s->volume<0||s->volume>1||
           (s->volume>0&&(!s->textured||s->point_count||s->rolling<=0)))return false;
       if(!isfinite(s->voxel_depth)||s->voxel_depth<0||s->voxel_depth>1||
@@ -2338,7 +2794,9 @@ bool AppendAuthoredField(ActionEffectGeometryWriter *w,const ActionEffectInstanc
       if(!isfinite(s->sparkle)||s->sparkle<0||s->sparkle>1||
           (s->sparkle>0&&(!s->textured||s->point_count||s->rolling<=0)))return false;
       if(s->rolling>0&&(!s->textured||s->point_count))return false;
-      if((s->wake>0||s->canopy_response>0)&&!s->point_count&&(!s->textured||s->rolling<=0))return false;
+      if ((s->wake > 0 || s->canopy_response > 0) && !s->point_count &&
+          (!s->textured || s->rolling <= 0))
+        return false;
       if(s->plume)return RisingPlume(w,e,&visible,project,context);
       if(s->point_count)return GroundCloud(w,e,&visible,project,context,lighting);
       if(s->rolling>0) {
@@ -2351,7 +2809,8 @@ bool AppendAuthoredField(ActionEffectGeometryWriter *w,const ActionEffectInstanc
             project==ActionEffectProjection_ProjectPoint?context:NULL;
         const bool voxel=projection&&(projection->diorama_projection?
             projection->diorama_projection->voxel_scenery:projection->staged_voxel_scenery);
-        if(voxel&&e->projection_plane==kActionEffectProjectionPlane_Bg1High&&s->voxel_cloud_gap_count) {
+        if (voxel && e->projection_plane == kActionEffectProjectionPlane_Bg1High &&
+            s->voxel_cloud_gap_count) {
           ActionEffectLocalRect strip=visible;
           for(unsigned g=0;g<=s->voxel_cloud_gap_count;++g) {
             strip.x1=g<s->voxel_cloud_gap_count?
@@ -2371,15 +2830,19 @@ bool AppendAuthoredField(ActionEffectGeometryWriter *w,const ActionEffectInstanc
       for(unsigned i=0;i<s->strands;++i) {
         const uint32_t seed=(s->textured?e->particle_style.seed:e->generation)^i*0x9e3779b9u;
         const float depth=rear+(front-rear)*HashUnit(seed^0x64a3u);
-        ActionEffectProjectionContext volume_context;DioramaProjection volume_projection;
+        ActionEffectProjectionContext volume_context;
+        DioramaProjection volume_projection;
         void *patch_context=context;
         if(air&&!w->source) {
-          if(!ActionEffectProjection_VolumeContext(air,depth,&volume_context,&volume_projection))return false;
+          if (!ActionEffectProjection_VolumeContext(air, depth, &volume_context,
+                                                    &volume_projection))
+            return false;
           patch_context=&volume_context;
         }
         const unsigned first=w->vertex_count;
         const float x=r->x0+width*(.2f+.6f*HashUnit(seed))+sinf(phase+HashUnit(seed^7)*6)*s->drift;
-        const float y=r->y0+height*(.25f+.5f*HashUnit(seed^91))+cosf(phase+HashUnit(seed^23)*6)*s->amplitude;
+        const float y = r->y0 + height * (.25f + .5f * HashUnit(seed ^ 91)) +
+                        cosf(phase + HashUnit(seed ^ 23) * 6) * s->amplitude;
         if(s->textured) {
           /* Keep the whole feathered mask inside the authored field. Cutting
            * a drifting puff at that rectangle leaves a horizontal/vertical
@@ -2388,12 +2851,23 @@ bool AppendAuthoredField(ActionEffectGeometryWriter *w,const ActionEffectInstanc
           const float space_x=width*.5f-rx,space_y=height*.5f-ry;
           const float drift=fminf(fabsf(s->drift),space_x*.7f)*(s->drift<0?-1:1);
           const float billow=fminf(s->amplitude,space_y*.7f);
-          const float px=(r->x0+r->x1)*.5f+(space_x-fabsf(drift))*(2*HashUnit(seed)-1)+sinf(phase+HashUnit(seed^7)*6)*drift;
-          const float py=(r->y0+r->y1)*.5f+(space_y-billow)*(2*HashUnit(seed^91)-1)+cosf(phase+HashUnit(seed^23)*6)*billow;
-          ArRenderColorF tint=FieldColor(e->tuning.color);tint.a=fminf(1,e->tuning.intensity*.7f);
-          if(!MaskPatch(w,e,&visible,kActionMaskFogFirst+(seed%kActionMaskFogCount),px,py,rx,ry,tint,project,patch_context))return false;
-        } else if(!AppendSceneSoftCloud(w,e,x,y,width*(.10f+.08f*HashUnit(seed^11)),height*.25f,
-            FieldColor(e->tuning.color),fminf(1,e->tuning.intensity*(.06f+.12f*s->softness)),seed,project,patch_context))return false;
+          const float px = (r->x0 + r->x1) * .5f +
+                           (space_x - fabsf(drift)) * (2 * HashUnit(seed) - 1) +
+                           sinf(phase + HashUnit(seed ^ 7) * 6) * drift;
+          const float py = (r->y0 + r->y1) * .5f +
+                           (space_y - billow) * (2 * HashUnit(seed ^ 91) - 1) +
+                           cosf(phase + HashUnit(seed ^ 23) * 6) * billow;
+          ArRenderColorF tint = FieldColor(e->tuning.color);
+          tint.a = fminf(1, e->tuning.intensity * .7f);
+          if (!MaskPatch(w, e, &visible, kActionMaskFogFirst + (seed % kActionMaskFogCount), px, py,
+                         rx, ry, tint, project, patch_context))
+            return false;
+        } else if (!AppendSceneSoftCloud(
+                       w, e, x, y, width * (.10f + .08f * HashUnit(seed ^ 11)), height * .25f,
+                       FieldColor(e->tuning.color),
+                       fminf(1, e->tuning.intensity * (.06f + .12f * s->softness)), seed, project,
+                       patch_context))
+          return false;
         if(air&&w->source&&!ActionEffectSource_VolumeRange(w->source,first,depth))return false;
       }
       return true;

@@ -155,8 +155,9 @@ static DioramaTerrainSource *PrepareLiveTerrain(
   const ActionBgLayerPlan *layer = &ActRaiser_PendingActionBgPlan()->layer[0];
   const SrPpuOverlayCaptureState *capture = ActRaiser_PpuCapture(SR_PPU_OVERLAY_BG1);
   const SrPpuStateSnapshot *ppu = &context->state;
-  const uint8_t windows[] = {ppu->main_windowed & 1, ppu->sub_windowed & 1,
-      ppu->window_select & 15, ppu->window_logic & 3, ppu->window1_left, ppu->window1_right, ppu->window2_left, ppu->window2_right};
+  const uint8_t windows[] = {ppu->main_windowed & 1, ppu->sub_windowed & 1, ppu->window_select & 15,
+                             ppu->window_logic & 3,  ppu->window1_left,     ppu->window1_right,
+                             ppu->window2_left,      ppu->window2_right};
   const unsigned tile_base = ppu->backgrounds[0].tile_base_word;
   const unsigned guard_capture_flags = SR_PPU_OVERLAY_REMOVE_FROM_GAME |
       SR_PPU_OVERLAY_MARK_BG_HALF_ADD | SR_PPU_OVERLAY_APPLY_BG_FIXED_COLOR_SUBTRACT;
@@ -169,7 +170,9 @@ static DioramaTerrainSource *PrepareLiveTerrain(
       ((ppu->mosaic_control & 1) && (ppu->mosaic_control >> 4))) {
     static bool reported;
     if (!reported && ppu->brightness == 15 && DioramaPerformance_LoggingEnabled()) {
-      RuntimeLog_Printf("[voxel-live-terrain] unavailable world=%u geometry=%d capture=%d finite=%d vram=%llu base=%u palette=%llu mode=%u display=%u windows=%u/%u mosaic=%u\n",
+      RuntimeLog_Printf(
+          "[voxel-live-terrain] unavailable world=%u geometry=%d capture=%d finite=%d vram=%llu "
+          "base=%u palette=%llu mode=%u display=%u windows=%u/%u mosaic=%u\n",
           world_serial, geometry != NULL, capture != NULL, DioramaCameraPolicy_FiniteLayer(layer),
           (unsigned long long)context->vram.element_count, tile_base,
           (unsigned long long)context->cgram.element_count, ppu->bg_mode, ppu->display_control,
@@ -330,23 +333,27 @@ static void FinishLiveTerrain(const SrPpuFrameTransactionContext *context,
       before->display_control != after->display_control ||
       before->main_screen != after->main_screen || before->sub_screen != after->sub_screen ||
       (((before->main_windowed ^ after->main_windowed) |
-        (before->sub_windowed ^ after->sub_windowed)) & 1) ||
+        (before->sub_windowed ^ after->sub_windowed)) &
+       1) ||
       ((before->window_select ^ after->window_select) & 15) ||
       ((before->window_logic ^ after->window_logic) & 3) ||
-      before->window1_left != after->window1_left || before->window1_right != after->window1_right ||
-      before->window2_left != after->window2_left || before->window2_right != after->window2_right ||
+      before->window1_left != after->window1_left ||
+      before->window1_right != after->window1_right ||
+      before->window2_left != after->window2_left ||
+      before->window2_right != after->window2_right ||
       ((after->mosaic_control & 1) && (after->mosaic_control >> 4)) ||
       after->color_math_control != source->cgwsel ||
-      after->color_math_designation != source->cgadsub || after->fixed_color != source->fixed_color ||
-      memcmp(entry->characters, context->vram.data + entry->tile_base,
-          sizeof(entry->characters)) ||
+      after->color_math_designation != source->cgadsub ||
+      after->fixed_color != source->fixed_color ||
+      memcmp(entry->characters, context->vram.data + entry->tile_base, sizeof(entry->characters)) ||
       memcmp(entry->palette, context->cgram.data, sizeof(entry->palette))) {
     static bool reported;
     if (!reported && source->brightness == 15 && DioramaPerformance_LoggingEnabled()) {
-      RuntimeLog_Printf("[voxel-live-terrain] rejected scanout status=%u flags=%x scroll=%u,%u to %u,%u windows=%u/%u\n",
-          status, result->flags, before->backgrounds[0].h_scroll, before->backgrounds[0].v_scroll,
-          after->backgrounds[0].h_scroll, after->backgrounds[0].v_scroll,
-          after->main_windowed, after->sub_windowed);
+      RuntimeLog_Printf("[voxel-live-terrain] rejected scanout status=%u flags=%x scroll=%u,%u to "
+                        "%u,%u windows=%u/%u\n",
+                        status, result->flags, before->backgrounds[0].h_scroll,
+                        before->backgrounds[0].v_scroll, after->backgrounds[0].h_scroll,
+                        after->backgrounds[0].v_scroll, after->main_windowed, after->sub_windowed);
       reported = true;
     }
     DioramaTerrainSource_Release(pending);
@@ -359,11 +366,15 @@ static void FinishLiveTerrain(const SrPpuFrameTransactionContext *context,
     if (partial)
       CopyTerrainRegion(pending, s_terrain_strip_pixels, s_terrain_strip, s_terrain_strip);
     if (DioramaPerformance_LoggingEnabled())
-      RuntimeLog_Printf("[voxel-live-terrain] capture map=%02x/%02x source=%d,%d %dx%d bytes=%zu partial=%d\n",
-          g_ram[kActRaiserWram_MapGroup], g_ram[kActRaiserWram_CurrentMap],
-          source->bounds.x, source->bounds.y, source->bounds.w, source->bounds.h,
-          3 * (partial ? (size_t)s_terrain_strip.w * s_terrain_strip.h :
-              (size_t)source->bounds.w * source->bounds.h) * sizeof(uint32_t), partial);
+      RuntimeLog_Printf(
+          "[voxel-live-terrain] capture map=%02x/%02x source=%d,%d %dx%d bytes=%zu partial=%d\n",
+          g_ram[kActRaiserWram_MapGroup], g_ram[kActRaiserWram_CurrentMap], source->bounds.x,
+          source->bounds.y, source->bounds.w, source->bounds.h,
+          3 *
+              (partial ? (size_t)s_terrain_strip.w * s_terrain_strip.h
+                       : (size_t)source->bounds.w * source->bounds.h) *
+              sizeof(uint32_t),
+          partial);
     /* Native palette or character animation can produce identical BG1
      * pixels. Share the immutable snapshot across those cache keys so the
      * presenter can also reuse its split and textures. */

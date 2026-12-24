@@ -27,14 +27,16 @@ static ActionEffectTickClock s_action_effect_tick_clock;
 static bool s_capture_active;
 
 static const DioramaRoomOverride *CurrentTrunkRoom(void) {
-  if(!DioramaTrunk_Room(g_ram[kActRaiserWram_MapGroup],g_ram[kActRaiserWram_CurrentMap]))return NULL;
+  if (!DioramaTrunk_Room(g_ram[kActRaiserWram_MapGroup], g_ram[kActRaiserWram_CurrentMap]))
+    return NULL;
   return DioramaLayerManifest_TerrainRoom(DioramaLayerOrder_Find(
       DioramaLayerManifest_Table(), g_ram[kActRaiserWram_MapGroup],
       g_ram[kActRaiserWram_CurrentMap]), ActRaiserActionBg_TerrainProfile());
 }
 
 uint16_t ActionEffectCapture_VisualClock(void) {
-  const uint16_t game_clock=(uint16_t)(g_ram[kActRaiserWram_GameFrame]|g_ram[kActRaiserWram_GameFrame+1]<<8);
+  const uint16_t game_clock =
+      (uint16_t)(g_ram[kActRaiserWram_GameFrame] | g_ram[kActRaiserWram_GameFrame + 1] << 8);
   if(!s_capture_active || !s_action_effect_observer.scene_clock_valid ||
       !s_action_effect_observer.scene_map_valid ||
       s_action_effect_observer.scene_map_group!=g_ram[kActRaiserWram_MapGroup] ||
@@ -181,22 +183,29 @@ static void PreparePendingFrame(void) {
                              g_ram,
                              kActRaiserWramSize, action_effect_ticks);
   const ActionSurfaceField *surfaces[kActionSurfaceFieldKinds];
-  ActionEffectManifest_SurfaceFields(g_ram[kActRaiserWram_MapGroup],g_ram[kActRaiserWram_CurrentMap],surfaces);
+  ActionEffectManifest_SurfaceFields(g_ram[kActRaiserWram_MapGroup],
+                                     g_ram[kActRaiserWram_CurrentMap], surfaces);
   const bool voxel = g_diorama_frame_active && g_settings.diorama_mode == kAction3D_Voxel;
-  ActionSceneEffects_CaptureFrameFiltered(&s_pending.observer,
-      &s_pending.scene, g_ram, kActRaiserWramSize, action_effect_ticks, voxel,
-      !ActionEffectManifest_ReplacesGlowField(g_ram[kActRaiserWram_MapGroup],g_ram[kActRaiserWram_CurrentMap]),
+  ActionSceneEffects_CaptureFrameFiltered(
+      &s_pending.observer, &s_pending.scene, g_ram, kActRaiserWramSize, action_effect_ticks, voxel,
+      !ActionEffectManifest_ReplacesGlowField(g_ram[kActRaiserWram_MapGroup],
+                                              g_ram[kActRaiserWram_CurrentMap]),
       surfaces);
   if (g_settings.action_environmental_effects)
     ActionEnvironmentalEffects_CaptureFrameFiltered(
-        &s_pending.observer, &s_pending.scene,
-        g_ram, kActRaiserWramSize, !ActionEffectManifest_ReplacesRayField(
-          g_ram[kActRaiserWram_MapGroup],g_ram[kActRaiserWram_CurrentMap]),
-        !ActionEffectManifest_ReplacesWaterField(g_ram[kActRaiserWram_MapGroup],g_ram[kActRaiserWram_CurrentMap]),
-        !ActionEffectManifest_ReplacesAtmosphereField(g_ram[kActRaiserWram_MapGroup],g_ram[kActRaiserWram_CurrentMap]),
-        !ActionEffectManifest_ReplacesMoonField(g_ram[kActRaiserWram_MapGroup],g_ram[kActRaiserWram_CurrentMap]),
-        !ActionEffectManifest_ReplacesMarshField(g_ram[kActRaiserWram_MapGroup],g_ram[kActRaiserWram_CurrentMap]),
-        !ActionEffectManifest_ReplacesCastleField(g_ram[kActRaiserWram_MapGroup],g_ram[kActRaiserWram_CurrentMap]));
+        &s_pending.observer, &s_pending.scene, g_ram, kActRaiserWramSize,
+        !ActionEffectManifest_ReplacesRayField(g_ram[kActRaiserWram_MapGroup],
+                                               g_ram[kActRaiserWram_CurrentMap]),
+        !ActionEffectManifest_ReplacesWaterField(g_ram[kActRaiserWram_MapGroup],
+                                                 g_ram[kActRaiserWram_CurrentMap]),
+        !ActionEffectManifest_ReplacesAtmosphereField(g_ram[kActRaiserWram_MapGroup],
+                                                      g_ram[kActRaiserWram_CurrentMap]),
+        !ActionEffectManifest_ReplacesMoonField(g_ram[kActRaiserWram_MapGroup],
+                                                g_ram[kActRaiserWram_CurrentMap]),
+        !ActionEffectManifest_ReplacesMarshField(g_ram[kActRaiserWram_MapGroup],
+                                                 g_ram[kActRaiserWram_CurrentMap]),
+        !ActionEffectManifest_ReplacesCastleField(g_ram[kActRaiserWram_MapGroup],
+                                                  g_ram[kActRaiserWram_CurrentMap]));
   else
     memset(&s_pending.observer.landing_dust, 0,
         sizeof(s_pending.observer.landing_dust));
@@ -226,7 +235,8 @@ static void PreparePendingFrame(void) {
       ActRaiserActionBg_TerrainProfile(),s_pending.observer.scene_clock,
       g_settings.action_environmental_effects&&g_settings.action_effect_particles);
   const DioramaRoomOverride *trunk_room=CurrentTrunkRoom();
-  DioramaTrunkSettings trunk=DioramaTrunk_ResolveForMode(g_settings.diorama_mode,group,room,trunk_room);
+  DioramaTrunkSettings trunk =
+      DioramaTrunk_ResolveForMode(g_settings.diorama_mode, group, room, trunk_room);
   trunk.enabled &= g_diorama_frame_active&&g_settings.action_environmental_effects;
   ActionTrunk_Capture(&s_pending.observer.trunk,&s_pending.scene,
       trunk.enabled?ActRaiserActionBg_TrunkAssets(group,room,trunk_room):NULL,
@@ -267,7 +277,8 @@ void ActionEffectCapture_CaptureFrame(FrameSlot *dst) {
   dst->diorama_voxel = g_diorama_frame_active && g_settings.diorama_mode == kAction3D_Voxel
       ? ActRaiserActionBg_VoxelGeometry(dst->diorama_map_group, dst->diorama_map_number) : NULL;
   const DioramaRoomOverride *trunk_room=CurrentTrunkRoom();
-  dst->diorama_trunk_settings=DioramaTrunk_ResolveForMode(g_settings.diorama_mode,dst->diorama_map_group,dst->diorama_map_number,trunk_room);
+  dst->diorama_trunk_settings = DioramaTrunk_ResolveForMode(
+      g_settings.diorama_mode, dst->diorama_map_group, dst->diorama_map_number, trunk_room);
   dst->diorama_trunk=g_diorama_frame_active&&dst->diorama_trunk_settings.enabled?
       ActRaiserActionBg_TrunkAssets(dst->diorama_map_group,dst->diorama_map_number,trunk_room):NULL;
   Diorama_PublishLiveLayerSection(

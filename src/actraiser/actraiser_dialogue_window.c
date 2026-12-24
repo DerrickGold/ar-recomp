@@ -69,19 +69,17 @@ bool ActRaiserDialogueWindow_Build(ActRaiserDialogueWindow *window,
       source_objects[source_object_count++]=object;
     }
     if (!ActRaiserLocalizationText_Normalize(
-            page.utf8 + source_offset, page.utf8_bytes - source_offset, source_objects, source_object_count,
-            true, window->text + offset, sizeof(window->text) - offset, &bytes,
-            window->inline_objects+window->inline_object_count,
-            kArLocalizationFrameInlineObjectCapacity-window->inline_object_count,
-            &object_count, window->reveal_offsets) ||
+            page.utf8 + source_offset, page.utf8_bytes - source_offset, source_objects,
+            source_object_count, true, window->text + offset, sizeof(window->text) - offset, &bytes,
+            window->inline_objects + window->inline_object_count,
+            kArLocalizationFrameInlineObjectCapacity - window->inline_object_count, &object_count,
+            window->reveal_offsets) ||
         !ActRaiserLocalizationText_MapBidiSpans(
-            page.bidi_spans, page.bidi_span_count, source_offset,
-            page.utf8_bytes - source_offset, window->reveal_offsets,
-            window->text + offset, bytes, offset, &window->bidi) ||
-        !ActRaiserTextStyle_AppendPage(
-            &window->styles, &page, source_offset,
-            page.utf8_bytes - source_offset, window->reveal_offsets,
-            window->text + offset, bytes, offset, NULL, 0))
+            page.bidi_spans, page.bidi_span_count, source_offset, page.utf8_bytes - source_offset,
+            window->reveal_offsets, window->text + offset, bytes, offset, &window->bidi) ||
+        !ActRaiserTextStyle_AppendPage(&window->styles, &page, source_offset,
+                                       page.utf8_bytes - source_offset, window->reveal_offsets,
+                                       window->text + offset, bytes, offset, NULL, 0))
       return false;
     /* The source slice need not begin on a bitmap-byte boundary, so remap the
      * relevant bits explicitly instead of copying packed bytes. */

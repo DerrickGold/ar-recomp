@@ -11,7 +11,8 @@ typedef struct VoxelRoomBounds {
   int x0, y0, x1, y1;
 } VoxelRoomBounds;
 
-static VoxelRoomBounds RoomBounds(const ActionRoomScene *scene, const DioramaRoomOverride *terrain) {
+static VoxelRoomBounds RoomBounds(const ActionRoomScene *scene,
+                                  const DioramaRoomOverride *terrain) {
   const DioramaStampLayerOverride *stamps = terrain ? &terrain->stamp_layers[0] : NULL;
   if (stamps && stamps->set_bounds)
     return (VoxelRoomBounds){stamps->x0 * 16, stamps->y0 * 16, stamps->x1 * 16, stamps->y1 * 16};
@@ -60,7 +61,8 @@ static unsigned ResolveAuthoredLayout(const ActionVoxelBuildSource *source,
   layout->y = bounds.y0 / 16;
   layout->columns = columns;
   layout->rows = rows;
-  ActionVoxel_FillRecordOwners(&terrain->voxel, layout->x, layout->y, columns, rows, layout->owners);
+  ActionVoxel_FillRecordOwners(&terrain->voxel, layout->x, layout->y, columns, rows,
+                               layout->owners);
   for (unsigned i = 0; i < terrain->voxel.cell_count; ++i) {
     const DioramaVoxelCell *cell = &terrain->voxel.cells[i];
     VoxelAuthoredRecord *record = &layout->records[i];
@@ -105,8 +107,12 @@ enum { kVoxelTopSurface_Own16=1, kVoxelTopSurface_Donor16=2, kVoxelTopSurface_Ma
        kVoxelTopSurface_FamilyCap16=64, kVoxelTopSurface_FamilyDonor16=128,
        kVoxelTopSurface_OwnTopBand5=256, kVoxelTopSurface_OwnTopBand4=512,
        kVoxelTopSurface_Own8MirrorDepth=1024 };
-enum { kVoxelNativeSurfaceIceCrystal=5, kVoxelNativeSurfaceHeadCrown=7, kVoxelNativeSurfaceDesertSandLive=8,
-       kVoxelNativeSurfaceLavaStoneCap=11 };
+enum {
+  kVoxelNativeSurfaceIceCrystal = 5,
+  kVoxelNativeSurfaceHeadCrown = 7,
+  kVoxelNativeSurfaceDesertSandLive = 8,
+  kVoxelNativeSurfaceLavaStoneCap = 11
+};
 typedef struct VoxelNativeSurfaceProfile {
   uint64_t key;
   uint16_t rooms;
@@ -236,7 +242,8 @@ static VoxelSemanticKind SemanticMaterialKind(const CastleMaterial *m,unsigned k
 static unsigned Pixel(const ActionRoomScene *s, unsigned word, int x, int y) {
   const unsigned tile = word & 1023;
   if (tile >= kActionVoxelNativeCharacters) return 0;
-  return ActionRoomScene_Decode4bppPixel(s->characters + tile * kActionVoxelCharacterBytes, word, x, y);
+  return ActionRoomScene_Decode4bppPixel(s->characters + tile * kActionVoxelCharacterBytes, word, x,
+                                         y);
 }
 static unsigned DepthRank(const ActionVoxelGeometry *c, size_t at) {
   if (c->branch_pixels && (c->branch_pixels[at >> 3] & (1u << (at & 7)))) return 3;
@@ -350,7 +357,8 @@ static uint64_t Boundary(const ActionVoxelGeometry *c, int x, int y, unsigned si
   const unsigned near_rank = room_edge ? 0 : DepthRank(c, yy * c->width + xx);
   /* Thin foreground trim on a full floor exposes only the walkway behind it.
    * Shared solid interiors have no side, even across native priorities. */
-  const bool rear=c->mixed_scenery && c->front_recess && far_rank==1 && c->front_recess[(y/8)*(c->width/8)+x/8];
+  const bool rear = c->mixed_scenery && c->front_recess && far_rank == 1 &&
+                    c->front_recess[(y / 8) * (c->width / 8) + x / 8];
   const bool neighbor_rear=c->mixed_scenery && c->front_recess && near_rank==1 &&
       c->front_recess[(yy/8)*(c->width/8)+xx/8];
   const bool thin=c->thin_trim_cells && far_rank==1 &&
@@ -374,32 +382,44 @@ static uint64_t Boundary(const ActionVoxelGeometry *c, int x, int y, unsigned si
   if(c->mixed_scenery || column || neighbor_column) {
     VoxelTrunkCurve section={0},neighbor_section={0};
     if(column)ActionVoxel_ColumnSection(&c->column_curves[column-1],c->origin_x+x+.5f,&section);
-    if(neighbor_column)ActionVoxel_ColumnSection(&c->column_curves[neighbor_column-1],c->origin_x+xx+.5f,&neighbor_section);
+    if (neighbor_column)
+      ActionVoxel_ColumnSection(&c->column_curves[neighbor_column - 1], c->origin_x + xx + .5f,
+                                &neighbor_section);
     const float front=column?ActionVoxel_ColumnFrontDepth(c,&section,world_y):
         ActionVoxel_SceneryFront(c,rear,raised);
     const float back=far_rank==1?ActionVoxel_SceneryBack(c,front,thin,raised):depths[far_rank];
-    const float neighbor_front=neighbor_column?ActionVoxel_ColumnFrontDepth(c,&neighbor_section,world_y):
-        ActionVoxel_SceneryFront(c,neighbor_rear,neighbor_raised);
-    const float neighbor_back=near_rank==1?ActionVoxel_SceneryBack(c,neighbor_front,neighbor_thin,neighbor_raised):depths[near_rank];
+    const float neighbor_front = neighbor_column
+                                     ? ActionVoxel_ColumnFrontDepth(c, &neighbor_section, world_y)
+                                     : ActionVoxel_SceneryFront(c, neighbor_rear, neighbor_raised);
+    const float neighbor_back =
+        near_rank == 1 ? ActionVoxel_SceneryBack(c, neighbor_front, neighbor_thin, neighbor_raised)
+                       : depths[near_rank];
     exposed=back>front && !(neighbor_front<=front && neighbor_back>=back);
     if(!exposed && (side&1) && (column || neighbor_column)) {
       const float lower_front=column?ActionVoxel_ColumnFrontDepth(c,&section,world_y+1):front;
-      const float lower_neighbor=neighbor_column?ActionVoxel_ColumnFrontDepth(c,&neighbor_section,world_y+1):neighbor_front;
+      const float lower_neighbor =
+          neighbor_column ? ActionVoxel_ColumnFrontDepth(c, &neighbor_section, world_y + 1)
+                          : neighbor_front;
       exposed=back>lower_front && !(lower_neighbor<=lower_front && neighbor_back>=back);
     }
   }
-  return exposed && ((room_edge && far_rank==2) || KeepProfileContour(c,x,y,side))
+  return exposed && ((room_edge && far_rank == 2) || KeepProfileContour(c, x, y, side))
              ? far_rank | (near_rank << 2) | ((pixel & kVoxelHighPriority) ? 16 : 0) |
                    ((pixel & kVoxelRearTrim) ? 32 : 0) | ((pixel & kVoxelColliding) ? 64 : 0) |
                    ((pixel & kVoxelTexturedTop) ? 128 : 0) |
-                   ((sand_contact || (c->soft_surfaces && c->soft_surfaces[(y/16)*(c->width/16)+x/16])) ? 256 : 0) |
-                   (rear?512:0) | (neighbor_rear?1024:0)
-                   | ((c->trunk_cells && far_rank==1 ?
-                       c->trunk_cells[(size_t)(y/8)*(c->width/8)+x/8] : 0u)<<11)
-                   | ((uint64_t)column<<19) | ((uint64_t)neighbor_column<<27)
-                   | ((uint64_t)thin<<35) | ((uint64_t)neighbor_thin<<36)
-                   | ((uint64_t)raised<<37) | ((uint64_t)neighbor_raised<<38)
-                   | ((uint64_t)(far_rank==2 && NativeActorPriorityAt(c,x,y))<<39)
+                   ((sand_contact ||
+                     (c->soft_surfaces && c->soft_surfaces[(y / 16) * (c->width / 16) + x / 16]))
+                        ? 256
+                        : 0) |
+                   (rear ? 512 : 0) | (neighbor_rear ? 1024 : 0) |
+                   ((c->trunk_cells && far_rank == 1
+                         ? c->trunk_cells[(size_t)(y / 8) * (c->width / 8) + x / 8]
+                         : 0u)
+                    << 11) |
+                   ((uint64_t)column << 19) | ((uint64_t)neighbor_column << 27) |
+                   ((uint64_t)thin << 35) | ((uint64_t)neighbor_thin << 36) |
+                   ((uint64_t)raised << 37) | ((uint64_t)neighbor_raised << 38) |
+                   ((uint64_t)(far_rank == 2 && NativeActorPriorityAt(c, x, y)) << 39)
              : 0;
 }
 static uint64_t HashByte(uint64_t hash, unsigned byte) {
@@ -410,34 +430,62 @@ static const VoxelMaterialProfile *FindMaterial(unsigned group, unsigned room, u
   unsigned count;
   switch(ActionVoxel_ProfileForRoom(group,room)) {
     case kActionVoxelProfile_Castle:
-      profiles=kCastleMaterials;count=sizeof(kCastleMaterials)/sizeof(*kCastleMaterials);break;
+      profiles = kCastleMaterials;
+      count = sizeof(kCastleMaterials) / sizeof(*kCastleMaterials);
+      break;
     case kActionVoxelProfile_FillmoreForest:
-      profiles=kForestMaterials;count=sizeof(kForestMaterials)/sizeof(*kForestMaterials);break;
+      profiles = kForestMaterials;
+      count = sizeof(kForestMaterials) / sizeof(*kForestMaterials);
+      break;
     case kActionVoxelProfile_FillmoreCave:
-      profiles=kCaveMaterials;count=sizeof(kCaveMaterials)/sizeof(*kCaveMaterials);break;
+      profiles = kCaveMaterials;
+      count = sizeof(kCaveMaterials) / sizeof(*kCaveMaterials);
+      break;
     case kActionVoxelProfile_FillmoreTemple:
     case kActionVoxelProfile_FillmoreTower:
-      profiles=kTempleMaterials;count=sizeof(kTempleMaterials)/sizeof(*kTempleMaterials);break;
+      profiles = kTempleMaterials;
+      count = sizeof(kTempleMaterials) / sizeof(*kTempleMaterials);
+      break;
     case kActionVoxelProfile_BloodpoolMarsh:
-      profiles=kMarshMaterials;count=sizeof(kMarshMaterials)/sizeof(*kMarshMaterials);break;
+      profiles = kMarshMaterials;
+      count = sizeof(kMarshMaterials) / sizeof(*kMarshMaterials);
+      break;
     case kActionVoxelProfile_KassandoraDesert:
-      profiles=kDesertMaterials;count=sizeof(kDesertMaterials)/sizeof(*kDesertMaterials);break;
+      profiles = kDesertMaterials;
+      count = sizeof(kDesertMaterials) / sizeof(*kDesertMaterials);
+      break;
     case kActionVoxelProfile_KassandoraTomb:
-      profiles=kTombMaterials;count=sizeof(kTombMaterials)/sizeof(*kTombMaterials);break;
+      profiles = kTombMaterials;
+      count = sizeof(kTombMaterials) / sizeof(*kTombMaterials);
+      break;
     case kActionVoxelProfile_AitosMountains:
-      profiles=kMountainsMaterials;count=sizeof(kMountainsMaterials)/sizeof(*kMountainsMaterials);break;
+      profiles = kMountainsMaterials;
+      count = sizeof(kMountainsMaterials) / sizeof(*kMountainsMaterials);
+      break;
     case kActionVoxelProfile_AitosCaverns:
-      profiles=kCavernsMaterials;count=sizeof(kCavernsMaterials)/sizeof(*kCavernsMaterials);break;
+      profiles = kCavernsMaterials;
+      count = sizeof(kCavernsMaterials) / sizeof(*kCavernsMaterials);
+      break;
     case kActionVoxelProfile_MarahnaJungle:
-      profiles=kJungleMaterials;count=sizeof(kJungleMaterials)/sizeof(*kJungleMaterials);break;
+      profiles = kJungleMaterials;
+      count = sizeof(kJungleMaterials) / sizeof(*kJungleMaterials);
+      break;
     case kActionVoxelProfile_MarahnaTemple:
-      profiles=kMarahnaTempleMaterials;count=sizeof(kMarahnaTempleMaterials)/sizeof(*kMarahnaTempleMaterials);break;
+      profiles = kMarahnaTempleMaterials;
+      count = sizeof(kMarahnaTempleMaterials) / sizeof(*kMarahnaTempleMaterials);
+      break;
     case kActionVoxelProfile_NorthwallSnow:
-      profiles=kSnowMaterials;count=sizeof(kSnowMaterials)/sizeof(*kSnowMaterials);break;
+      profiles = kSnowMaterials;
+      count = sizeof(kSnowMaterials) / sizeof(*kSnowMaterials);
+      break;
     case kActionVoxelProfile_NorthwallIce:
-      profiles=kIceMaterials;count=sizeof(kIceMaterials)/sizeof(*kIceMaterials);break;
+      profiles = kIceMaterials;
+      count = sizeof(kIceMaterials) / sizeof(*kIceMaterials);
+      break;
     case kActionVoxelProfile_DeathHeim:
-      profiles=kDeathHeimMaterials;count=sizeof(kDeathHeimMaterials)/sizeof(*kDeathHeimMaterials);break;
+      profiles = kDeathHeimMaterials;
+      count = sizeof(kDeathHeimMaterials) / sizeof(*kDeathHeimMaterials);
+      break;
     default:return NULL;
   }
   unsigned lo = 0, hi = count;
@@ -469,14 +517,21 @@ static uint64_t MaterialKey(const CastleMaterial *m, unsigned flip) {
   return key;
 }
 static unsigned ContourSurfaceProfile(const ActionRoomScene *s,uint64_t key) {
-  const VoxelContourSurfaceProfile *profiles=NULL;unsigned count=0;
+  const VoxelContourSurfaceProfile *profiles = NULL;
+  unsigned count = 0;
   switch(ActionVoxel_ProfileForRoom(s->group,s->map)) {
     case kActionVoxelProfile_KassandoraTomb:
-      profiles=kTombContourSurfaces;count=sizeof(kTombContourSurfaces)/sizeof(*profiles);break;
+      profiles = kTombContourSurfaces;
+      count = sizeof(kTombContourSurfaces) / sizeof(*profiles);
+      break;
     case kActionVoxelProfile_NorthwallSnow:
-      profiles=kSnowContourSurfaces;count=sizeof(kSnowContourSurfaces)/sizeof(*profiles);break;
+      profiles = kSnowContourSurfaces;
+      count = sizeof(kSnowContourSurfaces) / sizeof(*profiles);
+      break;
     case kActionVoxelProfile_DeathHeim:
-      profiles=kDeathHeimContourSurfaces;count=sizeof(kDeathHeimContourSurfaces)/sizeof(*profiles);break;
+      profiles = kDeathHeimContourSurfaces;
+      count = sizeof(kDeathHeimContourSurfaces) / sizeof(*profiles);
+      break;
     default:break;
   }
   for(unsigned i=0;i<count;++i)
@@ -485,12 +540,17 @@ static unsigned ContourSurfaceProfile(const ActionRoomScene *s,uint64_t key) {
   return 0;
 }
 static unsigned NativeContourProfile(const ActionRoomScene *s,uint64_t key) {
-  const VoxelContourProfile *profiles;unsigned count;
+  const VoxelContourProfile *profiles;
+  unsigned count;
   switch(ActionVoxel_ProfileForRoom(s->group,s->map)) {
     case kActionVoxelProfile_AitosMountains:
-      profiles=kMountainsContours;count=sizeof(kMountainsContours)/sizeof(*kMountainsContours);break;
+      profiles = kMountainsContours;
+      count = sizeof(kMountainsContours) / sizeof(*kMountainsContours);
+      break;
     case kActionVoxelProfile_NorthwallSnow:
-      profiles=kSnowContours;count=sizeof(kSnowContours)/sizeof(*kSnowContours);break;
+      profiles = kSnowContours;
+      count = sizeof(kSnowContours) / sizeof(*kSnowContours);
+      break;
     default:return 0;
   }
   for(unsigned i=0;i<count;++i)
@@ -516,7 +576,8 @@ static unsigned FindIceTipSourceProfile(const ActionRoomScene *s,uint64_t key) {
     if(kVoxelIceTipSources[i].key==key && (kVoxelIceTipSources[i].rooms&(1u<<s->map)))return i+1;
   return 0;
 }
-static const VoxelNativeSurfaceProfile *FindNativeSurfaceProfile(const ActionRoomScene *s,uint64_t key) {
+static const VoxelNativeSurfaceProfile *FindNativeSurfaceProfile(const ActionRoomScene *s,
+                                                                 uint64_t key) {
   const unsigned profile=ActionVoxel_ProfileForRoom(s->group,s->map);
   for(unsigned i=0;i<sizeof(kVoxelNativeSurfaces)/sizeof(*kVoxelNativeSurfaces);++i) {
     const VoxelNativeSurfaceProfile *p=&kVoxelNativeSurfaces[i];
@@ -525,34 +586,61 @@ static const VoxelNativeSurfaceProfile *FindNativeSurfaceProfile(const ActionRoo
   return NULL;
 }
 static const VoxelTopSurfaceProfile *FindTopSurfaceProfile(const ActionRoomScene *s,uint64_t key) {
-  const VoxelTopSurfaceProfile *profiles=NULL;unsigned count=0;
+  const VoxelTopSurfaceProfile *profiles = NULL;
+  unsigned count = 0;
   switch(ActionVoxel_ProfileForRoom(s->group,s->map)) {
     case kActionVoxelProfile_BloodpoolMarsh:
-      profiles=kMarshTopSurfaces;count=sizeof(kMarshTopSurfaces)/sizeof(*profiles);break;
+      profiles = kMarshTopSurfaces;
+      count = sizeof(kMarshTopSurfaces) / sizeof(*profiles);
+      break;
     case kActionVoxelProfile_Castle:
-      profiles=kCastleTopSurfaces;count=sizeof(kCastleTopSurfaces)/sizeof(*profiles);break;
+      profiles = kCastleTopSurfaces;
+      count = sizeof(kCastleTopSurfaces) / sizeof(*profiles);
+      break;
     case kActionVoxelProfile_FillmoreTemple:case kActionVoxelProfile_FillmoreTower:
-      profiles=kTempleTopSurfaces;count=sizeof(kTempleTopSurfaces)/sizeof(*profiles);break;
+      profiles = kTempleTopSurfaces;
+      count = sizeof(kTempleTopSurfaces) / sizeof(*profiles);
+      break;
     case kActionVoxelProfile_FillmoreCave:
-      profiles=kCaveTopSurfaces;count=sizeof(kCaveTopSurfaces)/sizeof(*profiles);break;
+      profiles = kCaveTopSurfaces;
+      count = sizeof(kCaveTopSurfaces) / sizeof(*profiles);
+      break;
     case kActionVoxelProfile_DeathHeim:
-      profiles=kDeathHeimTopSurfaces;count=sizeof(kDeathHeimTopSurfaces)/sizeof(*profiles);break;
+      profiles = kDeathHeimTopSurfaces;
+      count = sizeof(kDeathHeimTopSurfaces) / sizeof(*profiles);
+      break;
     case kActionVoxelProfile_FillmoreForest:
-      profiles=kForestTopSurfaces;count=sizeof(kForestTopSurfaces)/sizeof(*profiles);break;
+      profiles = kForestTopSurfaces;
+      count = sizeof(kForestTopSurfaces) / sizeof(*profiles);
+      break;
     case kActionVoxelProfile_AitosMountains:
-      profiles=kMountainsTopSurfaces;count=sizeof(kMountainsTopSurfaces)/sizeof(*profiles);break;
+      profiles = kMountainsTopSurfaces;
+      count = sizeof(kMountainsTopSurfaces) / sizeof(*profiles);
+      break;
     case kActionVoxelProfile_AitosCaverns:
-      profiles=kCavernsTopSurfaces;count=sizeof(kCavernsTopSurfaces)/sizeof(*profiles);break;
+      profiles = kCavernsTopSurfaces;
+      count = sizeof(kCavernsTopSurfaces) / sizeof(*profiles);
+      break;
     case kActionVoxelProfile_NorthwallIce:
-      profiles=kIceTopSurfaces;count=sizeof(kIceTopSurfaces)/sizeof(*profiles);break;
+      profiles = kIceTopSurfaces;
+      count = sizeof(kIceTopSurfaces) / sizeof(*profiles);
+      break;
     case kActionVoxelProfile_MarahnaJungle:
-      profiles=kJungleTopSurfaces;count=sizeof(kJungleTopSurfaces)/sizeof(*profiles);break;
+      profiles = kJungleTopSurfaces;
+      count = sizeof(kJungleTopSurfaces) / sizeof(*profiles);
+      break;
     case kActionVoxelProfile_MarahnaTemple:
-      profiles=kMarahnaTempleTopSurfaces;count=sizeof(kMarahnaTempleTopSurfaces)/sizeof(*profiles);break;
+      profiles = kMarahnaTempleTopSurfaces;
+      count = sizeof(kMarahnaTempleTopSurfaces) / sizeof(*profiles);
+      break;
     case kActionVoxelProfile_KassandoraTomb:
-      profiles=kTombTopSurfaces;count=sizeof(kTombTopSurfaces)/sizeof(*profiles);break;
+      profiles = kTombTopSurfaces;
+      count = sizeof(kTombTopSurfaces) / sizeof(*profiles);
+      break;
     case kActionVoxelProfile_KassandoraDesert:
-      profiles=kDesertTopSurfaces;count=sizeof(kDesertTopSurfaces)/sizeof(*profiles);break;
+      profiles = kDesertTopSurfaces;
+      count = sizeof(kDesertTopSurfaces) / sizeof(*profiles);
+      break;
     default:return NULL;
   }
   unsigned lo=0,hi=count;
@@ -672,7 +760,8 @@ static bool BuildPixelRecess(ActionVoxelGeometry *c,const CastleMaterial *m,
     if(!p || MaterialTransparent(m,edit,mx,my) ||
         (!foot && edit && (edit->black[my]&(1u<<(15-mx)))))continue;
     if(!rear){front_ink=true;continue;}
-    rows[y]|=1u<<(7-x);any=1;
+    rows[y] |= 1u << (7 - x);
+    any = 1;
   }
   if(!any)return true;
   if(slope_rim) {
@@ -703,8 +792,8 @@ static bool BuildPixelRecess(ActionVoxelGeometry *c,const CastleMaterial *m,
  * priority and collision; metatile and character addresses are excluded.
  * Authored mirrors compare reflected quadrants and pixels, then transform
  * the semantic roles back. Arbitrary changed art still uses the fallback. */
-static void Material(const ActionRoomScene *s, unsigned bg, const uint16_t words[4], unsigned collision,
-                     CastleMaterial *out) {
+static void Material(const ActionRoomScene *s, unsigned bg, const uint16_t words[4],
+                     unsigned collision, CastleMaterial *out) {
   memset(out, 0, sizeof(*out));
   out->collision = collision;
   uint64_t shape = UINT64_C(14695981039346656037);
@@ -721,7 +810,10 @@ static void Material(const ActionRoomScene *s, unsigned bg, const uint16_t words
   out->shape = shape;
   for(unsigned flip=0;flip<4 && !out->native_ice_tip_source;++flip) {
     const unsigned profile=FindIceTipSourceProfile(s,MaterialKey(out,flip));
-    if(profile) {out->native_ice_tip_source=(uint8_t)profile;out->native_ice_tip_flip=(uint8_t)flip;}
+    if (profile) {
+      out->native_ice_tip_source = (uint8_t)profile;
+      out->native_ice_tip_flip = (uint8_t)flip;
+    }
   }
   for(unsigned flip=0;flip<4 && !out->native_surface_family;++flip) {
     const VoxelNativeSurfaceProfile *p=FindNativeSurfaceProfile(s,MaterialKey(out,flip));
@@ -746,13 +838,16 @@ static void Material(const ActionRoomScene *s, unsigned bg, const uint16_t words
     /* Summit profiles are inward from a native upper crest. A reflected
      * underside is a different surface, not a reason to whiten its edge. */
     if((flip&2) && skin>=kVoxelContourSkinSnowCrest)continue;
-    if(skin && (flip&2))skin=skin==kVoxelContourSkinTop?kVoxelContourSkinBottom:kVoxelContourSkinTop;
+    if (skin && (flip & 2))
+      skin = skin == kVoxelContourSkinTop ? kVoxelContourSkinBottom : kVoxelContourSkinTop;
     out->contour_surface=(uint8_t)skin;
   }
   for(unsigned flip=0;flip<4 && !out->native_slope && !out->native_slope_foot &&
       !out->native_slope_support;++flip) {
     const unsigned contour=NativeContourProfile(s,MaterialKey(out,flip));
-    out->native_slope=contour==1 || contour==4;out->canopy_slope=contour==4;out->native_slope_foot=contour==2;
+    out->native_slope = contour == 1 || contour == 4;
+    out->canopy_slope = contour == 4;
+    out->native_slope_foot = contour == 2;
     out->native_slope_support=contour==3;
   }
   for(unsigned flip=0;flip<4 && !out->opaque_rear_ink;++flip)
@@ -764,10 +859,13 @@ static void Material(const ActionRoomScene *s, unsigned bg, const uint16_t words
     if(!top)continue;
     /* A native lower/upper band is directional. Horizontal stamps exchange
      * the two soil transitions; vertically flipped bands need fresh review. */
-    if((flip&2) && (top->policy&(kVoxelTopSurface_TurfBand8|
-        kVoxelTopSurface_TurfDonor8|kVoxelTopSurface_SoilBand8|
-        kVoxelTopSurface_OwnTopBand5|kVoxelTopSurface_OwnTopBand4|kVoxelTopSurface_Own8MirrorDepth)))continue;
-    out->top_surface=top->policy;out->top_family=top->family;
+    if ((flip & 2) &&
+        (top->policy & (kVoxelTopSurface_TurfBand8 | kVoxelTopSurface_TurfDonor8 |
+                        kVoxelTopSurface_SoilBand8 | kVoxelTopSurface_OwnTopBand5 |
+                        kVoxelTopSurface_OwnTopBand4 | kVoxelTopSurface_Own8MirrorDepth)))
+      continue;
+    out->top_surface = top->policy;
+    out->top_family = top->family;
     if((flip&1) && (out->top_surface&(kVoxelTopSurface_TurfBand8|kVoxelTopSurface_TurfDonor8)) &&
         (out->top_family==2 || out->top_family==3))out->top_family^=1;
   }
@@ -809,7 +907,8 @@ static unsigned NativeWords(const ActionRoomScene *s, unsigned id, uint16_t word
   }
   return collision;
 }
-bool ActionVoxel_DescribeAnimation(const ActionRoomScene *reference, ActionVoxelAnimation *animation) {
+bool ActionVoxel_DescribeAnimation(const ActionRoomScene *reference,
+                                   ActionVoxelAnimation *animation) {
   *animation = (ActionVoxelAnimation){0};
   if (!reference ||
       !reference->have_character_bank[0] || !reference->have_character_bank[1] ||
@@ -836,7 +935,8 @@ bool ActionVoxel_AnimationMatches(const ActionRoomScene *reference,
     const uint8_t characters[kActionRoomSceneCharacterBytes], size_t *offset, size_t *bytes) {
   ActionVoxelAnimation animation;
   if (!characters || !offset || !bytes || !ActionVoxel_DescribeAnimation(reference, &animation) ||
-      ActionVoxel_MatchAnimationPhase(reference, &animation, characters + animation.offset) < 0) return false;
+      ActionVoxel_MatchAnimationPhase(reference, &animation, characters + animation.offset) < 0)
+    return false;
   *offset = animation.offset;
   *bytes = animation.bytes;
   return true;
@@ -876,7 +976,8 @@ bool ActionVoxel_CollectCharacterSources(const ActionVoxelBuildSource *source,
       for (unsigned q = 0; q < 4; ++q) CollectCharacter(sources, stamps->cells[i].words[q]);
   }
   if (source->tiles) {
-    const unsigned width = ActionRoomScene_TileWidth(scene, 1), height = ActionRoomScene_TileHeight(scene, 1);
+    const unsigned width = ActionRoomScene_TileWidth(scene, 1),
+                   height = ActionRoomScene_TileHeight(scene, 1);
     if (source->tile_pitch < width) return false;
     for (unsigned y = 0; y < height; ++y) for (unsigned x = 0; x < width; ++x)
       CollectCharacter(sources, source->tiles[y * source->tile_pitch + x]);
@@ -905,7 +1006,8 @@ bool ActionVoxel_UsesAnimatedCharacters(const ActionVoxelCharacterSources *sourc
   return false;
 }
 
-void ActionVoxelAnimationCache_Trim(ActionVoxelAnimationCache *cache, const ActionVoxelGeometry *keep) {
+void ActionVoxelAnimationCache_Trim(ActionVoxelAnimationCache *cache,
+                                    const ActionVoxelGeometry *keep) {
   for (unsigned i = 0; i < kActionVoxelCachedPhases; ++i) {
     if (cache->entries[i] == keep) continue;
     ActionVoxel_Release(cache->entries[i]);
@@ -941,7 +1043,8 @@ bool ActionVoxelAnimationCache_SharesPhases(const ActionVoxelAnimationCache *cac
 
 const ActionVoxelGeometry *ActionVoxelAnimationCache_Acquire(
     const ActionVoxelAnimationCache *cache, int slot) {
-  return (unsigned)slot < kActionVoxelCachedPhases ? ActionVoxel_Retain(cache->entries[slot]) : NULL;
+  return (unsigned)slot < kActionVoxelCachedPhases ? ActionVoxel_Retain(cache->entries[slot])
+                                                   : NULL;
 }
 
 void ActionVoxelAnimationCache_Store(ActionVoxelAnimationCache *cache, int slot,
@@ -976,15 +1079,19 @@ static bool AddAnimationMaterial(AnimationMaterial materials[kAnimationMaterials
   return true;
 }
 static bool WaterAnimationIsPresentationOnly(const ActionRoomScene *s,
-    const ActionRoomScene *reference, const DioramaRoomOverride *terrain, size_t offset, size_t bytes);
+                                             const ActionRoomScene *reference,
+                                             const DioramaRoomOverride *terrain, size_t offset,
+                                             size_t bytes);
 
 /* Profiles with a reviewed proof may share one slot. All other profiles
  * still get exact-phase reuse when their geometry reads animated art. */
 static bool HasPresentationOnlyProof(ActionVoxelProfile profile) {
   return profile == kActionVoxelProfile_KassandoraDesert ||
-      profile == kActionVoxelProfile_KassandoraTomb || profile == kActionVoxelProfile_AitosCaverns ||
-      profile == kActionVoxelProfile_MarahnaTemple || profile == kActionVoxelProfile_MarahnaJungle ||
-      profile == kActionVoxelProfile_NorthwallSnow;
+         profile == kActionVoxelProfile_KassandoraTomb ||
+         profile == kActionVoxelProfile_AitosCaverns ||
+         profile == kActionVoxelProfile_MarahnaTemple ||
+         profile == kActionVoxelProfile_MarahnaJungle ||
+         profile == kActionVoxelProfile_NorthwallSnow;
 }
 
 static bool AuthoredArtIsAnimationIndependent(const ActionVoxelBuildSource *source,
@@ -1051,7 +1158,8 @@ static bool AnimationIsPresentationOnly(const ActionVoxelBuildSource *source,
   ActionVoxelAuthoredLayout *scratch = NULL;
   const ActionVoxelAuthoredLayout *layout;
   if (ResolveAuthoredLayout(source, &scratch, &layout)) return false;
-  const bool authored_safe = !layout || AuthoredArtIsAnimationIndependent(source, width, height, offset, bytes, layout);
+  const bool authored_safe =
+      !layout || AuthoredArtIsAnimationIndependent(source, width, height, offset, bytes, layout);
   free(scratch);
   if (!authored_safe) return false;
   AnimationMaterial materials[kAnimationMaterials];
@@ -1066,7 +1174,8 @@ static bool AnimationIsPresentationOnly(const ActionVoxelBuildSource *source,
   }
   if (tiles) for (unsigned y = 0; y < height; y += 2)
     for (unsigned x = 0; x < width; x += 2) {
-      uint16_t words[4], native[4], word; uint8_t id;
+      uint16_t words[4], native[4], word;
+      uint8_t id;
       if (!ActionRoomScene_LookupTile(s,1,x,y,&word,&id)) return false;
       const unsigned collision = NativeWords(s,id,native);
       for (unsigned q = 0; q < 4; ++q)
@@ -1192,7 +1301,8 @@ static unsigned NativeContourCollision(const ActionRoomScene *s,
       (cx<stamps->x0 || cy<stamps->y0 || cx>=stamps->x1 || cy>=stamps->y1))return 0;
   const DioramaTileStamp *stamp=stamps?DioramaLayerOrder_StampAt(stamps,cx,cy):NULL;
   if(stamp)return stamp->blank?0:native[stamp->metatile].collision;
-  uint16_t word;uint8_t id;
+  uint16_t word;
+  uint8_t id;
   return cx>=0 && cy>=0 && ActionRoomScene_LookupTile(s,1,cx*2,cy*2,&word,&id)
       ? native[id].collision : 0;
 }
@@ -1223,7 +1333,8 @@ static bool LookupMaterial(const ActionRoomScene *s,const DioramaStampLayerOverr
    * adjacent matching collision codes, otherwise a standalone 1:1 ramp.
    * Neighbour priority is intentional and matches the native two branches. */
   for(unsigned x=0;x<16;++x) {
-    for(unsigned y=0;y<ActionNativeContact_Top(out->collision,left,right,x);++y)out->rear_rows[y]|=1u<<(15-x);
+    for (unsigned y = 0; y < ActionNativeContact_Top(out->collision, left, right, x); ++y)
+      out->rear_rows[y] |= 1u << (15 - x);
   }
   return true;
 }
@@ -1287,11 +1398,17 @@ static unsigned WaterMaterial(const ActionRoomScene *s, const uint16_t words[4],
   unsigned count;
   switch(ActionVoxel_ProfileForRoom(s->group,s->map)) {
     case kActionVoxelProfile_Castle:
-      profiles=kCastleWaterMaterials;count=sizeof(kCastleWaterMaterials)/sizeof(*profiles);break;
+      profiles = kCastleWaterMaterials;
+      count = sizeof(kCastleWaterMaterials) / sizeof(*profiles);
+      break;
     case kActionVoxelProfile_NorthwallIce:
-      profiles=kIceWaterMaterials;count=sizeof(kIceWaterMaterials)/sizeof(*profiles);break;
+      profiles = kIceWaterMaterials;
+      count = sizeof(kIceWaterMaterials) / sizeof(*profiles);
+      break;
     default:
-      profiles=kCaveWaterMaterials;count=sizeof(kCaveWaterMaterials)/sizeof(*profiles);break;
+      profiles = kCaveWaterMaterials;
+      count = sizeof(kCaveWaterMaterials) / sizeof(*profiles);
+      break;
   }
   for (unsigned flip = 0; flip < 4; ++flip) {
     const uint64_t key = MaterialKey(material,flip);
@@ -1301,15 +1418,20 @@ static unsigned WaterMaterial(const ActionRoomScene *s, const uint16_t words[4],
   return false;
 }
 static bool BuildWaterSurfaces(const ActionRoomScene *s, const DioramaRoomOverride *terrain,
-    VoxelWaterSurface *surfaces, unsigned *surface_count, VoxelWaterfall *falls, unsigned *fall_count) {
+                               VoxelWaterSurface *surfaces, unsigned *surface_count,
+                               VoxelWaterfall *falls, unsigned *fall_count) {
   if (!ActionRoomScene_HasBackground(s,2) || !s->have_character_bank[1]) return false;
   const DioramaStampLayerOverride *stamps = terrain ? &terrain->stamp_layers[1] : NULL;
   int x0 = 0, y0 = 0, x1 = ActionRoomScene_TileWidth(s,2)*8, y1 = ActionRoomScene_TileHeight(s,2)*8;
   if (stamps && stamps->set_bounds) {
-    x0 = stamps->x0*16; y0 = stamps->y0*16; x1 = stamps->x1*16; y1 = stamps->y1*16;
+    x0 = stamps->x0 * 16;
+    y0 = stamps->y0 * 16;
+    x1 = stamps->x1 * 16;
+    y1 = stamps->y1 * 16;
   }
   if (!ActionVoxel_ValidBounds(x0,y0,x1,y1)) return false;
-  CastleMaterial materials[256]; unsigned char water[256];
+  CastleMaterial materials[256];
+  unsigned char water[256];
   const unsigned attributes = ActionRoomScene_BgAttributes(s, 2);
   for (unsigned id = 0; id < 256; ++id) {
     uint16_t words[4];
@@ -1321,13 +1443,19 @@ static bool BuildWaterSurfaces(const ActionRoomScene *s, const DioramaRoomOverri
   }
   for (int y = y0/16; y < y1/16; ++y) for (int x = x0/16; x < x1/16; ++x) {
     const DioramaTileStamp *stamp = stamps ? DioramaLayerOrder_StampAt(stamps,x,y) : NULL;
-    CastleMaterial edited; const CastleMaterial *material;
-    uint16_t word; uint8_t id;unsigned kind;
+    CastleMaterial edited;
+    const CastleMaterial *material;
+    uint16_t word;
+    uint8_t id;
+    unsigned kind;
     if (stamp) {
       if (stamp->blank || !(kind=WaterMaterial(s,stamp->words,&edited))) continue;
-      id = stamp->metatile; material = &edited;
+      id = stamp->metatile;
+      material = &edited;
     } else {
-      if (x < 0 || y < 0 || !ActionRoomScene_LookupTile(s,2,x*2,y*2,&word,&id) || !water[id]) continue;
+      if (x < 0 || y < 0 || !ActionRoomScene_LookupTile(s, 2, x * 2, y * 2, &word, &id) ||
+          !water[id])
+        continue;
       material = &materials[id];
       kind=water[id];
     }
@@ -1338,8 +1466,10 @@ static bool BuildWaterSurfaces(const ActionRoomScene *s, const DioramaRoomOverri
       unsigned i=0;
       for(;i<*fall_count;++i) {
         VoxelWaterfall *fall=&falls[i];
-        if(fall->x==x*16 && fall->width==16 && fall->y+fall->height==y*16 && fall->high_priority==high) {
-          fall->height+=16;break;
+        if (fall->x == x * 16 && fall->width == 16 && fall->y + fall->height == y * 16 &&
+            fall->high_priority == high) {
+          fall->height += 16;
+          break;
         }
       }
       if(i==*fall_count) {
@@ -1360,15 +1490,21 @@ static bool BuildWaterSurfaces(const ActionRoomScene *s, const DioramaRoomOverri
   /* Join adjacent columns only when the complete native fall agrees. */
   for(unsigned i=0;i<*fall_count;++i)for(unsigned j=i+1;j<*fall_count;) {
     VoxelWaterfall *a=&falls[i],*b=&falls[j];
-    if(a->x+a->width==b->x && a->y==b->y && a->height==b->height && a->high_priority==b->high_priority) {
-      a->width+=b->width;memmove(b,b+1,(*fall_count-j-1)*sizeof(*b));--*fall_count;
-    } else ++j;
+    if (a->x + a->width == b->x && a->y == b->y && a->height == b->height &&
+        a->high_priority == b->high_priority) {
+      a->width += b->width;
+      memmove(b, b + 1, (*fall_count - j - 1) * sizeof(*b));
+      --*fall_count;
+    } else
+      ++j;
   }
   return true;
 }
 
 static bool WaterAnimationIsPresentationOnly(const ActionRoomScene *s,
-    const ActionRoomScene *reference, const DioramaRoomOverride *terrain, size_t offset, size_t bytes) {
+                                             const ActionRoomScene *reference,
+                                             const DioramaRoomOverride *terrain, size_t offset,
+                                             size_t bytes) {
   /* Compare the water layout after authored stamps and opacity edits. The
    * captures still sample the pixels from the live phase. */
   VoxelWaterSurface baseline_surfaces[kVoxelMaxWaterSurfaces];
@@ -1456,8 +1592,10 @@ static bool SceneryBackingEdited(const DioramaRoomOverride *terrain,int x,int y)
 static bool SceneryBackingPost(const ActionRoomScene *s,const CastleMaterial *m) {
   if(m->collision || !(m->flags&kVoxelRearFillMaterial))return false;
   for(unsigned q=0;q<4;++q)
-    if(!(m->words[q]&0x2000) || !SurfaceStaticWord(s,m->words[q]) ||
-        m->kind[q]!=kVoxelForeground || m->rear_colors[q] || m->gate_colors[q] || m->face_colors[q])return false;
+    if (!(m->words[q] & 0x2000) || !SurfaceStaticWord(s, m->words[q]) ||
+        m->kind[q] != kVoxelForeground || m->rear_colors[q] || m->gate_colors[q] ||
+        m->face_colors[q])
+      return false;
   return true;
 }
 static bool BuildPostShadowRepair(ActionVoxelGeometry *c,const ActionRoomScene *s,
@@ -1482,17 +1620,22 @@ static bool BuildPostShadowRepair(ActionVoxelGeometry *c,const ActionRoomScene *
   if(uniform!=5 && uniform!=10)return true; /* Only the reviewed half-cell matte. */
   const int post_x=cx+(uniform==10?1:-1);
   if(post_x*16<c->origin_x || (post_x+1)*16>c->origin_x+c->width)return true;
-  CastleMaterial post;uint8_t post_id;
+  CastleMaterial post;
+  uint8_t post_id;
   if(!LookupMaterial(s,stamps,native,post_x,cy,&post,&post_id,tiles,tile_pitch) ||
       !SceneryBackingPost(s,&post))return true;
-  const DioramaPixelEdit *post_edit=terrain?DioramaLayerOrder_PixelEditAt(terrain,0,post_x,cy,post_id):NULL;
-  CastleMaterial donor;const DioramaPixelEdit *donor_edit=NULL;bool found=false;
+  const DioramaPixelEdit *post_edit =
+      terrain ? DioramaLayerOrder_PixelEditAt(terrain, 0, post_x, cy, post_id) : NULL;
+  CastleMaterial donor;
+  const DioramaPixelEdit *donor_edit = NULL;
+  bool found = false;
   /* A complete native wall must match every unshadowed source pixel. This
    * rejects the nearby window pieces instead of copying their openings into
    * the pillar footprint. Search only this course, with a fixed small bound. */
   for(int distance=1;distance<=4 && !found;++distance)
     for(int direction=-1;direction<=1 && !found;direction+=2) {
-      const int sx=cx+distance*direction;uint8_t id;
+      const int sx = cx + distance * direction;
+      uint8_t id;
       if(sx*16<c->origin_x || (sx+1)*16>c->origin_x+c->width ||
           SceneryBackingEdited(terrain,sx,cy) ||
           !LookupMaterial(s,stamps,native,sx,cy,&donor,&id,tiles,tile_pitch))continue;
@@ -1518,11 +1661,13 @@ static bool BuildPostShadowRepair(ActionVoxelGeometry *c,const ActionRoomScene *
     const uint16_t color=0x8000|SceneryBackingColor(&donor,donor_edit,palette,x,y);
     if((uniform&(1u<<q)) && !MaterialTransparent(target,target_edit,x,y) &&
         !(target->cutouts[y]&bit) && !(target_edit && (target_edit->black[y]&bit))) {
-      shadow.colors[y*16+x]=color;shadow_visible=true;
+      shadow.colors[y * 16 + x] = color;
+      shadow_visible = true;
     }
     if(!MaterialTransparent(&post,post_edit,x,y) && !(post.cutouts[y]&bit) &&
         (post.pixels[q][(y&7)*8+(x&7)] || (post_edit && (post_edit->black[y]&bit)))) {
-      backing.colors[y*16+x]=color;backing_visible=true;
+      backing.colors[y * 16 + x] = color;
+      backing_visible = true;
     }
   }
   return (!shadow_visible || AppendRearFill(c,&shadow)) &&
@@ -1550,37 +1695,61 @@ static void BuildTerminalPostBacking(ActionVoxelGeometry *c,const ActionRoomScen
   for(unsigned side=0;side<2;++side) {
     const int edge=side?x1-1:x0,inward=side?-1:1,distance=(cx-edge)*inward;
     if(distance<0 || distance>1)continue;
-    CastleMaterial material;uint8_t id;bool joined=true;
+    CastleMaterial material;
+    uint8_t id;
+    bool joined = true;
     for(int n=0;n<=distance;++n)
       joined&=LookupMaterial(s,stamps,native,edge+n*inward,cy,&material,&id,tiles,tile_pitch) &&
           SceneryBackingPost(s,&material);
     if(!joined)continue;
     int top=cy,bottom=cy;
-    while(top>y0 && cy-top<8 && LookupMaterial(s,stamps,native,edge,top-1,&material,&id,tiles,tile_pitch) &&
-        SceneryBackingPost(s,&material))--top;
-    while(bottom+1<y1 && bottom-cy<8 && LookupMaterial(s,stamps,native,edge,bottom+1,&material,&id,tiles,tile_pitch) &&
-        SceneryBackingPost(s,&material))++bottom;
-    if(top==y0 || bottom+1==y1 || bottom-top>=8 ||
-        !LookupMaterial(s,stamps,native,edge,top-1,&material,&id,tiles,tile_pitch) || !TerminalBackingCourse(s,&material) ||
-        !LookupMaterial(s,stamps,native,edge,bottom+1,&material,&id,tiles,tile_pitch) || !TerminalBackingCourse(s,&material))continue;
-    CastleMaterial donor;bool found=false;int best=1000;
+    while (top > y0 && cy - top < 8 &&
+           LookupMaterial(s, stamps, native, edge, top - 1, &material, &id, tiles, tile_pitch) &&
+           SceneryBackingPost(s, &material))
+      --top;
+    while (bottom + 1 < y1 && bottom - cy < 8 &&
+           LookupMaterial(s, stamps, native, edge, bottom + 1, &material, &id, tiles, tile_pitch) &&
+           SceneryBackingPost(s, &material))
+      ++bottom;
+    if (top == y0 || bottom + 1 == y1 || bottom - top >= 8 ||
+        !LookupMaterial(s, stamps, native, edge, top - 1, &material, &id, tiles, tile_pitch) ||
+        !TerminalBackingCourse(s, &material) ||
+        !LookupMaterial(s, stamps, native, edge, bottom + 1, &material, &id, tiles, tile_pitch) ||
+        !TerminalBackingCourse(s, &material))
+      continue;
+    CastleMaterial donor;
+    bool found = false;
+    int best = 1000;
     for(int row=top;row<=bottom;++row)for(int n=1;n<=4;++n) {
-      const int sx=edge+n*inward;if(sx<x0 || sx>=x1 || SceneryBackingEdited(terrain,sx,row))continue;
-      const int score=abs(row-cy)*16+abs(sx-cx);if(score>=best)continue;
-      CastleMaterial candidate;
-      if(!LookupMaterial(s,stamps,native,sx,row,&candidate,&id,tiles,tile_pitch) || !candidate.rear_backing_donor)continue;
-      const DioramaPixelEdit *edit=terrain?DioramaLayerOrder_PixelEditAt(terrain,0,sx,row,id):NULL;
-      bool changed=false;if(edit)for(unsigned y=0;y<16;++y)changed|=(edit->transparent[y]|edit->black[y])!=0;
-      if(changed || SceneryBackingFamily(s,&candidate,edit)!=2)continue;
-      donor=candidate;best=score;found=true;
+        const int sx = edge + n * inward;
+        if (sx < x0 || sx >= x1 || SceneryBackingEdited(terrain, sx, row)) continue;
+        const int score = abs(row - cy) * 16 + abs(sx - cx);
+        if (score >= best) continue;
+        CastleMaterial candidate;
+        if (!LookupMaterial(s, stamps, native, sx, row, &candidate, &id, tiles, tile_pitch) ||
+            !candidate.rear_backing_donor)
+          continue;
+        const DioramaPixelEdit *edit =
+            terrain ? DioramaLayerOrder_PixelEditAt(terrain, 0, sx, row, id) : NULL;
+        bool changed = false;
+        if (edit)
+          for (unsigned y = 0; y < 16; ++y)
+            changed |= (edit->transparent[y] | edit->black[y]) != 0;
+        if (changed || SceneryBackingFamily(s, &candidate, edit) != 2) continue;
+        donor = candidate;
+        best = score;
+        found = true;
     }
     if(!found)continue;
     VoxelRearFill fill={.x=cx*16,.y=cy*16,.preserve_existing=true};bool visible=false;
     for(unsigned y=0;y<16;++y)for(unsigned x=0;x<16;++x) {
       const unsigned q=(y/8)*2+x/8,bit=1u<<(15-x);
-      if(MaterialTransparent(target,target_edit,x,y) || (target->cutouts[y]&bit) ||
-          (!target->pixels[q][(y&7)*8+(x&7)] && !(target_edit && (target_edit->black[y]&bit))))continue;
-      fill.colors[y*16+x]=0x8000|SceneryBackingColor(&donor,NULL,palette,x,y);visible=true;
+      if (MaterialTransparent(target, target_edit, x, y) || (target->cutouts[y] & bit) ||
+          (!target->pixels[q][(y & 7) * 8 + (x & 7)] &&
+           !(target_edit && (target_edit->black[y] & bit))))
+        continue;
+      fill.colors[y * 16 + x] = 0x8000 | SceneryBackingColor(&donor, NULL, palette, x, y);
+      visible = true;
     }
     /* This optional extension runs after required rear repairs. Exhaustion
      * or allocation failure keeps the native room rather than rejecting it. */
@@ -1602,10 +1771,14 @@ static void BuildTerminalPostBackings(ActionVoxelGeometry *c,const ActionRoomSce
       bool filled=false;for(unsigned i=0;i<c->rear_fill_count;++i)
         filled|=c->rear_fills[i].x==x*16 && c->rear_fills[i].y==y*16;
       if(filled)continue;
-      CastleMaterial material;uint8_t id;
-      if(!LookupMaterial(s,stamps,native,x,y,&material,&id,tiles,tile_pitch) || !SceneryBackingPost(s,&material))continue;
+      CastleMaterial material;
+      uint8_t id;
+      if (!LookupMaterial(s, stamps, native, x, y, &material, &id, tiles, tile_pitch) ||
+          !SceneryBackingPost(s, &material))
+        continue;
       const DioramaPixelEdit *edit=terrain?DioramaLayerOrder_PixelEditAt(terrain,0,x,y,id):NULL;
-      BuildTerminalPostBacking(c,s,terrain,stamps,native,&material,x,y,edit,palette,tiles,tile_pitch);
+      BuildTerminalPostBacking(c, s, terrain, stamps, native, &material, x, y, edit, palette, tiles,
+                               tile_pitch);
     }
   }
 }
@@ -1616,13 +1789,19 @@ static bool BuildSceneryRearFill(ActionVoxelGeometry *c,const ActionRoomScene *s
     const uint16_t *tiles,size_t tile_pitch) {
   if(target->collision!=0 && target->collision!=15)return true;
   for(unsigned q=0;q<4;++q)
-    if(!(target->words[q]&0x2000) || !SurfaceStaticWord(s,target->words[q]) ||
-        target->rear_colors[q] || target->gate_colors[q] ||
-        target->face_colors[q] || target->kind[q]!=(target->collision?kVoxelSolid:kVoxelForeground))return true;
+    if (!(target->words[q] & 0x2000) || !SurfaceStaticWord(s, target->words[q]) ||
+        target->rear_colors[q] || target->gate_colors[q] || target->face_colors[q] ||
+        target->kind[q] != (target->collision ? kVoxelSolid : kVoxelForeground))
+      return true;
   for(unsigned i=0;i<c->rear_fill_count;++i)
-    if(c->rear_fills[i].x==cx*16 && c->rear_fills[i].y==cy*16 && c->rear_fills[i].preserve_existing)return true;
+    if (c->rear_fills[i].x == cx * 16 && c->rear_fills[i].y == cy * 16 &&
+        c->rear_fills[i].preserve_existing)
+      return true;
   if((cx-1)*16<c->origin_x || (cx+2)*16>c->origin_x+c->width)return true;
-  CastleMaterial donors[2];uint8_t ids[2];const DioramaPixelEdit *edits[2];unsigned family=0;
+  CastleMaterial donors[2];
+  uint8_t ids[2];
+  const DioramaPixelEdit *edits[2];
+  unsigned family = 0;
   for(unsigned side=0;side<2;++side) {
     const int sx=cx+(side?1:-1);
     if(SceneryBackingEdited(terrain,sx,cy))return true;
@@ -1642,15 +1821,18 @@ static bool BuildSceneryRearFill(ActionVoxelGeometry *c,const ActionRoomScene *s
   for(unsigned side=0;side<2;++side)for(unsigned y=0;y<16;++y) {
     scores[side]+=SceneryBackingDifference(SceneryBackingColor(&donors[0],edits[0],palette,15,y),
         SceneryBackingColor(&donors[side],edits[side],palette,0,y));
-    scores[side]+=SceneryBackingDifference(SceneryBackingColor(&donors[side],edits[side],palette,15,y),
-        SceneryBackingColor(&donors[1],edits[1],palette,0,y));
+    scores[side] +=
+        SceneryBackingDifference(SceneryBackingColor(&donors[side], edits[side], palette, 15, y),
+                                 SceneryBackingColor(&donors[1], edits[1], palette, 0, y));
   }
   const unsigned best=scores[1]<scores[0];
   VoxelRearFill fill={.x=cx*16,.y=cy*16,.preserve_existing=true};bool visible=false;
   for(unsigned y=0;y<16;++y)for(unsigned x=0;x<16;++x) {
     const unsigned q=(y/8)*2+x/8,bit=1u<<(15-x);
-    if(MaterialTransparent(target,target_edit,x,y) || (target->cutouts[y]&bit) ||
-        (!target->pixels[q][(y&7)*8+(x&7)] && !(target_edit && (target_edit->black[y]&bit))))continue;
+    if (MaterialTransparent(target, target_edit, x, y) || (target->cutouts[y] & bit) ||
+        (!target->pixels[q][(y & 7) * 8 + (x & 7)] &&
+         !(target_edit && (target_edit->black[y] & bit))))
+      continue;
     fill.colors[y*16+x]=0x8000|SceneryBackingColor(&donors[best],edits[best],palette,x,y);
     visible=true;
   }
@@ -1662,11 +1844,13 @@ static bool BuildRearFill(ActionVoxelGeometry *c, const ActionRoomScene *s,
     const DioramaPixelEdit *target_edit, const uint16_t palette[128],
     const uint16_t *tiles, size_t tile_pitch) {
   if(c->profile==kActionVoxelProfile_MarahnaJungle)
-    return BuildSceneryRearFill(c,s,terrain,stamps,native,target,cx,cy,target_edit,palette,tiles,tile_pitch);
+    return BuildSceneryRearFill(c, s, terrain, stamps, native, target, cx, cy, target_edit, palette,
+                                tiles, tile_pitch);
   /* Only reviewed foreground decorations request a repair. Search along the
    * same world row, never up/down across a floor or an intentional pit. A
    * matching collision/material class prevents borrowing soil for a bush. */
-  CastleMaterial support; uint8_t support_id;
+  CastleMaterial support;
+  uint8_t support_id;
   if (!target->collision &&
       (!LookupMaterial(s,stamps,native,cx,cy+1,&support,&support_id,tiles,tile_pitch) ||
        !support.collision)) return true;
@@ -1677,20 +1861,26 @@ static bool BuildRearFill(ActionVoxelGeometry *c, const ActionRoomScene *s,
     for (int direction = -1; direction <= 1; direction += 2) {
       const int sx = cx + direction * distance;
       if (sx * 16 < c->origin_x || (sx + 1) * 16 > c->origin_x + c->width) continue;
-      CastleMaterial donor; uint8_t id;
+      CastleMaterial donor;
+      uint8_t id;
       if (!LookupMaterial(s, stamps, native, sx, cy, &donor, &id, tiles, tile_pitch) ||
           !RearFillDonor(target, &donor)) continue;
-      const DioramaPixelEdit *donor_edit = terrain ? DioramaLayerOrder_PixelEditAt(terrain,0,sx,cy,id) : NULL;
+      const DioramaPixelEdit *donor_edit =
+          terrain ? DioramaLayerOrder_PixelEditAt(terrain, 0, sx, cy, id) : NULL;
       if (!MaterialVisible(&donor,donor_edit)) continue;
       if (!target->collision) {
-        CastleMaterial donor_support; uint8_t donor_support_id;
-        if (!LookupMaterial(s,stamps,native,sx,cy+1,&donor_support,&donor_support_id,tiles,tile_pitch) ||
-            donor_support.collision != support.collision) continue;
+        CastleMaterial donor_support;
+        uint8_t donor_support_id;
+        if (!LookupMaterial(s, stamps, native, sx, cy + 1, &donor_support, &donor_support_id, tiles,
+                            tile_pitch) ||
+            donor_support.collision != support.collision)
+          continue;
       }
       int height = 0;
       if (!target->collision)
         for (int above = 1; above <= 2 && (cy-above)*16 >= c->origin_y; ++above) {
-          CastleMaterial plant; uint8_t plant_id;
+          CastleMaterial plant;
+          uint8_t plant_id;
           if (!LookupMaterial(s,stamps,native,sx,cy-above,&plant,&plant_id,tiles,tile_pitch) ||
               !BorderPlant(&plant)) break;
           const DioramaPixelEdit *plant_edit = terrain
@@ -1703,15 +1893,19 @@ static bool BuildRearFill(ActionVoxelGeometry *c, const ActionRoomScene *s,
   if (best_height < 0) return true;
   for (int above = 0; above <= best_height; ++above) {
       const int row = cy - above;
-      CastleMaterial donor, destination; uint8_t id, destination_id;
-      if (!LookupMaterial(s,stamps,native,best_x,row,&donor,&id,tiles,tile_pitch) ||
-          !LookupMaterial(s,stamps,native,cx,row,&destination,&destination_id,tiles,tile_pitch)) continue;
+      CastleMaterial donor, destination;
+      uint8_t id, destination_id;
+      if (!LookupMaterial(s, stamps, native, best_x, row, &donor, &id, tiles, tile_pitch) ||
+          !LookupMaterial(s, stamps, native, cx, row, &destination, &destination_id, tiles,
+                          tile_pitch))
+        continue;
       if (above && destination.collision) break;
       /* The shrub above a thorn already supplies its original rear artwork.
        * Copying the donor crown here changes the plant's silhouette. */
       if(above && c->profile==kActionVoxelProfile_FillmoreForest &&
           (target->flags&kVoxelGrowthMaterial) && ForestShrubCrown(&destination))continue;
-      const DioramaPixelEdit *edit = terrain ? DioramaLayerOrder_PixelEditAt(terrain,0,best_x,row,id) : NULL;
+      const DioramaPixelEdit *edit =
+          terrain ? DioramaLayerOrder_PixelEditAt(terrain, 0, best_x, row, id) : NULL;
       const DioramaPixelEdit *destination_edit = !above ? target_edit :
           terrain ? DioramaLayerOrder_PixelEditAt(terrain,0,cx,row,destination_id) : NULL;
       VoxelRearFill fill = {.x = cx * 16, .y = row * 16, .preserve_existing = above != 0};
@@ -1723,7 +1917,9 @@ static bool BuildRearFill(ActionVoxelGeometry *c, const ActionRoomScene *s,
               MaterialTransparent(&donor, edit, x, y)) continue;
           if ((destination_edit && (destination_edit->black[y] & bit)) ||
               (edit && (edit->black[y] & bit))) {
-            fill.colors[y*16+x] = 0x8000; opaque = true; continue;
+            fill.colors[y * 16 + x] = 0x8000;
+            opaque = true;
+            continue;
           }
           const unsigned p = donor.pixels[q][(y & 7) * 8 + (x & 7)];
           if (!p) continue;
@@ -1752,7 +1948,8 @@ static bool BuildForestRootBacking(ActionVoxelGeometry *c,const ActionRoomScene 
       for(unsigned q=0;q<4;++q)
         curved|=c->trunk_cells[(size_t)(by/8+(q>>1))*columns+bx/8+(q&1)]!=0;
       if(!curved || SceneryBackingEdited(terrain,cx,cy))continue;
-      CastleMaterial material;uint8_t id;
+      CastleMaterial material;
+      uint8_t id;
       if(!LookupMaterial(s,stamps,native,cx,cy,&material,&id,tiles,tile_pitch) ||
           material.collision || (material.flags&(kVoxelTreeRootMaterial|kVoxelRearCopyMaterial))!=
               (kVoxelTreeRootMaterial|kVoxelRearCopyMaterial))continue;
@@ -1799,11 +1996,13 @@ static bool AppendGate(ActionVoxelGeometry *c,VoxelGate gate) {
     if(p->x==gate.x && p->y+p->height==gate.y && p->width==gate.width &&
         p->high_priority==gate.high_priority && p->to_right==gate.to_right &&
         p->centered==gate.centered && p->solid_face==gate.solid_face) {
-      p->height+=gate.height;return true;
+      p->height += gate.height;
+      return true;
     }
   }
   if(c->gate_count==kVoxelMaxGates)return false;
-  c->gates[c->gate_count++]=gate;return true;
+  c->gates[c->gate_count++] = gate;
+  return true;
 }
 /* The forest walking cap stays flat at native contact. Keep the original
  * rear plant and brown ground artwork intact; repeating the plant into that
@@ -1816,7 +2015,8 @@ typedef struct ForestFoldRun {
   bool supported;
 } ForestFoldRun;
 static unsigned ForestFoldCell(const ActionVoxelGeometry *c,const uint8_t *cells,int x,int y) {
-  x-=c->origin_x;y-=c->origin_y;
+  x -= c->origin_x;
+  y -= c->origin_y;
   if(x<0 || y<0 || x>=c->width || y>=c->height)return 0;
   return cells[(size_t)(y/16)*(c->width/16)+x/16];
 }
@@ -1846,16 +2046,19 @@ static bool BuildForestFoldEdges(ActionVoxelGeometry *c,const ActionRoomScene *s
   const unsigned excluded=kVoxelBranchMaterial|kVoxelSideProfileMaterial|
       kVoxelGrowthMaterial|kVoxelSpikeMaterial|kVoxelRearFillMaterial;
   for(int cy=0;cy<height;++cy)for(int cx=0;cx<width;++cx) {
-    CastleMaterial material;uint8_t provenance;
-    if(!LookupMaterial(s,stamps,native,cx+c->origin_x/16,cy+c->origin_y/16,
-                       &material,&provenance,tiles,tile_pitch) || (material.flags&excluded))continue;
-    bool ground=material.collision==15,rear=!material.collision;
-    for(unsigned q=0;q<4;++q) {
-      /* The folded band is the native-low rear source. Preserve high-source
-       * architecture on its established geometry and priority path. */
-      ground &= material.kind[q]==kVoxelSolid && !(material.words[q]&0x2000);
-      rear &= material.kind[q]==kVoxelRearOnly && !(material.words[q]&0x2000);
-    }
+      CastleMaterial material;
+      uint8_t provenance;
+      if (!LookupMaterial(s, stamps, native, cx + c->origin_x / 16, cy + c->origin_y / 16,
+                          &material, &provenance, tiles, tile_pitch) ||
+          (material.flags & excluded))
+        continue;
+      bool ground = material.collision == 15, rear = !material.collision;
+      for (unsigned q = 0; q < 4; ++q) {
+        /* The folded band is the native-low rear source. Preserve high-source
+         * architecture on its established geometry and priority path. */
+        ground &= material.kind[q] == kVoxelSolid && !(material.words[q] & 0x2000);
+        rear &= material.kind[q] == kVoxelRearOnly && !(material.words[q] & 0x2000);
+      }
     cells[(size_t)cy*width+cx]=(ground?1:0)|(rear?2:0);
   }
   unsigned run_count=0,top_count=0;
@@ -1873,7 +2076,9 @@ static bool BuildForestFoldEdges(ActionVoxelGeometry *c,const ActionRoomScene *s
       run=&runs[run_count++];
       *run=(ForestFoldRun){.x0=e->x,.x1=e->x,.y=e->y,.first=top_count};
     }
-    run->x1=e->x+e->length;run->supported|=supported;++run->count;
+    run->x1 = e->x + e->length;
+    run->supported |= supported;
+    ++run->count;
     top[top_count++]=(uint16_t)i;
   }
   for(unsigned r=0;r<run_count;++r)if(runs[r].supported) {
@@ -1888,10 +2093,15 @@ static bool BuildForestFoldEdges(ActionVoxelGeometry *c,const ActionRoomScene *s
     if(!(e->side&1) || !ForestGroundEdge(c,cells,e))continue;
     const int boundary_x=e->x+(e->side==1);
     e->rear_fold_top=ForestFoldEndpoint(runs,run_count,boundary_x,e->y)?kForestGroundFoldPixels:0;
-    e->rear_fold_bottom=ForestFoldEndpoint(runs,run_count,boundary_x,e->y+e->length)?kForestGroundFoldPixels:0;
+    e->rear_fold_bottom = ForestFoldEndpoint(runs, run_count, boundary_x, e->y + e->length)
+                              ? kForestGroundFoldPixels
+                              : 0;
     e->flat_rear_join=e->rear_fold_top || e->rear_fold_bottom;
   }
-  free(cells);free(top);free(runs);return true;
+  free(cells);
+  free(top);
+  free(runs);
+  return true;
 }
 /* Reviewed forest stumps retain their native silhouette and stepped sides.
  * Only the outer cap uses the clean central native top-art square;
@@ -1921,10 +2131,13 @@ static void BuildForestStumpCapSamples(ActionVoxelGeometry *c) {
       for(int x=e->x;x<e->x+e->length && outer;++x)
         for(int y=p->y;y<e->y;++y)
           if(DepthRank(c,(size_t)(y-c->origin_y)*c->width+x-c->origin_x)==2) {
-            outer=false;break;
+            outer = false;
+            break;
           }
       if(!outer)continue;
-      e->top_sample_x=(short)sx;e->top_sample_y=(short)sy;e->top_sample_size=size;
+      e->top_sample_x = (short)sx;
+      e->top_sample_y = (short)sy;
+      e->top_sample_size = size;
     }
   }
 }
@@ -2017,8 +2230,10 @@ static bool BuildLintelReturns(ActionVoxelGeometry *c, const ActionRoomScene *s,
       uint8_t rear_id, front_id;
       if (!LookupMaterial(s, stamps, native, cell_x, cell_y, &rear, &rear_id, tiles, tile_pitch) ||
           !rear.portal_jamb || rear.collision ||
-          !LookupMaterial(s, stamps, native, cell_x + dir, cell_y, &front, &front_id, tiles, tile_pitch) ||
-          !front.portal_jamb || front.collision) continue;
+          !LookupMaterial(s, stamps, native, cell_x + dir, cell_y, &front, &front_id, tiles,
+                          tile_pitch) ||
+          !front.portal_jamb || front.collision)
+        continue;
       const unsigned rear_q = dir < 0, front_q = rear_q ^ 1;
       if ((rear.words[rear_q] & 0x2000) || !(front.words[front_q] & 0x2000)) continue;
       const int front_x = dir < 0 ? cell_x * 16 - 1 : (cell_x + 1) * 16;
@@ -2026,14 +2241,17 @@ static bool BuildLintelReturns(ActionVoxelGeometry *c, const ActionRoomScene *s,
       const size_t at = (size_t)(y - c->origin_y) * c->width;
       const unsigned rear_ink = c->front[at + sample_x - c->origin_x] & kVoxelKindMask;
       const unsigned front_ink = c->front[at + front_x - c->origin_x] & kVoxelKindMask;
-      if ((rear_ink != kVoxelThin && rear_ink != kVoxelRearOnly) || front_ink != kVoxelForeground) continue;
+      if ((rear_ink != kVoxelThin && rear_ink != kVoxelRearOnly) || front_ink != kVoxelForeground)
+        continue;
       if (ActionVoxel_AuthoredCellAt(c, cell_x, cell_y) ||
           ActionVoxel_AuthoredCellAt(c, cell_x + dir, cell_y) ||
           ActionVoxel_AuthoredCellAt(c, cell_x, cell_y - 1) ||
           ActionVoxel_AuthoredCellAt(c, cell_x + dir, cell_y - 1) ||
-          (terrain && (DioramaLayerOrder_PixelEditAt(terrain,0,cell_x,cell_y,rear_id) ||
-                       DioramaLayerOrder_PixelEditAt(terrain,0,cell_x+dir,cell_y,front_id)))) continue;
-      const float rear_depth = rear_ink == kVoxelRearOnly ? ActionVoxel_Depth(c) : ActionVoxel_SceneryRecess(c);
+          (terrain && (DioramaLayerOrder_PixelEditAt(terrain, 0, cell_x, cell_y, rear_id) ||
+                       DioramaLayerOrder_PixelEditAt(terrain, 0, cell_x + dir, cell_y, front_id))))
+        continue;
+      const float rear_depth =
+          rear_ink == kVoxelRearOnly ? ActionVoxel_Depth(c) : ActionVoxel_SceneryRecess(c);
       if (rear_depth <= 0 || c->lintel_return_count == kVoxelMaxLintelReturns) continue;
       /* Follow the paired jambs down to the sill. The dark return fills the
        * depth gap behind the front strip without painting over either face. */
@@ -2044,20 +2262,27 @@ static bool BuildLintelReturns(ActionVoxelGeometry *c, const ActionRoomScene *s,
         if (!LookupMaterial(s,stamps,native,cell_x+dir,bottom,&near,&near_id,tiles,tile_pitch) ||
             !near.portal_jamb || near.collision || !(near.words[front_q]&0x2000) ||
             !(near.words[front_q+2]&0x2000)) break;
-        if (ActionVoxel_AuthoredCellAt(c,cell_x,bottom) ||
-            ActionVoxel_AuthoredCellAt(c,cell_x+dir,bottom) ||
-            (terrain && (DioramaLayerOrder_PixelEditAt(terrain,0,cell_x+dir,bottom,near_id) ||
-                         (LookupMaterial(s,stamps,native,cell_x,bottom,&far,&far_id,tiles,tile_pitch) &&
-                          DioramaLayerOrder_PixelEditAt(terrain,0,cell_x,bottom,far_id))))) {
+        if (ActionVoxel_AuthoredCellAt(c, cell_x, bottom) ||
+            ActionVoxel_AuthoredCellAt(c, cell_x + dir, bottom) ||
+            (terrain && (DioramaLayerOrder_PixelEditAt(terrain, 0, cell_x + dir, bottom, near_id) ||
+                         (LookupMaterial(s, stamps, native, cell_x, bottom, &far, &far_id, tiles,
+                                         tile_pitch) &&
+                          DioramaLayerOrder_PixelEditAt(terrain, 0, cell_x, bottom, far_id))))) {
           bottom = cell_y;
           break;
         }
       }
       c->lintel_returns[c->lintel_return_count++] = (VoxelLintelReturn){
-          .x = x, .y = y, .sample_x = sample_x, .sample_y = y - 1,
-          .interior_x = (cell_x+(dir>0))*16+dir*8, .interior_bottom = bottom*16,
-          .interior_front_depth = fmaxf(ActionVoxel_LocalTrimDepth(c,true),ActionVoxel_PlayRecess(c)-.01f),
-          .rear_depth = rear_depth, .owned_art = edge->top_owned_art,
+          .x = x,
+          .y = y,
+          .sample_x = sample_x,
+          .sample_y = y - 1,
+          .interior_x = (cell_x + (dir > 0)) * 16 + dir * 8,
+          .interior_bottom = bottom * 16,
+          .interior_front_depth =
+              fmaxf(ActionVoxel_LocalTrimDepth(c, true), ActionVoxel_PlayRecess(c) - .01f),
+          .rear_depth = rear_depth,
+          .owned_art = edge->top_owned_art,
           .high_priority = edge->high_priority,
       };
     }
@@ -2073,7 +2298,8 @@ static bool SnowRockReturnsToBank(const CastleMaterial *material,const ActionRoo
   /* A slope can be the right edge of the lower rock course. Match the
    * adjacent base art, through at most one intervening rock slope. */
   for(int distance=1;distance<=2;++distance) {
-    CastleMaterial left;uint8_t id;
+    CastleMaterial left;
+    uint8_t id;
     if(!LookupMaterial(s,stamps,native,cx-distance,cy,&left,&id,tiles,tile_pitch) ||
         !(left.flags&kVoxelSnowRockMaterial))break;
     if(left.flags&kVoxelRearMountedMaterial)return true;
@@ -2087,10 +2313,12 @@ static uint16_t NativeSlopeFootRow(const ActionVoxelGeometry *c,const ActionRoom
     const DioramaPixelEdit *edit,const uint16_t *tiles,size_t tile_pitch) {
   if(!foot->native_slope_foot || foot->collision || cy*16<=c->origin_y ||
       NativeContourEdited(terrain,cx,cy) || NativeContourEdited(terrain,cx,cy-1))return 0;
-  CastleMaterial above;uint8_t id;
+  CastleMaterial above;
+  uint8_t id;
   if(!LookupMaterial(s,stamps,native,cx,cy-1,&above,&id,tiles,tile_pitch) ||
       !above.native_slope || (above.collision!=6 && above.collision!=9))return 0;
-  const DioramaPixelEdit *above_edit=terrain?DioramaLayerOrder_PixelEditAt(terrain,0,cx,cy-1,id):NULL;
+  const DioramaPixelEdit *above_edit =
+      terrain ? DioramaLayerOrder_PixelEditAt(terrain, 0, cx, cy - 1, id) : NULL;
   uint16_t row=0;
   /* A zero-height native ramp still supports the player: the native probe
    * starts one row above (foot+8)/16, then sets foot=(tileY+1)*16-height.
@@ -2132,10 +2360,12 @@ static bool NativeMountainSlopeSupport(const ActionVoxelGeometry *c,const Action
       (!support->native_slope_foot && !support->native_slope_support) || support->collision ||
       cy*16<=c->origin_y || NativeContourEdited(terrain,cx,cy) ||
       NativeContourEdited(terrain,cx,cy-1))return false;
-  CastleMaterial above;uint8_t id;
+  CastleMaterial above;
+  uint8_t id;
   if(!LookupMaterial(s,stamps,native,cx,cy-1,&above,&id,tiles,tile_pitch) ||
       !above.native_slope || (above.collision!=6 && above.collision!=9))return false;
-  const DioramaPixelEdit *above_edit=terrain?DioramaLayerOrder_PixelEditAt(terrain,0,cx,cy-1,id):NULL;
+  const DioramaPixelEdit *above_edit =
+      terrain ? DioramaLayerOrder_PixelEditAt(terrain, 0, cx, cy - 1, id) : NULL;
   bool any=false;
   for(unsigned x=0;x<16;++x) {
     const unsigned bit=1u<<(15-x),aq=2+x/8,aw=above.words[aq];
@@ -2153,7 +2383,8 @@ static bool NativeMountainSlopeSupport(const ActionVoxelGeometry *c,const Action
           ((support->rear_colors[q]|support->gate_colors[q]|support->face_colors[q])&(1u<<p)) ||
           MaterialTransparent(support,edit,x,y) ||
           (edit && (edit->black[y]&bit)))break;
-      rows[y]|=bit;any=true;
+      rows[y] |= bit;
+      any = true;
     }
   }
   return any;
@@ -2167,30 +2398,44 @@ static bool BuildMountainRampReturns(ActionVoxelGeometry *c,const ActionRoomScen
   if(c->profile!=kActionVoxelProfile_AitosMountains || s->map!=1)return true;
   const int x0=c->origin_x/16,y0=c->origin_y/16;
   for(int cy=y0;cy<y0+c->height/16-1;++cy)for(int cx=x0;cx<x0+c->width/16;++cx) {
-    CastleMaterial ramp,support;uint8_t id;
-    if(!LookupMaterial(s,stamps,native,cx,cy,&ramp,&id,tiles,tile_pitch) ||
-        !ramp.native_slope || (ramp.collision!=6 && ramp.collision!=9) ||
-        !LookupMaterial(s,stamps,native,cx,cy+1,&support,&id,tiles,tile_pitch) ||
-        (!support.native_slope_foot && !support.native_slope_support) || support.collision ||
-        NativeContourEdited(terrain,cx,cy) || NativeContourEdited(terrain,cx,cy+1))continue;
-    VoxelTrunkCurve curve={.contact_x=(short)(cx*16),.contact_count=8,.linear=1};
-    bool complete=true;
-    for(unsigned x=0;x<16 && complete;++x) {
-      unsigned contact=0;while(contact<16 && (ramp.rear_rows[contact]&(1u<<(15-x))))++contact;
-      const short world_contact=(short)(cy*16+contact);
-      if(!(x&1))curve.contact[x/2]=world_contact;
-      else if(curve.contact[x/2]!=world_contact){complete=false;break;}
-      /* A missing/edited source pixel breaks automatic ownership, rather
-       * than stretching its neighbours across that authored opening. */
-      for(unsigned y=0;y<16;++y) {
-        const size_t at=(size_t)(world_contact+(int)y-c->origin_y)*c->width+cx*16+x-c->origin_x;
-        if((c->front[at]&kVoxelKindMask)!=kVoxelSolid){complete=false;break;}
-      }
+      CastleMaterial ramp, support;
+      uint8_t id;
+      if (!LookupMaterial(s, stamps, native, cx, cy, &ramp, &id, tiles, tile_pitch) ||
+          !ramp.native_slope || (ramp.collision != 6 && ramp.collision != 9) ||
+          !LookupMaterial(s, stamps, native, cx, cy + 1, &support, &id, tiles, tile_pitch) ||
+          (!support.native_slope_foot && !support.native_slope_support) || support.collision ||
+          NativeContourEdited(terrain, cx, cy) || NativeContourEdited(terrain, cx, cy + 1))
+        continue;
+      VoxelTrunkCurve curve = {.contact_x = (short)(cx * 16), .contact_count = 8, .linear = 1};
+      bool complete = true;
+      for (unsigned x = 0; x < 16 && complete; ++x) {
+        unsigned contact = 0;
+        while (contact < 16 && (ramp.rear_rows[contact] & (1u << (15 - x))))
+          ++contact;
+        const short world_contact = (short)(cy * 16 + contact);
+        if (!(x & 1))
+          curve.contact[x / 2] = world_contact;
+        else if (curve.contact[x / 2] != world_contact) {
+          complete = false;
+          break;
+        }
+        /* A missing/edited source pixel breaks automatic ownership, rather
+         * than stretching its neighbours across that authored opening. */
+        for (unsigned y = 0; y < 16; ++y) {
+          const size_t at =
+              (size_t)(world_contact + (int)y - c->origin_y) * c->width + cx * 16 + x - c->origin_x;
+          if ((c->front[at] & kVoxelKindMask) != kVoxelSolid) {
+            complete = false;
+            break;
+          }
+        }
     }
     if(!complete)continue;
-    curve.top_y=curve.contact[0]+4;curve.base_y=curve.contact[0]+16;
+    curve.top_y = curve.contact[0] + 4;
+    curve.base_y = curve.contact[0] + 16;
     if(c->column_curve_count==kVoxelMaxCastleColumns)return false;
-    const unsigned owner=++c->column_curve_count;c->column_curves[owner-1]=curve;
+    const unsigned owner = ++c->column_curve_count;
+    c->column_curves[owner - 1] = curve;
     if(!c->column_cells) {
       c->column_cells=calloc((size_t)c->width/8,c->height/8);
       if(!c->column_cells)return false;
@@ -2273,7 +2518,8 @@ static bool BuildGeometry(ActionVoxelGeometry *c, const ActionVoxelBuildSource *
   for(int cy=y0/16;(contact_materials || rear_materials || (stamps && stamps->count)) &&
       cy<y1/16;++cy)
     for(int cx=x0/16;cx<x1/16;++cx) {
-      CastleMaterial material;uint8_t provenance;
+      CastleMaterial material;
+      uint8_t provenance;
       if(LookupMaterial(s,stamps,native,cx,cy,&material,&provenance,tiles,tile_pitch)) {
         c->contact_scenery|=(material.flags&kVoxelContactSceneryMaterial)!=0;
         c->material_rear_mounted|=material_rear_policy &&
@@ -2292,7 +2538,8 @@ static bool BuildGeometry(ActionVoxelGeometry *c, const ActionVoxelBuildSource *
     for (int cx = x0 / 16; cx < x1 / 16; ++cx) {
       CastleMaterial material, below;
       uint8_t metatile, below_id;
-      if (!LookupMaterial(s, stamps, native, cx, cy, &material, &metatile, tiles, tile_pitch)) continue;
+      if (!LookupMaterial(s, stamps, native, cx, cy, &material, &metatile, tiles, tile_pitch))
+        continue;
       if ((material.flags&kVoxelInfillMaterial) &&
           c->semantic_cells[(size_t)(cy-y0/16)*(c->width/16)+cx-x0/16]==kVoxelSemantic_Platform)
         for(unsigned q=0;q<4;++q)material.kind[q]=kVoxelSolid;
@@ -2308,11 +2555,13 @@ static bool BuildGeometry(ActionVoxelGeometry *c, const ActionVoxelBuildSource *
        * above mixed thorn tiles. The lower tile owns the foreground hazard. */
       const bool growth_crown = foliage && have_below && (below.flags & kVoxelGrowthMaterial);
       const bool rear_foliage = foliage && have_below &&
-          ((!below.collision && below.kind[0] == kVoxelRearOnly && below.kind[1] == kVoxelRearOnly) ||
-           (growth_crown && ForestShrubCrown(&material)));
+                                ((!below.collision && below.kind[0] == kVoxelRearOnly &&
+                                  below.kind[1] == kVoxelRearOnly) ||
+                                 (growth_crown && ForestShrubCrown(&material)));
       const DioramaPixelEdit *edit =
           terrain ? DioramaLayerOrder_PixelEditAt(terrain, 0, cx, cy, metatile) : NULL;
-      const uint16_t slope_foot=NativeSlopeFootRow(c,s,terrain,stamps,native,&material,cx,cy,edit,tiles,tile_pitch);
+      const uint16_t slope_foot = NativeSlopeFootRow(c, s, terrain, stamps, native, &material, cx,
+                                                     cy, edit, tiles, tile_pitch);
       uint16_t slope_support[16]={0};
       const bool have_slope_support=NativeMountainSlopeSupport(c,s,terrain,stamps,native,
           &material,cx,cy,edit,tiles,tile_pitch,slope_support);
@@ -2323,8 +2572,9 @@ static bool BuildGeometry(ActionVoxelGeometry *c, const ActionVoxelBuildSource *
       /* The art above a walking ramp's collision contour is the same raised
        * rear rim as the neighbouring loose snow tiles. Keep its thickness;
        * partition it from the full-depth walking surface in the same cell. */
-      const bool snow_rim=c->profile==kActionVoxelProfile_NorthwallSnow &&
-          material.native_slope && !material.canopy_slope && !snow_rock && !NativeContourEdited(terrain,cx,cy);
+      const bool snow_rim = c->profile == kActionVoxelProfile_NorthwallSnow &&
+                            material.native_slope && !material.canopy_slope && !snow_rock &&
+                            !NativeContourEdited(terrain, cx, cy);
       if ((material.flags & kVoxelSoftSurfaceMaterial) || slope_foot || have_slope_support) {
         if (!c->soft_surfaces) {
           c->soft_surfaces=calloc((size_t)c->width/16,c->height/16);
@@ -2339,12 +2589,15 @@ static bool BuildGeometry(ActionVoxelGeometry *c, const ActionVoxelBuildSource *
          * cannot stretch those details across the walking depth. A
          * vertically reflected stamp has no submerged band in this position
          * and retains its native face without an invented surface. */
-        VoxelWaterSurface *last=c->water_surface_count?&c->water_surfaces[c->water_surface_count-1]:NULL;
+        VoxelWaterSurface *last =
+            c->water_surface_count ? &c->water_surfaces[c->water_surface_count - 1] : NULL;
         const bool jungle=c->profile==kActionVoxelProfile_MarahnaJungle;
         const unsigned sample_y=material.flags&kVoxelFullSurfaceTextureMaterial?0:jungle?13:12;
         const unsigned sample_height=material.flags&kVoxelFullSurfaceTextureMaterial?16:jungle?3:4;
-        const uint16_t water_sub = jungle && sample_y==13 && sample_height==3
-            ? JungleWaterSubColor(s, terrain, &material, edit, palette, cx, cy, jungle_water_main) : 0;
+        const uint16_t water_sub = jungle && sample_y == 13 && sample_height == 3
+                                       ? JungleWaterSubColor(s, terrain, &material, edit, palette,
+                                                             cx, cy, jungle_water_main)
+                                       : 0;
         const uint16_t water_main = water_sub ? jungle_water_main : 0;
         if (last && !last->background && last->y==cy*16 && last->x+last->width==cx*16 &&
             last->opaque==!!(material.flags & kVoxelOpaqueSurfaceMaterial) &&
@@ -2372,7 +2625,8 @@ static bool BuildGeometry(ActionVoxelGeometry *c, const ActionVoxelBuildSource *
         c->cutouts[at] = mask >> 8;
         c->cutouts[at + 1] = mask;
       }
-      if((material.flags & kVoxelRecessedMaterial) && !material.collision && MaterialVisible(&material,edit)) {
+      if ((material.flags & kVoxelRecessedMaterial) && !material.collision &&
+          MaterialVisible(&material, edit)) {
         const int width=(c->width+15)/16,height=(c->height+15)/16;
         if(!c->rear_relief) {
           c->rear_relief=calloc((size_t)width*height,1);
@@ -2383,7 +2637,8 @@ static bool BuildGeometry(ActionVoxelGeometry *c, const ActionVoxelBuildSource *
       if ((material.flags & kVoxelRearFillMaterial) && !rear_foliage &&
           !BuildRearFill(c,s,terrain,stamps,native,&material,cx,cy,edit,palette,tiles,tile_pitch))
         return false;
-      if(!BuildPostShadowRepair(c,s,terrain,stamps,native,&material,cx,cy,edit,palette,tiles,tile_pitch))
+      if (!BuildPostShadowRepair(c, s, terrain, stamps, native, &material, cx, cy, edit, palette,
+                                 tiles, tile_pitch))
         return false;
       if ((material.flags & kVoxelOpaqueRearMaterial) &&
           !BuildOpaqueRearBacking(c,&material,cx,cy,edit,palette))return false;
@@ -2402,11 +2657,13 @@ static bool BuildGeometry(ActionVoxelGeometry *c, const ActionVoxelBuildSource *
             (kind==kVoxelSolid || kind==kVoxelForeground || kind==kVoxelThin);
         if(portal_jamb)
           kind=high_priority?kVoxelForeground:c->front_recess?kVoxelThin:kVoxelRearOnly;
-        const bool thin_trim=((material.flags&kVoxelNativePrioritySceneryMaterial) || portal_jamb) &&
-            high_priority && !solid && kind==kVoxelForeground;
+        const bool thin_trim =
+            ((material.flags & kVoxelNativePrioritySceneryMaterial) || portal_jamb) &&
+            high_priority && !solid && kind == kVoxelForeground;
         /* Reviewed raised crenellations need matching rear trim. Portals
          * with authored rear jambs do not request a second copy. */
-        const bool rear_trim = high_priority && !portal_jamb && (material.flags & kCastleRearMaterial);
+        const bool rear_trim =
+            high_priority && !portal_jamb && (material.flags & kCastleRearMaterial);
         if (rear_trim && !(tx & 1) && !(ty & 1)) {
           VoxelRearTrim *last = c->rear_trim_count ? &c->rear_trims[c->rear_trim_count - 1] : NULL;
           if (last && last->y == ty * 8 && last->x + last->width == tx * 8 && last->thin==thin_trim)
@@ -2446,8 +2703,9 @@ static bool BuildGeometry(ActionVoxelGeometry *c, const ActionVoxelBuildSource *
            * shallow relief plane by the bottom of its native metatile. */
           const short top=snow_rock_base?cy*16+8:0, bottom=snow_rock_base?(cy+1)*16:0;
           unsigned owner=0;
-          while(owner<c->column_curve_count &&
-              (c->column_curves[owner].top_y!=top || c->column_curves[owner].base_y!=bottom))++owner;
+          while (owner < c->column_curve_count &&
+                 (c->column_curves[owner].top_y != top || c->column_curves[owner].base_y != bottom))
+            ++owner;
           if(owner==c->column_curve_count) {
             if(owner==kVoxelMaxCastleColumns)return false;
             c->column_curves[c->column_curve_count++]=(VoxelTrunkCurve){.top_y=top,.base_y=bottom};
@@ -2466,7 +2724,8 @@ static bool BuildGeometry(ActionVoxelGeometry *c, const ActionVoxelBuildSource *
           const unsigned owner=c->column_cells[at-c->width/8];
           if(owner && owner<=c->column_curve_count &&
               c->column_curves[owner-1].base_y==cy*16) {
-            c->column_cells[at]=(uint8_t)owner;tapered_foot=true;
+            c->column_cells[at] = (uint8_t)owner;
+            tapered_foot = true;
           }
         }
         for(unsigned y=0;y<8 && !foot_quadrant;++y)
@@ -2476,9 +2735,11 @@ static bool BuildGeometry(ActionVoxelGeometry *c, const ActionVoxelBuildSource *
         if(role>*semantic)*semantic=role;
         if(c->front_recess && kind!=kVoxelRearOnly)
           c->front_recess[(ty-y0/8)*(c->width/8)+tx-x0/8]=1;
-        if(c->profile==kActionVoxelProfile_FillmoreForest &&
-            (kind==kVoxelThin || kind==kVoxelForeground || (material.flags & kVoxelBranchMaterial) ||
-             (kind==kVoxelFoliage && !growth_crown && !(material.flags & kVoxelGrowthMaterial)))) {
+        if (c->profile == kActionVoxelProfile_FillmoreForest &&
+            (kind == kVoxelThin || kind == kVoxelForeground ||
+             (material.flags & kVoxelBranchMaterial) ||
+             (kind == kVoxelFoliage && !growth_crown &&
+              !(material.flags & kVoxelGrowthMaterial)))) {
           c->front_recess[(ty-y0/8)*(c->width/8)+tx-x0/8]=2;
         }
         const bool priority_scenery=(material.flags&kVoxelNativePrioritySceneryMaterial)!=0;
@@ -2520,20 +2781,27 @@ static bool BuildGeometry(ActionVoxelGeometry *c, const ActionVoxelBuildSource *
           c->raised_scenery_cells[(ty-y0/8)*(c->width/8)+tx-x0/8]=1;
           c->mixed_scenery=true;
         }
-        c->mixed_scenery |= (material.flags&kVoxelRearMountedMaterial)!=0 || priority_scenery || portal_jamb;
+        c->mixed_scenery |=
+            (material.flags & kVoxelRearMountedMaterial) != 0 || priority_scenery || portal_jamb;
         if(!snow_rock && !tapered_foot &&
             !BuildPixelRecess(c,&material,edit,quadrant,tx,ty,slope_foot,snow_rim))return false;
-        if (material.flags & (kVoxelGrowthMaterial | kVoxelBranchMaterial | kVoxelSideProfileMaterial |
-                              kVoxelSpikeMaterial | kVoxelRearGrassMaterial)) {
-          const unsigned patch_kind = material.flags & kVoxelRearGrassMaterial ? kVoxelPatch_RearGrass
-              : material.flags & kVoxelSpikeMaterial ? kVoxelPatch_Spikes
-              : material.flags & kVoxelBranchMaterial ? kVoxelPatch_BranchRear
-              : material.flags & kVoxelSideProfileMaterial ? kVoxelPatch_SideProfile : kVoxelPatch_Thorns;
+        if (material.flags &
+            (kVoxelGrowthMaterial | kVoxelBranchMaterial | kVoxelSideProfileMaterial |
+             kVoxelSpikeMaterial | kVoxelRearGrassMaterial)) {
+          const unsigned patch_kind =
+              material.flags & kVoxelRearGrassMaterial     ? kVoxelPatch_RearGrass
+              : material.flags & kVoxelSpikeMaterial       ? kVoxelPatch_Spikes
+              : material.flags & kVoxelBranchMaterial      ? kVoxelPatch_BranchRear
+              : material.flags & kVoxelSideProfileMaterial ? kVoxelPatch_SideProfile
+                                                           : kVoxelPatch_Thorns;
           unsigned i = 0;
           for (; i < c->patch_count; ++i) {
             VoxelPatch *g = &c->patches[i];
-            if (g->y == ty * 8 && g->x + g->width == tx * 8 &&
-                g->high_priority == high_priority && g->kind == patch_kind) { g->width += 8; break; }
+            if (g->y == ty * 8 && g->x + g->width == tx * 8 && g->high_priority == high_priority &&
+                g->kind == patch_kind) {
+              g->width += 8;
+              break;
+            }
           }
           if (i == c->patch_count) {
             if (i == kVoxelMaxPatches) return false;
@@ -2566,8 +2834,13 @@ static bool BuildGeometry(ActionVoxelGeometry *c, const ActionVoxelBuildSource *
               if(y<top)top=y;
               if(y+1>bottom)bottom=y+1;
             }
-          if(right>left && !AppendGate(c,(VoxelGate){.x=tx*8+left,.y=ty*8+top,.width=right-left,.height=bottom-top,
-              .high_priority=high_priority,.centered=true}))return false;
+          if (right > left && !AppendGate(c, (VoxelGate){.x = tx * 8 + left,
+                                                         .y = ty * 8 + top,
+                                                         .width = right - left,
+                                                         .height = bottom - top,
+                                                         .high_priority = high_priority,
+                                                         .centered = true}))
+            return false;
         }
         const bool silhouette = kind == kVoxelThin || (kind == kVoxelGate && !solid_closure);
         for (int y = 0; y < 8; ++y)
@@ -2583,19 +2856,26 @@ static bool BuildGeometry(ActionVoxelGeometry *c, const ActionVoxelBuildSource *
                 (material.cutouts[my]&(1u<<(15-mx))) && !(edit && (edit->black[my]&(1u<<(15-mx))));
             const bool foot_pixel=(my==0 && (slope_foot&(1u<<(15-mx)))) ||
                 (slope_support[my]&(1u<<(15-mx)));
-            const unsigned pixel_kind = foot_pixel ? kVoxelSolid : rear_matte ||
-                (material.rear_colors[quadrant] & (1u << p)) ? kVoxelRearOnly :
-                (material.rear_rows[my]&(1u<<(15-mx))) ? (snow_rim?kVoxelForeground:kVoxelRearOnly) :
-                material.gate_colors[quadrant] & (1u << p) ? kVoxelGate
-                : !(material.flags&kVoxelPixelRecessMaterial) &&
-                    (material.face_colors[quadrant] & (1u << p)) ? kVoxelFoliage : kind;
+            const unsigned pixel_kind = foot_pixel ? kVoxelSolid
+                                        : rear_matte || (material.rear_colors[quadrant] & (1u << p))
+                                            ? kVoxelRearOnly
+                                        : (material.rear_rows[my] & (1u << (15 - mx)))
+                                            ? (snow_rim ? kVoxelForeground : kVoxelRearOnly)
+                                        : material.gate_colors[quadrant] & (1u << p) ? kVoxelGate
+                                        : !(material.flags & kVoxelPixelRecessMaterial) &&
+                                                (material.face_colors[quadrant] & (1u << p))
+                                            ? kVoxelFoliage
+                                            : kind;
             c->front[(ty * 8 + y - y0) * c->width + tx * 8 + x - x0] =
                 (kind == kVoxelFlatParapet ||
                  (p && (!silhouette || palette[((w >> 10) & 7) * 16 + p])))
                     ? (pixel_kind | (high_priority ? kVoxelHighPriority : 0) |
                        (rear_trim ? kVoxelRearTrim : 0) | (solid ? kVoxelColliding : 0) |
-                       (((material.flags & kVoxelRearCopyMaterial) && !portal_jamb) ? kVoxelRearCopy : 0) |
-                       (((material.flags & kVoxelTexturedTopMaterial) || foot_pixel) ? kVoxelTexturedTop : 0))
+                       (((material.flags & kVoxelRearCopyMaterial) && !portal_jamb) ? kVoxelRearCopy
+                                                                                    : 0) |
+                       (((material.flags & kVoxelTexturedTopMaterial) || foot_pixel)
+                            ? kVoxelTexturedTop
+                            : 0))
                     : 0;
             if ((material.flags & kVoxelBranchMaterial) && p && pixel_kind != kVoxelRearOnly) {
               if (!c->branch_pixels) {
@@ -2643,7 +2923,9 @@ static bool BuildGeometry(ActionVoxelGeometry *c, const ActionVoxelBuildSource *
     if(((a->centered && b->centered) || (a->solid_face && b->solid_face)) &&
         a->y==b->y && a->height==b->height &&
         a->high_priority==b->high_priority && a->x+a->width==b->x) {
-      a->width+=b->width;memmove(b,b+1,(c->gate_count-j-1)*sizeof(*b));--c->gate_count;
+      a->width += b->width;
+      memmove(b, b + 1, (c->gate_count - j - 1) * sizeof(*b));
+      --c->gate_count;
     } else ++j;
   }
   /* Join complete profile faces; a thorn side uses the whole native profile,
@@ -2655,17 +2937,20 @@ static bool BuildGeometry(ActionVoxelGeometry *c, const ActionVoxelBuildSource *
           a->high_priority == b->high_priority && a->kind == b->kind) {
         a->height += b->height;
         memmove(b,b+1,(c->patch_count-j-1)*sizeof(*b));
-        --c->patch_count; j = i + 1;
+        --c->patch_count;
+        j = i + 1;
       } else ++j;
     }
   /* Rear-mounted architecture leaves the front of a neighbouring full-depth
    * solid exposed. Rank it below that solid even when their backs coincide;
    * ResolveEdgeSpan supplies the corresponding front interval. */
   const bool rear_column=ActionVoxel_RearMountedScenery(c);
-  const float depths[] = {0,rear_column ? ActionVoxel_SceneryRecess(c) : ActionVoxel_TrimBackDepth(c),
-      ActionVoxel_Depth(c),ActionVoxel_BranchBackDepth(c)};
+  const float depths[] = {0,
+                          rear_column ? ActionVoxel_SceneryRecess(c) : ActionVoxel_TrimBackDepth(c),
+                          ActionVoxel_Depth(c), ActionVoxel_BranchBackDepth(c)};
   for (unsigned i = 0; i < c->patch_count; ++i)
-    c->high_deck_count += c->patches[i].high_priority && c->patches[i].kind == kVoxelPatch_BranchRear;
+    c->high_deck_count +=
+        c->patches[i].high_priority && c->patches[i].kind == kVoxelPatch_BranchRear;
   /* Native silhouette runs are merged once, with bounded storage. */
   if(!BuildForestTrunkCurves(c,s,stamps,native,tiles,tile_pitch))return false;
   if(!BuildForestRootBacking(c,s,terrain,stamps,native,palette,tiles,tile_pitch))return false;
@@ -2702,8 +2987,8 @@ static bool BuildGeometry(ActionVoxelGeometry *c, const ActionVoxelBuildSource *
           continue;
         }
         int end = col + 1;
-        while (end < cols &&
-               Boundary(c, (side & 1) ? row : end, (side & 1) ? end : row, side, depths) == boundary)
+        while (end < cols && Boundary(c, (side & 1) ? row : end, (side & 1) ? end : row, side,
+                                      depths) == boundary)
           ++end;
         if (c->edge_count == kVoxelMaxEdges) {
           c->ready = false;
@@ -2734,7 +3019,8 @@ static bool BuildGeometry(ActionVoxelGeometry *c, const ActionVoxelBuildSource *
         const unsigned list = e->high_priority ? 1 : 0;
         c->pass_edges[list][c->pass_counts[list]++] = c->edge_count;
         if (e->rear_trim) c->pass_edges[2][c->pass_counts[2]++] = c->edge_count;
-        if (e->high_priority && e->colliding && e->side == 0 && e->far_rank >= 2) c->pass_edges[3][c->pass_counts[3]++] = c->edge_count;
+        if (e->high_priority && e->colliding && e->side == 0 && e->far_rank >= 2)
+          c->pass_edges[3][c->pass_counts[3]++] = c->edge_count;
         c->high_deck_count += e->high_priority && e->colliding && e->side == 0 && e->far_rank >= 2;
         ++c->edge_count;
         col = end;
@@ -2756,7 +3042,8 @@ static bool BuildGeometry(ActionVoxelGeometry *c, const ActionVoxelBuildSource *
           sum+=c->rear_relief[(y+yy)*width+x+xx]*(xx?1:2)*(yy?1:2);
       smooth[y*width+x]=(sum+8)/16;
     }
-    free(c->rear_relief);c->rear_relief=smooth;
+    free(c->rear_relief);
+    c->rear_relief = smooth;
   }
   if (ActionVoxel_BackgroundWater(c->profile, s->map) &&
       !BuildWaterSurfaces(s, terrain, c->water_surfaces, &c->water_surface_count,
@@ -2806,8 +3093,7 @@ static bool BuildGeometry(ActionVoxelGeometry *c, const ActionVoxelBuildSource *
 bool ActionVoxel_BuildInputsEqual(const ActionVoxelBuildSource *a,
     const ActionVoxelBuildSource *b) {
   const ActionRoomScene *x = a->scene, *y = b->scene;
-  if (x->group != y->group || x->map != y->map ||
-      x->have_palette != y->have_palette ||
+  if (x->group != y->group || x->map != y->map || x->have_palette != y->have_palette ||
       x->have_extra_characters != y->have_extra_characters ||
       memcmp(x->have_character_bank, y->have_character_bank, sizeof(x->have_character_bank)) ||
       memcmp(x->characters, y->characters, sizeof(x->characters)) ||
@@ -2816,10 +3102,12 @@ bool ActionVoxel_BuildInputsEqual(const ActionVoxelBuildSource *a,
       memcmp(x->palette, y->palette, sizeof(x->palette)) ||
       ActionRoomScene_CharacterAnimationTarget(x) != ActionRoomScene_CharacterAnimationTarget(y) ||
       ActionRoomScene_CharacterAnimationStride(x) != ActionRoomScene_CharacterAnimationStride(y) ||
-      ActionRoomScene_CharacterAnimationPhaseCount(x) != ActionRoomScene_CharacterAnimationPhaseCount(y) ||
+      ActionRoomScene_CharacterAnimationPhaseCount(x) !=
+          ActionRoomScene_CharacterAnimationPhaseCount(y) ||
       ActionRoomScene_HasCharacterAnimation(x) != ActionRoomScene_HasCharacterAnimation(y))
     return false;
-  const bool bg2 = ActionVoxel_UsesBg2Characters(ActionVoxel_ProfileForRoom(x->group, x->map), x->map);
+  const bool bg2 =
+      ActionVoxel_UsesBg2Characters(ActionVoxel_ProfileForRoom(x->group, x->map), x->map);
   for (unsigned i = 0; i < (bg2 ? 2u : 1u); ++i) {
     const ActionRoomSceneBg *xb = &x->bg[i], *yb = &y->bg[i];
     if (xb->map_size != yb->map_size || xb->map_size > sizeof(xb->map) ||
@@ -2841,8 +3129,9 @@ bool ActionVoxel_BuildInputsEqual(const ActionVoxelBuildSource *a,
 bool ActionVoxel_BuildFromSource(ActionVoxelGeometry *c, const ActionVoxelBuildSource *source,
     ActionVoxelSettings settings) {
   const ActionRoomScene *s = source->scene;
-  if (!c || atomic_load_explicit(&c->references, memory_order_relaxed) != 1 || !s || !isfinite(settings.depth) || !isfinite(settings.play_recess) ||
-      settings.depth < 0 || settings.depth > .4f || settings.play_recess < 0 ||
+  if (!c || atomic_load_explicit(&c->references, memory_order_relaxed) != 1 || !s ||
+      !isfinite(settings.depth) || !isfinite(settings.play_recess) || settings.depth < 0 ||
+      settings.depth > .4f || settings.play_recess < 0 ||
       settings.play_recess > settings.depth * .7f)
     return false;
   if (source->tiles && source->tile_pitch < ActionRoomScene_TileWidth(s, 1)) return false;

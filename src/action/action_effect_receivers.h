@@ -37,9 +37,9 @@ typedef struct ActionReceiverLighting {
   uint8_t dim_receivers;
   const ActionSceneEffectFrame *frame;
 } ActionReceiverLighting;
-bool ActionEffectReceivers_Prepare(const ActionSceneEffectFrame *frame,
-    unsigned group,unsigned room,int camera_x,int camera_y,int bg2_x,int bg2_y,bool lighting_enabled,
-    ActionReceiverLighting *out);
+bool ActionEffectReceivers_Prepare(const ActionSceneEffectFrame *frame, unsigned group,
+                                   unsigned room, int camera_x, int camera_y, int bg2_x, int bg2_y,
+                                   bool lighting_enabled, ActionReceiverLighting *out);
 /* Dimming establishes ambient illumination. Local RGB light adds to that
  * illumination before it multiplies the original sprite palette; it never
  * adds a flat color over darkened pixels. The runner's additive term is zero. */

@@ -155,9 +155,12 @@ float SimBackgroundVoxelRegion_AuthoredHeight(
         case kSimBackgroundHouseStyle_Yurt:
           return object->flags & kSimBackgroundVoxel_AlternateFacing ? 12.8f : 14.6f;
         case kSimBackgroundHouseStyle_WhiteTent: return 11.5f;
-        case kSimBackgroundHouseStyle_Adobe: return object->flags & kSimBackgroundVoxel_AlternateFacing ? 14.2f : 11.0f;
-        case kSimBackgroundHouseStyle_Stone: return object->flags & kSimBackgroundVoxel_AlternateFacing ? 14.2f : 11.0f;
-        case kSimBackgroundHouseStyle_Aitos: return object->flags & kSimBackgroundVoxel_AlternateFacing ? 13.6f : 11.0f;
+        case kSimBackgroundHouseStyle_Adobe:
+          return object->flags & kSimBackgroundVoxel_AlternateFacing ? 14.2f : 11.0f;
+        case kSimBackgroundHouseStyle_Stone:
+          return object->flags & kSimBackgroundVoxel_AlternateFacing ? 14.2f : 11.0f;
+        case kSimBackgroundHouseStyle_Aitos:
+          return object->flags & kSimBackgroundVoxel_AlternateFacing ? 13.6f : 11.0f;
         case kSimBackgroundHouseStyle_MarahnaStilt: return 12.5f;
         case kSimBackgroundHouseStyle_MarahnaLogCabin: return 12.0f;
         case kSimBackgroundHouseStyle_Count: return 15.6f;

@@ -338,7 +338,8 @@ static inline bool DioramaTrunk_ApplyBgPolicy(unsigned group,unsigned number,
     layer->default_motion=kActionBgMotion_NormalScroll;
     layer->horizontal_extent=(ActionBgHorizontalExtent){.mode=kActionBgExtent_Available};
     layer->vertical_extent=(ActionBgVerticalExtent){.mode=kActionBgExtent_Available};
-    layer->band_count=0;memset(layer->bands,0,sizeof(layer->bands));
+    layer->band_count = 0;
+    memset(layer->bands, 0, sizeof(layer->bands));
   }
   if(!ActionBgPlan_Validate(&next))return false;
   *plan=next;return true;

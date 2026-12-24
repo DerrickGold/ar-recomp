@@ -1,5 +1,7 @@
-#ifndef AR_EDITOR_ROOM_SCENE_H
-#define AR_EDITOR_ROOM_SCENE_H
+#ifndef AR_ROOM_SCENE_H
+#define AR_ROOM_SCENE_H
+
+/* Room scene inputs and guide geometry for the action editor. */
 #include "action/action_scene_snapshot.h"
 #include "action/action_environment_scene.h"
 #include "action/action_effect_recipes.h"
@@ -99,7 +101,8 @@ const DioramaTrunkGuardSource *EditorRoomScene_TrunkGuard(const EditorRoomScene 
 const DioramaVoxelGuardSource *EditorRoomScene_VoxelGuard(const EditorRoomScene *room);
 /* Diagnostic count of PPU scanouts, excluding reused tile images. */
 unsigned EditorRoomScene_RasterCount(const EditorRoomScene *room);
-bool EditorRoomScene_ConfigureEffects(EditorRoomScene *room, const char *text, size_t size, unsigned *line);
+bool EditorRoomScene_ConfigureEffects(EditorRoomScene *room, const char *text, size_t size,
+                                      unsigned *line);
 const char *EditorRoomScene_RecipeError(const EditorRoomScene *room);
 const ActionSceneEffectFrame *EditorRoomScene_Effects(const EditorRoomScene *room);
 void EditorRoomScene_EnableEffects(EditorRoomScene *room,bool enabled);
@@ -107,16 +110,20 @@ const ActionEnvironmentScene *EditorRoomScene_Environment(const EditorRoomScene 
 unsigned EditorRoomScene_TerrainProfile(const EditorRoomScene *room);
 /* Native scenery identity at a packet's own camera/clock, without changing
  * the current editor render or retained actor frame. */
-bool EditorRoomScene_NativeSection(const EditorRoomScene *,int x,int y,uint32_t frame,unsigned *section);
+bool EditorRoomScene_NativeSection(const EditorRoomScene *, int x, int y, uint32_t frame,
+                                   unsigned *section);
 /* A native packet replaces synthetic receiver/binding facts, including an
  * intentionally empty native actor frame. Facts retain their world space. */
 /* The frame must remain owned by the caller until cleared or replaced. */
 void EditorRoomScene_SetNativeCapture(EditorRoomScene *,const struct DioramaObjectSnapshotView *);
 const ActionAtmosphereField *EditorRoomScene_AtmosphereField(const EditorRoomScene *room);
-bool EditorRoomScene_PreviewBinding(EditorRoomScene *,bool enabled,uint32_t source,int x,int y,unsigned start);
-void EditorRoomScene_AdvanceReceivers(EditorRoomScene *,unsigned mask,const int x[2],const int feet_y[2],uint32_t frame);
+bool EditorRoomScene_PreviewBinding(EditorRoomScene *, bool enabled, uint32_t source, int x, int y,
+                                    unsigned start);
+void EditorRoomScene_AdvanceReceivers(EditorRoomScene *, unsigned mask, const int x[2],
+                                      const int feet_y[2], uint32_t frame);
 const ActionSurfaceField *EditorRoomScene_SurfaceField(const EditorRoomScene *,unsigned index);
-const ActionProjectileField *EditorRoomScene_ProjectileField(const EditorRoomScene *,unsigned index);
+const ActionProjectileField *EditorRoomScene_ProjectileField(const EditorRoomScene *,
+                                                             unsigned index);
 const ActionArcField *EditorRoomScene_ArcField(const EditorRoomScene *,unsigned index);
 const ActionGlowField *EditorRoomScene_GlowField(const EditorRoomScene *);
 const ActionCastleField *EditorRoomScene_CastleField(const EditorRoomScene *);

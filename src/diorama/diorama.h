@@ -486,7 +486,8 @@ typedef struct DioramaScene {
   DioramaSceneryGrade scenery_grade;
   DioramaNativeBloom native_bloom;
   uint16_t native_bloom_clock; /* Paused gameplay clock, shared with environmental effects. */
-  float native_bloom_dimming; /* Captured master fade for added dust; native art is already faded. */
+  float
+      native_bloom_dimming; /* Captured master fade for added dust; native art is already faded. */
   /* Draw only incident BG1 light, at half strength, into the compositor's
    * current target. Prepared once per presentation after projection; never
    * read back. On success, attached effects omit that surface contribution. */

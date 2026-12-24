@@ -12,7 +12,11 @@
 static uint32_t pixels[SR_PPU_SURFACE_MAX_WIDTH*SR_PPU_SURFACE_MAX_HEIGHT];
 static ArRenderTexture Skybox(void *context,ArRenderDevice *device,int source,
     bool fill,uint32_t color,bool *failed) {
-  (void)device;(void)source;(void)fill;(void)color;*failed=false;
+  (void)device;
+  (void)source;
+  (void)fill;
+  (void)color;
+  *failed = false;
   return *(const ArRenderTexture *)context;
 }
 static void Fill(ArRenderDevice *device,ArRenderTexture texture,uint32_t color) {
@@ -47,10 +51,17 @@ int main(void) {
   const ArRenderTextureDesc desc={.width=SR_PPU_SURFACE_MAX_WIDTH,.height=SR_PPU_SURFACE_MAX_HEIGHT,
       .format=kArRenderPixelFormat_Argb8888,.usage=kArRenderTextureUsage_Streaming,
       .filter=kArRenderFilter_Nearest,.blend=kArRenderBlendMode_Alpha};
-  for(unsigned i=0;i<10;++i)assert(ArRenderDevice_CreateTexture(&device,&desc,&textures[planes[i]]));
-  ActionVoxelGeometry *voxel=ActionVoxel_Create();assert(voxel);
-  voxel->active_group=5;voxel->active_room=1;voxel->profile=kActionVoxelProfile_MarahnaJungle;
-  voxel->settings=ActionVoxel_SettingsForRoom(5,1);voxel->width=256;voxel->height=224;voxel->ready=true;
+  for (unsigned i = 0; i < 10; ++i)
+    assert(ArRenderDevice_CreateTexture(&device, &desc, &textures[planes[i]]));
+  ActionVoxelGeometry *voxel = ActionVoxel_Create();
+  assert(voxel);
+  voxel->active_group = 5;
+  voxel->active_room = 1;
+  voxel->profile = kActionVoxelProfile_MarahnaJungle;
+  voxel->settings = ActionVoxel_SettingsForRoom(5, 1);
+  voxel->width = 256;
+  voxel->height = 224;
+  voxel->ready = true;
   const DioramaCapture capture={.width=256,.height=224,.textures=textures,.pixels=present};
   DioramaRenderOptions options={.visible_planes=(1u<<kDioramaPlane_Count)-1,.priority_surface=true};
   const DioramaView view={.viewport={95,79,256,224},.visible_width=256,.distance_scale=1};
@@ -60,21 +71,26 @@ int main(void) {
   ArSdlDioramaDepthSink depth={0};
   /* Opaque front, actor, high native tile, non-math HUD, half-alpha front,
    * half-alpha lone addend, and ordinary non-additive rendering. */
-  const unsigned expected[]={0x443e38,0x582a1a,0x0d526a,0xaaa096,0x2b2f33,0x0d161f,0x3c3228,0x2b2f33,0x443e38,0x0d161f,
-      0x0e1a26,0x0e1a26,0x542412,0x392b1d,0x094c62,0xaaa096,0x542412,0x15283b};
+  const unsigned expected[] = {0x443e38, 0x582a1a, 0x0d526a, 0xaaa096, 0x2b2f33, 0x0d161f,
+                               0x3c3228, 0x2b2f33, 0x443e38, 0x0d161f, 0x0e1a26, 0x0e1a26,
+                               0x542412, 0x392b1d, 0x094c62, 0xaaa096, 0x542412, 0x15283b};
   const DioramaResolvedLayer background={.plane=kDioramaPlane_Backdrop,.alpha=255,
       .source=DioramaLayerOrder_ActionBgSource(5,1,1)};
   for(unsigned shared=0;shared<3;++shared)
   for(unsigned test=0;test<18;++test)for(unsigned repeat=0;repeat<2;++repeat) {
-    options.skybox=kDioramaSky_Off;options.resolved_layers=NULL;options.resolved_layer_count=0;
-    options.resolve_skybox=NULL;
-    scene.depth_sink=shared==2?ArSdlDioramaDepthSink_BeginHybrid(&depth,&device):
-        shared?ArSdlDioramaDepthSink_Begin(&depth,&device):NULL;
-    assert(!shared || scene.depth_sink);
-    for(unsigned i=0;i<10;++i) {
-      Fill(&device,textures[planes[i]],colors[i]);
-      present[planes[i]]=i<3 || (test>=1 && test<=3 && i<=test+2)?(const uint8_t *)pixels:NULL;
-    }
+      options.skybox = kDioramaSky_Off;
+      options.resolved_layers = NULL;
+      options.resolved_layer_count = 0;
+      options.resolve_skybox = NULL;
+      scene.depth_sink = shared == 2 ? ArSdlDioramaDepthSink_BeginHybrid(&depth, &device)
+                         : shared    ? ArSdlDioramaDepthSink_Begin(&depth, &device)
+                                     : NULL;
+      assert(!shared || scene.depth_sink);
+      for (unsigned i = 0; i < 10; ++i) {
+        Fill(&device, textures[planes[i]], colors[i]);
+        present[planes[i]] =
+            i < 3 || (test >= 1 && test <= 3 && i <= test + 2) ? (const uint8_t *)pixels : NULL;
+      }
     scene.additive_plane_mask=test==6?0:(1u<<SR_PPU_OVERLAY_BG1)|(1u<<kDioramaPlane_Bg1Far)|
         (1u<<kDioramaPlane_Obj2)|(1u<<kDioramaPlane_Bg1Hi);
     if(test==4)Fill(&device,textures[kDioramaPlane_Bg1Far],0x803c3228);
@@ -83,8 +99,11 @@ int main(void) {
       Fill(&device,textures[SR_PPU_OVERLAY_BG1],0x800a141e);
     }
     if(test>=7 && test<=9) {
-      options.skybox=kDioramaSky_Only;options.resolved_layers=&background;options.resolved_layer_count=1;
-      options.resolve_skybox=test==9?NULL:Skybox;options.skybox_userdata=&textures[kDioramaPlane_Bg1Far];
+      options.skybox = kDioramaSky_Only;
+      options.resolved_layers = &background;
+      options.resolved_layer_count = 1;
+      options.resolve_skybox = test == 9 ? NULL : Skybox;
+      options.skybox_userdata = &textures[kDioramaPlane_Bg1Far];
       if(test==8)present[SR_PPU_OVERLAY_BG1]=NULL;
     }
     if(test>=10) {
@@ -97,43 +116,64 @@ int main(void) {
       present[kDioramaPlane_Bg2Hi]=(const uint8_t *)pixels;
       present[SR_PPU_OVERLAY_OBJ]=(test==10 || test==15)?(const uint8_t *)pixels:NULL;
       present[kDioramaPlane_Obj1]=(test==11 || test==15 || test==17)?(const uint8_t *)pixels:NULL;
-      present[kDioramaPlane_Obj2]=(test==12 || test==14 || test==15 || test==16)?(const uint8_t *)pixels:NULL;
+      present[kDioramaPlane_Obj2] =
+          (test == 12 || test == 14 || test == 15 || test == 16) ? (const uint8_t *)pixels : NULL;
       present[kDioramaPlane_Obj3]=(test==13 || test==15)?(const uint8_t *)pixels:NULL;
       present[kDioramaPlane_Bg1Hi]=(test==13 || test==14 || test==15)?(const uint8_t *)pixels:NULL;
       present[SR_PPU_OVERLAY_BG3]=test==15?(const uint8_t *)pixels:NULL;
       if(test==10 || test==11 || test==17)present[kDioramaPlane_Bg1Far]=NULL;
       if(test==17)Fill(&device,textures[SR_PPU_OVERLAY_BG1],0);
       if(test==16) {
-        options.skybox=kDioramaSky_Only;options.resolved_layers=&background;options.resolved_layer_count=1;
-        options.resolve_skybox=Skybox;options.skybox_userdata=&textures[kDioramaPlane_Bg1Far];
+        options.skybox = kDioramaSky_Only;
+        options.resolved_layers = &background;
+        options.resolved_layer_count = 1;
+        options.resolve_skybox = Skybox;
+        options.skybox_userdata = &textures[kDioramaPlane_Bg1Far];
       }
     }
     DioramaProjection projection;
-    assert(PresentationOutcome_IsUsable(Diorama_Composite(&device,&capture,&view,&scene,&projection)));
+    assert(PresentationOutcome_IsUsable(
+        Diorama_Composite(&device, &capture, &view, &scene, &projection)));
     assert(projection.valid);
-    SDL_Surface *raw=SDL_RenderReadPixels(ArSdlRenderBackend_Renderer(&device),NULL);assert(raw);
-    SDL_Surface *result=SDL_ConvertSurface(raw,SDL_PIXELFORMAT_ARGB8888);assert(result);
+    SDL_Surface *raw = SDL_RenderReadPixels(ArSdlRenderBackend_Renderer(&device), NULL);
+    assert(raw);
+    SDL_Surface *result = SDL_ConvertSurface(raw, SDL_PIXELFORMAT_ARGB8888);
+    assert(result);
     for(int y=180;y<200;++y)for(int x=212;x<232;++x)Check(result,x,y,expected[test]);
     Check(result,10,10,0);
-    SDL_DestroySurface(result);SDL_DestroySurface(raw);
+    SDL_DestroySurface(result);
+    SDL_DestroySurface(raw);
   }
   /* Even an early invalid-view exit must release the external batch scope.
    * A finish failure must invalidate the projection and reach the host. */
-  DioramaView invalid=view;invalid.viewport.w=0;
-  scene.depth_sink=ArSdlDioramaDepthSink_Begin(&depth,&device);assert(scene.depth_sink);
+  DioramaView invalid = view;
+  invalid.viewport.w = 0;
+  scene.depth_sink = ArSdlDioramaDepthSink_Begin(&depth, &device);
+  assert(scene.depth_sink);
   DioramaProjection final_projection;
-  assert(!PresentationOutcome_IsUsable(Diorama_Composite(&device,&capture,&invalid,&scene,&final_projection)));
+  assert(!PresentationOutcome_IsUsable(
+      Diorama_Composite(&device, &capture, &invalid, &scene, &final_projection)));
   assert(!depth.owner && !final_projection.valid);
-  scene.depth_sink=ArSdlDioramaDepthSink_Begin(&depth,&device);assert(scene.depth_sink);
-  finish_original=depth.sink.finish;depth.sink.finish=RejectFinish;
-  assert(!PresentationOutcome_IsUsable(Diorama_Composite(&device,&capture,&view,&scene,&final_projection)));
+  scene.depth_sink = ArSdlDioramaDepthSink_Begin(&depth, &device);
+  assert(scene.depth_sink);
+  finish_original = depth.sink.finish;
+  depth.sink.finish = RejectFinish;
+  assert(!PresentationOutcome_IsUsable(
+      Diorama_Composite(&device, &capture, &view, &scene, &final_projection)));
   assert(!depth.owner && !final_projection.valid);
-  scene.depth_sink=ArSdlDioramaDepthSink_Begin(&depth,&device);assert(scene.depth_sink);
-  assert(PresentationOutcome_IsUsable(Diorama_Composite(&device,&capture,&view,&scene,&final_projection)));
+  scene.depth_sink = ArSdlDioramaDepthSink_Begin(&depth, &device);
+  assert(scene.depth_sink);
+  assert(PresentationOutcome_IsUsable(
+      Diorama_Composite(&device, &capture, &view, &scene, &final_projection)));
   assert(!depth.owner && final_projection.valid);
-  Diorama_ResetCompositorResources(&device);ActionVoxel_Release(voxel);
+  Diorama_ResetCompositorResources(&device);
+  ActionVoxel_Release(voxel);
   ArSdlDioramaDepthSink_Reset(&depth);
   for(unsigned i=0;i<10;++i)ArRenderDevice_DestroyTexture(&device,textures[planes[i]]);
-  ArSdlRenderBackend_Destroy(&device);SDL_DestroyWindow(window);SDL_Quit();
-  puts("Voxel subscreen: 108 pixel-checked renders, 43200 blended pixels; legacy/cutout/hybrid depth, complete sources, all actor priorities, high water, HUD, alpha, named/missing backdrop, offset viewport, finish failure and recovery passed");
+  ArSdlRenderBackend_Destroy(&device);
+  SDL_DestroyWindow(window);
+  SDL_Quit();
+  puts("Voxel subscreen: 108 pixel-checked renders, 43200 blended pixels; legacy/cutout/hybrid "
+       "depth, complete sources, all actor priorities, high water, HUD, alpha, named/missing "
+       "backdrop, offset viewport, finish failure and recovery passed");
 }

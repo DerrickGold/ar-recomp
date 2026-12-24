@@ -82,7 +82,9 @@ static bool CaveDiamond(ActionEffectGeometryWriter *writer, const ActionEffectIn
     ActionEffectProjectPointFn project_point, void *userdata) {
   if (!InCaveField(effect, x, y, 4) || alpha <= .005f) return true;
   const ArRenderPointF points[] = {{x-width,y}, {x,y-height}, {x+width,y}, {x,y+height}};
-  return CaveQuad(writer, effect, points, (ArRenderColorF){p->GlintColor[0],p->GlintColor[1],p->GlintColor[2],fminf(1,alpha)},
+  return CaveQuad(
+      writer, effect, points,
+      (ArRenderColorF){p->GlintColor[0], p->GlintColor[1], p->GlintColor[2], fminf(1, alpha)},
       project_point, userdata);
 }
 
@@ -91,7 +93,8 @@ static bool CaveRipple(ActionEffectGeometryWriter *writer, const ActionEffectIns
     float x, float y, float age, float strength,
     ActionEffectProjectPointFn project_point, void *userdata) {
   if (!InCaveField(effect, x, y, 16) || age < 0 || age > 1) return true;
-  const float rx = p->RippleShape[0] + age * p->RippleShape[1], ry = p->RippleShape[2] + age * p->RippleShape[3];
+  const float rx = p->RippleShape[0] + age * p->RippleShape[1],
+              ry = p->RippleShape[2] + age * p->RippleShape[3];
   const float alpha = strength * (1-age) * fminf(1, age * p->RippleShape[6]);
   for (int i = 0; i < 32; i += 2) {
     const int j = (i + 2) & 31;
@@ -101,8 +104,10 @@ static bool CaveRipple(ActionEffectGeometryWriter *writer, const ActionEffectIns
       {x+kCircle32[j][0]*(rx+p->RippleShape[4]), y+kCircle32[j][1]*(ry+p->RippleShape[5])},
       {x+kCircle32[i][0]*(rx+p->RippleShape[4]), y+kCircle32[i][1]*(ry+p->RippleShape[5])},
     };
-    if (!CaveQuad(writer, effect, points, (ArRenderColorF){p->RippleColor[0],p->RippleColor[1],p->RippleColor[2],fminf(1,alpha)},
-            project_point, userdata))
+    if (!CaveQuad(writer, effect, points,
+                  (ArRenderColorF){p->RippleColor[0], p->RippleColor[1], p->RippleColor[2],
+                                   fminf(1, alpha)},
+                  project_point, userdata))
       return false;
   }
   return true;
@@ -127,22 +132,27 @@ static bool CaveWater(ActionEffectGeometryWriter *writer, const ActionEffectInst
     }
     const ActionCaveWaterRegion *water = &region;
     if (!InCaveField(effect, effect->world_x, water->surface_y, 12)) continue;
-    for (int x = (int)water->left + (int)p->PoolInsets[0]; x < (int)water->right - (int)p->PoolInsets[1]; x += (int)p->GlintMotion[3]) {
+    for (int x = (int)water->left + (int)p->PoolInsets[0];
+         x < (int)water->right - (int)p->PoolInsets[1]; x += (int)p->GlintMotion[3]) {
       if (!InCaveField(effect, (float)x, water->surface_y, 12)) continue;
       const uint32_t seed = DeterministicHash_Mix32((uint32_t)x ^ (pool + 1) * 0x9E3779B9u);
-      const float t = ((effect->phase_ticks + seed) & ((unsigned)p->GlintMotion[4]-1)) / p->GlintMotion[4];
+      const float t =
+          ((effect->phase_ticks + seed) & ((unsigned)p->GlintMotion[4] - 1)) / p->GlintMotion[4];
       const float shimmer = sinf(t * 3.14159265f);
-      const float y = water->surface_y + p->GlintMotion[0] + p->GlintMotion[1] * HashUnit(seed ^ 0x32u);
+      const float y =
+          water->surface_y + p->GlintMotion[0] + p->GlintMotion[1] * HashUnit(seed ^ 0x32u);
       if (!CaveDiamond(writer, effect, p, x + p->GlintMotion[2] * sinf(t * 6.2831853f), y,
-              p->GlintShape[0] + p->GlintShape[1] * HashUnit(seed), p->GlintShape[2], p->GlintShape[3] * shimmer * shimmer,
-              project_point, userdata))
+                       p->GlintShape[0] + p->GlintShape[1] * HashUnit(seed), p->GlintShape[2],
+                       p->GlintShape[3] * shimmer * shimmer, project_point, userdata))
         return false;
     }
     const uint32_t seed = DeterministicHash_Mix32((pool + 1) * 0x85EBCA6Bu);
-    const float age = ((effect->phase_ticks + seed) & ((unsigned)p->GlintMotion[4]-1)) / p->RippleShape[7];
-    const float x = water->left + p->PoolRipple[0] + (water->right - water->left - 2*p->PoolRipple[0]) * HashUnit(seed);
-    if (!CaveRipple(writer, effect, p, x, water->surface_y + p->PoolRipple[1], age, p->PoolRipple[2],
-            project_point, userdata))
+    const float age =
+        ((effect->phase_ticks + seed) & ((unsigned)p->GlintMotion[4] - 1)) / p->RippleShape[7];
+    const float x = water->left + p->PoolRipple[0] +
+                    (water->right - water->left - 2 * p->PoolRipple[0]) * HashUnit(seed);
+    if (!CaveRipple(writer, effect, p, x, water->surface_y + p->PoolRipple[1], age,
+                    p->PoolRipple[2], project_point, userdata))
       return false;
     TintEffectMember(writer, member, first_vertex, writer->vertex_count, false);
   }
@@ -159,8 +169,10 @@ static bool CaveWater(ActionEffectGeometryWriter *writer, const ActionEffectInst
     for (int row = 0; row < (int)end.y; row += (int)p->FallMotion[0]) {
       if (!InCaveField(effect, end.x, row + p->FallMotion[0]*.5f, 28)) continue;
       const uint32_t seed = DeterministicHash_Mix32((uint32_t)row ^ (fall + 1) * 0xC2B2AE35u);
-      const float t = ((effect->phase_ticks + seed) & ((unsigned)p->FallMotion[1]-1)) / p->FallMotion[1];
-      const float x = end.x + (p->FallMotion[2] * HashUnit(seed) + p->FallMotion[3]) * (member ? member->width_scale : 1);
+      const float t =
+          ((effect->phase_ticks + seed) & ((unsigned)p->FallMotion[1] - 1)) / p->FallMotion[1];
+      const float x = end.x + (p->FallMotion[2] * HashUnit(seed) + p->FallMotion[3]) *
+                                  (member ? member->width_scale : 1);
       const float y = row + t * p->FallMotion[0];
       if (y >= end.y - p->FallMotion[4]) continue;
       if (!CaveDiamond(writer, effect, p, x, y, p->FallGlint[0], p->FallGlint[1],
@@ -171,14 +183,18 @@ static bool CaveWater(ActionEffectGeometryWriter *writer, const ActionEffectInst
       TintEffectMember(writer, member, first_vertex, writer->vertex_count, false);
       continue;
     }
-    const float pulse = p->FallMotion[5] + p->FallMotion[6] * sinf((effect->phase_ticks & ((unsigned)p->FallPulse[0]-1)) * p->FallPulse[1] + fall);
+    const float pulse =
+        p->FallMotion[5] +
+        p->FallMotion[6] *
+            sinf((effect->phase_ticks & ((unsigned)p->FallPulse[0] - 1)) * p->FallPulse[1] + fall);
     const ActionEffectGlowStyle glow = {
         .radius_x = p->FallGlow[0] * (member ? member->width_scale : 1),
         .radius_y = p->FallGlow[1],
-        .ring_scale = {p->FallRings[0],p->FallRings[1],p->FallRings[2]},
+        .ring_scale = {p->FallRings[0], p->FallRings[1], p->FallRings[2]},
         .axis_x = p->FallGlow[3],
         .centre = ActionWaterField_Color(p->FallCenter),
-        .ring = {ActionWaterField_Color(p->FallRing1),ActionWaterField_Color(p->FallRing2),ActionWaterField_Color(p->FallRing3)},
+        .ring = {ActionWaterField_Color(p->FallRing1), ActionWaterField_Color(p->FallRing2),
+                 ActionWaterField_Color(p->FallRing3)},
     };
     if (!AppendGlow(writer, effect, &glow, pulse, end.x - effect->world_x,
             end.y + p->FallGlow[2] - effect->world_y, project_point, userdata))
@@ -211,23 +227,29 @@ static bool CaveDrips(ActionEffectGeometryWriter *writer, const ActionEffectInst
     const unsigned age = (effect->phase_ticks + seed) & mask;
     if (age < p->DripTiming[2]) {
       if (!CaveDiamond(writer, effect, p, source->x, source->ceiling_y,
-              p->DripGather[0] + age * p->DripGather[1], p->DripGather[2] + age * p->DripGather[3], p->DripGather[4],
-              project_point, userdata)) return false;
+                       p->DripGather[0] + age * p->DripGather[1],
+                       p->DripGather[2] + age * p->DripGather[3], p->DripGather[4], project_point,
+                       userdata))
+        return false;
     } else if (age < p->DripTiming[2]+p->DripTiming[3]) {
       const float t = (age - (unsigned)p->DripTiming[2]) / p->DripTiming[3];
       const float y = source->ceiling_y + t * t * (source->landing_y - source->ceiling_y);
-      if (!CaveDiamond(writer, effect, p, source->x, y, p->DripFall[0], p->DripFall[1] + p->DripFall[2]*t, p->DripFall[3],
-              project_point, userdata)) return false;
+      if (!CaveDiamond(writer, effect, p, source->x, y, p->DripFall[0],
+                       p->DripFall[1] + p->DripFall[2] * t, p->DripFall[3], project_point,
+                       userdata))
+        return false;
     } else if (age < p->DripTiming[2]+p->DripTiming[3]+p->DripTiming[4]) {
       const float t = (age - (unsigned)(p->DripTiming[2]+p->DripTiming[3])) / p->DripTiming[4];
       if (source->water) {
-        if (!CaveRipple(writer, effect, p, source->x, source->landing_y + p->DripContact[0], t, p->DripContact[1],
-                project_point, userdata)) return false;
+        if (!CaveRipple(writer, effect, p, source->x, source->landing_y + p->DripContact[0], t,
+                        p->DripContact[1], project_point, userdata))
+          return false;
       } else {
         for (int side = -1; side <= 1; side += 2)
           if (!CaveDiamond(writer, effect, p, source->x + side * t * p->DripContact[2],
-                  source->landing_y - p->DripContact[3]*t*(1-t), p->DripContact[4], p->DripContact[5], p->DripContact[6]*(1-t),
-                  project_point, userdata)) return false;
+                           source->landing_y - p->DripContact[3] * t * (1 - t), p->DripContact[4],
+                           p->DripContact[5], p->DripContact[6] * (1 - t), project_point, userdata))
+            return false;
       }
     }
     TintEffectMember(writer, member, first_vertex, writer->vertex_count, false);
@@ -259,7 +281,9 @@ static float TempleExposure(const ActionAtmosphereField *p, float x, float y) {
   }
   return light;
 }
-#define MIST_STYLE(p) ((CloudMistStyle){(p)->MistVolume,(p)->MistBillow,(p)->MistDensity,(p)->MistLighting,(p)->MistColor,(p)->MistGain})
+#define MIST_STYLE(p)                                                                              \
+  ((CloudMistStyle){(p)->MistVolume, (p)->MistBillow, (p)->MistDensity, (p)->MistLighting,         \
+                    (p)->MistColor, (p)->MistGain})
 
 _Static_assert(kActionTempleMistMaxSpans*3*32*7 <= kActionSceneEffectRenderMaxVertices &&
                kActionTempleMistMaxSpans*3*32*15 <= kActionSceneEffectRenderMaxIndices,
@@ -295,16 +319,18 @@ static bool CaveMistVolume(ActionEffectGeometryWriter *writer, const ActionEffec
   return true;
 }
 
-static bool TempleGroundMist(ActionEffectGeometryWriter *writer,
-    const ActionEffectInstance *effect, const ActionAtmosphereField *p, ActionEffectProjectPointFn project_point,
-    ActionEffectClipBoundsFn clip_bounds, void *userdata) {
+static bool TempleGroundMist(ActionEffectGeometryWriter *writer, const ActionEffectInstance *effect,
+                             const ActionAtmosphereField *p,
+                             ActionEffectProjectPointFn project_point,
+                             ActionEffectClipBoundsFn clip_bounds, void *userdata) {
   ActionEffectLocalRect clip;
   if (!CaveClip(effect,clip_bounds,userdata,&clip)) return true;
   const float width = effect->geometry.data.rect.x1;
   const unsigned seed = DeterministicHash_Mix32((uint16_t)effect->world_x*0x9E3779B9u);
   const float light = p->FloorStyle[1]*TempleExposure(p,
       effect->world_x+width*.5f,effect->world_y-p->FloorStyle[2]);
-  return CaveMistVolume(writer,effect,MIST_STYLE(p),&clip,0,width,0,p->FloorStyle[0],seed,light,project_point,userdata);
+  return CaveMistVolume(writer, effect, MIST_STYLE(p), &clip, 0, width, 0, p->FloorStyle[0], seed,
+                        light, project_point, userdata);
 }
 
 static bool CaveMist(ActionEffectGeometryWriter *writer, const ActionEffectInstance *effect,
@@ -326,8 +352,8 @@ static bool CaveMist(ActionEffectGeometryWriter *writer, const ActionEffectInsta
                 height = p->SprayShape[1] * (member ? member->length_scale : 1);
     const float x = contact.x-effect->world_x, y = contact.y+p->SprayShape[2]-effect->world_y;
     const unsigned seed = DeterministicHash_Mix32((i+1)*0x9E3779B9u);
-    if (!CaveMistVolume(writer, effect, MIST_STYLE(p), &clip, x - width, x + width, y, height, seed, p->SprayShape[3],
-                        project_point, userdata))
+    if (!CaveMistVolume(writer, effect, MIST_STYLE(p), &clip, x - width, x + width, y, height, seed,
+                        p->SprayShape[3], project_point, userdata))
       return false;
     TintEffectMember(writer, member, first_vertex, writer->vertex_count, false);
   }
@@ -353,7 +379,8 @@ static bool CaveSheen(ActionEffectGeometryWriter *writer, const ActionEffectInst
     if (!(effect->source_mask & (1u << i)) || s->water ||
         !InCaveField(effect, s->x, s->landing_y, 16)) continue;
     const uint32_t seed = DeterministicHash_Mix32((i+1)*0xC2B2AE35u);
-    const float phase = ((effect->phase_ticks + seed) & ((unsigned)p->SheenMotion[0]-1))*p->SheenMotion[1];
+    const float phase =
+        ((effect->phase_ticks + seed) & ((unsigned)p->SheenMotion[0] - 1)) * p->SheenMotion[1];
     /* A continuous wet patch inside the measured rock silhouette, with a
      * narrow bright lip and a deeper blue body. Never bridge an open column
      * or stretch a horizontal streak across a sloping edge. */
@@ -362,16 +389,27 @@ static bool CaveSheen(ActionEffectGeometryWriter *writer, const ActionEffectInst
       const float edge = fmaxf(0,1-fabsf(((float)column-p->SheenShape[0])/p->SheenShape[1]));
       const float x = s->x + ((int)column - p->SheenShape[0]) * scale;
       const float y = s->landing_y+s->contour[column]+p->SheenShape[2];
-      const float shimmer = p->SheenMotion[4]+p->SheenMotion[5]*sinf(phase+column*p->SheenMotion[2]+i*p->SheenMotion[3]);
-      const float depth = (p->SheenShape[3] + p->SheenShape[4] * edge) * (member ? member->length_scale : 1);
+      const float shimmer =
+          p->SheenMotion[4] +
+          p->SheenMotion[5] * sinf(phase + column * p->SheenMotion[2] + i * p->SheenMotion[3]);
+      const float depth =
+          (p->SheenShape[3] + p->SheenShape[4] * edge) * (member ? member->length_scale : 1);
       const ArRenderPointF body[] = {
           {x, y}, {x + scale, y}, {x + scale, y + depth}, {x, y + depth}};
-      if (!CaveQuad(writer,effect,body,(ArRenderColorF){p->SheenBody[0],p->SheenBody[1],p->SheenBody[2],fminf(1,fmaxf(0,edge*p->SheenBody[3]))},
-              project_point,userdata)) return false;
-      const ArRenderPointF lip[] = {{x, y}, {x + scale, y}, {x + scale, y + p->SheenShape[5]}, {x, y + p->SheenShape[5]}};
-      if (!CaveQuad(writer,effect,lip,
-              (ArRenderColorF){p->SheenLip[0],p->SheenLip[1],p->SheenLip[2],fminf(1,fmaxf(0,edge*(p->SheenLip[3]+p->SheenLip[4]*shimmer*shimmer)))},
-              project_point,userdata)) return false;
+      if (!CaveQuad(writer, effect, body,
+                    (ArRenderColorF){p->SheenBody[0], p->SheenBody[1], p->SheenBody[2],
+                                     fminf(1, fmaxf(0, edge * p->SheenBody[3]))},
+                    project_point, userdata))
+        return false;
+      const ArRenderPointF lip[] = {
+          {x, y}, {x + scale, y}, {x + scale, y + p->SheenShape[5]}, {x, y + p->SheenShape[5]}};
+      if (!CaveQuad(
+              writer, effect, lip,
+              (ArRenderColorF){
+                  p->SheenLip[0], p->SheenLip[1], p->SheenLip[2],
+                  fminf(1, fmaxf(0, edge * (p->SheenLip[3] + p->SheenLip[4] * shimmer * shimmer)))},
+              project_point, userdata))
+        return false;
     }
     TintEffectMember(writer, member, first_vertex, writer->vertex_count, false);
   }
@@ -391,17 +429,23 @@ static bool CaveDustGrains(ActionEffectGeometryWriter *writer, const ActionEffec
     const float age = (ticks-delay)/lifetime;
     if (age <= 0 || age >= 1) continue;
     const float direction = 2*HashUnit(seed ^ 0x93u)-1;
-    const float spread = direction*(p->GrainMotion[0]+(p->GrainMotion[1]+p->GrainMotion[2]*HashUnit(seed))*age)*strength;
-    const float lift = (p->GrainMotion[3]+p->GrainMotion[4]*HashUnit(seed ^ 0xAFu))*sinf(age*3.14159265f)*strength;
+    const float spread =
+        direction *
+        (p->GrainMotion[0] + (p->GrainMotion[1] + p->GrainMotion[2] * HashUnit(seed)) * age) *
+        strength;
+    const float lift = (p->GrainMotion[3] + p->GrainMotion[4] * HashUnit(seed ^ 0xAFu)) *
+                       sinf(age * 3.14159265f) * strength;
     const float x = origin_x+spread+p->GrainMotion[5]*sinf(age*p->GrainMotion[6]+i);
     const float radius = p->GrainShape[0]+p->GrainShape[1]*HashUnit(seed ^ 0x61u);
     const float y = origin_y-radius-p->GrainMotion[7]-lift;
     const float fade = fminf(1,age*p->GrainTiming[3])*(1-age)*(1-age);
     const ArRenderPointF points[] = {{x-radius,y},{x,y-radius*p->GrainShape[2]},
                                     {x+radius,y},{x,y+radius*p->GrainShape[2]}};
-    if (!CaveQuad(writer,effect,points,
-            (ArRenderColorF){p->GrainColor[0],p->GrainColor[1],p->GrainColor[2],(p->GrainShape[3]+p->GrainShape[4]*HashUnit(seed))*fade},
-            project_point,userdata)) return false;
+    if (!CaveQuad(writer, effect, points,
+                  (ArRenderColorF){p->GrainColor[0], p->GrainColor[1], p->GrainColor[2],
+                                   (p->GrainShape[3] + p->GrainShape[4] * HashUnit(seed)) * fade},
+                  project_point, userdata))
+      return false;
   }
   return true;
 }
@@ -414,19 +458,24 @@ static bool TempleGrit(ActionEffectGeometryWriter *writer, const ActionEffectIns
     const uint32_t seed = DeterministicHash_Mix32((uint32_t)s[3]*0x85EBCA6Bu);
     const unsigned age = (effect->phase_ticks + seed) & ((unsigned)p->GritTiming[0]-1);
     for (unsigned grain = 0; grain < (unsigned)p->GritTiming[1]; grain++) {
-      if (age < grain*(unsigned)p->GritTiming[2] || age >= grain*(unsigned)p->GritTiming[2]+(unsigned)p->GritTiming[3]) continue;
+      if (age < grain * (unsigned)p->GritTiming[2] ||
+          age >= grain * (unsigned)p->GritTiming[2] + (unsigned)p->GritTiming[3])
+        continue;
       const float t = (age-grain*(unsigned)p->GritTiming[2])/p->GritTiming[3];
       const float x = s[0] + (int)grain - p->GritShape[0];
       const float y = s[1] + (s[2]-s[1])*t*t;
       if (!InCaveField(effect, x, y, p->GritShape[5])) continue;
       const float r = p->GritShape[1] + grain*p->GritShape[2];
-      const ArRenderPointF points[] = {{x-r,y}, {x,y-p->GritShape[3]}, {x+r,y}, {x,y+p->GritShape[4]}};
+      const ArRenderPointF points[] = {
+          {x - r, y}, {x, y - p->GritShape[3]}, {x + r, y}, {x, y + p->GritShape[4]}};
       if (!CaveQuad(writer, effect, points, ActionWaterField_Color(p->GritColor),
               project_point, userdata)) return false;
     }
-    if (age >= p->GritTiming[3] && age < p->GritTiming[4] && InCaveField(effect,s[0],s[2],p->GritBurst[2]) &&
-        !CaveDustGrains(writer,effect,p,s[0],s[2],seed,age-(unsigned)p->GritTiming[3],p->GritBurst[0],(unsigned)p->GritBurst[1],
-            project_point,userdata)) return false;
+    if (age >= p->GritTiming[3] && age < p->GritTiming[4] &&
+        InCaveField(effect, s[0], s[2], p->GritBurst[2]) &&
+        !CaveDustGrains(writer, effect, p, s[0], s[2], seed, age - (unsigned)p->GritTiming[3],
+                        p->GritBurst[0], (unsigned)p->GritBurst[1], project_point, userdata))
+      return false;
   }
   return true;
 }
@@ -491,8 +540,9 @@ static bool TempleDustGrain(ActionEffectGeometryWriter *writer, const ActionEffe
   const bool voxel = context && (context->diorama_projection ?
       context->diorama_projection->voxel_scenery : context->staged_voxel_scenery);
   if (voxel) {
-    return AppendSceneVolumeParticle(writer,effect,x-effect->world_x,y-effect->world_y,
-        x-effect->world_x,y-effect->world_y,radius,radius*aspect,depth,color,project_point,userdata);
+    return AppendSceneVolumeParticle(writer, effect, x - effect->world_x, y - effect->world_y,
+                                     x - effect->world_x, y - effect->world_y, radius,
+                                     radius * aspect, depth, color, project_point, userdata);
   }
   const ArRenderPointF points[]={{x-radius,y},{x,y-radius*aspect},{x+radius,y},{x,y+radius*aspect}};
   return CaveQuad(writer,effect,points,color,project_point,userdata);
@@ -512,28 +562,37 @@ static bool TempleDust(ActionEffectGeometryWriter *writer, const ActionEffectIns
       const uint32_t seed = DeterministicHash_Mix32((uint32_t)cx * 0x9E3779B9u ^
           (uint32_t)cy * 0x85EBCA6Bu ^ effect->pulse_generation);
       if ((seed & (unsigned)p->DustSkip[0]) == 0) continue;
-      const float t = ((effect->phase_ticks + seed) & ((unsigned)p->DustMotion[0]-1)) / p->DustMotion[0];
-      const float x = cx * (int)p->DustGrid[0] + p->DustMotion[1] + p->DustMotion[2] * HashUnit(seed) + p->DustMotion[3] * sinf(t * 6.2831853f);
-      const float y = cy * (int)p->DustGrid[1] + p->DustMotion[4] + p->DustMotion[5] * HashUnit(seed ^ 0x17u) - p->DustMotion[6]*t;
+      const float t =
+          ((effect->phase_ticks + seed) & ((unsigned)p->DustMotion[0] - 1)) / p->DustMotion[0];
+      const float x = cx * (int)p->DustGrid[0] + p->DustMotion[1] +
+                      p->DustMotion[2] * HashUnit(seed) + p->DustMotion[3] * sinf(t * 6.2831853f);
+      const float y = cy * (int)p->DustGrid[1] + p->DustMotion[4] +
+                      p->DustMotion[5] * HashUnit(seed ^ 0x17u) - p->DustMotion[6] * t;
       if (!TempleAir(p, x, y)) continue;
       const float fade = sinf(t * 3.14159265f);
       const float radius = p->DustShape[0] + p->DustShape[1] * HashUnit(seed ^ 0x59u);
       const float exposure = TempleExposure(p, x, y);
-      const float alpha = fminf(1, p->DustShape[3] + p->DustShape[4]*HashUnit(seed ^ 0xA3u) + p->DustShape[5]*exposure) *
-          fade * fade;
+      const float alpha = fminf(1, p->DustShape[3] + p->DustShape[4] * HashUnit(seed ^ 0xA3u) +
+                                       p->DustShape[5] * exposure) *
+                          fade * fade;
       if (p->DustDensity[0]!=0) {
         if (!InCaveField(effect, x, y, p->DustDensity[3])) continue;
         /* Warm mineral dust reads against the cool masonry; the damp lower hall
          * has fewer bright flecks competing with its ground mist. */
         const float density = y > p->DustDensity[1] ? p->DustDensity[2] : 1;
-        if (!TempleDustGrain(writer, effect, x,y,radius,p->DustShape[2],.12f+.76f*HashUnit(seed^0xD7u),
-                (ArRenderColorF){p->DustColor[0],p->DustColor[1],p->DustColor[2],alpha*density},
-                project_point, userdata)) return false;
+        if (!TempleDustGrain(writer, effect, x, y, radius, p->DustShape[2],
+                             .12f + .76f * HashUnit(seed ^ 0xD7u),
+                             (ArRenderColorF){p->DustColor[0], p->DustColor[1], p->DustColor[2],
+                                              alpha * density},
+                             project_point, userdata))
+          return false;
         continue;
       }
-      if (!TempleDustGrain(writer, effect, x,y,radius,p->DustShape[2],.12f+.76f*HashUnit(seed^0xD7u),
-              (ArRenderColorF){p->DustColor[0],p->DustColor[1],p->DustColor[2],alpha},
-              project_point, userdata)) return false;
+      if (!TempleDustGrain(
+              writer, effect, x, y, radius, p->DustShape[2], .12f + .76f * HashUnit(seed ^ 0xD7u),
+              (ArRenderColorF){p->DustColor[0], p->DustColor[1], p->DustColor[2], alpha},
+              project_point, userdata))
+        return false;
     }
   }
   return true;
@@ -545,8 +604,9 @@ static bool LandingDust(ActionEffectGeometryWriter *writer, const ActionEffectIn
       ((uint32_t)(uint16_t)effect->world_x << 16) ^ (uint16_t)effect->world_y);
   const float strength = .85f+effect->dust_strength*.25f;
   const unsigned count = 20+(burst % (kCaveDustMaxGrains-19));
-  return CaveDustGrains(writer,effect,ActionAtmosphereField_Bundled(2),effect->world_x,effect->world_y,burst,
-      effect->phase_ticks,strength,count,project_point,userdata);
+  return CaveDustGrains(writer, effect, ActionAtmosphereField_Bundled(2), effect->world_x,
+                        effect->world_y, burst, effect->phase_ticks, strength, count, project_point,
+                        userdata);
 }
 
 static bool TowerLight(ActionEffectGeometryWriter *writer, const ActionEffectInstance *effect,
@@ -561,7 +621,9 @@ static bool TowerLight(ActionEffectGeometryWriter *writer, const ActionEffectIns
   for (int window = 0; window < (int)p->Counts[3]; window++) {
     /* Slow common cloud shadow, with a smaller staggered window response.
      * Neither the ray position nor the battle-floor footprint moves. */
-    const float clouds = p->TowerMotion[2] + p->TowerMotion[3]*sinf(phase) + p->TowerMotion[4]*sinf(p->TowerMotion[5]*phase+window*p->TowerMotion[6]);
+    const float clouds =
+        p->TowerMotion[2] + p->TowerMotion[3] * sinf(phase) +
+        p->TowerMotion[4] * sinf(p->TowerMotion[5] * phase + window * p->TowerMotion[6]);
     const float *s=ActionAtmosphereField_Tower(p,(unsigned)window);
     ArRenderVertex2D source[25];
     int mapped[25];
@@ -592,7 +654,9 @@ static bool TowerLight(ActionEffectGeometryWriter *writer, const ActionEffectIns
 }
 
 bool AppendCaveEnvironment(ActionEffectGeometryWriter *writer, const ActionEffectInstance *effect,
-                           const ActionWaterField *definition, const ActionAtmosphereField *atmosphere, const ActionNativeMembers *members,
+                           const ActionWaterField *definition,
+                           const ActionAtmosphereField *atmosphere,
+                           const ActionNativeMembers *members,
                            ActionEffectProjectPointFn project_point,
                            ActionEffectClipBoundsFn clip_bounds, void *userdata) {
   const bool water=effect->kind==kActionEffect_CaveWater||effect->kind==kActionEffect_CaveDrips||
@@ -608,7 +672,8 @@ bool AppendCaveEnvironment(ActionEffectGeometryWriter *writer, const ActionEffec
       return CaveMist(writer, effect, p, members, project_point, clip_bounds, userdata);
     case kActionEffect_CaveSheen:
       return CaveSheen(writer, effect, p, members, project_point, userdata);
-    case kActionEffect_TempleGrit: return a && TempleGrit(writer, effect, a, project_point, userdata);
+    case kActionEffect_TempleGrit:
+      return a && TempleGrit(writer, effect, a, project_point, userdata);
     case kActionEffect_CaveAmbientLight:
       return a && CaveAmbientLight(writer, effect, a, project_point, clip_bounds, userdata);
     case kActionEffect_LandingDust: return LandingDust(writer, effect, project_point, userdata);
@@ -616,7 +681,8 @@ bool AppendCaveEnvironment(ActionEffectGeometryWriter *writer, const ActionEffec
       return CaveWater(writer, effect, p, members, project_point, userdata);
     case kActionEffect_CaveDrips:
       return CaveDrips(writer, effect, p, members, project_point, userdata);
-    case kActionEffect_TempleDust: return a && TempleDust(writer, effect, a, project_point, userdata);
+    case kActionEffect_TempleDust:
+      return a && TempleDust(writer, effect, a, project_point, userdata);
     case kActionEffect_TowerWindowLight:
       return a && TowerLight(writer, effect, a, project_point, clip_bounds, userdata);
     default: return false;

@@ -255,8 +255,8 @@ static bool Warp(ArGpuBlockMotion *p, SDL_GPUCommandBuffer *cmd, SDL_GPUTexture 
     SDL_DispatchGPUCompute(compute, ((bx + 1) * (by + 1) + 63) / 64, 1, 1);
     SDL_EndGPUComputePass(compute);
     const SDL_GPUColorTargetInfo target = {.texture = layers ? layers[plane].color : p->output,
-                                           .load_op =
-                                               cleared && !layers ? SDL_GPU_LOADOP_LOAD : SDL_GPU_LOADOP_CLEAR,
+                                           .load_op = cleared && !layers ? SDL_GPU_LOADOP_LOAD
+                                                                         : SDL_GPU_LOADOP_CLEAR,
                                            .store_op = SDL_GPU_STOREOP_STORE,
                                            .cycle = layers || !cleared,
                                            .clear_color = {0, 0, 0, 0}};

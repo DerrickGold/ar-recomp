@@ -355,10 +355,19 @@ typedef struct ActionEffectParticleStyle {
  * Particle areas use density per 256px world cell, independent of camera size.
  * Pattern numbers are serialized by name, never by C structure layout. */
 typedef enum ActionParticlePattern {
-  kActionParticle_Motes, kActionParticle_Dust, kActionParticle_Leaves,
-  kActionParticle_Snow, kActionParticle_Sand, kActionParticle_Insects,
-  kActionParticle_Scarabs, kActionParticle_Sparks, kActionParticle_Glints,
-  kActionParticle_WaterGlints, kActionParticle_IceCrystals, kActionParticle_Butterflies, kActionParticle_Count,
+  kActionParticle_Motes,
+  kActionParticle_Dust,
+  kActionParticle_Leaves,
+  kActionParticle_Snow,
+  kActionParticle_Sand,
+  kActionParticle_Insects,
+  kActionParticle_Scarabs,
+  kActionParticle_Sparks,
+  kActionParticle_Glints,
+  kActionParticle_WaterGlints,
+  kActionParticle_IceCrystals,
+  kActionParticle_Butterflies,
+  kActionParticle_Count,
 } ActionParticlePattern;
 enum { kActionParticleCellSize=256, kActionParticleMaxCells=64, kActionContourMaxPoints=16,
   kActionFieldWakeCount=2, kActionGroundWakeGrains=12, kActionGroundWakePuffs=6,
@@ -394,9 +403,10 @@ typedef struct ActionEffectFieldStyle {
   uint8_t petals; /* Release a bounded pair when a moving body brushes flowers. */
   uint8_t crown; /* Textured foliage uses broad leaf crowns instead of vines. */
   uint8_t opening; /* Fan is an authored enclosure aperture: light, frost and wind share it. */
-  float rolling, wake, canopy_response; /* Textured floor mist: billows, body wakes, canopy scattering. */
+  float rolling, wake,
+      canopy_response; /* Textured floor mist: billows, body wakes, canopy scattering. */
   float volume; /* Rolling clouds: rounded, internally shaded billows; zero preserves wispy mist. */
-  float voxel_depth; /* Free playfield mist: floor-depth fraction; zero retains its narrow air band. */
+  float voxel_depth; /* Mist depth as a floor fraction. Zero keeps the narrow band. */
   uint8_t voxel_cloud_gap_count;
   /* Ordered BG1 world-X openings. Native cloud augmentation leaves these
    * columns clear through its entire depth, including its front overlay. */
@@ -413,7 +423,8 @@ typedef struct ActionEffectFieldStyle {
   float chorus, trail; /* Glow clusters: loose answering pulses, short wisp trails. */
   uint8_t glow_style, ripple; /* Drip water landing or soft-light water-ripple motion. */
   uint8_t shadows; /* Placed torch/fan spill uses the scenery shadow mask. */
-  uint8_t strands, pattern, placement, point_count; /* Placement: 0 background, 1 playfield, 2 foreground, 3 high BG2. */
+  uint8_t strands, pattern, placement,
+      point_count; /* Placement: 0 background, 1 playfield, 2 foreground, 3 high BG2. */
   struct {float x,y;} points[kActionContourMaxPoints];
   /* Exposure boxes keep legacy intensity-based dimming when unset. */
   float brightness, fade[4]; /* left, top, right, bottom; world pixels */
@@ -781,8 +792,9 @@ void ActionSceneEffects_CaptureFrame(ActionEffectObserver *observer,
 /* Skip a replaced bundled field before capture, rather than building it and
  * discarding its aggregate records. Other native families remain independent. */
 void ActionEnvironmentalEffects_CaptureFrameFiltered(
-    ActionEffectObserver *observer, ActionSceneEffectFrame *dst,
-    const uint8_t *wram, size_t wram_size, bool native_ray_field, bool native_water_field, bool native_atmosphere_field, bool native_moon_field, bool native_marsh_field, bool native_castle_field);
+    ActionEffectObserver *observer, ActionSceneEffectFrame *dst, const uint8_t *wram,
+    size_t wram_size, bool native_ray_field, bool native_water_field, bool native_atmosphere_field,
+    bool native_moon_field, bool native_marsh_field, bool native_castle_field);
 void ActionEnvironmentalEffects_CaptureFrame(
     ActionEffectObserver *observer, ActionSceneEffectFrame *dst,
     const uint8_t *wram, size_t wram_size);

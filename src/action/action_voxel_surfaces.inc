@@ -46,7 +46,9 @@ static bool SurfaceStructural(const CastleMaterial *m,unsigned q) {
 static bool SurfaceMaterial(VoxelSurfaceBuild *b,int x,int y,CastleMaterial *m,
     const DioramaPixelEdit **edit) {
   uint8_t metatile;
-  if(!LookupMaterial(b->scene,b->stamps,b->native,x/16,y/16,m,&metatile,b->tiles,b->pitch))return false;
+  if (!LookupMaterial(b->scene, b->stamps, b->native, x / 16, y / 16, m, &metatile, b->tiles,
+                      b->pitch))
+    return false;
   *edit=DioramaLayerOrder_PixelEditAt(b->terrain,0,x/16,y/16,metatile);
   return true;
 }
@@ -78,9 +80,11 @@ static uint16_t SurfaceRoomEdgeColor(const ActionVoxelGeometry *c,const VoxelEdg
       (((blue+count/2)/count)<<10);
 }
 
-static void SurfaceCloseRoomEdges(ActionVoxelGeometry *c,const ActionRoomScene *s,
-    const DioramaRoomOverride *terrain,const DioramaStampLayerOverride *stamps,
-    const CastleMaterial native[256],const uint16_t palette[128],const uint16_t *tiles,size_t pitch) {
+static void SurfaceCloseRoomEdges(ActionVoxelGeometry *c, const ActionRoomScene *s,
+                                  const DioramaRoomOverride *terrain,
+                                  const DioramaStampLayerOverride *stamps,
+                                  const CastleMaterial native[256], const uint16_t palette[128],
+                                  const uint16_t *tiles, size_t pitch) {
   for(unsigned i=0;i<c->edge_count;++i) {
     VoxelEdge *edge=&c->edges[i];
     if(edge->near_rank || !SurfaceAtRoomEdge(c,edge))continue;
@@ -108,7 +112,8 @@ static bool SurfaceNativeEdgePatch(VoxelSurfaceBuild *b,const VoxelEdge *edge,
     VoxelSurfacePatch *patch) {
   if(!b->native_surfaces || !edge || edge->side>3 || edge->length<=0)return false;
   const int cx=(int)floorf(edge->x/16.f)*16,cy=(int)floorf(edge->y/16.f)*16;
-  CastleMaterial owner;const DioramaPixelEdit *owner_edit;
+  CastleMaterial owner;
+  const DioramaPixelEdit *owner_edit;
   if(!SurfaceMaterial(b,cx,cy,&owner,&owner_edit) ||
       owner.native_surface_family==kVoxelNativeSurfaceDesertSandLive ||
       !(owner.native_surface_faces&(1u<<edge->side)))return false;
@@ -146,10 +151,12 @@ static bool SurfaceNativeEdgePatch(VoxelSurfaceBuild *b,const VoxelEdge *edge,
       if(lava_cap) {
         const int row=(owner.native_surface_flip&2)?15-(y-cy):y-cy;
         if(ox!=cx || oy!=cy || row<0 || row>=7) {
-          lava_terminal[first+along]=true;break;
+          lava_terminal[first + along] = true;
+          break;
         }
       }
-      CastleMaterial m;const DioramaPixelEdit *edit;
+      CastleMaterial m;
+      const DioramaPixelEdit *edit;
       if(!SurfaceMaterial(b,ox,oy,&m,&edit))break;
       const bool ice_tip=!hold && m.native_ice_tip_source;
       if(m.native_surface_family!=owner.native_surface_family && !ice_tip)break;
@@ -169,7 +176,8 @@ static bool SurfaceNativeEdgePatch(VoxelSurfaceBuild *b,const VoxelEdge *edge,
         const unsigned tx=(m.native_ice_tip_flip&1)?15-px:px;
         const unsigned ty=(m.native_ice_tip_flip&2)?15-py:py;
         if(!(tip->ice_rows[ty]&(1u<<(15-tx)))) {
-          ice_terminal[first+along]=has_ice_terminal=true;break;
+          ice_terminal[first + along] = has_ice_terminal = true;
+          break;
         }
       }
       if(crown && !ink) {crown_terminal[first+along]=true;break;}
@@ -179,13 +187,24 @@ static bool SurfaceNativeEdgePatch(VoxelSurfaceBuild *b,const VoxelEdge *edge,
     }
   }
   if(lava_cap) {
-    if(!NativeSurfacePackPrefix(columns,lava_terminal,first,length,edge->side,7,patch->pixels))return false;
+    if (!NativeSurfacePackPrefix(columns, lava_terminal, first, length, edge->side, 7,
+                                 patch->pixels))
+      return false;
   } else if(crown) {
-    if(!NativeSurfacePackPrefix(columns,crown_terminal,first,length,edge->side,16,patch->pixels))return false;
+    if (!NativeSurfacePackPrefix(columns, crown_terminal, first, length, edge->side, 16,
+                                 patch->pixels))
+      return false;
   } else if(has_ice_terminal) {
-    if(!NativeSurfacePackIceTip(columns,ice_terminal,first,length,edge->side,patch->pixels))return false;
-  } else if(!NativeSurfacePack(columns,first,length,edge->side,extent,hold,patch->pixels))return false;
-  patch->x=cx;patch->y=cy;patch->size=16;patch->derived=true;patch->native_x=false;return true;
+    if (!NativeSurfacePackIceTip(columns, ice_terminal, first, length, edge->side, patch->pixels))
+      return false;
+  } else if (!NativeSurfacePack(columns, first, length, edge->side, extent, hold, patch->pixels))
+    return false;
+  patch->x = cx;
+  patch->y = cy;
+  patch->size = 16;
+  patch->derived = true;
+  patch->native_x = false;
+  return true;
 }
 /* Staged caller-only addition, inserted after SurfaceNativeEdgePatch.
  * A one/two-pixel ice stair remains an upper-surface skin. Its horizontal
@@ -196,7 +215,8 @@ static bool SurfaceIceTopRiserPatch(VoxelSurfaceBuild *b,const VoxelEdge *edge,
     VoxelSurfacePatch *patch) {
   if(!b->native_surfaces || !(edge->side&1) || !edge->soft_surface ||
       (edge->fold_length?edge->fold_length:edge->length)>2)return false;
-  CastleMaterial owner;const DioramaPixelEdit *edit;
+  CastleMaterial owner;
+  const DioramaPixelEdit *edit;
   const int cx=(int)floorf(edge->x/16.f)*16,cy=(int)floorf(edge->y/16.f)*16;
   if(!SurfaceMaterial(b,cx,cy,&owner,&edit) ||
       owner.native_surface_family!=kVoxelNativeSurfaceIceCrystal ||
@@ -210,8 +230,10 @@ static bool SurfaceIceTopRiserPatch(VoxelSurfaceBuild *b,const VoxelEdge *edge,
         top->soft_surface!=edge->soft_surface)continue;
     if(top->top_sample_size)return false; /* Explicit donor remains authoritative. */
     VoxelEdge anchor=*top;
-    anchor.x=edge->x;anchor.length=1;
-    anchor.fold_origin_y=0;anchor.fold_length=0;
+    anchor.x = edge->x;
+    anchor.length = 1;
+    anchor.fold_origin_y = 0;
+    anchor.fold_length = 0;
     return SurfaceNativeEdgePatch(b,&anchor,patch);
   }
   return false;
@@ -226,7 +248,8 @@ static bool SurfaceOpaquePatchCore(VoxelSurfaceBuild *b,const CastleMaterial *m,
     const unsigned word=m->words[q],bit=1u<<(15-mx);
     const bool reviewed_turf=rear_turf && (m->top_surface&kVoxelTopSurface_TurfDonor8) &&
         m->kind[q]==kVoxelRearOnly;
-    if((!SurfaceStructural(m,q) && !reviewed_turf) || !SurfaceStaticWord(b->scene,word))return false;
+    if ((!SurfaceStructural(m, q) && !reviewed_turf) || !SurfaceStaticWord(b->scene, word))
+      return false;
     const bool black=edit && (edit->black[my]&bit);
     const unsigned p=AuthoredPixel(b->scene,word,mx&7,my&7);
     /* Mixed native cells may contain rear plants, a face-only foam/cloud
@@ -243,7 +266,12 @@ static bool SurfaceOpaquePatchCore(VoxelSurfaceBuild *b,const CastleMaterial *m,
   }
   for(int y=0;y<16;++y)for(int x=0;x<16;++x)
     patch->pixels[y*16+x]=patch->pixels[(y%size)*16+x%size];
-  patch->x=ox;patch->y=oy;patch->size=size;patch->derived=false;patch->native_x=false;return true;
+  patch->x = ox;
+  patch->y = oy;
+  patch->size = size;
+  patch->derived = false;
+  patch->native_x = false;
+  return true;
 }
 static bool SurfaceOpaquePatch(VoxelSurfaceBuild *b,const CastleMaterial *m,
     const DioramaPixelEdit *edit,int ox,int oy,int size,VoxelSurfacePatch *patch) {
@@ -264,9 +292,10 @@ static void SurfaceBuildTopDonors(VoxelSurfaceBuild *b) {
       kVoxelTopSurface_FamilyDonor16;
   for(unsigned i=0;i<256;++i)any|=!!(b->native[i].top_surface&donor_flags);
   if(!any && b->stamps)for(unsigned i=0;i<b->stamps->count && !any;++i) {
-    CastleMaterial m;const DioramaPixelEdit *edit;
-    any=SurfaceMaterial(b,b->stamps->cells[i].x*16,b->stamps->cells[i].y*16,&m,&edit) &&
-        (m.top_surface&donor_flags);
+      CastleMaterial m;
+      const DioramaPixelEdit *edit;
+      any = SurfaceMaterial(b, b->stamps->cells[i].x * 16, b->stamps->cells[i].y * 16, &m, &edit) &&
+            (m.top_surface & donor_flags);
   }
   if(!any)return;
   const ActionVoxelGeometry *c=b->geometry;
@@ -274,27 +303,35 @@ static void SurfaceBuildTopDonors(VoxelSurfaceBuild *b) {
   b->top_donors=calloc((size_t)columns*rows,1);
   b->top_donor_cache=calloc((size_t)columns*rows*4,sizeof(*b->top_donor_cache));
   if(!b->top_donors || !b->top_donor_cache) {
-    free(b->top_donors);free(b->top_donor_cache);b->top_donors=NULL;b->top_donor_cache=NULL;return;
+    free(b->top_donors);
+    free(b->top_donor_cache);
+    b->top_donors = NULL;
+    b->top_donor_cache = NULL;
+    return;
   }
   /* Compile the reviewed donor index once; no camera/frame search. Stamps,
    * pixel masks, animation and palette remain normal geometry dependencies. */
   for(int row=0;row<rows;++row)for(int col=0;col<columns;++col) {
-    CastleMaterial m;const DioramaPixelEdit *edit;VoxelSurfacePatch patch;
-    const int x=c->origin_x+col*16,y=c->origin_y+row*16;
-    if(!SurfaceMaterial(b,x,y,&m,&edit))continue;
-    if((m.top_surface&(kVoxelTopSurface_Donor16|kVoxelTopSurface_FamilyDonor16)) &&
-        SurfaceOpaquePatch(b,&m,edit,x,y,16,&patch))
-      b->top_donors[(size_t)row*columns+col]=(m.top_surface&kVoxelTopSurface_FamilyDonor16)?1+m.top_family:1;
-    else if((m.top_surface&kVoxelTopSurface_TurfDonor8) &&
-        SurfaceOpaquePatchCore(b,&m,edit,x,y+8,8,true,&patch) &&
-        SurfaceOpaquePatchCore(b,&m,edit,x+8,y+8,8,true,&patch))
-      b->top_donors[(size_t)row*columns+col]=1+m.top_family;
+      CastleMaterial m;
+      const DioramaPixelEdit *edit;
+      VoxelSurfacePatch patch;
+      const int x = c->origin_x + col * 16, y = c->origin_y + row * 16;
+      if (!SurfaceMaterial(b, x, y, &m, &edit)) continue;
+      if ((m.top_surface & (kVoxelTopSurface_Donor16 | kVoxelTopSurface_FamilyDonor16)) &&
+          SurfaceOpaquePatch(b, &m, edit, x, y, 16, &patch))
+        b->top_donors[(size_t)row * columns + col] =
+            (m.top_surface & kVoxelTopSurface_FamilyDonor16) ? 1 + m.top_family : 1;
+      else if ((m.top_surface & kVoxelTopSurface_TurfDonor8) &&
+               SurfaceOpaquePatchCore(b, &m, edit, x, y + 8, 8, true, &patch) &&
+               SurfaceOpaquePatchCore(b, &m, edit, x + 8, y + 8, 8, true, &patch))
+        b->top_donors[(size_t)row * columns + col] = 1 + m.top_family;
   }
 }
 static bool SurfaceNearbyTop(VoxelSurfaceBuild *b,const CastleMaterial *source,
     unsigned q,int x,int y,VoxelSurfacePatch *patch) {
   if(!b->top_donors || !b->top_donor_cache)return false;
-  const ActionVoxelGeometry *c=b->geometry;const int columns=c->width/16,rows=c->height/16;
+  const ActionVoxelGeometry *c = b->geometry;
+  const int columns = c->width / 16, rows = c->height / 16;
   const int cx=(x-c->origin_x)/16,cy=(y-c->origin_y)/16;
   if(cx<0 || cy<0 || cx>=columns || cy>=rows)return false;
   int32_t *cached=&b->top_donor_cache[((size_t)cy*columns+cx)*4+q];
@@ -313,7 +350,8 @@ static bool SurfaceNearbyTop(VoxelSurfaceBuild *b,const CastleMaterial *source,
       if(tx<0 || ty<0 || tx>=columns || ty>=rows)continue;
       const size_t at=(size_t)ty*columns+tx;
       if(b->top_donors[at]!=donor_kind)continue;
-      CastleMaterial donor;const DioramaPixelEdit *edit;
+      CastleMaterial donor;
+      const DioramaPixelEdit *edit;
       const int ox=c->origin_x+tx*16,oy=c->origin_y+ty*16;
       bool compatible=SurfaceMaterial(b,ox,oy,&donor,&edit);
       if(turf)compatible=compatible && !((source->words[q]^donor.words[2+(q&1)])&0x3c00);
@@ -341,10 +379,13 @@ static bool SurfaceMountainCapPatch(VoxelSurfaceBuild *b,const VoxelEdge *edge,
   const ActionVoxelGeometry *g=b->geometry;
   const bool ramp_return=edge->column_curve && edge->column_curve<=g->column_curve_count &&
       g->column_curves[edge->column_curve-1].contact_count==8;
-  if(g->profile!=kActionVoxelProfile_AitosMountains || edge->far_rank!=2 ||
-      ((edge->side&1)&&(edge->fold_length?edge->fold_length:edge->length)>2 && !ramp_return))return false;
+  if (g->profile != kActionVoxelProfile_AitosMountains || edge->far_rank != 2 ||
+      ((edge->side & 1) && (edge->fold_length ? edge->fold_length : edge->length) > 2 &&
+       !ramp_return))
+    return false;
   const int cx=(int)floorf(edge->x/16.f)*16,cy=(int)floorf(edge->y/16.f)*16;
-  CastleMaterial source;const DioramaPixelEdit *edit;
+  CastleMaterial source;
+  const DioramaPixelEdit *edit;
   if(!SurfaceMaterial(b,cx,cy,&source,&edit) ||
       (!source.native_slope&&!source.native_slope_foot&&!source.native_slope_support) ||
       !(source.top_surface&kVoxelTopSurface_FamilyCap16))return false;
@@ -395,7 +436,12 @@ static bool SurfaceOwnTopBandPatch(VoxelSurfaceBuild *b,const CastleMaterial *m,
    * no blended/new colour, wrapping, donor search or per-frame work. */
   for(unsigned y=0;y<16;++y)for(unsigned x=0;x<16;++x)
     patch->pixels[y*16+x]=lengths[x]?band[(y*(lengths[x]-1)+7)/15][x]:0;
-  patch->x=ox;patch->y=oy;patch->size=16;patch->derived=true;patch->native_x=rows==4;return true;
+  patch->x = ox;
+  patch->y = oy;
+  patch->size = 16;
+  patch->derived = true;
+  patch->native_x = rows == 4;
+  return true;
 }
 
 #include "action_voxel_snow_crest.inc"
@@ -410,7 +456,8 @@ static bool SurfaceSnowCrestPatch(VoxelSurfaceBuild *b,const CastleMaterial *sou
     const unsigned reference=source->words[(top/8)*2+x/8];
     for(int row=0;row<16;++row) {
       const int wy=cy+top+row,oy=(int)floorf(wy/16.f)*16;
-      CastleMaterial m;const DioramaPixelEdit *edit;
+      CastleMaterial m;
+      const DioramaPixelEdit *edit;
       if(!SurfaceMaterial(b,cx,oy,&m,&edit) ||
           (m.contour_surface!=kVoxelContourSkinSnowCrest &&
            m.contour_surface!=kVoxelContourSkinSnowBody))return false;
@@ -432,14 +479,20 @@ static bool SurfaceSnowCrestPatch(VoxelSurfaceBuild *b,const CastleMaterial *sou
     used|=(uint16_t)(1u<<x);
   }
   if(!SummitCrest_Build(columns,used,patch->pixels))return false;
-  patch->x=cx;patch->y=cy;patch->size=16;patch->derived=true;patch->native_x=false;return true;
+  patch->x = cx;
+  patch->y = cy;
+  patch->size = 16;
+  patch->derived = true;
+  patch->native_x = false;
+  return true;
 }
 
 static bool SurfaceSelectPatch(VoxelSurfaceBuild *b,int x,int y,bool top,
     VoxelSurfacePatch *patch) {
   VoxelSurfaceStats *stats=&b->geometry->surface_stats;
   const int cx=(int)floorf(x/16.f)*16,cy=(int)floorf(y/16.f)*16;
-  CastleMaterial source;const DioramaPixelEdit *edit;
+  CastleMaterial source;
+  const DioramaPixelEdit *edit;
   if(!SurfaceMaterial(b,cx,cy,&source,&edit)) {++stats->semantic_fallbacks;return false;}
   const unsigned q=((y-cy)/8)*2+(x-cx)/8;
   if(!SurfaceStructural(&source,q)) {++stats->semantic_fallbacks;return false;}
@@ -459,25 +512,30 @@ static bool SurfaceSelectPatch(VoxelSurfaceBuild *b,int x,int y,bool top,
      * only the repeated rear half, once in the immutable owned-art slot. */
     for(unsigned y=8;y<16;++y)for(unsigned x=0;x<16;++x)
       patch->pixels[y*16+x]=patch->pixels[(15-y)*16+x];
-    patch->derived=true;return true;
+    patch->derived = true;
+    return true;
   }
   if(top && (source.top_surface&(kVoxelTopSurface_OwnTopBand4|kVoxelTopSurface_OwnTopBand5))) {
     const bool beam=!!(source.top_surface&kVoxelTopSurface_OwnTopBand4);
     /* Grain/rail contours inside a beam are not additional walking caps. */
     if((!beam || y==cy) && SurfaceOwnTopBandPatch(b,&source,edit,cx,cy,beam?4:5,patch))return true;
-    ++stats->opaque_fallbacks;return false;
+    ++stats->opaque_fallbacks;
+    return false;
   }
   if(top && source.contour_surface==kVoxelContourSkinSnowCrest) {
     if(SurfaceSnowCrestPatch(b,&source,cx,cy,patch))return true;
-    ++stats->opaque_fallbacks;return false;
+    ++stats->opaque_fallbacks;
+    return false;
   }
   if(top && source.contour_surface && source.contour_surface<=kVoxelContourSkinBottom) {
     if(SurfaceNearbyTop(b,&source,q,cx,cy,patch))return true;
-    ++stats->opaque_fallbacks;return false;
+    ++stats->opaque_fallbacks;
+    return false;
   }
   if(top && (source.top_surface&kVoxelTopSurface_SoilBand8)) {
     if(SurfaceOpaquePatch(b,&source,edit,cx+(q&1)*8,cy,8,patch))return true;
-    ++stats->opaque_fallbacks;return false;
+    ++stats->opaque_fallbacks;
+    return false;
   }
   if(top && (source.top_surface&kVoxelTopSurface_TurfBand8)) {
     /* Native-word crop provenance cannot freeze authored source masks. Keep
@@ -485,15 +543,18 @@ static bool SurfaceSelectPatch(VoxelSurfaceBuild *b,int x,int y,bool top,
     if(edit)for(unsigned row=0;row<16;++row)
       if(edit->black[row] || edit->transparent[row]){++stats->opaque_fallbacks;return false;}
     if(SurfaceNearbyTop(b,&source,q,cx,cy,patch))return true;
-    ++stats->opaque_fallbacks;return false;
+    ++stats->opaque_fallbacks;
+    return false;
   }
   if(top && (source.top_surface&(kVoxelTopSurface_Own16|kVoxelTopSurface_FamilyDonor16))) {
     if(SurfaceOpaquePatch(b,&source,edit,cx,cy,16,patch))return true;
-    ++stats->opaque_fallbacks;return false;
+    ++stats->opaque_fallbacks;
+    return false;
   }
   if(top && (source.top_surface&(kVoxelTopSurface_MasonryCap16|kVoxelTopSurface_FamilyCap16))) {
     if(SurfaceNearbyTop(b,&source,q,cx,cy,patch))return true;
-    ++stats->opaque_fallbacks;return false;
+    ++stats->opaque_fallbacks;
+    return false;
   }
   /* Reviewed complete-stone and masonry-cap contracts were handled above.
    * Other stone rims retain their upper-row contour instead of blindly
@@ -501,7 +562,8 @@ static bool SurfaceSelectPatch(VoxelSurfaceBuild *b,int x,int y,bool top,
    * tops and internal bark ledges can use a safe band-local patch; explicit
    * cut-grain samples have already bypassed this automatic pass. */
   if(top && !(source.flags&(kVoxelTexturedTopMaterial|kVoxelSideProfileMaterial))) {
-    ++stats->semantic_fallbacks;return false;
+    ++stats->semantic_fallbacks;
+    return false;
   }
   /* Search the source8px height band first. Even a top must not borrow wood
    * below its grass fringe merely because the lower square is more opaque. */
@@ -514,7 +576,8 @@ static bool SurfaceSelectPatch(VoxelSurfaceBuild *b,int x,int y,bool top,
    * in the next8px row or cross a palette/priority/material boundary. */
   if(SurfaceSameBand(&source,q,alternate) &&
       SurfaceOpaquePatch(b,&source,edit,cx+4,cy+(q>>1)*8,8,patch))return true;
-  bool found=false;unsigned detail=0;
+  bool found = false;
+  unsigned detail = 0;
   for(unsigned i=0;i<2;++i) {
     const unsigned donor=candidates[i];
     VoxelSurfacePatch candidate;
@@ -525,7 +588,11 @@ static bool SurfaceSelectPatch(VoxelSurfaceBuild *b,int x,int y,bool top,
     /* Only leave an opaque source crop when it is an entirely flat shadow
      * strip and its own material band contains native texture detail. This
      * uses palette indices, so a lighting/palette fade cannot change donors. */
-    if(!found || (!detail && candidate_detail)){*patch=candidate;detail=candidate_detail;found=true;}
+    if (!found || (!detail && candidate_detail)) {
+      *patch = candidate;
+      detail = candidate_detail;
+      found = true;
+    }
     if(detail)return true;
   }
   if(found)return true;
@@ -543,13 +610,15 @@ static bool SurfaceSelectPatch(VoxelSurfaceBuild *b,int x,int y,bool top,
   const uint64_t key=MaterialKey(&source,0);
   static const int offsets[4][2]={{-16,0},{16,0},{0,-16},{0,16}};
   for(unsigned i=0;i<4;++i) {
-    CastleMaterial donor;const DioramaPixelEdit *donor_edit;
+    CastleMaterial donor;
+    const DioramaPixelEdit *donor_edit;
     const int dx=cx+offsets[i][0],dy=cy+offsets[i][1];
     if(!SurfaceMaterial(b,dx,dy,&donor,&donor_edit) || MaterialKey(&donor,0)!=key ||
         donor.flags!=source.flags || memcmp(donor.kind,source.kind,sizeof(donor.kind)))continue;
     if(SurfaceOpaquePatch(b,&donor,donor_edit,dx+(q&1)*8,dy+(q>>1)*8,8,patch))return true;
   }
-  ++stats->opaque_fallbacks;return false;
+  ++stats->opaque_fallbacks;
+  return false;
 }
 /* A uniform native backing bottom already samples the same ink everywhere.
  * Turning a room-wide matte into hundreds of identical texture pieces adds
@@ -559,19 +628,26 @@ static bool SurfaceFlatNativeBottom(VoxelSurfaceBuild *b,const VoxelEdge *edge) 
   if(b->geometry->profile!=kActionVoxelProfile_BloodpoolMarsh ||
       edge->side!=2 || (edge->y&15)<3)return false;
   const int cx=(int)floorf(edge->x/16.f)*16,cy=(int)floorf(edge->y/16.f)*16;
-  CastleMaterial m;const DioramaPixelEdit *edit;
+  CastleMaterial m;
+  const DioramaPixelEdit *edit;
   if(!SurfaceMaterial(b,cx,cy,&m,&edit))return false;
-  const unsigned ink=m.pixels[0][0];if(!ink)return false;
+  const unsigned ink = m.pixels[0][0];
+  if (!ink) return false;
   for(unsigned q=0;q<4;++q) {
-    if(!SurfaceStructural(&m,q) || !SurfaceStaticWord(b->scene,m.words[q]) ||
-        ((m.words[q]^m.words[0])&0x3c00) || m.rear_colors[q] || m.face_colors[q] || m.gate_colors[q])return false;
+    if (!SurfaceStructural(&m, q) || !SurfaceStaticWord(b->scene, m.words[q]) ||
+        ((m.words[q] ^ m.words[0]) & 0x3c00) || m.rear_colors[q] || m.face_colors[q] ||
+        m.gate_colors[q])
+      return false;
     for(unsigned p=0;p<64;++p)if(m.pixels[q][p]!=ink)return false;
   }
   for(unsigned row=0;row<16;++row)
-    if(m.cutouts[row] || m.rear_rows[row] || (edit && (edit->black[row] || edit->transparent[row])))return false;
+    if (m.cutouts[row] || m.rear_rows[row] ||
+        (edit && (edit->black[row] || edit->transparent[row])))
+      return false;
   return true;
 }
-static bool SurfaceIntern(VoxelSurfaceBuild *b,const VoxelSurfacePatch *patch,bool pin,unsigned *id) {
+static bool SurfaceIntern(VoxelSurfaceBuild *b, const VoxelSurfacePatch *patch, bool pin,
+                          unsigned *id) {
   ActionVoxelGeometry *c=b->geometry;
   uint64_t hash=UINT64_C(14695981039346656037);
   for(unsigned i=0;i<256;++i)hash=(hash^patch->pixels[i])*UINT64_C(1099511628211);
@@ -588,11 +664,14 @@ static bool SurfaceIntern(VoxelSurfaceBuild *b,const VoxelSurfacePatch *patch,bo
   if((pin && c->authored_cap_art_count>=kVoxelAutomaticSurfaceArtMax) ||
       (!b->slots[slot] && (c->authored_art_count==kVoxelAuthoredArtMax ||
        c->authored_art_count-b->initial_art>=kVoxelAutomaticSurfaceArtMax))) {
-    ++c->surface_stats.art_budget_fallbacks;return false;
+    ++c->surface_stats.art_budget_fallbacks;
+    return false;
   }
   const unsigned error=c->build_error;
   if(!InternAuthoredArt(c,b->slots,patch->pixels,id) || (pin && !KeepOwnedArt(c,b->used,*id))) {
-    c->build_error=error;++c->surface_stats.art_budget_fallbacks;return false;
+    c->build_error = error;
+    ++c->surface_stats.art_budget_fallbacks;
+    return false;
   }
   return true;
 }
@@ -614,20 +693,23 @@ static void SurfaceProfileArt(VoxelSurfaceBuild *b,VoxelPatch *profile) {
   if(!cells || cells>kVoxelAutomaticSurfaceArtMax-c->profile_surface_count)return;
   bool mixed=false;
   for(int y=y0;y<y1;y+=16)for(int x=x0;x<x1;x+=16) {
-    CastleMaterial m;const DioramaPixelEdit *edit;
-    if(!SurfaceMaterial(b,x,y,&m,&edit) ||
-        !(m.top_surface&kVoxelTopSurface_FamilyCap16) || !(m.flags&kVoxelSideProfileMaterial))return;
-    for(unsigned q=0;q<4;++q) {
-      if(!SurfaceStaticWord(b->scene,m.words[q]))return;
-      mixed|=(m.rear_colors[q]|m.face_colors[q]|m.gate_colors[q])!=0;
-    }
+      CastleMaterial m;
+      const DioramaPixelEdit *edit;
+      if (!SurfaceMaterial(b, x, y, &m, &edit) || !(m.top_surface & kVoxelTopSurface_FamilyCap16) ||
+          !(m.flags & kVoxelSideProfileMaterial))
+        return;
+      for (unsigned q = 0; q < 4; ++q) {
+        if (!SurfaceStaticWord(b->scene, m.words[q])) return;
+        mixed |= (m.rear_colors[q] | m.face_colors[q] | m.gate_colors[q]) != 0;
+      }
   }
   if(!mixed)return;
   const unsigned first=c->profile_surface_count,needed=first+cells;
   if(needed>c->profile_surface_capacity) {
     VoxelProfileSurface *next=realloc(c->profile_surfaces,needed*sizeof(*next));
     if(!next)return;
-    c->profile_surfaces=next;c->profile_surface_capacity=needed;
+    c->profile_surfaces = next;
+    c->profile_surface_capacity = needed;
   }
   unsigned count=0;
   for(int y=y0;y<y1;y+=16)for(int x=x0;x<x1;x+=16) {
@@ -636,22 +718,31 @@ static void SurfaceProfileArt(VoxelSurfaceBuild *b,VoxelPatch *profile) {
      * their clean masks; one edit must not restore foam on the whole object. */
     const VoxelAuthoredCell *authored=ActionVoxel_AuthoredCellAt(c,x/16,y/16);
     if(authored && authored->surface)continue;
-    CastleMaterial m;const DioramaPixelEdit *edit;VoxelSurfacePatch patch={.x=x,.y=y,.size=16};
+    CastleMaterial m;
+    const DioramaPixelEdit *edit;
+    VoxelSurfacePatch patch = {.x = x, .y = y, .size = 16};
     if(!SurfaceMaterial(b,x,y,&m,&edit))return;
     for(int dy=0;dy<16;++dy)for(int dx=0;dx<16;++dx) {
       const int wx=x+dx,wy=y+dy;
-      if(wx<profile->x || wx>=profile->x+profile->width || wy<profile->y || wy>=profile->y+profile->height ||
-          wx<c->origin_x || wx>=c->origin_x+c->width || wy<c->origin_y || wy>=c->origin_y+c->height)continue;
+      if (wx < profile->x || wx >= profile->x + profile->width || wy < profile->y ||
+          wy >= profile->y + profile->height || wx < c->origin_x || wx >= c->origin_x + c->width ||
+          wy < c->origin_y || wy >= c->origin_y + c->height)
+        continue;
       const unsigned native=c->front[(size_t)(wy-c->origin_y)*c->width+wx-c->origin_x];
-      if((native&kVoxelKindMask)!=kVoxelSolid || !!(native&kVoxelHighPriority)!=profile->high_priority)continue;
+      if ((native & kVoxelKindMask) != kVoxelSolid ||
+          !!(native & kVoxelHighPriority) != profile->high_priority)
+        continue;
       const unsigned q=(dy/8)*2+dx/8,word=m.words[q],p=AuthoredPixel(b->scene,word,dx&7,dy&7);
       const bool black=edit && (edit->black[dy]&(1u<<(15-dx)));
       patch.pixels[dy*16+dx]=0x8000|(black?0:b->palette[((word>>10)&7)*16+p]);
     }
-    unsigned id;if(!SurfaceIntern(b,&patch,true,&id))return;
+    unsigned id;
+    if (!SurfaceIntern(b, &patch, true, &id)) return;
     c->profile_surfaces[first+count++]=(VoxelProfileSurface){x,y,id};
   }
-  profile->surface_first=first;profile->surface_count=count;profile->surface_compiled=1;
+  profile->surface_first = first;
+  profile->surface_count = count;
+  profile->surface_compiled = 1;
   c->profile_surface_count=first+count;
 }
 /* A native snow stair's short exterior closer shares the actual adjacent
@@ -663,7 +754,8 @@ static bool SurfaceSnowPhaseNativeCell(VoxelSurfaceBuild *b,int x,int y) {
   const int cx=(int)floorf(x/16.f),cy=(int)floorf(y/16.f);
   const VoxelAuthoredCell *a=ActionVoxel_AuthoredCellAt(b->geometry,cx,cy);
   if(a && (a->surface || a->native_transform))return false;
-  CastleMaterial material;const DioramaPixelEdit *edit;
+  CastleMaterial material;
+  const DioramaPixelEdit *edit;
   if(!SurfaceMaterial(b,cx*16,cy*16,&material,&edit))return false;
   if(edit)for(unsigned y=0;y<16;++y)
     if(edit->black[y] || edit->transparent[y])return false;
@@ -675,7 +767,8 @@ static bool SurfaceSnowClosingSource(VoxelSurfaceBuild *b,int x,int y,
     bool slope,unsigned *word) {
   if(!SurfaceSnowPhaseNativeCell(b,x,y))return false;
   const int cx=(int)floorf(x/16.f),cy=(int)floorf(y/16.f);
-  CastleMaterial m;const DioramaPixelEdit *edit;
+  CastleMaterial m;
+  const DioramaPixelEdit *edit;
   if(!SurfaceMaterial(b,cx*16,cy*16,&m,&edit))return false;
   if(slope) {
     if(!(m.native_slope&&(m.collision==6||m.collision==9))&&!m.native_slope_foot)return false;
@@ -710,15 +803,20 @@ static void SurfaceSnowMarkClosingRiser(VoxelSurfaceBuild *b,VoxelEdge *t,
       if(!SurfaceSnowClosingSource(b,lx,lower->y,false,&lower_word)||
           ((native_word^lower_word)&0x3c00))continue;
     }
-    VoxelEdge a=*t,z=*lower,side=*r;VoxelEdgeSpan as,zs,ss;
+    VoxelEdge a = *t, z = *lower, side = *r;
+    VoxelEdgeSpan as, zs, ss;
     a.high_priority=z.high_priority=side.high_priority=0;
     a.colliding=z.colliding=side.colliding=0;
-    if(!ActionVoxel_ResolveEdgeSpan(c,&a,kVoxelEdgeNative,-INFINITY,INFINITY,&as)||
-        !ActionVoxel_ResolveEdgeSpan(c,&z,kVoxelEdgeNative,-INFINITY,INFINITY,&zs)||
-        !ActionVoxel_ResolveEdgeSpan(c,&side,kVoxelEdgeNative,-INFINITY,INFINITY,&ss)||
-        fabsf(as.near_depth-zs.near_depth)>.000001f||fabsf(as.far_depth-zs.far_depth)>.000001f||
-        fabsf(as.near_depth-ss.near_depth)>.000001f||fabsf(as.far_depth-ss.far_depth)>.000001f)continue;
-    t->snow_closing_riser[r->side==1]=(unsigned char)r->length;break;
+    if (!ActionVoxel_ResolveEdgeSpan(c, &a, kVoxelEdgeNative, -INFINITY, INFINITY, &as) ||
+        !ActionVoxel_ResolveEdgeSpan(c, &z, kVoxelEdgeNative, -INFINITY, INFINITY, &zs) ||
+        !ActionVoxel_ResolveEdgeSpan(c, &side, kVoxelEdgeNative, -INFINITY, INFINITY, &ss) ||
+        fabsf(as.near_depth - zs.near_depth) > .000001f ||
+        fabsf(as.far_depth - zs.far_depth) > .000001f ||
+        fabsf(as.near_depth - ss.near_depth) > .000001f ||
+        fabsf(as.far_depth - ss.far_depth) > .000001f)
+      continue;
+    t->snow_closing_riser[r->side == 1] = (unsigned char)r->length;
+    break;
   }
 }
 static void SurfaceSnowCapRiserPhase(VoxelSurfaceBuild *b) {
@@ -741,8 +839,10 @@ static void SurfaceSnowCapRiserPhase(VoxelSurfaceBuild *b) {
           t->surface_texture!=kVoxelSurfaceTexturePatch || t->top_sample_size!=8 ||
           !t->top_owned_art || t->surface_derived || t->contour_skin ||
           !SurfaceSnowPhaseNativeCell(b,t->x,t->y))continue;
-      r->top_sample_x=t->top_sample_x;r->top_sample_y=t->top_sample_y;
-      r->top_owned_art=t->top_owned_art;r->surface_top_material=1;
+      r->top_sample_x = t->top_sample_x;
+      r->top_sample_y = t->top_sample_y;
+      r->top_owned_art = t->top_owned_art;
+      r->surface_top_material = 1;
       SurfaceSnowMarkClosingRiser(b,t,r,0,false);
       break;
     }
@@ -754,12 +854,14 @@ static void SurfaceSnowNativeClosingRisers(VoxelSurfaceBuild *b) {
   ActionVoxelGeometry *c=b->geometry;
   if(c->profile!=kActionVoxelProfile_NorthwallSnow||c->active_room!=1)return;
   for(unsigned i=0;i<c->edge_count;++i) {
-    const VoxelEdge *r=c->edges+i;unsigned rw;
+    const VoxelEdge *r = c->edges + i;
+    unsigned rw;
     if(!(r->side&1)||!r->soft_surface||r->far_rank!=2||r->high_priority||
         !r->length||(r->fold_length?r->fold_length:r->length)>2||
         !SurfaceSnowClosingSource(b,r->x,r->y,true,&rw))continue;
     for(unsigned j=0;j<c->edge_count;++j) {
-      VoxelEdge *t=c->edges+j;unsigned tw;
+      VoxelEdge *t = c->edges + j;
+      unsigned tw;
       if(t->side||t->y!=r->y||
           (r->side==1?t->x+t->length!=r->x+1:t->x!=r->x)||
           t->near_rank!=r->near_rank||t->far_rank!=r->far_rank||
@@ -767,22 +869,28 @@ static void SurfaceSnowNativeClosingRisers(VoxelSurfaceBuild *b) {
           t->soft_surface!=r->soft_surface||
           !SurfaceSnowClosingSource(b,r->side==1?t->x+t->length-1:t->x,t->y,true,&tw)||
           ((rw^tw)&0x3c00))continue;
-      SurfaceSnowMarkClosingRiser(b,t,r,rw,true);break;
+      SurfaceSnowMarkClosingRiser(b, t, r, rw, true);
+      break;
     }
   }
 }
-static bool BuildAutomaticSurfaceArt(ActionVoxelGeometry *c,const ActionRoomScene *s,
-    const DioramaRoomOverride *terrain,const DioramaStampLayerOverride *stamps,
-    const CastleMaterial native[256],const uint16_t palette[128],const uint16_t *tiles,size_t pitch) {
-  VoxelSurfaceBuild *b=calloc(1,sizeof(*b));VoxelEdge *edges=malloc(sizeof(c->edges));
+static bool BuildAutomaticSurfaceArt(ActionVoxelGeometry *c, const ActionRoomScene *s,
+                                     const DioramaRoomOverride *terrain,
+                                     const DioramaStampLayerOverride *stamps,
+                                     const CastleMaterial native[256], const uint16_t palette[128],
+                                     const uint16_t *tiles, size_t pitch) {
+  VoxelSurfaceBuild *b = calloc(1, sizeof(*b));
+  VoxelEdge *edges = malloc(sizeof(c->edges));
   if(!b || !edges){free(b);free(edges);return true;}
   *b=(VoxelSurfaceBuild){.geometry=c,.scene=s,.terrain=terrain,.stamps=stamps,
       .native=native,.palette=palette,.tiles=tiles,.pitch=pitch,.initial_art=c->authored_art_count};
   for(unsigned i=0;i<256;++i)b->native_surfaces|=native[i].native_surface_family!=0;
   if(!b->native_surfaces && stamps)for(unsigned i=0;i<stamps->count;++i) {
-    CastleMaterial m;const DioramaPixelEdit *edit;
-    b->native_surfaces|=SurfaceMaterial(b,stamps->cells[i].x*16,stamps->cells[i].y*16,&m,&edit) &&
-        m.native_surface_family!=0;
+      CastleMaterial m;
+      const DioramaPixelEdit *edit;
+      b->native_surfaces |=
+          SurfaceMaterial(b, stamps->cells[i].x * 16, stamps->cells[i].y * 16, &m, &edit) &&
+          m.native_surface_family != 0;
   }
   b->slots=calloc(kAuthoredHashSlots,sizeof(*b->slots));
   if(!b->slots){free(b);free(edges);return true;}
@@ -810,29 +918,37 @@ static bool BuildAutomaticSurfaceArt(ActionVoxelGeometry *c,const ActionRoomScen
     if(bands>candidate_capacity) {
       VoxelSurfaceCandidate *grown=realloc(candidates,bands*sizeof(*candidates));
       if(!grown){edges[count++]=original;continue;}
-      candidates=grown;candidate_capacity=bands;
+      candidates = grown;
+      candidate_capacity = bands;
     }
-    unsigned selected=0;bool textured=false;
+    unsigned selected = 0;
+    bool textured = false;
     bool top_material=false;
     if((original.side&1) && original.soft_surface &&
         (original.fold_length?original.fold_length:original.length)<=2) {
-      CastleMaterial material;const DioramaPixelEdit *edit;
+      CastleMaterial material;
+      const DioramaPixelEdit *edit;
       const int cx=(int)floorf(original.x/16.f)*16,cy=(int)floorf(original.y/16.f)*16;
       top_material=SurfaceMaterial(b,cx,cy,&material,&edit) &&
           (material.top_surface&kVoxelTopSurface_FamilyCap16);
     }
     for(int start=0;start<original.length;) {
-      VoxelEdge edge=original;edge.x+=(edge.side&1)?0:start;edge.y+=(edge.side&1)?start:0;
+      VoxelEdge edge = original;
+      edge.x += (edge.side & 1) ? 0 : start;
+      edge.y += (edge.side & 1) ? start : 0;
       int length=8-((origin+start)&7);
       if(length>original.length-start)length=original.length-start;
       edge.length=length;
       if((edge.side&1) && length!=original.length && !edge.fold_length) {
-        edge.fold_origin_y=original.y;edge.fold_length=original.length;
+        edge.fold_origin_y = original.y;
+        edge.fold_length = original.length;
       }
       unsigned contour_skin=0;
-      if(c->profile==kActionVoxelProfile_KassandoraTomb ||
-          c->profile==kActionVoxelProfile_NorthwallSnow || c->profile==kActionVoxelProfile_DeathHeim) {
-        CastleMaterial material;const DioramaPixelEdit *edit;
+      if (c->profile == kActionVoxelProfile_KassandoraTomb ||
+          c->profile == kActionVoxelProfile_NorthwallSnow ||
+          c->profile == kActionVoxelProfile_DeathHeim) {
+        CastleMaterial material;
+        const DioramaPixelEdit *edit;
         const int cx=(int)floorf(edge.x/16.f)*16,cy=(int)floorf(edge.y/16.f)*16;
         /* Native boundaries can merge across material cells. Each fragment
          * owns its artwork independently, while a tall wall's short remainder
@@ -849,7 +965,9 @@ static bool BuildAutomaticSurfaceArt(ActionVoxelGeometry *c,const ActionRoomScen
       ++c->surface_stats.native_bands;
       if(SurfaceSandLiveEdge(b,&edge)) {
         candidates[selected++]=(VoxelSurfaceCandidate){.edge=edge};
-        textured=true;start+=length;continue;
+        textured = true;
+        start += length;
+        continue;
       }
       VoxelSurfacePatch patch;
       const bool mountain_cap=SurfaceMountainCapPatch(b,&edge,&patch);
@@ -859,9 +977,15 @@ static bool BuildAutomaticSurfaceArt(ActionVoxelGeometry *c,const ActionRoomScen
           SurfaceSelectPatch(b,edge.x,edge.y,!edge.side || top_material || contour_skin,&patch));
       if(found && !inward && SurfaceFlatNativeBottom(b,&edge))found=false;
       if(found) {
-        edge.surface_texture=inward?kVoxelSurfaceTextureNativeInward:kVoxelSurfaceTexturePatch;edge.top_sample_x=patch.x;edge.top_sample_y=patch.y;
-        edge.top_sample_size=patch.size;edge.surface_derived=patch.derived;edge.surface_native_x=patch.native_x;
-        edge.surface_top_material=ice_top_riser?1:inward?0:top_material;edge.contour_skin=inward?0:(uint8_t)contour_skin;
+        edge.surface_texture =
+            inward ? kVoxelSurfaceTextureNativeInward : kVoxelSurfaceTexturePatch;
+        edge.top_sample_x = patch.x;
+        edge.top_sample_y = patch.y;
+        edge.top_sample_size = patch.size;
+        edge.surface_derived = patch.derived;
+        edge.surface_native_x = patch.native_x;
+        edge.surface_top_material = ice_top_riser ? 1 : inward ? 0 : top_material;
+        edge.contour_skin = inward ? 0 : (uint8_t)contour_skin;
         VoxelSurfaceCandidate *previous=selected?candidates+selected-1:NULL;
         /* The marsh beam's reviewed cap owns one complete16px native band.
          * Its two8px source words are a continuous UV span, so identical
@@ -874,7 +998,9 @@ static bool BuildAutomaticSurfaceArt(ActionVoxelGeometry *c,const ActionRoomScen
             previous->patch.size==patch.size && previous->patch.derived==patch.derived &&
             !memcmp(previous->patch.pixels,patch.pixels,sizeof(patch.pixels));
         if(same_beam)previous->edge.length+=length;
-        else candidates[selected++]=(VoxelSurfaceCandidate){.edge=edge,.patch=patch,.patch_available=true};
+        else
+          candidates[selected++] =
+              (VoxelSurfaceCandidate){.edge = edge, .patch = patch, .patch_available = true};
         textured=true;
       } else if(selected && !candidates[selected-1].edge.surface_texture) {
         /* A partial native contour may have one usable8px band followed by a
@@ -892,18 +1018,25 @@ static bool BuildAutomaticSurfaceArt(ActionVoxelGeometry *c,const ActionRoomScen
      * actually be emitted. Sample first so a harmless fallback-only run cannot
      * starve later native faces. Never pin artwork for a rejected split. */
     if(count+selected+c->edge_count-i-1>kVoxelMaxEdges) {
-      ++c->surface_stats.edge_budget_fallbacks;edges[count++]=original;continue;
+      ++c->surface_stats.edge_budget_fallbacks;
+      edges[count++] = original;
+      continue;
     }
-    const unsigned begin=count;bool published=false;
+    const unsigned begin = count;
+    bool published = false;
     for(unsigned j=0;j<selected;++j) {
       VoxelEdge edge=candidates[j].edge;
       if(candidates[j].patch_available) {
         unsigned id;
         if(SurfaceIntern(b,&candidates[j].patch,true,&id))edge.top_owned_art=id+1;
         else {
-          edge.surface_texture=0;edge.top_sample_x=original.top_sample_x;edge.top_sample_y=original.top_sample_y;
-          edge.top_sample_size=original.top_sample_size;edge.top_owned_art=original.top_owned_art;
-          edge.surface_derived=original.surface_derived;edge.surface_native_x=original.surface_native_x;
+          edge.surface_texture = 0;
+          edge.top_sample_x = original.top_sample_x;
+          edge.top_sample_y = original.top_sample_y;
+          edge.top_sample_size = original.top_sample_size;
+          edge.top_owned_art = original.top_owned_art;
+          edge.surface_derived = original.surface_derived;
+          edge.surface_native_x = original.surface_native_x;
           edge.surface_top_material=original.surface_top_material;
           edge.contour_skin=original.contour_skin;
         }
@@ -914,13 +1047,15 @@ static bool BuildAutomaticSurfaceArt(ActionVoxelGeometry *c,const ActionRoomScen
     if(!published){count=begin;edges[count++]=original;}
   }
   free(candidates);
-  memcpy(c->edges,edges,count*sizeof(*edges));c->edge_count=count;
+  memcpy(c->edges, edges, count * sizeof(*edges));
+  c->edge_count = count;
   SurfaceSnowCapRiserPhase(b);
   SurfaceSnowNativeClosingRisers(b);
   if(c->profile==kActionVoxelProfile_NorthwallIce)for(unsigned i=0;i<count;++i) {
     VoxelEdge *e=c->edges+i;
     if(e->side || e->far_rank!=2 || e->room_edge_color)continue;
-    CastleMaterial m;const DioramaPixelEdit *edit;
+    CastleMaterial m;
+    const DioramaPixelEdit *edit;
     if(SurfaceMaterial(b,e->x,e->y,&m,&edit) && !edit &&
         (m.native_surface_family==kVoxelNativeSurfaceIceCrystal || m.top_family==5))
       e->surface_finish=kVoxelSurfaceFinishIce;
@@ -936,28 +1071,40 @@ static bool BuildAutomaticSurfaceArt(ActionVoxelGeometry *c,const ActionRoomScen
   for(unsigned i=0;i<c->authored_count;++i) {
     VoxelAuthoredCell *a=&c->authored[i];
     if(!a->surface || !a->native_front_art)continue;
-    CastleMaterial m;const DioramaPixelEdit *edit;
+    CastleMaterial m;
+    const DioramaPixelEdit *edit;
     if(!SurfaceMaterial(b,a->x,a->y,&m,&edit))continue;
     if(m.contour_surface==kVoxelContourSkinSnowCrest)continue;
     for(unsigned face=1;face<7;++face) {
       if(face==3 || !(a->automatic_art&(1u<<face)))continue;
       ++c->surface_stats.authored_faces;
-      VoxelSurfacePatch patch;unsigned id;bool found=false;
+      VoxelSurfacePatch patch;
+      unsigned id;
+      bool found = false;
       /* A side spans both8px bands: keep the complete16px source rather than
        * spreading its grass over the wood below. Caps choose their own band. */
       if(face==1 || face==6)found=SurfaceSelectPatch(b,a->x,a->y+(face==6?15:0),
           face==1 || (face==6 && m.contour_surface==kVoxelContourSkinBottom),&patch);
       else found=SurfaceOpaquePatch(b,&m,edit,a->x,a->y,16,&patch);
       if(!found || !SurfaceIntern(b,&patch,false,&id))continue;
-      a->art_id[face]=id;a->automatic_art&=~(1u<<face);
-      a->surface_sample_x[face]=patch.x;a->surface_sample_y[face]=patch.y;
-      a->surface_sample_size[face]=patch.size;a->surface_derived[face]=patch.derived;
+      a->art_id[face] = id;
+      a->automatic_art &= ~(1u << face);
+      a->surface_sample_x[face] = patch.x;
+      a->surface_sample_y[face] = patch.y;
+      a->surface_sample_size[face] = patch.size;
+      a->surface_derived[face] = patch.derived;
       a->surface_native_x[face]=patch.native_x;
       ++c->surface_stats.authored_textured_faces;
     }
   }
   for(unsigned i=0;i<c->patch_count;++i)SurfaceProfileArt(b,&c->patches[i]);
   SurfacePublishPointers(c);
-  c->surface_stats.edges_after=count;c->surface_stats.unique_patches=c->authored_art_count-b->initial_art;
-  free(b->top_donors);free(b->top_donor_cache);free(b->slots);free(b);free(edges);return true;
+  c->surface_stats.edges_after = count;
+  c->surface_stats.unique_patches = c->authored_art_count - b->initial_art;
+  free(b->top_donors);
+  free(b->top_donor_cache);
+  free(b->slots);
+  free(b);
+  free(edges);
+  return true;
 }

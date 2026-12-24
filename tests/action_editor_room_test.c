@@ -35,16 +35,22 @@ static void CameraPolicy(EditorRoomScene *room, const ActionSceneSnapshot *asset
       assert(camera.bg_apron_mask == apron);
       /* The editor's stop and projection must use the same drawable columns,
        * including the Voxel apron at a narrow aspect. */
-      ActionBgPlan plan;assert(EditorRoomScene_BgPolicy(room,positions[i],300,37,false,&plan,NULL));
+      ActionBgPlan plan;
+      assert(EditorRoomScene_BgPolicy(room, positions[i], 300, 37, false, &plan, NULL));
       DioramaCapture expected_capture=DioramaCameraPolicy_Capture(&plan,NULL,
           positions[i],300,120,64,apron);
       DioramaScene scene=*EditorRoomScene_Scene(room);
-      DioramaRenderOptions options=*scene.render;options.skybox=kDioramaSky_Only;scene.render=&options;
+      DioramaRenderOptions options = *scene.render;
+      options.skybox = kDioramaSky_Only;
+      scene.render = &options;
       int lo,hi;
       if(Diorama_ResolveCaptureCameraRange(&expected_capture,&view,&scene,positions[i],&lo,&hi)) {
         ActionCameraAxisBounds expected;
-        assert(ActionCameraAxisBounds_Resolve(EditorRoomScene_Width(room),256,
-            lo>0?lo:0,(int)EditorRoomScene_Width(room)-256-hi>0?(int)EditorRoomScene_Width(room)-256-hi:0,&expected));
+        assert(ActionCameraAxisBounds_Resolve(EditorRoomScene_Width(room), 256, lo > 0 ? lo : 0,
+                                              (int)EditorRoomScene_Width(room) - 256 - hi > 0
+                                                  ? (int)EditorRoomScene_Width(room) - 256 - hi
+                                                  : 0,
+                                              &expected));
         assert(camera.travel.minimum==expected.minimum && camera.travel.maximum==expected.maximum);
       }
       assert(EditorRoomScene_Render(room, camera.x, 300, 37, 120, 64, &camera));
@@ -55,7 +61,8 @@ static void CameraPolicy(EditorRoomScene *room, const ActionSceneSnapshot *asset
       /* Independently check the whole-room BG1 -> BG2 mapping, including the
        * fractional origin. A BG2-scroll-minus-margin implementation fails. */
       const float expected = (assets->scene.bg[1].pages_wide * 256 - 496) *
-          (float)(camera.x - camera.travel.minimum) / (camera.travel.maximum - camera.travel.minimum);
+                             (float)(camera.x - camera.travel.minimum) /
+                             (camera.travel.maximum - camera.travel.minimum);
       const float actual = capture->bg2_camera_x - 120 - capture->skybox->capture_offset.x +
           capture->skybox->subpixel_x;
       assert(fabsf(actual - expected) < .001f);
@@ -74,10 +81,13 @@ static void CameraPolicy(EditorRoomScene *room, const ActionSceneSnapshot *asset
     EditorRoomScene_Set3DMode(room,(Action3DMode)mode);
     DioramaView view={.camera={.distance=3.25f},.distance_scale=1,.camera_framing_weight=0,
         .visible_width=496,.viewport={0,0,960,600}};
-    EditorRoomCamera camera;assert(EditorRoomScene_ResolveCamera(room,960,300,37,120,64,&view,kDioramaSky_Only,&camera));
+    EditorRoomCamera camera;
+    assert(EditorRoomScene_ResolveCamera(room, 960, 300, 37, 120, 64, &view, kDioramaSky_Only,
+                                         &camera));
     assert(camera.bg_apron_mask==(mode==kAction3D_Voxel?1:0));
     assert(EditorRoomScene_Render(room,camera.x,300,37,120,64,&camera));
-    const SrSceneSurfaces *surfaces=EditorRoomScene_Surfaces(room);unsigned guards=0;
+    const SrSceneSurfaces *surfaces = EditorRoomScene_Surfaces(room);
+    unsigned guards = 0;
     for(unsigned band=0;band<3;++band)for(int y=0;y<surfaces->height;++y)for(int x=0;x<64;++x)
       guards+=(surfaces->bands[0][band][y*surfaces->pitch_pixels+x]>>24)!=0;
     assert((guards!=0)==(mode==kAction3D_Voxel));
@@ -90,13 +100,18 @@ static void CameraPolicy(EditorRoomScene *room, const ActionSceneSnapshot *asset
 }
 
 static char *Read(const char *path, size_t *size) {
-  FILE *f = fopen(path, "rb"); if (!f) return NULL;
+  FILE *f = fopen(path, "rb");
+  if (!f) return NULL;
   if (fseek(f, 0, SEEK_END)) { fclose(f); return NULL; }
-  long n = ftell(f); rewind(f);
+  long n = ftell(f);
+  rewind(f);
   if (n < 0 || n > 1024 * 1024) { fclose(f); return NULL; }
   char *p = malloc((size_t)n + 1);
   if (!p || fread(p, 1, (size_t)n, f) != (size_t)n) { free(p); fclose(f); return NULL; }
-  fclose(f); p[n] = 0; *size = n; return p;
+  fclose(f);
+  p[n] = 0;
+  *size = n;
+  return p;
 }
 static ActionSceneEffectRenderBatch benchmark_batch;
 static bool BenchmarkProject(void *context, const ActionEffectInstance *e, float x, float y,
@@ -164,7 +179,8 @@ static uint32_t FlatHash(const EditorRoomScene *room) {
     hash=(hash^surface->backdrop[(size_t)y*surface->pitch_pixels+x])*16777619u;
   return hash;
 }
-static void CastleAnimation(EditorRoomScene *room,const ActionSceneSnapshot *assets, const char *scenery) {
+static void CastleAnimation(EditorRoomScene *room, const ActionSceneSnapshot *assets,
+                            const char *scenery) {
   assert(assets->scene.group==2 && (assets->scene.map==3 || assets->scene.map==5));
   assert(ActionRoomScene_CharacterAnimationPhaseCount(&assets->scene)==4);
   assert(assets->frame.animation_phase<0);
@@ -187,7 +203,8 @@ static void CastleAnimation(EditorRoomScene *room,const ActionSceneSnapshot *ass
   const DioramaRoomOverride *base=DioramaLayerOrder_Find(
       EditorRoomScene_Scene(room)->render->layers,assets->scene.group,assets->scene.map);
   if(base)assert(DioramaLayerOrder_ForTerrain(base,assets->terrain_profile,&terrain));
-  ActionRoomScene *source=malloc(sizeof(*source));assert(source);
+  ActionRoomScene *source = malloc(sizeof(*source));
+  assert(source);
   unsigned total_old_misroutes=0;
   for(unsigned iteration=0;iteration<8;++iteration) {
     const unsigned phase=iteration%4,clock=iteration*cadence;
@@ -196,28 +213,37 @@ static void CastleAnimation(EditorRoomScene *room,const ActionSceneSnapshot *ass
     assert(actual);
     if(iteration<4) {
       for(unsigned prior=0;prior<phase;++prior)assert(actual!=saved[prior]);
-      saved[phase]=ActionVoxel_Retain(actual);revisions[phase]=ActionVoxel_Revision(actual);
+      saved[phase] = ActionVoxel_Retain(actual);
+      revisions[phase] = ActionVoxel_Revision(actual);
     } else assert(actual==saved[phase] && ActionVoxel_Revision(actual)==revisions[phase]);
     *source=assets->scene;
-    assert(ActionRoomScene_BuildCharacters(&assets->scene,clock,-1,source->characters,sizeof(source->characters)));
-    ActionVoxelGeometry *fresh=ActionVoxel_Create();assert(fresh);
-    assert(ActionVoxel_Build(fresh,source,&terrain,ActionVoxel_SettingsForRoom(source->group,source->map)));
+    assert(ActionRoomScene_BuildCharacters(&assets->scene, clock, -1, source->characters,
+                                           sizeof(source->characters)));
+    ActionVoxelGeometry *fresh = ActionVoxel_Create();
+    assert(fresh);
+    assert(ActionVoxel_Build(fresh, source, &terrain,
+                             ActionVoxel_SettingsForRoom(source->group, source->map)));
     assert(actual->width==fresh->width && actual->height==fresh->height &&
         actual->origin_x==fresh->origin_x && actual->origin_y==fresh->origin_y);
     assert(!memcmp(actual->front,fresh->front,(size_t)fresh->width*fresh->height));
     const DioramaCapture *capture=EditorRoomScene_Capture(room);
     const SrSceneSurfaces *surface=EditorRoomScene_Surfaces(room);
     const size_t pixels=(size_t)surface->pitch_pixels*surface->height,bytes=pixels*sizeof(uint32_t);
-    uint32_t *split=malloc(bytes*4);assert(split);
+    uint32_t *split = malloc(bytes * 4);
+    assert(split);
     ActionRoomSceneFrameRequest request=assets->frame;
-    request.camera_x=x;request.camera_y=y;request.game_frame=clock;
+    request.camera_x = x;
+    request.camera_y = y;
+    request.game_frame = clock;
     ActionRoomSceneFrameState frame;
     assert(ActionRoomScene_BuildFrameState(&assets->scene,&request,&frame));
     const int ox=x-120-64,oy=y-capture->authentic_y0+1;
-    assert(ActionVoxel_Split(fresh,ox,oy,surface->pitch_pixels,surface->height,
-        surface->pitch_pixels,&frame,surface->bands[0][0],surface->pitch_pixels,split,split+pixels));
-    assert(ActionVoxel_Split(saved[0],ox,oy,surface->pitch_pixels,surface->height,
-        surface->pitch_pixels,&frame,surface->bands[0][0],surface->pitch_pixels,split+pixels*2,split+pixels*3));
+    assert(ActionVoxel_Split(fresh, ox, oy, surface->pitch_pixels, surface->height,
+                             surface->pitch_pixels, &frame, surface->bands[0][0],
+                             surface->pitch_pixels, split, split + pixels));
+    assert(ActionVoxel_Split(saved[0], ox, oy, surface->pitch_pixels, surface->height,
+                             surface->pitch_pixels, &frame, surface->bands[0][0],
+                             surface->pitch_pixels, split + pixels * 2, split + pixels * 3));
     const uint32_t *front=(const uint32_t *)capture->pixels[kDioramaPlane_Bg1Far];
     unsigned old_misroutes=0,new_misroutes=0;
     for(size_t i=0;i<pixels;++i)if((split[pixels+i]>>24) && (split[pixels+i]&0xffffff)) {
@@ -228,11 +254,14 @@ static void CastleAnimation(EditorRoomScene *room,const ActionSceneSnapshot *ass
     assert(!memcmp(front,split+pixels,bytes));
     assert(!memcmp(capture->pixels[SR_PPU_OVERLAY_BG1],split,bytes));
     if(iteration<4) {
-      printf("castle-phase room=%02x%02x terrain=%u phase=%u stale_mask_colored_misroutes=%u current_mask_colored_misroutes=%u capture_hash=%u\n",
-          source->group,source->map,assets->terrain_profile,phase,old_misroutes,new_misroutes,EditorRoomScene_Hash(room));
+      printf("castle-phase room=%02x%02x terrain=%u phase=%u stale_mask_colored_misroutes=%u "
+             "current_mask_colored_misroutes=%u capture_hash=%u\n",
+             source->group, source->map, assets->terrain_profile, phase, old_misroutes,
+             new_misroutes, EditorRoomScene_Hash(room));
       total_old_misroutes+=old_misroutes;
     }
-    free(split);ActionVoxel_Release(fresh);
+    free(split);
+    ActionVoxel_Release(fresh);
     assert(EditorRoomScene_Render(room,x,y,clock+1,120,64,NULL));
     assert(EditorRoomScene_Scene(room)->voxel_geometry==saved[phase]);
   }
@@ -240,7 +269,8 @@ static void CastleAnimation(EditorRoomScene *room,const ActionSceneSnapshot *ass
   for(unsigned phase=0;phase<4;++phase) {
     EditorRoomScene_Set3DMode(room,kAction3D_Diorama);
     assert(EditorRoomScene_Render(room,x,y,phase*cadence,120,64,NULL));
-    assert(!EditorRoomScene_Scene(room)->voxel_geometry && EditorRoomScene_Hash(room)==ordinary[phase]);
+    assert(!EditorRoomScene_Scene(room)->voxel_geometry &&
+           EditorRoomScene_Hash(room) == ordinary[phase]);
     EditorRoomScene_Set3DMode(room,kAction3D_Off);
     assert(EditorRoomScene_RenderFlat(room,x,y,phase*cadence,120,NULL));
     assert(!EditorRoomScene_Scene(room)->voxel_geometry && FlatHash(room)==flat[phase]);
@@ -251,10 +281,12 @@ static void CastleAnimation(EditorRoomScene *room,const ActionSceneSnapshot *ass
   assert(EditorRoomScene_Render(room,x,y,2*cadence,120,64,NULL));
   assert(EditorRoomScene_Scene(room)->voxel_geometry==saved[2]);
   const size_t framing_size = strlen(scenery) + 128;
-  char *framing = malloc(framing_size); assert(framing);
+  char *framing = malloc(framing_size);
+  assert(framing);
   snprintf(framing, framing_size, "%s\n[layers:%02x:%02x]\nframing:us+jp+eu = x:0 y:-7\n",
       scenery, assets->scene.group, assets->scene.map);
-  assert(EditorRoomScene_Configure(room, framing)); free(framing);
+  assert(EditorRoomScene_Configure(room, framing));
+  free(framing);
   assert(EditorRoomScene_Render(room,x,y,3*cadence,120,64,NULL));
   assert(EditorRoomScene_Scene(room)->voxel_geometry==saved[3]);
   assert(EditorRoomScene_Capture(room)->framing_y==-7);
@@ -283,7 +315,8 @@ static void CastleAnimation(EditorRoomScene *room,const ActionSceneSnapshot *ass
     for(int py=y/16*16;py<y/16*16+16;++py)for(int px=x/16*16;px<x/16*16+16;++px)
       assert(!changed->front[(size_t)(py-changed->origin_y)*changed->width+px-changed->origin_x]);
   }
-  DioramaLayerOrder_ClearRoom(&terrain);free(source);
+  DioramaLayerOrder_ClearRoom(&terrain);
+  free(source);
   EditorRoomScene_Destroy(room);
   for(unsigned phase=0;phase<4;++phase) {
     assert(ActionVoxel_Revision(saved[phase])==revisions[phase]);
@@ -292,25 +325,37 @@ static void CastleAnimation(EditorRoomScene *room,const ActionSceneSnapshot *ass
   }
   /* An unreviewed phase window must compile its actual pixels, never index
    * past the bounded cache or reuse a previously known four-phase mask. */
-  ActionSceneSnapshot *extended=malloc(sizeof(*extended));assert(extended);
+  ActionSceneSnapshot *extended = malloc(sizeof(*extended));
+  assert(extended);
   *extended=*assets;
   extended->scene.video_profile[23]=(extended->scene.video_profile[23]&0xf0u)|8;
   assert(ActionRoomScene_HasCharacterAnimation(&extended->scene));
-  room=EditorRoomScene_Create(extended);assert(room);
+  room = EditorRoomScene_Create(extended);
+  assert(room);
   assert(EditorRoomScene_Render(room,x,y,7*cadence,120,64,NULL));
-  const ActionVoxelGeometry *unknown=ActionVoxel_Retain(EditorRoomScene_Scene(room)->voxel_geometry);
+  const ActionVoxelGeometry *unknown =
+      ActionVoxel_Retain(EditorRoomScene_Scene(room)->voxel_geometry);
   assert(unknown);
   assert(EditorRoomScene_Render(room,x,y,7*cadence,120,64,NULL));
   const ActionVoxelGeometry *again=EditorRoomScene_Scene(room)->voxel_geometry;
   assert(again==unknown);
-  source=malloc(sizeof(*source));assert(source);*source=extended->scene;
-  assert(ActionRoomScene_BuildCharacters(&extended->scene,7*cadence,-1,source->characters,sizeof(source->characters)));
-  ActionVoxelGeometry *fresh=ActionVoxel_Create();assert(fresh);
-  assert(ActionVoxel_Build(fresh,source,NULL,ActionVoxel_SettingsForRoom(source->group,source->map)));
+  source = malloc(sizeof(*source));
+  assert(source);
+  *source = extended->scene;
+  assert(ActionRoomScene_BuildCharacters(&extended->scene, 7 * cadence, -1, source->characters,
+                                         sizeof(source->characters)));
+  ActionVoxelGeometry *fresh = ActionVoxel_Create();
+  assert(fresh);
+  assert(ActionVoxel_Build(fresh, source, NULL,
+                           ActionVoxel_SettingsForRoom(source->group, source->map)));
   assert(again->width==fresh->width && again->height==fresh->height);
   assert(!memcmp(again->front,fresh->front,(size_t)fresh->width*fresh->height));
-  ActionVoxel_Release(fresh);free(source);free(extended);EditorRoomScene_Destroy(room);
-  assert(atomic_load(&unknown->references)==1);ActionVoxel_Release(unknown);
+  ActionVoxel_Release(fresh);
+  free(source);
+  free(extended);
+  EditorRoomScene_Destroy(room);
+  assert(atomic_load(&unknown->references) == 1);
+  ActionVoxel_Release(unknown);
 }
 
 int main(int argc, char **argv) {
@@ -324,10 +369,13 @@ int main(int argc, char **argv) {
   size_t n;
   char *bytes = Read(argv[1], &n);
   static ActionSceneSnapshot assets;
-  assert(bytes && ActionSceneSnapshot_Decode((const uint8_t *)bytes, n, &assets)); free(bytes);
-  EditorRoomScene *room = EditorRoomScene_Create(&assets); assert(room);
+  assert(bytes && ActionSceneSnapshot_Decode((const uint8_t *)bytes, n, &assets));
+  free(bytes);
+  EditorRoomScene *room = EditorRoomScene_Create(&assets);
+  assert(room);
   if(diorama)EditorRoomScene_Set3DMode(room,kAction3D_Diorama);
-  char *ini = Read(argv[2], &n); assert(ini && EditorRoomScene_Configure(room, ini));
+  char *ini = Read(argv[2], &n);
+  assert(ini && EditorRoomScene_Configure(room, ini));
   if(castle_animation) {CastleAnimation(room,&assets,ini);free(ini);return 0;}
   free(ini);
   const uint32_t catalogue_before = EditorRoomScene_EffectHash(room);
@@ -360,10 +408,13 @@ int main(int argc, char **argv) {
     printf("Default source inventory: %u sources, %.3f ms once per room.\n", catalogue_count,
            catalogue_ms);
   if (argc == 4) {
-    char *effects = Read(argv[3],&n); unsigned line;
-    assert(effects && EditorRoomScene_ConfigureEffects(room,effects,n,&line));free(effects);
+    char *effects = Read(argv[3], &n);
+    unsigned line;
+    assert(effects && EditorRoomScene_ConfigureEffects(room, effects, n, &line));
+    free(effects);
   }
-  int x, y, extra, vertical; unsigned frame;
+  int x, y, extra, vertical;
+  unsigned frame;
   const char *reuse = getenv("AR_EDITOR_RASTER_CACHE");
   const bool raster_reuse = !reuse || strcmp(reuse, "0") != 0;
   while (scanf("%d %d %u %d %d", &x, &y, &frame, &extra, &vertical) == 5) {
@@ -371,10 +422,15 @@ int main(int argc, char **argv) {
      * Benchmarks intentionally retain their explicitly requested capture. */
     EditorRoomCamera camera;
     if (!benchmark) {
-      const DioramaView view = {.camera = {.distance = 3.25f}, .distance_scale = 1, .camera_framing_weight = 1,
-          .visible_width = 360, .visible_height = 224,
-          .viewport = ArPresentationLayout_ResolveViewport(960,600,false,false,360,224)};
-      assert(EditorRoomScene_ResolveCamera(room, x, y, frame, extra, vertical, &view, kDioramaSky_Only, &camera));
+      const DioramaView view = {
+          .camera = {.distance = 3.25f},
+          .distance_scale = 1,
+          .camera_framing_weight = 1,
+          .visible_width = 360,
+          .visible_height = 224,
+          .viewport = ArPresentationLayout_ResolveViewport(960, 600, false, false, 360, 224)};
+      assert(EditorRoomScene_ResolveCamera(room, x, y, frame, extra, vertical, &view,
+                                           kDioramaSky_Only, &camera));
       x = camera.x;
     }
     assert(EditorRoomScene_Render(room, x, y, frame, extra, vertical, benchmark ? NULL : &camera));
@@ -411,26 +467,50 @@ int main(int argc, char **argv) {
   if(assets.scene.group==4&&assets.scene.map>=4&&assets.scene.map<=6) {
     const unsigned id=assets.scene.map;
     assert(EditorRoomScene_Configure(room,""));
-    unsigned line;const char defaults[]="[effects]\nversion=1\n";
+    unsigned line;
+    const char defaults[] = "[effects]\nversion=1\n";
     assert(EditorRoomScene_ConfigureEffects(room,defaults,strlen(defaults),&line));
-    ActionLavaBubbles timing;ActionLavaBubbles_Prepare(&timing,&assets.scene,ActionSurfaceField_Bundled(1),0);
+    ActionLavaBubbles timing;
+    ActionLavaBubbles_Prepare(&timing, &assets.scene, ActionSurfaceField_Bundled(1), 0);
     unsigned events=0;
     for(unsigned tick=0;tick<240;tick+=7) {
-      assert(EditorRoomScene_Render(room,id==4?440:id==5?128:240,id==4?410:id==5?64:332,tick,0,0,NULL));
-      const ActionSceneEffectFrame *effects=EditorRoomScene_Effects(room);timing.clock=tick;
+      assert(EditorRoomScene_Render(room,
+                                    id == 4   ? 440
+                                    : id == 5 ? 128
+                                              : 240,
+                                    id == 4   ? 410
+                                    : id == 5 ? 64
+                                              : 332,
+                                    tick, 0, 0, NULL));
+      const ActionSceneEffectFrame *effects = EditorRoomScene_Effects(room);
+      timing.clock = tick;
       assert(!effects->decoration_overflow);
       for(unsigned i=0;i<effects->native_bubble_count;++i) {
         const ActionNativeBubbleEvent *b=&effects->native_bubbles[i];
         assert(b->age==ActionLavaBubbles_Age(&timing,b->x/16,b->y/16));
         assert(b->cadence==timing.cadence);
-        bool owner=false;for(unsigned j=0;j<effects->decoration_count;++j)owner|=effects->decorations[j].generation==b->owner;
-        assert(owner);++events;
+        bool owner = false;
+        for (unsigned j = 0; j < effects->decoration_count; ++j)
+          owner |= effects->decorations[j].generation == b->owner;
+        assert(owner);
+        ++events;
       }
     }
     assert(events>20); /* Real regional mound pixels, not fabricated event fixtures. */
-    char erased[192];snprintf(erased,sizeof(erased),"[layers:04:%02x]\nbg1-pixels:us+jp+eu = metatile:02 transparent:FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF\n",id);
+    char erased[192];
+    snprintf(erased, sizeof(erased),
+             "[layers:04:%02x]\nbg1-pixels:us+jp+eu = metatile:02 "
+             "transparent:FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF\n",
+             id);
     assert(EditorRoomScene_Configure(room,erased));
-    assert(EditorRoomScene_Render(room,id==4?440:id==5?128:240,id==4?410:id==5?64:332,180,0,0,NULL));
+    assert(EditorRoomScene_Render(room,
+                                  id == 4   ? 440
+                                  : id == 5 ? 128
+                                            : 240,
+                                  id == 4   ? 410
+                                  : id == 5 ? 64
+                                            : 332,
+                                  180, 0, 0, NULL));
     assert(!EditorRoomScene_Effects(room)->native_bubble_count);
   }
   CameraPolicy(room, &assets);
@@ -447,12 +527,14 @@ int main(int argc, char **argv) {
       for (int col = 64; col < 320 && !pixel; ++col)
         for (int band = 0; band < 3 && !pixel; ++band)
           if ((pixel = surface->bands[0][band][row * surface->pitch_pixels + col])) {
-            sx = col; sy = row;
+            sx = col;
+            sy = row;
           }
     assert(pixel);
     const int cx = (sx - 64) / 16, cy = (400 + sy + 1) / 16;
     char edits[256];
-    snprintf(edits, sizeof(edits), "[layers:01:01]\nbg1-virtual = cells:%d,%d-%d,%d band:0\n", cx, cy, cx, cy);
+    snprintf(edits, sizeof(edits), "[layers:01:01]\nbg1-virtual = cells:%d,%d-%d,%d band:0\n", cx,
+             cy, cx, cy);
     assert(EditorRoomScene_Configure(room, edits));
     assert(EditorRoomScene_Render(room, 0, 400, 0, 0, 0, NULL));
     size_t at = (size_t)sy * surface->pitch_pixels + sx;
@@ -469,7 +551,8 @@ int main(int argc, char **argv) {
     EditorRoomScene_Set3DMode(room,kAction3D_Voxel);
     assert(EditorRoomScene_Render(room, 0, 400, 0, 0, 0, NULL));
     const uint32_t voxel_original=EditorRoomScene_Hash(room);
-    snprintf(edits, sizeof(edits), "[layers:01:01]\nbg1-virtual = cells:%d,%d-%d,%d band:0\n", cx, cy, cx, cy);
+    snprintf(edits, sizeof(edits), "[layers:01:01]\nbg1-virtual = cells:%d,%d-%d,%d band:0\n", cx,
+             cy, cx, cy);
     assert(EditorRoomScene_Configure(room, edits));
     assert(EditorRoomScene_Render(room, 0, 400, 0, 0, 0, NULL));
     assert(EditorRoomScene_Hash(room)==voxel_original);
@@ -493,7 +576,9 @@ int main(int argc, char **argv) {
             (sx - 64) / 8, (400 + sy + 1) / 8, &applied));
         const unsigned native_band = (applied.entry & 0x2000) ? 2 : 1;
         if (applied.band != (mode ? native_band : 0))
-          fprintf(stderr, "nonstamp pixel priority cell=%d,%d mode=%u erase=%u word=%04x band=%u expected=%u\n",
+          fprintf(
+              stderr,
+              "nonstamp pixel priority cell=%d,%d mode=%u erase=%u word=%04x band=%u expected=%u\n",
               cx, cy, mode, erased, applied.entry, applied.band, mode ? native_band : 0);
         assert(applied.band == (mode ? native_band : 0));
         assert(erased ? applied.transparent[0] == 255 : applied.black[0] == 255);
@@ -535,10 +620,13 @@ int main(int argc, char **argv) {
     uint32_t expected[2][16][16];
     for (unsigned fill = 0; fill < sizeof(fills)/sizeof(fills[0]); ++fill) {
       char config[512];
-      snprintf(config, sizeof(config), "[layers:02:08]\n"
+      snprintf(
+          config, sizeof(config),
+          "[layers:02:08]\n"
           "bg1-policy = edge:%s\n"
           "bg1-stamp:us+jp+eu = cell:-3,8 metatile:34 words:58AB,58AA,58BB,58BA bands:1,1,1,1\n"
-          "bg1-stamp:us+jp+eu = cell:18,8 metatile:33 words:18AA,18AB,18BA,18BB bands:1,1,1,1\n", fills[fill]);
+          "bg1-stamp:us+jp+eu = cell:18,8 metatile:33 words:18AA,18AB,18BA,18BB bands:1,1,1,1\n",
+          fills[fill]);
       assert(EditorRoomScene_Configure(room, config));
       assert(EditorRoomScene_Render(room, 0, 0, 0, 120, 32, NULL));
       const SrSceneSurfaces *surface = EditorRoomScene_Surfaces(room);
@@ -600,9 +688,11 @@ int main(int argc, char **argv) {
     assert(EditorRoomScene_Render(room,0,0,37,0,0,NULL));
     const SrSceneSurfaces *surface=EditorRoomScene_Surfaces(room);
     const size_t bytes=(size_t)surface->height*surface->pitch_pixels*sizeof(uint32_t);
-    uint32_t *saved[3];unsigned far_pixels=0;
+    uint32_t *saved[3];
+    unsigned far_pixels = 0;
     for(unsigned band=0;band<3;++band) {
-      saved[band]=malloc(bytes);assert(saved[band]);
+      saved[band] = malloc(bytes);
+      assert(saved[band]);
       memcpy(saved[band],surface->bands[1][band],bytes);
     }
     /* Surface storage is low/high/far; authoring band zero routes to far. */
@@ -619,11 +709,14 @@ int main(int argc, char **argv) {
      * a finite island extension is not another periodic island, while the
      * hub's bottom water family still cycles. Exercise the editor's actual
      * capture callback after rendering/reconfiguring the room. */
-    const char extension_edits[] = "[layers:07:01]\n"
+    const char extension_edits[] =
+        "[layers:07:01]\n"
         "bg1-stamp:us+jp+eu = cell:6,16 metatile:00 words:0123,0123,0123,0123 bands:1,1,1,1\n"
         "bg2-stamp:us+jp+eu = cell:6,16 metatile:00 words:0234,0234,0234,0234 bands:1,1,1,1\n"
-        "bg1-pixels:us+jp+eu = cell:6,16 black:FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF\n"
-        "bg2-pixels:us+jp+eu = cell:6,16 black:FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF\n";
+        "bg1-pixels:us+jp+eu = cell:6,16 "
+        "black:FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF\n"
+        "bg2-pixels:us+jp+eu = cell:6,16 "
+        "black:FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF\n";
     for (unsigned changed_policy = 0; changed_policy < 2; ++changed_policy) {
       char configured[2048];
       snprintf(configured, sizeof(configured), "%s%s", extension_edits,

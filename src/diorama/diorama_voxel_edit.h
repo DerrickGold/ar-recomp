@@ -230,7 +230,8 @@ static inline const DioramaVoxelObject *DioramaVoxelEdits_Object(
     const DioramaVoxelObject *o = &edits->objects[i];
     if (o->source == source &&
         (!(o->selector_fields & kDioramaVoxelObject_Parent) || o->parent == parent) &&
-        (!(o->selector_fields & kDioramaVoxelObject_Animation) || o->animation == animation)) return o;
+        (!(o->selector_fields & kDioramaVoxelObject_Animation) || o->animation == animation))
+      return o;
   }
   return NULL;
 }

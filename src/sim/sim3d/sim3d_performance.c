@@ -124,7 +124,8 @@ typedef struct Sim3DReportSnapshot {
   uint64_t presentations, window_ns, geometry_upload_bytes;
 } Sim3DReportSnapshot;
 
-static void AppendPerformanceReport(PerformanceReport *report, const Sim3DReportSnapshot *snapshot) {
+static void AppendPerformanceReport(PerformanceReport *report,
+                                    const Sim3DReportSnapshot *snapshot) {
   const double divisor = snapshot->presentations ? (double)snapshot->presentations : 1.0;
   PerformanceReport_Append(report,
           "[sim3d-perf] presents=%" PRIu64 " window=%.2fs",

@@ -60,14 +60,17 @@ bool ArGpuActionScenePass_Init(ArGpuActionScenePass *p, SDL_GPUDevice *device) {
       {2, 0, SDL_GPU_VERTEXELEMENTFORMAT_FLOAT2, 24}};
   for (unsigned i = 0; vs && fs && i < 3; ++i) {
     const SDL_GPUColorTargetDescription color = {
-      .format = SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM,
-      .blend_state = {.enable_blend = i != 0,
-        .src_color_blendfactor = SDL_GPU_BLENDFACTOR_SRC_ALPHA,
-        .dst_color_blendfactor = i == 2 ? SDL_GPU_BLENDFACTOR_ONE : SDL_GPU_BLENDFACTOR_ONE_MINUS_SRC_ALPHA,
-        .color_blend_op = SDL_GPU_BLENDOP_ADD,
-        .src_alpha_blendfactor = i == 2 ? SDL_GPU_BLENDFACTOR_ZERO : SDL_GPU_BLENDFACTOR_ONE,
-        .dst_alpha_blendfactor = i == 2 ? SDL_GPU_BLENDFACTOR_ONE : SDL_GPU_BLENDFACTOR_ONE_MINUS_SRC_ALPHA,
-        .alpha_blend_op = SDL_GPU_BLENDOP_ADD}};
+        .format = SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM,
+        .blend_state = {.enable_blend = i != 0,
+                        .src_color_blendfactor = SDL_GPU_BLENDFACTOR_SRC_ALPHA,
+                        .dst_color_blendfactor = i == 2 ? SDL_GPU_BLENDFACTOR_ONE
+                                                        : SDL_GPU_BLENDFACTOR_ONE_MINUS_SRC_ALPHA,
+                        .color_blend_op = SDL_GPU_BLENDOP_ADD,
+                        .src_alpha_blendfactor =
+                            i == 2 ? SDL_GPU_BLENDFACTOR_ZERO : SDL_GPU_BLENDFACTOR_ONE,
+                        .dst_alpha_blendfactor = i == 2 ? SDL_GPU_BLENDFACTOR_ONE
+                                                        : SDL_GPU_BLENDFACTOR_ONE_MINUS_SRC_ALPHA,
+                        .alpha_blend_op = SDL_GPU_BLENDOP_ADD}};
     const SDL_GPUGraphicsPipelineCreateInfo info = {
       .vertex_shader = vs, .fragment_shader = fs,
       .vertex_input_state = {.vertex_buffer_descriptions = &vb, .num_vertex_buffers = 1,
@@ -89,7 +92,8 @@ bool ArGpuActionScenePass_Init(ArGpuActionScenePass *p, SDL_GPUDevice *device) {
   p->sampler = SDL_CreateGPUSampler(device, &sampler);
   sampler.min_filter = sampler.mag_filter = SDL_GPU_FILTER_NEAREST;
   p->nearest_sampler = SDL_CreateGPUSampler(device, &sampler);
-  if (p->pipelines[0] && p->pipelines[1] && p->pipelines[2] && p->sampler && p->nearest_sampler) return true;
+  if (p->pipelines[0] && p->pipelines[1] && p->pipelines[2] && p->sampler && p->nearest_sampler)
+    return true;
   ArGpuActionScenePass_Destroy(p);
   return false;
 }
@@ -126,21 +130,25 @@ static bool Uniforms(const DioramaSceneDraw *d, const ArGpuActionSceneTexture *t
       (p->overflow_valid && !(p->overflow_height > 0))) return false;
   if (d->clip_enabled && (!(d->clip.w > 0) || !(d->clip.h > 0))) return false;
   *u = (ProjectionUniform){
-    .viewport = {(float)v->output_x, (float)v->output_y, (float)v->output_width, (float)v->output_height},
-    .target_capture = {(float)width, (float)height, (float)v->texture_width, (float)v->texture_height},
-    .plane_uv = {p->u0, p->v0, p->u1, p->v1},
-    .shape = {v->aspect_x, v->height_scale, p->z_world, p->rake},
-    .curve = {p->bow, p->world_y_offset, (float)v->texture_x_origin, d->use_skybox ? 1 : 0},
-    .fold = {p->overflow_valid ? 1 : 0, p->overflow_fold_t, p->overflow_height, p->overflow_overlap_t},
-    .fold_end = {p->overflow_handoff_z, p->overflow_front_z, p->overflow_front_drop, 0},
-    .sky_rect = {d->skybox.x0, d->skybox.y0, d->skybox.x1, d->skybox.y1},
-    .sky_motion = {d->skybox.output_y0, d->skybox.output_y1, phase, (float)d->motion_slot},
-    .offset = {p->capture_offset.x, p->capture_offset.y, 0, 0}};
+      .viewport = {(float)v->output_x, (float)v->output_y, (float)v->output_width,
+                   (float)v->output_height},
+      .target_capture = {(float)width, (float)height, (float)v->texture_width,
+                         (float)v->texture_height},
+      .plane_uv = {p->u0, p->v0, p->u1, p->v1},
+      .shape = {v->aspect_x, v->height_scale, p->z_world, p->rake},
+      .curve = {p->bow, p->world_y_offset, (float)v->texture_x_origin, d->use_skybox ? 1 : 0},
+      .fold = {p->overflow_valid ? 1 : 0, p->overflow_fold_t, p->overflow_height,
+               p->overflow_overlap_t},
+      .fold_end = {p->overflow_handoff_z, p->overflow_front_z, p->overflow_front_drop, 0},
+      .sky_rect = {d->skybox.x0, d->skybox.y0, d->skybox.x1, d->skybox.y1},
+      .sky_motion = {d->skybox.output_y0, d->skybox.output_y1, phase, (float)d->motion_slot},
+      .offset = {p->capture_offset.x, p->capture_offset.y, 0, 0}};
   memcpy(u->matrix, v->matrix, sizeof(u->matrix));
   *m = (MaterialUniform){
-    .texture_info = {(float)t->width, (float)t->height, d->textured ? 1 : 0, d->clip_enabled ? 1 : 0},
-    .atlas = {t->source.x, t->source.y, t->source.w, t->source.h},
-    .clip = {d->clip.x, d->clip.y, d->clip.x + d->clip.w, d->clip.y + d->clip.h}};
+      .texture_info = {(float)t->width, (float)t->height, d->textured ? 1 : 0,
+                       d->clip_enabled ? 1 : 0},
+      .atlas = {t->source.x, t->source.y, t->source.w, t->source.h},
+      .clip = {d->clip.x, d->clip.y, d->clip.x + d->clip.w, d->clip.y + d->clip.h}};
   return FiniteUniform(u, sizeof(*u)) && FiniteUniform(m, sizeof(*m));
 }
 
@@ -156,9 +164,12 @@ static bool Reserve(ArGpuActionScenePass *p, unsigned vertices, unsigned indices
       kDioramaSceneMaximumVertices);
   unsigned ic = Capacity(indices > p->index_capacity ? indices : p->index_capacity,
       kDioramaSceneMaximumIndices);
-  const SDL_GPUBufferCreateInfo v = {.usage = SDL_GPU_BUFFERUSAGE_VERTEX, .size = vc * sizeof(DioramaSceneVertex)};
-  const SDL_GPUBufferCreateInfo i = {.usage = SDL_GPU_BUFFERUSAGE_INDEX, .size = ic * sizeof(int32_t)};
-  const SDL_GPUTransferBufferCreateInfo upload = {.usage = SDL_GPU_TRANSFERBUFFERUSAGE_UPLOAD, .size = v.size + i.size};
+  const SDL_GPUBufferCreateInfo v = {.usage = SDL_GPU_BUFFERUSAGE_VERTEX,
+                                     .size = vc * sizeof(DioramaSceneVertex)};
+  const SDL_GPUBufferCreateInfo i = {.usage = SDL_GPU_BUFFERUSAGE_INDEX,
+                                     .size = ic * sizeof(int32_t)};
+  const SDL_GPUTransferBufferCreateInfo upload = {.usage = SDL_GPU_TRANSFERBUFFERUSAGE_UPLOAD,
+                                                  .size = v.size + i.size};
   SDL_GPUBuffer *vb = SDL_CreateGPUBuffer(p->device, &v), *ib = SDL_CreateGPUBuffer(p->device, &i);
   SDL_GPUTransferBuffer *transfer = SDL_CreateGPUTransferBuffer(p->device, &upload);
   if (!vb || !ib || !transfer) {
@@ -170,8 +181,11 @@ static bool Reserve(ArGpuActionScenePass *p, unsigned vertices, unsigned indices
   if (p->vertices) SDL_ReleaseGPUBuffer(p->device, p->vertices);
   if (p->indices) SDL_ReleaseGPUBuffer(p->device, p->indices);
   if (p->upload) SDL_ReleaseGPUTransferBuffer(p->device, p->upload);
-  p->vertices = vb; p->indices = ib; p->upload = transfer;
-  p->vertex_capacity = vc; p->index_capacity = ic;
+  p->vertices = vb;
+  p->indices = ib;
+  p->upload = transfer;
+  p->vertex_capacity = vc;
+  p->index_capacity = ic;
   return true;
 }
 
@@ -179,10 +193,11 @@ bool ArGpuActionScenePass_Encode(ArGpuActionScenePass *p, SDL_GPUCommandBuffer *
     SDL_GPUTexture *target, unsigned width, unsigned height, SDL_GPUBuffer *motion, float phase,
     const DioramaSceneDraw *draws, const ArGpuActionSceneTexture *textures, unsigned count,
     SDL_GPULoadOp load, ArRenderColorF clear) {
-  if (!p || !p->device || !p->sampler || !cmd || !target || !motion ||
-      !width || !height || width > 16384 || height > 16384 ||
-      !(phase >= 0 && phase <= 1) || !draws || !textures || !count || count > kDioramaSceneMaximumDraws ||
-      (load != SDL_GPU_LOADOP_CLEAR && load != SDL_GPU_LOADOP_LOAD) || !FiniteUniform(&clear, sizeof(clear)))
+  if (!p || !p->device || !p->sampler || !cmd || !target || !motion || !width || !height ||
+      width > 16384 || height > 16384 || !(phase >= 0 && phase <= 1) || !draws || !textures ||
+      !count || count > kDioramaSceneMaximumDraws ||
+      (load != SDL_GPU_LOADOP_CLEAR && load != SDL_GPU_LOADOP_LOAD) ||
+      !FiniteUniform(&clear, sizeof(clear)))
     return false;
   ProjectionUniform projection[kDioramaSceneMaximumDraws];
   MaterialUniform material[kDioramaSceneMaximumDraws];
@@ -191,12 +206,14 @@ bool ArGpuActionScenePass_Encode(ArGpuActionScenePass *p, SDL_GPUCommandBuffer *
   for (unsigned i = 0; i < count; ++i) {
     const DioramaSceneDraw *d = &draws[i];
     if (!d->vertices || !d->indices || !d->vertex_count || !d->index_count || d->index_count % 3 ||
-        textures[i].texture == target ||
-        d->vertex_count > kDioramaSceneMaximumVertices - nv || d->index_count > kDioramaSceneMaximumIndices - ni ||
-        !Uniforms(d, &textures[i], width, height, phase, &projection[i], &material[i])) return false;
+        textures[i].texture == target || d->vertex_count > kDioramaSceneMaximumVertices - nv ||
+        d->index_count > kDioramaSceneMaximumIndices - ni ||
+        !Uniforms(d, &textures[i], width, height, phase, &projection[i], &material[i]))
+      return false;
     for (unsigned j = 0; j < d->index_count; ++j)
       if (d->indices[j] < 0 || (unsigned)d->indices[j] >= d->vertex_count) return false;
-    nv += d->vertex_count; ni += d->index_count;
+    nv += d->vertex_count;
+    ni += d->index_count;
   }
   if (!Reserve(p, nv, ni)) return false;
   const unsigned vertex_bytes = nv * sizeof(DioramaSceneVertex), index_bytes = ni * sizeof(int32_t);
@@ -204,9 +221,12 @@ bool ArGpuActionScenePass_Encode(ArGpuActionScenePass *p, SDL_GPUCommandBuffer *
   if (!mapped) return false;
   unsigned va = 0, ia = 0;
   for (unsigned i = 0; i < count; ++i) {
-    memcpy(mapped + va * sizeof(DioramaSceneVertex), draws[i].vertices, draws[i].vertex_count * sizeof(DioramaSceneVertex));
-    memcpy(mapped + vertex_bytes + ia * sizeof(int32_t), draws[i].indices, draws[i].index_count * sizeof(int32_t));
-    va += draws[i].vertex_count; ia += draws[i].index_count;
+    memcpy(mapped + va * sizeof(DioramaSceneVertex), draws[i].vertices,
+           draws[i].vertex_count * sizeof(DioramaSceneVertex));
+    memcpy(mapped + vertex_bytes + ia * sizeof(int32_t), draws[i].indices,
+           draws[i].index_count * sizeof(int32_t));
+    va += draws[i].vertex_count;
+    ia += draws[i].index_count;
   }
   SDL_UnmapGPUTransferBuffer(p->device, p->upload);
   SDL_GPUCopyPass *copy = SDL_BeginGPUCopyPass(cmd);
@@ -218,8 +238,10 @@ bool ArGpuActionScenePass_Encode(ArGpuActionScenePass *p, SDL_GPUCommandBuffer *
   SDL_UploadToGPUBuffer(copy, &vsrc, &vdst, true);
   SDL_UploadToGPUBuffer(copy, &isrc, &idst, true);
   SDL_EndGPUCopyPass(copy);
-  const SDL_GPUColorTargetInfo output = {.texture = target, .load_op = load, .store_op = SDL_GPU_STOREOP_STORE,
-      .clear_color = {clear.r, clear.g, clear.b, clear.a}};
+  const SDL_GPUColorTargetInfo output = {.texture = target,
+                                         .load_op = load,
+                                         .store_op = SDL_GPU_STOREOP_STORE,
+                                         .clear_color = {clear.r, clear.g, clear.b, clear.a}};
   SDL_GPURenderPass *pass = SDL_BeginGPURenderPass(cmd, &output, 1, NULL);
   if (!pass) return false;
   const SDL_GPUBufferBinding vb = {.buffer = p->vertices}, ib = {.buffer = p->indices};
@@ -238,7 +260,8 @@ bool ArGpuActionScenePass_Encode(ArGpuActionScenePass *p, SDL_GPUCommandBuffer *
     SDL_PushGPUVertexUniformData(cmd, 0, &projection[i], sizeof(projection[i]));
     SDL_PushGPUFragmentUniformData(cmd, 0, &material[i], sizeof(material[i]));
     SDL_DrawGPUIndexedPrimitives(pass, draws[i].index_count, 1, ia, (Sint32)va, 0);
-    va += draws[i].vertex_count; ia += draws[i].index_count;
+    va += draws[i].vertex_count;
+    ia += draws[i].index_count;
   }
   SDL_EndGPURenderPass(pass);
   return true;

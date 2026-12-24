@@ -369,7 +369,8 @@ GameSessionResult GameSession_Run(const GameSessionConfig *config) {
     RuntimeLog_Printf("[lifecycle] soft reset; keeping window %u\n",
             g_window ? SDL_GetWindowID(g_window) : 0);
   } else if (reset) {
-    RuntimeLog_Printf("[lifecycle] reset stopped after a session or persistence failure; saves preserved\n");
+    RuntimeLog_Printf(
+        "[lifecycle] reset stopped after a session or persistence failure; saves preserved\n");
   }
   return result;
 }

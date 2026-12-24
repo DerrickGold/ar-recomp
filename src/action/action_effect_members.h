@@ -13,7 +13,8 @@ struct ActionWaterField;
 unsigned ActionEffectMembers_WaterLimit(unsigned kind);
 unsigned ActionEffectMembers_WaterCount(unsigned kind, const struct ActionWaterField *field);
 bool ActionEffectMembers_WaterSource(unsigned kind, unsigned id,
-                                    const struct ActionWaterField *field, ActionNativeMemberSource *out);
+                                     const struct ActionWaterField *field,
+                                     ActionNativeMemberSource *out);
 /* ID is catalogue ordinal + 1; the catalogue is append-only. Witness masks
  * are checked independently: moving light never moves or invents source art. */
 unsigned ActionEffectMembers_Count(unsigned kind, unsigned group, unsigned room);
@@ -32,8 +33,9 @@ static inline const ActionNativeMember *ActionEffectMembers_Find(const ActionNat
   return NULL;
 }
 
-static inline void ActionEffectMembers_Tint(const ActionNativeMember *member, ArRenderVertex2D *vertices,
-    int begin, int end, bool multiply) {
+static inline void ActionEffectMembers_Tint(const ActionNativeMember *member,
+                                            ArRenderVertex2D *vertices, int begin, int end,
+                                            bool multiply) {
   if (!member) return;
   const float gain = multiply ? member->intensity : ActionLightIntensity_Gain(member->intensity);
   const float opacity = ActionLightIntensity_Opacity(member->intensity);

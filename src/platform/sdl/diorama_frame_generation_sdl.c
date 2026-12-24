@@ -108,11 +108,22 @@ static bool GpuMotionPlane(int plane) {
       DioramaPlaneIsObjectPriority(plane) || DioramaPlaneIsObjectAttributes(plane);
 }
 
-static const int kGpuPlanes[16] = {SR_PPU_OVERLAY_BG1, kDioramaPlane_Bg1Hi,
-    kDioramaPlane_Bg1Far, SR_PPU_OVERLAY_BG2, kDioramaPlane_Bg2Hi, kDioramaPlane_Bg2Far,
-    kDioramaFrameGenerationSkybox, kDioramaPlane_Backdrop,
-    SR_PPU_OVERLAY_OBJ, kDioramaPlane_Obj1, kDioramaPlane_Obj2, kDioramaPlane_Obj3,
-    kDioramaPlane_ObjAttributes0,kDioramaPlane_ObjAttributes1,kDioramaPlane_ObjAttributes2,kDioramaPlane_ObjAttributes3};
+static const int kGpuPlanes[16] = {SR_PPU_OVERLAY_BG1,
+                                   kDioramaPlane_Bg1Hi,
+                                   kDioramaPlane_Bg1Far,
+                                   SR_PPU_OVERLAY_BG2,
+                                   kDioramaPlane_Bg2Hi,
+                                   kDioramaPlane_Bg2Far,
+                                   kDioramaFrameGenerationSkybox,
+                                   kDioramaPlane_Backdrop,
+                                   SR_PPU_OVERLAY_OBJ,
+                                   kDioramaPlane_Obj1,
+                                   kDioramaPlane_Obj2,
+                                   kDioramaPlane_Obj3,
+                                   kDioramaPlane_ObjAttributes0,
+                                   kDioramaPlane_ObjAttributes1,
+                                   kDioramaPlane_ObjAttributes2,
+                                   kDioramaPlane_ObjAttributes3};
 static struct {
   ArGpuGlobalMotion motion;
   ArGpuBlockMotion blocks;
@@ -225,7 +236,8 @@ void DioramaFrameGeneration_FinishCapture(void) {
     s_pair_mask &= ~job->mask;
     s_gpu.failed = true;
     s_gpu.resident = false;
-    SDL_Log("[gpu-frame-generation] native capture failed; retaining reference until renderer reset");
+    SDL_Log(
+        "[gpu-frame-generation] native capture failed; retaining reference until renderer reset");
   }
   s_gpu.projection_fence = job->fence;
   if (s_prepare_trace) {
@@ -251,9 +263,12 @@ void DioramaFrameGeneration_SetPrepareTrace(FrameTrace *trace) {
 }
 
 static void DestroyAtlasWrappers(void) {
-  SDL_DestroyTexture(s_gpu.output); s_gpu.output = NULL;
-  SDL_DestroyTexture(s_gpu.block_output); s_gpu.block_output = NULL;
-  SDL_DestroyTexture(s_gpu.attribute_output); s_gpu.attribute_output = NULL;
+  SDL_DestroyTexture(s_gpu.output);
+  s_gpu.output = NULL;
+  SDL_DestroyTexture(s_gpu.block_output);
+  s_gpu.block_output = NULL;
+  SDL_DestroyTexture(s_gpu.attribute_output);
+  s_gpu.attribute_output = NULL;
 }
 
 static void ResetGpu(void) {
@@ -272,9 +287,10 @@ static void ResetGpu(void) {
         s_gpu.effects.batching_enabled, (unsigned long long)s_gpu.effects.draws,
         (unsigned long long)s_gpu.effects.submissions, s_gpu.effects.largest_batch);
   if (s_gpu.resident_captures || s_gpu.metadata_downloads)
-    SDL_Log("[gpu-effect-projection] resident-captures=%u metadata-downloads=%u bytes=%u source-draws=%u primitives=%u",
-        s_gpu.resident_captures, s_gpu.metadata_downloads, s_gpu.metadata_downloads * 256,
-        s_gpu.source_draws, s_gpu.source_primitives);
+    SDL_Log("[gpu-effect-projection] resident-captures=%u metadata-downloads=%u bytes=%u "
+            "source-draws=%u primitives=%u",
+            s_gpu.resident_captures, s_gpu.metadata_downloads, s_gpu.metadata_downloads * 256,
+            s_gpu.source_draws, s_gpu.source_primitives);
   if (s_gpu.identity_motion) SDL_ReleaseGPUBuffer(s_gpu.effects.device, s_gpu.identity_motion);
   ArGpuEffectSource_Destroy(&s_gpu.effects);
   if (s_gpu.projection_fence) SDL_ReleaseGPUFence(s_gpu.motion.device, s_gpu.projection_fence);
@@ -310,7 +326,8 @@ static bool PrepareMotion(ArRenderDevice *device, bool native_output) {
     if (!direct || !*direct || !strcmp(direct, "auto") || !strcmp(direct, "1")) {
       s_gpu.direct_layers = ArGpuGlobalMotion_PrepareLayerWarp(&s_gpu.motion);
       if (!s_gpu.direct_layers)
-        SDL_Log("[gpu-direct-layers] pipeline unavailable; retaining atlas output: %s", SDL_GetError());
+        SDL_Log("[gpu-direct-layers] pipeline unavailable; retaining atlas output: %s",
+                SDL_GetError());
     }
   }
   return s_gpu.ready;
@@ -325,10 +342,13 @@ static bool EnsureGpu(ArRenderDevice *device, int width, int height) {
     return true;
   /* Release wrappers before their borrowed native atlas storage on resize. */
   DestroyAtlasWrappers();
-  SDL_DestroyTexture(s_gpu.previous); s_gpu.previous = NULL;
-  SDL_DestroyTexture(s_gpu.current); s_gpu.current = NULL;
+  SDL_DestroyTexture(s_gpu.previous);
+  s_gpu.previous = NULL;
+  SDL_DestroyTexture(s_gpu.current);
+  s_gpu.current = NULL;
   s_gpu.endpoint = false;
-  if (!ArGpuGlobalMotion_Resize(&s_gpu.motion, kFrameSlotLayerTextureWidth, (unsigned)height)) return false;
+  if (!ArGpuGlobalMotion_Resize(&s_gpu.motion, kFrameSlotLayerTextureWidth, (unsigned)height))
+    return false;
   if (!ArGpuBlockMotion_Resize(&s_gpu.blocks, (unsigned)width, (unsigned)height)) return false;
   s_gpu.previous = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_RGBA32,
       SDL_TEXTUREACCESS_TARGET, kFrameSlotLayerTextureWidth, height * 16);
@@ -361,7 +381,8 @@ static bool EnsureAtlasOutput(SDL_Renderer *renderer) {
   SDL_SetNumberProperty(props, SDL_PROP_TEXTURE_CREATE_HEIGHT_NUMBER, s_gpu.blocks.height * 4);
   SDL_SetPointerProperty(props, SDL_PROP_TEXTURE_CREATE_GPU_TEXTURE_POINTER, s_gpu.blocks.output);
   s_gpu.block_output = SDL_CreateTextureWithProperties(renderer, props);
-  SDL_SetPointerProperty(props, SDL_PROP_TEXTURE_CREATE_GPU_TEXTURE_POINTER, s_gpu.blocks.attributes);
+  SDL_SetPointerProperty(props, SDL_PROP_TEXTURE_CREATE_GPU_TEXTURE_POINTER,
+                         s_gpu.blocks.attributes);
   s_gpu.attribute_output = SDL_CreateTextureWithProperties(renderer, props);
   SDL_DestroyProperties(props);
   const bool configured = s_gpu.output && s_gpu.block_output && s_gpu.attribute_output &&
@@ -407,8 +428,10 @@ static bool QueueGpuResults(SDL_GPUCommandBuffer *cmd, bool actors) {
   SDL_DownloadFromGPUBuffer(copy, &source, &dest);
   ++s_gpu.metadata_downloads;
   if (actors) {
-    const SDL_GPUBufferRegion field = {.buffer = s_gpu.blocks.motion, .size = actor_words * sizeof(int32_t)};
-    const SDL_GPUTransferBufferLocation actor_dest = {.transfer_buffer = s_gpu.validation, .offset = global_bytes};
+    const SDL_GPUBufferRegion field = {.buffer = s_gpu.blocks.motion,
+                                       .size = actor_words * sizeof(int32_t)};
+    const SDL_GPUTransferBufferLocation actor_dest = {.transfer_buffer = s_gpu.validation,
+                                                      .offset = global_bytes};
     SDL_DownloadFromGPUBuffer(copy, &field, &actor_dest);
   }
   SDL_EndGPUCopyPass(copy);
@@ -453,11 +476,12 @@ static bool ApplyGpuResults(uint32_t analyzed_mask) {
         field->backward_dx[0], field->backward_dy[0], field->valid, {0}};
     ++s_gpu.checks;
     if (memcmp(results + i, &expected, sizeof(expected))) {
-      ++s_gpu.errors; matched = false;
+      ++s_gpu.errors;
+      matched = false;
       SDL_Log("[gpu-bg-motion-check] mismatch plane=%d GPU=(%d,%d,%d,%d,%d) CPU=(%d,%d,%d,%d,%d)",
-          kGpuPlanes[i], results[i].forward_x, results[i].forward_y,
-          results[i].backward_x, results[i].backward_y, results[i].valid,
-          expected.forward_x, expected.forward_y, expected.backward_x, expected.backward_y, expected.valid);
+              kGpuPlanes[i], results[i].forward_x, results[i].forward_y, results[i].backward_x,
+              results[i].backward_y, results[i].valid, expected.forward_x, expected.forward_y,
+              expected.backward_x, expected.backward_y, expected.valid);
     }
   }
   if (!own) {
@@ -473,7 +497,8 @@ static bool ApplyGpuResults(uint32_t analyzed_mask) {
       }
       ++s_gpu.checks;
       if (!same) {
-        ++s_gpu.errors; matched = false;
+        ++s_gpu.errors;
+        matched = false;
         SDL_Log("[gpu-bg-motion-check] mismatch actor plane=%d", kGpuPlanes[8+i]);
       }
     }
@@ -530,7 +555,8 @@ static bool GatherGpuEndpoints(ArGpuFramePack planes[kArGpuFrameHandoffMaximumPl
 static bool PackGpuEndpoints(SDL_GPUCommandBuffer *cmd,
     const ArRenderTexture source_textures[kFrameGenerationPlaneCount], uint32_t analyzed_mask,
     int height, uint32_t *mask) {
-  if (!s_gpu.pack.device && !ArGpuActionScenePass_Init(&s_gpu.pack, s_gpu.motion.device)) return false;
+  if (!s_gpu.pack.device && !ArGpuActionScenePass_Init(&s_gpu.pack, s_gpu.motion.device))
+    return false;
   ArGpuFramePack planes[kArGpuFrameHandoffMaximumPlanes];
   unsigned count;
   return GatherGpuEndpoints(planes, source_textures, analyzed_mask, height, &count, mask) &&
@@ -543,7 +569,8 @@ static void CaptureOwnedNative(ArRenderDevice *device, bool had_previous, int he
   if (!s_gpu.pack.device && !ArGpuActionScenePass_Init(&s_gpu.pack, s_gpu.motion.device)) return;
   NativeCaptureJob job = {.pack = &s_gpu.pack,
       .previous = NativeGpuTexture(s_gpu.previous), .current = NativeGpuTexture(s_gpu.current)};
-  if (!GatherGpuEndpoints(job.planes, sources, analyzed_mask, height, &job.count, &job.mask)) return;
+  if (!GatherGpuEndpoints(job.planes, sources, analyzed_mask, height, &job.count, &job.mask))
+    return;
   if (!had_previous) job.mask = 0;
   if (job.mask && !s_gpu.resident && !s_gpu.validation) {
     const SDL_GPUTransferBufferCreateInfo info = {
@@ -586,7 +613,8 @@ static bool PrepareSourceProjection(ArRenderDevice *device) {
     if (!s_gpu.identity_motion) {
       s_gpu.effects_disabled = true;
       PerformanceMetrics_Add(kPerformanceCount_EffectProjectionFallbacks, 1);
-      SDL_Log("[gpu-effect-projection] initialization unavailable; reference path retained: %s",SDL_GetError());
+      SDL_Log("[gpu-effect-projection] initialization unavailable; reference path retained: %s",
+              SDL_GetError());
     }
   }
   return !s_gpu.effects_disabled;
@@ -599,8 +627,9 @@ static SDL_GPUBuffer *SourceMotion(void) {
   return s_gpu.presented_mask ? s_gpu.motion.motion : s_gpu.identity_motion;
 }
 
-static void CaptureGpu(ArRenderDevice *device, int width, int height, bool continuous, uint32_t analyzed_mask,
-    const ArRenderTexture source_textures[kFrameGenerationPlaneCount]) {
+static void CaptureGpu(ArRenderDevice *device, int width, int height, bool continuous,
+                       uint32_t analyzed_mask,
+                       const ArRenderTexture source_textures[kFrameGenerationPlaneCount]) {
   s_gpu.mask = 0;
   ArGpuEffectSource_ForgetMoonResults(&s_gpu.effects); /* Every path rewrites motion. */
   // A drained source may never be presented. Retire its handle without a CPU
@@ -615,7 +644,9 @@ static void CaptureGpu(ArRenderDevice *device, int width, int height, bool conti
   SDL_Renderer *renderer = ArSdlRenderBackend_Renderer(device);
   const bool had_previous = s_gpu.endpoint && continuous;
   s_gpu.endpoint = false;
-  SDL_Texture *swap = s_gpu.previous; s_gpu.previous = s_gpu.current; s_gpu.current = swap;
+  SDL_Texture *swap = s_gpu.previous;
+  s_gpu.previous = s_gpu.current;
+  s_gpu.current = swap;
   if (NativeHandoff(true) && GpuOwnsAnalysis()) {
     CaptureOwnedNative(device, had_previous, height, analyzed_mask, source_textures);
     return;
@@ -627,7 +658,8 @@ static void CaptureGpu(ArRenderDevice *device, int width, int height, bool conti
     cmd = SDL_AcquireGPUCommandBuffer(s_gpu.motion.device);
     if (!cmd) return;
     if (!PackGpuEndpoints(cmd, source_textures, analyzed_mask, height, &mask)) {
-      SDL_CancelGPUCommandBuffer(cmd); return;
+      SDL_CancelGPUCommandBuffer(cmd);
+      return;
     }
   } else {
     const uint32_t synthesis_mask = analyzed_mask | s_voxel_map_pair_mask;
@@ -665,7 +697,8 @@ static void CaptureGpu(ArRenderDevice *device, int width, int height, bool conti
     }
     const bool target_restored = SDL_SetRenderTarget(renderer, old_target);
     const bool color_restored = SDL_SetRenderDrawColor(renderer, r, g, b, a);
-    if (!ok || !target_restored || !color_restored || !ArSdlRenderBackend_SubmitPending(device)) return;
+    if (!ok || !target_restored || !color_restored || !ArSdlRenderBackend_SubmitPending(device))
+      return;
   }
   if (!had_previous || !mask) {
     s_gpu.endpoint = !cmd || SDL_SubmitGPUCommandBuffer(cmd);
@@ -674,11 +707,14 @@ static void CaptureGpu(ArRenderDevice *device, int width, int height, bool conti
   s_gpu.endpoint = true;
   if (!cmd) cmd = SDL_AcquireGPUCommandBuffer(s_gpu.motion.device);
   if (!cmd) { s_gpu.endpoint = false; return; }
-  SDL_GPUTexture *previous = NativeGpuTexture(s_gpu.previous), *current = NativeGpuTexture(s_gpu.current);
+  SDL_GPUTexture *previous = NativeGpuTexture(s_gpu.previous),
+                 *current = NativeGpuTexture(s_gpu.current);
   const bool own = GpuOwnsAnalysis();
   if (!previous || !current || !ArGpuGlobalMotion_Analyze(&s_gpu.motion, cmd, previous, current) ||
       (!own && !ArGpuBlockMotion_Analyze(&s_gpu.blocks, cmd, previous, current))) {
-    SDL_CancelGPUCommandBuffer(cmd); s_gpu.endpoint = false; return;
+    SDL_CancelGPUCommandBuffer(cmd);
+    s_gpu.endpoint = false;
+    return;
   }
   const bool validate = s_policy.motion == kDioramaGpuMotion_Validate;
   if (own || validate) {
@@ -694,7 +730,8 @@ static void CaptureGpu(ArRenderDevice *device, int width, int height, bool conti
     cmd = SDL_AcquireGPUCommandBuffer(s_gpu.motion.device);
     if (!cmd) return;
     if (!ArGpuBlockMotion_Analyze(&s_gpu.blocks, cmd, previous, current)) {
-      SDL_CancelGPUCommandBuffer(cmd); return;
+      SDL_CancelGPUCommandBuffer(cmd);
+      return;
     }
     if (!SDL_SubmitGPUCommandBuffer(cmd)) return;
   }
@@ -755,16 +792,23 @@ static bool UnpackGpuPlanes(SDL_GPUCommandBuffer *cmd, uint32_t mask) {
     if (!(mask & (1u << index))) continue;
     const DioramaFrameGenerationPlane *p = &s_planes[index];
     const bool global = i < 8;
-    planes[count++] = (ArGpuFrameUnpack){
-        .source = global ? s_gpu.motion.output : i<12 ? s_gpu.blocks.output : s_gpu.blocks.attributes,
-        .destination = NativeGpuTexture(p->generated_texture),
-        .source_width = global ? s_gpu.motion.width : s_gpu.blocks.width,
-        .source_height = s_gpu.motion.height * (global ? 8 : 4),
-        .destination_width = kFrameSlotLayerTextureWidth,
-        .destination_height = kFrameSlotLayerTextureHeight,
-        .source_region = {0, (int)((global ? i : i<12 ? i-8 : i-12) * s_gpu.motion.height), p->texture_width, p->texture_height},
-        .destination_origin = {p->output_x, 0},
-        .clear_destination = !p->generated_padding_valid};
+    planes[count++] =
+        (ArGpuFrameUnpack){.source = global   ? s_gpu.motion.output
+                                     : i < 12 ? s_gpu.blocks.output
+                                              : s_gpu.blocks.attributes,
+                           .destination = NativeGpuTexture(p->generated_texture),
+                           .source_width = global ? s_gpu.motion.width : s_gpu.blocks.width,
+                           .source_height = s_gpu.motion.height * (global ? 8 : 4),
+                           .destination_width = kFrameSlotLayerTextureWidth,
+                           .destination_height = kFrameSlotLayerTextureHeight,
+                           .source_region = {0,
+                                             (int)((global   ? i
+                                                    : i < 12 ? i - 8
+                                                             : i - 12) *
+                                                   s_gpu.motion.height),
+                                             p->texture_width, p->texture_height},
+                           .destination_origin = {p->output_x, 0},
+                           .clear_destination = !p->generated_padding_valid};
   }
   return ArGpuFrameHandoff_EncodeUnpack(cmd, planes, count);
 }
@@ -829,10 +873,14 @@ static uint32_t PrepareGpu(ArRenderDevice *device, float phase) {
   }
   if (!direct && !ArGpuGlobalMotion_Warp(&s_gpu.motion, cmd, NativeGpuTexture(s_gpu.previous),
           NativeGpuTexture(s_gpu.current), phase)) {
-    SDL_CancelGPUCommandBuffer(cmd); return 0;
+    SDL_CancelGPUCommandBuffer(cmd);
+    return 0;
   }
   if (!direct && !ArGpuBlockMotion_Warp(&s_gpu.blocks, cmd, NativeGpuTexture(s_gpu.previous),
-      NativeGpuTexture(s_gpu.current), phase, actor_mask)) { SDL_CancelGPUCommandBuffer(cmd); return 0; }
+                                        NativeGpuTexture(s_gpu.current), phase, actor_mask)) {
+    SDL_CancelGPUCommandBuffer(cmd);
+    return 0;
+  }
   if (NativeHandoff(false)) {
     const uint32_t copied = s_gpu.mask;
     if (!direct && !UnpackGpuPlanes(cmd, copied)) { SDL_CancelGPUCommandBuffer(cmd); return 0; }
@@ -876,7 +924,12 @@ static uint32_t PrepareGpu(ArRenderDevice *device, float phase) {
         SDL_SetRenderLogicalPresentation(renderer, 0, 0, SDL_LOGICAL_PRESENTATION_DISABLED) &&
         SDL_SetRenderViewport(renderer, NULL) && SDL_SetRenderClipRect(renderer, NULL) &&
         SDL_SetRenderDrawColor(renderer, 0, 0, 0, 0) && SDL_RenderClear(renderer) &&
-        SDL_RenderTexture(renderer, i < 8 ? s_gpu.output : i<12 ? s_gpu.block_output : s_gpu.attribute_output, &src, &dst)) mask |= 1u << index;
+        SDL_RenderTexture(renderer,
+                          i < 8    ? s_gpu.output
+                          : i < 12 ? s_gpu.block_output
+                                   : s_gpu.attribute_output,
+                          &src, &dst))
+      mask |= 1u << index;
   }
   const bool restored = SDL_SetRenderTarget(renderer, target);
   const bool color_restored = SDL_SetRenderDrawColor(renderer, r, g, b, a);
@@ -1047,7 +1100,8 @@ static SDL_Texture *CreateGeneratedTexture(SDL_Renderer *renderer, int index) {
   SDL_Texture *texture = SDL_CreateTextureWithProperties(renderer, props);
   SDL_DestroyProperties(props);
   if (!texture || !SDL_SetTextureScaleMode(texture, SDL_SCALEMODE_NEAREST) ||
-      !SDL_SetTextureBlendMode(texture, index == kDioramaPlane_Backdrop ? SDL_BLENDMODE_NONE : SDL_BLENDMODE_BLEND)) {
+      !SDL_SetTextureBlendMode(texture, index == kDioramaPlane_Backdrop ? SDL_BLENDMODE_NONE
+                                                                        : SDL_BLENDMODE_BLEND)) {
     SDL_DestroyTexture(texture);
     SDL_ReleaseGPUTexture(s_gpu.motion.device, native);
     s_gpu.direct_layers = false;
@@ -1064,7 +1118,8 @@ static bool EnsureDirectLayerTextures(SDL_Renderer *renderer) {
    * bands are absent. Allocate them once, never fabricate live capture data. */
   for (unsigned i = 0; i < 8; ++i) {
     DioramaFrameGenerationPlane *p = &s_planes[kGpuPlanes[i]];
-    if (!p->generated_texture) p->generated_texture = CreateGeneratedTexture(renderer, kGpuPlanes[i]);
+    if (!p->generated_texture)
+      p->generated_texture = CreateGeneratedTexture(renderer, kGpuPlanes[i]);
     if (!p->generated_native) {
       s_gpu.direct_layers = false;
       SDL_Log("[gpu-direct-layers] final layer has no storage binding; retaining atlas output");
@@ -1076,7 +1131,8 @@ static bool EnsureDirectLayerTextures(SDL_Renderer *renderer) {
    * destination. Unrequested companion data stays private and unpublished. */
   for (unsigned i = 12; i < 16; ++i) {
     DioramaFrameGenerationPlane *p = &s_planes[kGpuPlanes[i]];
-    if (!p->generated_texture) p->generated_texture = CreateGeneratedTexture(renderer, kGpuPlanes[i]);
+    if (!p->generated_texture)
+      p->generated_texture = CreateGeneratedTexture(renderer, kGpuPlanes[i]);
     if (!p->generated_texture) return false;
   }
   return true;
@@ -1164,17 +1220,20 @@ static bool TrunkGuardSource(const FrameSlot *slot) {
 static unsigned NativeGuardSource(const FrameSlot *slot) {
   if (TrunkGuardSource(slot)) return 1;
   return slot->diorama_voxel_mode && !slot->diorama_trunk &&
-      slot->diorama_voxel_guard.capture_generation &&
-      ActionVoxel_Active(slot->diorama_voxel, slot->diorama_map_group, slot->diorama_map_number) ? 2 : 0;
+                 slot->diorama_voxel_guard.capture_generation &&
+                 ActionVoxel_Active(slot->diorama_voxel, slot->diorama_map_group,
+                                    slot->diorama_map_number)
+             ? 2
+             : 0;
 }
 static bool ExactGuardMap(const FrameSlot *slot) {
   const ActionBgLayerPlan *map = &slot->action_bg_plan.layer[0];
   return NativeGuardSource(slot) && slot->action_bg_plan.valid && map->valid &&
-      map->role == kActionBgLayerRole_Playfield && map->source == kActionBgSource_WorldMap &&
-      map->default_edge == kActionBgEdge_LiveWorld && !map->wrap_world_x && !map->band_count &&
-      map->world_width && map->world_height && !(slot->diorama_plane_additive_mask & kVoxelMapPlanes) &&
-      slot->background_packet && (slot->background_packet->owned_sources & 1u) &&
-      !slot->background_packet->words[7];
+         map->role == kActionBgLayerRole_Playfield && map->source == kActionBgSource_WorldMap &&
+         map->default_edge == kActionBgEdge_LiveWorld && !map->wrap_world_x && !map->band_count &&
+         map->world_width && map->world_height &&
+         !(slot->diorama_plane_additive_mask & kVoxelMapPlanes) && slot->background_packet &&
+         (slot->background_packet->owned_sources & 1u) && !slot->background_packet->words[7];
 }
 
 static void CopySurfaceRegion(
@@ -1245,34 +1304,35 @@ void DioramaFrameGeneration_CaptureWithSkybox(
       slot->diorama_plane_content_mask & source_plane_mask) |
       (have_skybox ? 1u << kDioramaFrameGenerationSkybox : 0u);
   DioramaFrameGenerationKey current = {
-    .timestamp_ns = slot->timestamp_ns,
-    .voxel_revision = ActionVoxel_Revision(slot->diorama_voxel),
-    .plane_mask = plane_mask,
-    .additive_plane_mask = slot->diorama_plane_additive_mask,
-    .independent_subscreen = slot->diorama_independent_subscreen,
-    .width = width,
-    .height = height,
-    .camera_x = {slot->bg1_camera_x, slot->bg2_camera_x},
-    .camera_y = {slot->bg1_camera_y, slot->bg2_camera_y},
-    .bg_mode = slot->bg_mode,
-    .map_group = slot->diorama_map_group,
-    .map_number = slot->diorama_map_number,
-    .layer_section = slot->diorama_layer_section,
-    .voxel_map = ExactVoxelMap(slot),
-    .native_guard = NativeGuardSource(slot), .guard_map = ExactGuardMap(slot),
-    .guard_revision = slot->diorama_trunk ? slot->diorama_trunk->revision : ActionVoxel_Revision(slot->diorama_voxel),
-    .guard_origin_y = (slot->diorama_trunk ? slot->diorama_trunk_guard.layout.primary_y
-        : slot->diorama_voxel_guard.layout.primary_y) - slot->bg1_camera_y,
-    .guard_width = slot->diorama_trunk ? slot->diorama_trunk_guard.layout.strips[0].width
-        : slot->diorama_voxel_guard.layout.lower.width,
-    .guard_source = slot->diorama_trunk ? slot->diorama_trunk_guard.layout.source
-        : slot->diorama_voxel_guard.layout.source,
-    .valid = width > 0 &&
-        width <= kFrameSlotLayerTextureWidth &&
-        width <= kPresentationFrameGenerationMaximumWidth &&
-        height > 0 &&
-        height <= kFrameSlotLayerTextureHeight &&
-        height <= kPresentationFrameGenerationMaximumHeight,
+      .timestamp_ns = slot->timestamp_ns,
+      .voxel_revision = ActionVoxel_Revision(slot->diorama_voxel),
+      .plane_mask = plane_mask,
+      .additive_plane_mask = slot->diorama_plane_additive_mask,
+      .independent_subscreen = slot->diorama_independent_subscreen,
+      .width = width,
+      .height = height,
+      .camera_x = {slot->bg1_camera_x, slot->bg2_camera_x},
+      .camera_y = {slot->bg1_camera_y, slot->bg2_camera_y},
+      .bg_mode = slot->bg_mode,
+      .map_group = slot->diorama_map_group,
+      .map_number = slot->diorama_map_number,
+      .layer_section = slot->diorama_layer_section,
+      .voxel_map = ExactVoxelMap(slot),
+      .native_guard = NativeGuardSource(slot),
+      .guard_map = ExactGuardMap(slot),
+      .guard_revision = slot->diorama_trunk ? slot->diorama_trunk->revision
+                                            : ActionVoxel_Revision(slot->diorama_voxel),
+      .guard_origin_y = (slot->diorama_trunk ? slot->diorama_trunk_guard.layout.primary_y
+                                             : slot->diorama_voxel_guard.layout.primary_y) -
+                        slot->bg1_camera_y,
+      .guard_width = slot->diorama_trunk ? slot->diorama_trunk_guard.layout.strips[0].width
+                                         : slot->diorama_voxel_guard.layout.lower.width,
+      .guard_source = slot->diorama_trunk ? slot->diorama_trunk_guard.layout.source
+                                          : slot->diorama_voxel_guard.layout.source,
+      .valid = width > 0 && width <= kFrameSlotLayerTextureWidth &&
+               width <= kPresentationFrameGenerationMaximumWidth && height > 0 &&
+               height <= kFrameSlotLayerTextureHeight &&
+               height <= kPresentationFrameGenerationMaximumHeight,
   };
   if (!current.valid) {
     s_last_key.valid = false;
@@ -1285,9 +1345,10 @@ void DioramaFrameGeneration_CaptureWithSkybox(
       KeysAreContinuous(&s_last_key, &current, slot->capture_ticks);
   const int map_dx = current.camera_x[0] - s_last_key.camera_x[0];
   const int map_dy = current.camera_y[0] - s_last_key.camera_y[0];
-  const bool exact_map_pair = own_gpu_analysis && NativeHandoff(false) && continuous && current.voxel_map &&
-      s_last_key.voxel_map && abs(map_dx) <= kPresentationFrameGenerationSearchRadius &&
-      abs(map_dy) <= kPresentationFrameGenerationSearchRadius;
+  const bool exact_map_pair = own_gpu_analysis && NativeHandoff(false) && continuous &&
+                              current.voxel_map && s_last_key.voxel_map &&
+                              abs(map_dx) <= kPresentationFrameGenerationSearchRadius &&
+                              abs(map_dy) <= kPresentationFrameGenerationSearchRadius;
   const bool guard_map_pair = continuous && current.guard_map && s_last_key.guard_map &&
       current.native_guard == s_last_key.native_guard &&
       current.guard_revision == s_last_key.guard_revision &&
@@ -1319,9 +1380,12 @@ void DioramaFrameGeneration_CaptureWithSkybox(
       DestroyPlaneEndpoints(plane);
       plane->gpu_only = gpu_analysis;
     }
-    const bool gpu_source = slot->background_packet &&
+    const bool gpu_source =
+        slot->background_packet &&
         ((DioramaPlanes_GpuOwnedMask(slot->background_packet) |
-          (slot->background_packet->owned_sources & 4u ? 1u << kDioramaFrameGenerationSkybox : 0u)) & (1u << plane_index)) &&
+          (slot->background_packet->owned_sources & 4u ? 1u << kDioramaFrameGenerationSkybox
+                                                       : 0u)) &
+         (1u << plane_index)) &&
         ArRenderTexture_IsValid(source_textures[plane_index]);
     if (!(plane_mask & (1u << plane_index)) || (!pixels[plane_index] &&
         !(gpu_source && (gpu_analysis || plane_index == kDioramaFrameGenerationSkybox)))) {
@@ -1361,8 +1425,8 @@ void DioramaFrameGeneration_CaptureWithSkybox(
      * the retained endpoint in place and do no CPU copy, private upload, motion
      * search, or synthesis for this plane. Invalid private state still retries
      * even when the raw upload mirror reported no change. */
-    if (!DioramaPlaneIsObjectAttributes(plane_index) && !(changed_plane_mask & (1u << plane_index)) &&
-        plane->current_valid && region_matches)
+    if (!DioramaPlaneIsObjectAttributes(plane_index) &&
+        !(changed_plane_mask & (1u << plane_index)) && plane->current_valid && region_matches)
       continue;
     if (!gpu_analysis && !EnsurePlaneBuffers(plane)) {
       plane->current_valid = false;
@@ -1493,7 +1557,8 @@ void DioramaFrameGeneration_CaptureWithSkybox(
   s_voxel_map_pair_mask = exact_map_mask;
   s_gpu.skipped_map_analysis_mask = exact_map_mask;
   s_pair_mask |= exact_map_mask;
-  s_voxel_map_dx = map_dx; s_voxel_map_dy = map_dy;
+  s_voxel_map_dx = map_dx;
+  s_voxel_map_dy = map_dy;
   /* The immutable pair already carries both camera positions. These hints
    * only tighten pixel-derived search bounds; raster effects, animation and
    * differing skybox policies still choose their own motion from the pixels.
@@ -1728,7 +1793,8 @@ uint32_t DioramaFrameGeneration_PrepareWithSkybox(
   uint32_t guard_mask = NativeGuardSource(slot)
       ? s_guard_map_pair_mask & current_plane_mask : 0;
   for (unsigned i = 0; i < 3; ++i)
-    if ((guard_mask & (1u << kGpuPlanes[i])) && !native_current_textures[kGpuPlanes[i]]) guard_mask = 0;
+    if ((guard_mask & (1u << kGpuPlanes[i])) && !native_current_textures[kGpuPlanes[i]])
+      guard_mask = 0;
   s_voxel_map_present_mask |= guard_mask;
   /* CPU-known placement is already in the plane projection. Never add the
    * GPU vector again in effects, illumination, shadows or sky attachments. */
@@ -1746,8 +1812,9 @@ uint32_t DioramaFrameGeneration_PrepareWithSkybox(
     if (!((s_pair_mask & current_plane_mask) & (1u << plane)) ||
         !native_current_textures[plane])
       continue;
-    const bool generated = (gpu_mask & (1u << plane)) || (!s_planes[plane].gpu_only && GeneratePlane(
-        renderer, plane, old_target, phase));
+    const bool generated =
+        (gpu_mask & (1u << plane)) ||
+        (!s_planes[plane].gpu_only && GeneratePlane(renderer, plane, old_target, phase));
     if (SDL_GetRenderTarget(renderer) != old_target) {
       (void)SDL_SetRenderTarget(renderer, old_target);
       break;
@@ -1761,9 +1828,10 @@ uint32_t DioramaFrameGeneration_PrepareWithSkybox(
         resolved_textures[plane] = generated_texture;
       generated_mask |= 1u << plane;
       if (s_voxel_map_present_mask & (1u << plane)) {
-        s_present_offsets[plane] = (ArRenderPointF){s_voxel_map_dx * (1-phase), s_voxel_map_dy * (1-phase)};
-      } else if (!s_gpu.resident && !DioramaPlaneIsObjectPriority(plane) && !DioramaPlaneIsObjectAttributes(plane) &&
-          s_planes[plane].motion.uniform) {
+        s_present_offsets[plane] =
+            (ArRenderPointF){s_voxel_map_dx * (1 - phase), s_voxel_map_dy * (1 - phase)};
+      } else if (!s_gpu.resident && !DioramaPlaneIsObjectPriority(plane) &&
+                 !DioramaPlaneIsObjectAttributes(plane) && s_planes[plane].motion.uniform) {
         float dx, dy;
         PresentationFrameGeneration_MotionAt(&s_planes[plane].motion,false,0,0,&dx,&dy);
         ArRenderPointF offset = {dx*(1-phase),dy*(1-phase)};
@@ -1780,7 +1848,8 @@ uint32_t DioramaFrameGeneration_PrepareWithSkybox(
   SDL_SetRenderDrawColor(renderer, old_r, old_g, old_b, old_a);
   if (s_voxel_map_present_mask) for (unsigned i = 0; i < 3; ++i)
     /* Even an empty/projectable map band anchors effects in this same world. */
-    s_present_offsets[kGpuPlanes[i]] = (ArRenderPointF){s_voxel_map_dx*(1-phase),s_voxel_map_dy*(1-phase)};
+    s_present_offsets[kGpuPlanes[i]] =
+        (ArRenderPointF){s_voxel_map_dx * (1 - phase), s_voxel_map_dy * (1 - phase)};
   ArSdlPresentation_PopFullOutput(renderer, &output_state);
   s_generated_mask = generated_mask;
   return generated_mask;
@@ -1869,5 +1938,6 @@ void DioramaFrameGeneration_RecoverSourceProjection(ArRenderDevice *device) {
     s_gpu.endpoint = false;
     s_gpu.failed = true;
   }
-  SDL_Log("[gpu-effect-projection] reference recovery; resident projection disabled until renderer reset");
+  SDL_Log("[gpu-effect-projection] reference recovery; resident projection disabled until renderer "
+          "reset");
 }

@@ -27,7 +27,8 @@ static float CanopyHit(const ActionEnvironmentScene *s,float x,float y,float lea
 }
 void ActionEnvironmentScene_CaptureCanopy(const ActionEnvironmentScene *s,
     const ActionEffectInstance *e,ActionEffectFloorField *out) {
-  if(!out)return;*out=(ActionEffectFloorField){0};
+  if (!out) return;
+  *out = (ActionEffectFloorField){0};
   if(!e||e->geometry.kind!=kActionEffectGeometry_Rect||!isfinite(e->field_style.angle)||
       fabsf(e->field_style.angle)>70)return;
   const ActionEffectLocalRect *r=&e->geometry.data.rect;
@@ -202,7 +203,8 @@ bool ActionEnvironmentScene_CaptureScenery(const ActionEnvironmentScene *s,
   }
   cache->ready = false;
   if (!CaptureRuns(s, out, &cache->current[0][0])) return false;
-  cache->x = x0; cache->y = y0;
+  cache->x = x0;
+  cache->y = y0;
   memcpy(cache->previous, cache->current, sizeof(cache->current));
   cache->result.count = out->count;
   cache->result.valid = out->valid;

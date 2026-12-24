@@ -40,11 +40,12 @@ void HostLocalization_LoadRegionalMedia(void) {
     const ArRegionalMediaView *view =
         ArHostRegionalMediaFiles_View(&s_regional_media, (ArRegionalMediaRelease)(i + 1));
     if(!ActRaiserRegionalMedia_AddDonor(view)) {
-      RuntimeLog_Printf("[regional-media] %s: donor does not match filename; US graphics retained\n",
-              path);
+      RuntimeLog_Printf(
+          "[regional-media] %s: donor does not match filename; US graphics retained\n", path);
       continue;
     }
-    RuntimeLog_Printf("[regional-media] loaded %s (%zu reviewed resources)\n",donors[i],view->count);
+    RuntimeLog_Printf("[regional-media] loaded %s (%zu reviewed resources)\n", donors[i],
+                      view->count);
   }
 }
 
