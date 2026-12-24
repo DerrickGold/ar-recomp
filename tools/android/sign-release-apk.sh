@@ -40,7 +40,7 @@ case "$(uname -s)" in
 esac
 ANDROID_HOME=${ANDROID_HOME:-${ANDROID_SDK_ROOT:-$DEFAULT_SDK}}
 BUILD_TOOLS=$ANDROID_HOME/build-tools/$BUILD_TOOLS_VERSION
-# shellcheck source=java-env.sh
+# shellcheck source=tools/android/java-env.sh
 source "$HERE/java-env.sh"
 ar_select_jdk sign-release-apk || exit 2
 for tool in apksigner zipalign aapt2; do

@@ -5120,7 +5120,8 @@ if(BUILD_TESTING)
 
     add_executable(actraiser_ar2_world_test
         tests/ar2_world_test.c src/actraiser2/module/ar2_world.c)
-    target_include_directories(actraiser_ar2_world_test PRIVATE ${CMAKE_SOURCE_DIR}/src)
+    target_include_directories(actraiser_ar2_world_test PRIVATE
+        ${CMAKE_SOURCE_DIR}/src ${SNESRECOMP_RUNNER_PUBLIC_INCLUDE_DIRS})
     add_test(NAME actraiser_ar2_world COMMAND actraiser_ar2_world_test)
 
     add_executable(actraiser_ar2_world_atlas_test

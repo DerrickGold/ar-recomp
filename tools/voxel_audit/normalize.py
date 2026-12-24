@@ -4,7 +4,6 @@ All source data stays private. This adapter inventories emitted geometry and
 source silhouettes separately: neither proves the other is complete. Art pages
 are immutable compiler donors, not a replacement for actual renderer captures.
 """
-from collections import Counter, defaultdict
 import gzip
 import hashlib
 import json

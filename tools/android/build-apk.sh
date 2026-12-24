@@ -43,7 +43,7 @@ case "$(uname -s)" in
 esac
 SYSROOT=$NDK/toolchains/llvm/prebuilt/$NDK_HOST/sysroot
 [[ -d "$SYSROOT" ]] || { echo "NDK $NDK_VERSION not found under $ANDROID_HOME" >&2; exit 2; }
-# shellcheck source=java-env.sh
+# shellcheck source=tools/android/java-env.sh
 source "$ROOT/tools/android/java-env.sh"
 ar_select_jdk build-apk || exit 2
 export ANDROID_HOME
@@ -55,7 +55,8 @@ PROJECT=$WORK/project
 mkdir -p "$CACHE"
 
 fetch() {  # url sha256 -> cached path
-  local url=$1 sha=$2 out=$CACHE/$(basename "$1")
+  local url=$1 sha=$2 out
+  out=$CACHE/$(basename "$1")
   if [[ ! -f "$out" ]] || ! echo "$sha  $out" | shasum -a 256 -c - >/dev/null 2>&1; then
     curl -fsSL "$url" -o "$out.part"
     echo "$sha  $out.part" | shasum -a 256 -c - >/dev/null
@@ -73,7 +74,7 @@ SDL_SRC=$(fetch "https://github.com/libsdl-org/SDL/releases/download/release-$SD
 # built from source (build-sdl-ttf.sh): its official 3.2.2 AAR is not 16 KB
 # page-aligned.
 SDL_PATCH="$ROOT/tools/android/patches/sdl3-vulkan-pipeline-cache.patch"
-# shellcheck source=build-sdl-native.sh
+# shellcheck source=tools/android/build-sdl-native.sh
 source "$ROOT/tools/android/build-sdl-native.sh"
 SDK_STAMP="$SDL_ANDROID_SHA $SDL_SOURCE_SHA $NDK_VERSION $(shasum -a 256 \
   "$ROOT/tools/android/build-apk.sh" "$ROOT/tools/android/build-sdl-native.sh" \
@@ -130,8 +131,13 @@ ASSETS=$PROJECT/app/src/main/assets
 cp "$ROM" "$ASSETS/user-rom.sfc"
 cp "$ROOT/installer/packaging/templates/config.ini" "$ASSETS/config.ini"
 cp "$ROOT/diorama-layers.ini" "$ROOT/action-effects.ini" "$ASSETS/"
-(cd "$ROOT" && find game-assets -type f ! -name '.*' -print0 | \
-  xargs -0 -I{} sh -c 'mkdir -p "$1/$(dirname "$2")" && cp "$2" "$1/$2"' _ "$ASSETS" {})
+(
+  cd "$ROOT"
+  find game-assets -type f ! -name '.*' -print0 | while IFS= read -r -d '' asset; do
+    mkdir -p "$ASSETS/${asset%/*}"
+    cp "$asset" "$ASSETS/$asset"
+  done
+)
 (
   cd "$ASSETS"
   find . -type f ! -name android-assets.txt | sed 's|^\./||' | LC_ALL=C sort > "$WORK/asset-files.txt"
@@ -140,7 +146,9 @@ cp "$ROOT/diorama-layers.ini" "$ROOT/action-effects.ini" "$ASSETS/"
   { echo "stamp $STAMP"; cat "$WORK/asset-files.txt"; } > android-assets.txt
 )
 
-(cd "$PROJECT" && ./gradlew --quiet assembleDebug ${AR_GRADLE_ARGS:-})
+# Keep the array nonempty under set -u on macOS Bash 3.2, even without extra flags.
+read -r -a gradle_args <<< "--quiet assembleDebug ${AR_GRADLE_ARGS:-}"
+(cd "$PROJECT" && ./gradlew "${gradle_args[@]}")
 APK=$PROJECT/app/build/outputs/apk/debug/app-debug.apk
 cp "$APK" "$WORK/ActRaiserRecomp-debug.apk"
 echo "APK: $WORK/ActRaiserRecomp-debug.apk ($(du -h "$APK" | cut -f1))"

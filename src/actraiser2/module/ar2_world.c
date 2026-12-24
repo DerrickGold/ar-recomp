@@ -1,4 +1,5 @@
 #include "ar2_world.h"
+#include "ar2_wram.h"
 #include "actraiser2/ar2_scenes.h"
 
 static uint16_t word(const uint8_t *bytes, size_t index) {
@@ -47,8 +48,8 @@ int Ar2World_BackgroundCaptureShift(const Ar2World *world, int capture_shift, in
 bool Ar2World_Update(Ar2World *world, const uint8_t *wram, size_t size) {
   if (!world) return false;
   world->valid = false;
-  if (!wram || size != 0x20000) return false;
-  const unsigned scene = word(wram, 0x51a);
+  if (!wram || size != kSnesWramSize) return false;
+  const unsigned scene = word(wram, kAr2Wram_Scene);
   if (!Ar2World_SupportsScene(scene)) return false;
   world->background_x_ratio = word(wram, 0x5a2);
   world->background_x_autoscroll = (word(wram, 0x5ca) & 0x20) != 0;

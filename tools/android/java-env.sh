@@ -1,3 +1,4 @@
+# shellcheck shell=bash
 # Sourced by the Android build scripts: export JAVA_HOME as a JDK that the
 # pinned Gradle 8.12 / Android Gradle Plugin 8.7 can run on (JDK 17-23).
 #

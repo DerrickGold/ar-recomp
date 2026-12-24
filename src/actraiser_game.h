@@ -122,6 +122,7 @@ enum {
    * $00:8D68. Bits 12-13 are therefore the live OBJ priority for artwork
    * whose authored part word carries priority zero. */
   kActRaiserWram_SpriteAttributeBias = 0x008F,
+  kActRaiserWram_HdmaEnableShadow = 0x0092,
   kActRaiserWram_InputHeldHigh = 0x00A0,
   kActRaiserWram_RangedSwordFlag = 0x00E4,
   kActRaiserWram_ActionTimerDivider = 0x00E5,

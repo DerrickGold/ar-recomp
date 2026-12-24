@@ -9,6 +9,7 @@
 #include "ar2_capture.h"
 #include "ar2_sprites.h"
 #include "ar2_world.h"
+#include "ar2_wram.h"
 #include "dev/snes_snapshot.h"
 #include "snesrecomp/support/utf8_fs.h"
 #include <stdio.h>
@@ -46,8 +47,8 @@ static void set_ram_word(unsigned address, uint16_t value) {
   g_ram[address + 1] = value >> 8;
 }
 static bool warp_ready(const SnesRunnerApi *api, SrRunnerHandle *runner) {
-  if (g_ram[0x518] || ram_word(0x985)) return false;
-  if (g_ram[0x51a] != 4 && g_ram[0x51a] < 0x14) return false;
+  if (g_ram[kAr2Wram_Stage] || ram_word(0x985)) return false;
+  if (g_ram[kAr2Wram_Scene] != 4 && g_ram[kAr2Wram_Scene] < 0x14) return false;
   /* A fast developer warp can overtake the previous song's workspace
    * initialization. Wait for its command acknowledgement ($F4); the native
    * fade and $098D sequence-position guard then own the transition. */
@@ -58,7 +59,7 @@ static bool warp_ready(const SnesRunnerApi *api, SrRunnerHandle *runner) {
                                  .dsp_registers = dsp,
                                  .dsp_register_capacity = sizeof(dsp)};
   SrApuStateSnapshot apu = {.struct_size = SR_APU_STATE_SNAPSHOT_V2_SIZE};
-  return api->query_apu_state(runner, &query, &apu) == SR_RESULT_OK && g_ram[0x5f5] == 1 &&
+  return api->query_apu_state(runner, &query, &apu) == SR_RESULT_OK && g_ram[kAr2Wram_ApuCommand] == 1 &&
          apu.apu_to_cpu_ports[0] == 1;
 }
 static void queue_stage(uint8_t stage) {
@@ -88,7 +89,7 @@ static void queue_stage(uint8_t stage) {
   set_ram_word(0x98d, 1);
   /* $80:B88C consumes the same pending-scene field written by $82:B168
    * and the cartridge's debug scene selector at $80:8145. */
-  g_ram[0x518] = stage;
+  g_ram[kAr2Wram_Stage] = stage;
 }
 
 static void suspend_game(void *unused) {
@@ -101,8 +102,8 @@ static void checkpoint(CpuState *cpu, uint32_t pc) {
   /* The host owns the imported globe. Stop at the native loader boundary
    * after gameplay requests it, before starting the cartridge's world UI.
    * This terminal coroutine is discarded on close, never resumed. */
-  if (pc == 0x80b88c && !requested_stage && ram_word(0x518) == 0x0a && !ram_word(0x881) &&
-      Ar2World_SupportsScene(ram_word(0x51a))) {
+  if (pc == 0x80b88c && !requested_stage && ram_word(kAr2Wram_Stage) == 0x0a && !ram_word(0x881) &&
+      Ar2World_SupportsScene(ram_word(kAr2Wram_Scene))) {
     returned_to_world = true;
     for (;;)
       yield_game();
@@ -185,10 +186,12 @@ RecompReturn Ar2_DispatchCopHandler(CpuState *cpu) {
 }
 
 RecompReturn Ar2_MoveBlock(CpuState *cpu) {
-  if (cpu->emulation || cpu->m_flag || cpu->x_flag || g_ram[0x502] != 0x8b ||
-      g_ram[0x503] != 0x54 || g_ram[0x506] != 0xab || g_ram[0x507] != 0x6b)
+  /* PHB, MVN destination/source, PLB, RTL. Read the live bank operands. */
+  const uint8_t *code = g_ram + kAr2Wram_MoveBlock;
+  if (cpu->emulation || cpu->m_flag || cpu->x_flag || code[0] != 0x8b || code[1] != 0x54 ||
+      code[4] != 0xab || code[5] != 0x6b)
     abort();
-  uint8_t source = g_ram[0x505], destination = g_ram[0x504];
+  const uint8_t source = code[3], destination = code[2];
   cpu_write8(cpu, 0, cpu->S--, cpu->DB);
   unsigned count = (unsigned)cpu->A + 1u;
   for (unsigned i = 0; i < count; ++i) {
@@ -368,7 +371,7 @@ static bool capture_frame(ArImportedGameView view) {
   const SnesRunnerApi *api = sr_runner_get_api(SR_RUNNER_ABI_VERSION);
   SrRunnerHandle *runner = RtlGameRunner();
   int camera_shift = 0;
-  if (Ar2World_SupportsScene(ram_word(0x51a)))
+  if (Ar2World_SupportsScene(ram_word(kAr2Wram_Scene)))
     camera_shift = Ar2World_CaptureShift(ram_word(0x538), ram_word(0x55c) * 16,
                                          view.diorama ? 128 : view.extra_columns);
   return Ar2Sprites_Publish(runner, api, camera_shift) &&
@@ -430,7 +433,7 @@ static bool step_game(uint32_t input, ArImportedGameView view, ArImportedGameFra
   if (failed) return false;
   if (returned_to_world) {
     *out = (ArImportedGameFrame){.frame = host_frame,
-                                 .scene = ram_word(0x51a),
+                                 .scene = ram_word(kAr2Wram_Scene),
                                  .health = ram_word(0x91d),
                                  .lives = ram_word(0x91b),
                                  .event = kArImportedGameEvent_ReturnToWorld};
@@ -450,7 +453,7 @@ static bool step_game(uint32_t input, ArImportedGameView view, ArImportedGameFra
                                .pcm = pcm,
                                .pcm_frames = samples,
                                .frame = host_frame++,
-                               .scene = ram_word(0x51a),
+                               .scene = ram_word(kAr2Wram_Scene),
                                .player_x = ram_word(player),
                                .player_y = ram_word(player + 2),
                                .health = ram_word(0x91d),
@@ -470,7 +473,7 @@ static bool snapshot(const char *prefix) {
   fprintf(file, "{\"game\":\"actraiser2\",\"frame\":%d,\"scene\":%u,\"block_pc\":%u,"
       "\"a\":%u,\"x\":%u,\"y\":%u,\"s\":%u,\"d\":%u,\"db\":%u,\"pb\":%u,"
       "\"m\":%u,\"x_flag\":%u,\"failed\":%s}\n",
-      host_frame, ram_word(0x51a), block_pc, g_cpu.A, g_cpu.X, g_cpu.Y, g_cpu.S,
+      host_frame, ram_word(kAr2Wram_Scene), block_pc, g_cpu.A, g_cpu.X, g_cpu.Y, g_cpu.S,
       g_cpu.D, g_cpu.DB, g_cpu.PB, g_cpu.m_flag, g_cpu.x_flag, failed ? "true" : "false");
   ok &= !ferror(file);
   return fclose(file) == 0 && ok;

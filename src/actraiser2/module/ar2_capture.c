@@ -1,4 +1,5 @@
 #include "ar2_capture.h"
+#include "ar2_wram.h"
 #include "ar2_sprites.h"
 #include "diorama/diorama_camera_policy.h"
 #include <string.h>
@@ -68,7 +69,7 @@ bool Ar2Capture_Draw(SrRunnerHandle *runner, const SnesRunnerApi *api, const uin
   if (api->query_generations(runner, &generation) != SR_RESULT_OK ||
       api->query_ppu_state(runner, &state) != SR_RESULT_OK)
     return false;
-  const bool level = Ar2World_Update(&world, wram, 0x20000);
+  const bool level = Ar2World_Update(&world, wram, kSnesWramSize);
   const int display_extra = level ? view.extra_columns : 0;
   if (display_extra < 0 || display_extra > 128 ||
       view.extra_rows < 0 || view.extra_rows > 64) return false;

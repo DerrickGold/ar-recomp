@@ -62,9 +62,9 @@ void ActRaiserWorldTravel_ServiceYield(void) {
   Music(9); /* Advent, table entry 8. */
   /* $02:8134's Advent initialization, retaining the imported destination's
    * exact palace focus instead of selecting an AR1 region's tile coordinate. */
-  g_ram[0xfb] = 1;
-  ByteOrder_WriteLe16(g_ram + 0x314, 0);
-  ByteOrder_WriteLe16(g_ram + 0x316, 0x5e6);
+  g_ram[kActRaiserWram_TransitionRequest] = 1;
+  ByteOrder_WriteLe16(g_ram + kActRaiserWram_WorldRotation, 0);
+  ByteOrder_WriteLe16(g_ram + kActRaiserWram_WorldZoomCurrent, 0x5e6);
   g_cpu.PB = 0;
   g_cpu.DB = 1;
   Native(bank_02_847C_M1X0, 2, 0x8140, true);

@@ -1,5 +1,6 @@
 #include "ar2_sprites.h"
 #include "ar2_world.h"
+#include "ar2_wram.h"
 #include "snesrecomp/game/runtime.h"
 #include "diorama/diorama_camera_policy.h"
 #include <stdlib.h>
@@ -96,7 +97,7 @@ void Ar2Sprites_Checkpoint(uint32_t pc) {
 bool Ar2Sprites_Wide(CpuState *cpu) {
   return (margin > 0 || view.extra_rows > 0) && cpu && cpu->PB == 0x80 &&
          !cpu->emulation && !cpu->m_flag && !cpu->x_flag &&
-         !cpu->_flag_D && !cpu->D && Ar2World_SupportsScene(g_ram[0x51a]);
+         !cpu->_flag_D && !cpu->D && Ar2World_SupportsScene(g_ram[kAr2Wram_Scene]);
 }
 
 static RecompReturn branch(uint32_t target, uint32_t source) {
@@ -221,7 +222,7 @@ RecompReturn Ar2Sprites_CullEffect(CpuState *cpu) {
 }
 
 bool Ar2Sprites_Publish(SrRunnerHandle *runner, const SnesRunnerApi *api, int camera_shift) {
-  if (!Ar2World_SupportsScene(g_ram[0x51a])) position_count = 0;
+  if (!Ar2World_SupportsScene(g_ram[kAr2Wram_Scene])) position_count = 0;
   SrPpuStateSnapshot state = {.struct_size = sizeof(state)};
   if (api->query_ppu_state(runner, &state) != SR_RESULT_OK) return false;
   /* Translate a copy: paused frames retain positions in native coordinates. */

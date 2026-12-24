@@ -96,7 +96,7 @@ SYSROOT=$NDK/toolchains/llvm/prebuilt/$NDK_HOST/sysroot
 if [[ $RELEASE -eq 1 ]]; then
   [[ -x "$BUILD_TOOLS/apksigner" ]] || die "build-tools $BUILD_TOOLS_VERSION not found under $ANDROID_HOME"
 fi
-# shellcheck source=java-env.sh
+# shellcheck source=tools/android/java-env.sh
 source "$ROOT/tools/android/java-env.sh"
 ar_select_jdk build-builder-apk || exit 2
 export ANDROID_HOME
@@ -132,7 +132,7 @@ rm -rf "$WORK"
 mkdir -p "$WORK/aar/sdl" "$JNI" "$STAGE"
 unzip -qo "$SDL_ZIP" "SDL3-$SDL_VERSION.aar" -d "$WORK/aar"
 unzip -qo "$WORK/aar/SDL3-$SDL_VERSION.aar" -d "$WORK/aar/sdl"
-# shellcheck source=build-sdl-native.sh
+# shellcheck source=tools/android/build-sdl-native.sh
 source "$ROOT/tools/android/build-sdl-native.sh"
 SDL_NATIVE="$WORK/sdl-native"
 build_patched_android_sdl "$SDL_SRC" "$ROOT/tools/android/patches/sdl3-vulkan-pipeline-cache.patch" \
