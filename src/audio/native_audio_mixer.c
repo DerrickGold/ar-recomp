@@ -181,15 +181,20 @@ void NativeAudioMixer_SetMusicReplacementActive(bool active) {
 
 void NativeAudioMixer_ApplySettings(void) {
   const SnesRunnerApi *api;
+  /* A zero gain alone misses voices that have not received a track label yet.
+   * Use the same song-bank fallback as replacement playback for those voices.
+   * Explicitly routed effects keep their own gain. */
+  const bool mute_native_music =
+      s_music_replacement_active || g_settings.audio_music_volume == 0;
   SrAudioMixControl control = {
       .struct_size = SR_AUDIO_MIX_CONTROL_V2_SIZE,
-      .flags = s_music_replacement_active
+      .flags = mute_native_music
           ? SR_AUDIO_MIX_MUTE_MUSIC |
                 SR_AUDIO_MIX_PARTITION_UNCLASSIFIED_BY_SOURCE
           : 0u,
       .music_gain_percent = (uint32_t)g_settings.audio_music_volume,
       .sfx_gain_percent = (uint32_t)g_settings.audio_sfx_volume,
-      .unclassified_music_source_min = s_music_replacement_active
+      .unclassified_music_source_min = mute_native_music
           ? kActRaiserSpcMusicSourceMinimum : 0u,
   };
   if (s_runner != NULL) {

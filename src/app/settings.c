@@ -2418,7 +2418,7 @@ const SettingDesc g_setting_descs[] = {
     &g_settings.audio_master_volume, 100, 0, 100, 5, false, NULL, 0,
     NULL, NULL, ParseAudioVolume, FormatAudioVolume },
   { "audio_music_volume", "AR_MUSIC_VOLUME", "Music volume",
-    "Adjust both original and replacement music.",
+    "Set to 0% for sound effects only. This mutes both original and replacement music.",
     kSettingType_Int, kApply_Callback, kSettingCat_Audio,
     &g_settings.audio_music_volume, 100, 0, 100, 5, false, NULL, 0,
     NULL, NULL, ParseAudioVolume, FormatAudioVolume, .modern_env = true },
@@ -2429,8 +2429,8 @@ const SettingDesc g_setting_descs[] = {
     NULL, NULL, ParseAudioVolume, FormatAudioVolume, .modern_env = true },
   { "audio_extended_channels", "AR_EXTENDED_AUDIO_CHANNELS",
     "Extended sound channels",
-    "Keep all eight music voices and give sound effects four extra channels. A repeated "
-    "sound can restart on its own channel.",
+    "Keep all eight music voices and give sound effects 32 separate voices. "
+    "A repeated sound can restart on its own channel.",
     kSettingType_Bool, kApply_Restart, kSettingCat_Audio,
     &g_settings.audio_extended_channels, 0, 0, 1, 1, false, NULL, 0,
     NULL, NULL, NULL, NULL, .modern_env = true },

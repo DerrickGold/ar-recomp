@@ -721,6 +721,12 @@ comparison paths and keep the HUD inside the SNES framebuffer.
 
 ## Audio
 
+For **sound effects only**, open **Settings → Audio** and set **Music volume**
+to **0%**. Leave **Enable audio** on and set **Master volume** and
+**Sound effects volume** to audible levels. This mutes both the original
+soundtrack and replacement tracks. Turning off **Enhanced music** alone
+switches back to the original soundtrack.
+
 Audio frequency is a three-choice 32.04/44.1/48 kHz row. It and audio buffer
 size retain the restart marker because they require reopening SDL's audio
 device. The actual opened device rate feeds a continuous resampling boundary;
@@ -754,9 +760,10 @@ silently starting a recording from the wrong state. For repeatable probes, use
 an input recording and an isolated copy of a normal battery save. Battery-save
 loading is unaffected.
 
-Music/SFX separation follows the SPC driver's logical track provenance, not
-sample number: song tracks `$00-$0E` feed Music and effect tracks `$10/$12`
-feed SFX before DSP summation. Both controls preserve sequencing and the shared
+The SPC driver's song tracks `$00-$0E` feed Music and effect tracks `$10/$12`
+feed SFX before DSP summation. At 0% music volume or during replacement playback,
+the mixer also mutes unclassified voices from the song sample bank until the
+driver identifies their track. Both controls preserve sequencing and the shared
 hardware echo; an existing echo tail decays naturally after a live change. At
 100%/100% the native DSP uses its legacy integer mix path. Extended sound
 channels retain that same classification and mixer. BRK/COP requests enter a

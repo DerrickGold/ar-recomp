@@ -201,6 +201,24 @@ static void TestInstallAndGains(void) {
         kActRaiserSpcMusicSourceMinimum);
   NativeAudioMixer_SetMusicReplacementActive(false);
   CHECK(s_configure_calls == 3 && s_mix_flags == 0u);
+
+  /* Effects-only must also mute unclassified song instruments. Changing
+   * replacement sessions must not release the user's mute. */
+  const uint32_t mute_flags = SR_AUDIO_MIX_MUTE_MUSIC |
+                              SR_AUDIO_MIX_PARTITION_UNCLASSIFIED_BY_SOURCE;
+  g_settings.audio_music_volume = 0;
+  NativeAudioMixer_ApplySettings();
+  CHECK(s_mix_flags == mute_flags);
+  CHECK(s_unclassified_music_source_min == kActRaiserSpcMusicSourceMinimum);
+  CHECK(s_replacement_music_gain == 0 && s_music_gain == 0 && s_sfx_gain == 35);
+  NativeAudioMixer_SetMusicReplacementActive(true);
+  CHECK(s_replacement_music_gain == 0 && s_mix_flags == mute_flags);
+  NativeAudioMixer_SetMusicReplacementActive(false);
+  CHECK(s_mix_flags == mute_flags && s_sfx_gain == 35);
+  g_settings.audio_music_volume = 5;
+  NativeAudioMixer_ApplySettings();
+  CHECK(s_mix_flags == 0u && s_unclassified_music_source_min == 0u);
+  CHECK(s_music_gain == 5 && s_replacement_music_gain == 5 && s_sfx_gain == 35);
   NativeAudioMixer_BindRunner(NULL);
 }
 

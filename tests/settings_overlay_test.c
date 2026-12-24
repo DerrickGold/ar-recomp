@@ -3563,6 +3563,28 @@ int main(int argc, char **argv) {
   CHECK(SettingsOverlay_HandleKey(SDLK_LEFT, true, false));
   CHECK(g_settings.audio_frequency == kAudioFrequency_48000);
   CHECK(Settings_AudioFrequencyHz() == 48000);
+  /* The last step down mutes music only. Release saves the change. */
+  RowToKey("audio_music_volume");
+  const SettingDesc *music_volume = Settings_Find("audio_music_volume");
+  CHECK(Settings_SetLong(music_volume, 5) == kSettingChange_Applied);
+  CHECK(SettingsOverlay_HandleKey(SDLK_LEFT, true, false));
+  CHECK(g_settings.audio_music_volume == 0);
+  CHECK(SettingsOverlay_HandleKey(SDLK_LEFT, false, false));
+  CHECK(Settings_Reset(music_volume) == kSettingChange_Applied);
+  CHECK(Settings_Load(settings_path));
+  CHECK(g_settings.audio_music_volume == 0);
+  CHECK(g_settings.audio_master_volume == 100 && g_settings.audio_sfx_volume == 100);
+  for (int locale = 0; locale < kArUiLocale_Count; ++locale) {
+    char value[32];
+    SettingsOverlay_LocalizedValue((ArUiLocale)locale, music_volume, value, sizeof(value));
+    CHECK(!strcmp(value, "0%"));
+    const char *help = SettingsOverlay_LocalizedHelp((ArUiLocale)locale, music_volume);
+    CHECK(strstr(help, "0%") || strstr(help, "0 %"));
+  }
+  CHECK(SettingsOverlay_HandleKey(SDLK_RIGHT, true, false));
+  CHECK(SettingsOverlay_HandleKey(SDLK_RIGHT, false, false));
+  CHECK(g_settings.audio_music_volume == 5 && g_settings.audio_sfx_volume == 100);
+  CHECK(Settings_Reset(music_volume) == kSettingChange_Applied);
   CHECK(SettingsOverlay_HandleKey(SDLK_X, true, false));
 
   /* Graphics API appears only once the platform offers a choice, and stepping

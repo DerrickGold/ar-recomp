@@ -570,6 +570,15 @@ static void TestCachedPlayback(const char *fixture) {
   MusicReplacements_MixOutput(actual, 1024);
   CHECK(memcmp(actual, expected, sizeof(actual)) == 0);
   MusicReplacements_OnApuPortWrite(0, 2);
+  /* A silent replacement must leave already-mixed effects untouched. */
+  MusicReplacements_SetMusicVolumePercent(0);
+  for (size_t i = 0; i < 2048; ++i)
+    actual[i] = i % 2 ? -123 : 456;
+  MusicReplacements_MixOutput(actual, 1024);
+  for (size_t i = 0; i < 2048; ++i)
+    CHECK(actual[i] == (i % 2 ? -123 : 456));
+  CHECK(s_music_replacement_active);
+  MusicReplacements_SetMusicVolumePercent(100);
   for (int pass = 0; pass < 3; ++pass) {
     memset(tail, 0, sizeof(tail));
     MusicReplacements_MixOutput(tail, 4096);

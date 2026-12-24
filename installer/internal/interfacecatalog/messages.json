@@ -3398,10 +3398,10 @@
   {
     "key": "setting.audio_music_volume.help",
     "text": [
-      "Adjust both original and replacement music.",
-      "Règle la musique SPC authentique et la musique de remplacement sans modifier les effets sonores.",
-      "Lautstärke authentischer SPC-Musik und erweiterter Ersatzmusik ohne Änderung der Effekte.",
-      "効果音を変えずに、オリジナルSPC音楽と差し替え音楽の音量を調整します。"
+      "Set to 0% for sound effects only. This mutes both original and replacement music.",
+      "À 0 %, seuls les effets sonores restent audibles. La musique originale et la musique de remplacement sont coupées.",
+      "Bei 0 % sind nur Soundeffekte zu hören. Original- und Ersatzmusik sind dann stumm.",
+      "0%にすると効果音だけが聞こえます。オリジナル音楽と差し替え音楽の両方が消音されます。"
     ]
   },
   {
@@ -3416,10 +3416,10 @@
   {
     "key": "setting.audio_extended_channels.help",
     "text": [
-      "Keep all eight music voices and give sound effects four extra channels. A repeated sound can restart on its own channel.",
-      "Conserve les huit voix musicales et ajoute quatre banques d'effets de type matériel. Un son répété peut redémarrer sa propre voie. Prend effet après redémarrage.",
-      "Behält alle acht Musikstimmen und ergänzt vier hardwareähnliche Effektbänke. Wiederholte Klänge können ihre eigene Spur neu starten. Wirksam nach Neustart.",
-      "音楽の8音を維持し、実機と同じ構成の効果音バンクを4つ追加します。同じ効果音は自身のチャンネルで再開できます。再起動後に反映されます。"
+      "Keep all eight music voices and give sound effects 32 separate voices. A repeated sound can restart on its own channel.",
+      "Conserve les huit voix musicales et réserve 32 voix aux effets sonores. Un son répété peut redémarrer sur son propre canal. Prend effet après redémarrage.",
+      "Behält alle acht Musikstimmen bei und stellt 32 separate Stimmen für Soundeffekte bereit. Wiederholte Klänge können auf ihrem eigenen Kanal neu starten. Wirksam nach Neustart.",
+      "音楽の8音を維持し、効果音専用に32音を追加します。同じ効果音は自身のチャンネルで再開できます。再起動後に反映されます。"
     ]
   },
   {
