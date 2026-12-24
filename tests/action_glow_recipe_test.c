@@ -67,7 +67,9 @@ static void LegacyOracle(void){unsigned long vertices=0,indices=0;clock_t start=
  }
  assert(vertices==359640&&indices==1623240);
 #if defined(__OPTIMIZE__)
- assert(hash==0x5ecc21e2u);
+  /* Reference from 71ca6b099. This covers the shared billboard positions
+   * and the zero counts for all three additional, empty render layers. */
+  assert(hash == 0x4f18f6d7u);
 #endif
  printf("%08x %lu %lu %.6f ms/frame\n", hash, vertices, indices,
         (double)(clock() - start) * 1000 / CLOCKS_PER_SEC / 720);

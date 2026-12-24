@@ -64,7 +64,9 @@ static void LegacyOracle(void){unsigned long vertices=0,indices=0;
       }
  assert(vertices==283200&&indices==1227600);
 #if defined(__OPTIMIZE__)
- assert(hash==0x6cc4d63eu);
+  /* Reference from 71ca6b099. The shared billboard path changed the order
+   * of the radius multiplications while retaining colors and indices. */
+  assert(hash == 0x6ad38ca1u);
 #endif
  printf("%08x %lu %lu\n",hash,vertices,indices);
 }

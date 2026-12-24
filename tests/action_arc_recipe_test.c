@@ -56,7 +56,9 @@ static void LegacyOracle(void){unsigned long vertices=0,indices=0;
       }
  assert(vertices==185652&&indices==716004);
 #if defined(__OPTIMIZE__)
- assert(hash==0x6eb51145u);
+  /* The shared billboard path scales the glow corners after rotation.
+   * Reference from 71ca6b099, including the resulting position rounding. */
+  assert(hash == 0x24207f28u);
 #endif
  printf("%08x %lu %lu\n",hash,vertices,indices);
 }
