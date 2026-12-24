@@ -1214,13 +1214,14 @@ static unsigned VoxelWaterFixture(unsigned scenario) {
       assert(r.pool_vertices==((scenario<8 && !(scenario&4))?4u:0u));
       if(scenario<8)assert((projection.bg1_plane.z_world==projection.bg1_far_plane.z_world)==!lava);
       if(r.pool_vertices)for(unsigned i=0;i<4;++i) {
-        /* Both ends of the cap meet the same native body edge. Water keeps
-         * its shoreline inset; molten texture covers the half-texel footprint
-         * at its native y160 edge so filtering cannot reveal a hairline.
+        /* The first opaque row starts at y160 and extends down to y161.
+         * Project the cap through the center of that row. At y159.5 the
+         * gap above the lava shows the backdrop in Aitos Act 2.
          * Check steep views, both yaw directions, apron and depth backends. */
         const bool end=i==1||i==2,back=i>=2;
+        const float body_top=voxel->water_surfaces[0].y;
         const ArRenderPointF expected=RootExpectedPoint(&projection,&capture,
-            end?144:80,lava?159.5f:163,back?ActionVoxel_Depth(voxel):0);
+            end?144:80,body_top+(lava?.5f:3.f),back?ActionVoxel_Depth(voxel):0);
         assert(fabsf(r.pool_positions[i].x-expected.x)<.002f);
         assert(fabsf(r.pool_positions[i].y-expected.y)<.002f);
       }

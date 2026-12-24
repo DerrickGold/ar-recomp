@@ -1646,11 +1646,11 @@ static bool DrawVoxelWaterSurfaces(ArRenderDevice *device, const DioramaCapture 
     const VoxelWaterSurface p = surfaces[i];
     if (main_water ? p.background || !p.high_priority :
         p.high_priority != high || p.background != bg2) continue;
-    /* Full opaque lava owns the native body's top edge. A submerged-water
-     * inset leaves an uncovered strip between that face and its depth cap.
-     * Cover the half-texel filtering footprint at the shared native edge. */
+    /* Capture rows increase downward. Overlap the first opaque row by half
+     * a texel so the lava cap meets the front face even under filtering.
+     * An upward offset exposes the backdrop between the two quads. */
     const bool full_lava=p.opaque && p.sample_y==0 && p.sample_height==16;
-    const float shore_offset=jungle?8:full_lava?-.5f:3;
+    const float shore_offset=jungle?8:full_lava?.5f:3;
     const float x0 = fmaxf(0,p.x-ox), x1 = fminf(capture->width,p.x+p.width-ox), y = p.y-oy+shore_offset;
     /* Both terms of native full-add water sample the same submerged band.
      * Pulling BG2 from a different 16px interval introduces a pale straight
