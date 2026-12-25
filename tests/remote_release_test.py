@@ -56,6 +56,10 @@ root = Path.cwd()
 assert not (root / "private.sfc").exists()
 assert not (root / "development").exists()
 assert not (root / ".git").exists()
+assert not (root / "platforms/nds").exists()
+if os.environ.get("EXPECT_TOOLCHAIN"):
+    assert (root / "snesrecomp-go/runtime/runner.cmake").read_text() == "# pinned runtime"
+    assert not (root / "snesrecomp-go/.git").exists()
 assert (root / "fresh.txt").read_text() == "uncommitted addition"
 assert not (root / "deleted.txt").exists()
 (root / "installer/packaging/cache/retained.txt").write_text("cached dependency")
@@ -176,24 +180,28 @@ class RemoteReleaseTest(unittest.TestCase):
                 archive.add(self.root / name, arcname=name)
         return snapshot
 
-    def test_toolchain_snapshot_follows_the_gitlink(self):
-        origin = self.root.parent / "toolchain"
-        tool = self.root / "snesrecomp-go"
+    @staticmethod
+    def git(directory, *args):
+        subprocess.run(["git", "-c", "user.name=Release fixture", "-c",
+                        "user.email=release@example.invalid", *args],
+                       cwd=directory, check=True, capture_output=True)
 
-        def git(directory, *args):
-            subprocess.run(["git", "-c", "user.name=Release fixture", "-c",
-                            "user.email=release@example.invalid", *args],
-                           cwd=directory, check=True, capture_output=True)
-
-        git(self.root, "init", "-q", str(origin))
+    def add_source_submodule(self, name, parent=None):
+        parent = parent or self.root
+        origin = Path(tempfile.mkdtemp(prefix="module-origin-", dir=self.root.parent))
+        self.git(parent, "init", "-q", str(origin))
         (origin / "go.mod").write_text("module example.invalid/toolchain")
         (origin / "runtime").mkdir()
         (origin / "runtime/runner.cmake").write_text("# pinned runtime")
         (origin / ".gitignore").write_text("build/\n*.sfc\n")
-        git(origin, "add", ".")
-        git(origin, "commit", "-qm", "toolchain")
-        git(self.root, "-c", "protocol.file.allow=always", "submodule", "add",
-            str(origin), tool.name)
+        self.git(origin, "add", ".")
+        self.git(origin, "commit", "-qm", "toolchain")
+        self.git(parent, "-c", "protocol.file.allow=always", "submodule", "add",
+                 str(origin), name)
+        return parent / name
+
+    def test_toolchain_snapshot_follows_the_gitlink(self):
+        tool = self.add_source_submodule("snesrecomp-go")
         (tool / "build").mkdir()
         (tool / "build/snesbuild").write_text("local binary")
         (tool / "private.sfc").write_text("ignored image")
@@ -205,11 +213,49 @@ class RemoteReleaseTest(unittest.TestCase):
             self.assertEqual(snapshot.extractfile("snesrecomp-go/runtime/runner.cmake").read(),
                              b"# pinned runtime")
 
-        git(tool, "commit", "--allow-empty", "-qm", "other revision")
+        (tool / "runtime/runner.cmake").write_text("# tracked working-tree edit")
+        with tarfile.open(self.source_archive()) as snapshot:
+            self.assertEqual(snapshot.extractfile("snesrecomp-go/runtime/runner.cmake").read(),
+                             b"# tracked working-tree edit")
+
+        self.git(tool, "commit", "--allow-empty", "-qm", "other revision")
         with self.assertRaisesRegex(ValueError, "git submodule update"):
             release_remote.source_files(self.root)
-        git(self.root, "submodule", "deinit", "-f", "--", tool.name)
+        self.git(self.root, "submodule", "deinit", "-f", "--", tool.name)
         with self.assertRaisesRegex(ValueError, "git submodule update"):
+            release_remote.source_files(self.root)
+
+    def test_release_excludes_nds_even_when_its_submodule_is_uninitialized(self):
+        self.add_source_submodule("snesrecomp-go")
+        nds = "platforms/nds/snesds"
+        self.add_source_submodule(nds)
+        adapter = self.root / "platforms/nds/adapter.c"
+        adapter.write_text("experimental adapter")
+        self.git(self.root, "add", "platforms/nds/adapter.c")
+        (self.root / "platforms/nds/local.txt").write_text("untracked experiment")
+        for initialized in (True, False):
+            with self.subTest(initialized=initialized):
+                if not initialized:
+                    self.git(self.root, "submodule", "deinit", "-f", "--", nds)
+                files = release_remote.source_files(self.root)
+                self.assertIn("snesrecomp-go/runtime/runner.cmake", files)
+                self.assertFalse(any(p.startswith("platforms/nds/") for p in files))
+        result = self.run_release(host="localhost", EXPECT_TOOLCHAIN="1")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
+    def test_snapshot_recurses_through_other_pinned_submodules(self):
+        module = self.add_source_submodule("extra sdk")
+        nested = self.add_source_submodule("nested helper", parent=module)
+        self.git(module, "commit", "-qam", "pin nested module")
+        self.git(self.root, "add", "extra sdk")
+        (nested / "local.txt").write_text("untracked helper")
+        with tarfile.open(self.source_archive()) as snapshot:
+            names = set(snapshot.getnames())
+            self.assertIn("extra sdk/nested helper/runtime/runner.cmake", names)
+            self.assertNotIn("extra sdk/nested helper/local.txt", names)
+            self.assertFalse(any(".git" in Path(name).parts for name in names))
+        self.git(nested, "commit", "--allow-empty", "-qm", "unpinned nested revision")
+        with self.assertRaisesRegex(ValueError, "Wrong submodule revision for extra sdk/nested helper"):
             release_remote.source_files(self.root)
 
     def test_dirty_source_transfer_artifacts_and_reusable_caches(self):

@@ -27,29 +27,49 @@ DEFAULT_DIRECTORY = "~/.cache/actraiser-recomp/release-remote"
 # Built only on the machine running release-remote: the Android release is
 # signed with the project key, which stays on this machine.
 LOCAL_ONLY_TARGETS = ("android-arm64",)
+# The experimental port is neither built nor needed by the release targets.
+EXCLUDED_SOURCE_DIRS = ("platforms/nds",)
+
+
+def release_source_path(name):
+    return not any(name == path or name.startswith(path + "/") for path in EXCLUDED_SOURCE_DIRS)
+
+
+def tracked_source_files(directory, prefix=""):
+    listing = subprocess.check_output(["git", "ls-files", "--stage", "-z"], cwd=directory)
+    for entry in listing.split(b"\0"):
+        if not entry:
+            continue
+        metadata, relative = entry.split(b"\t", 1)
+        mode, pin, stage = metadata.split()
+        name = prefix + os.fsdecode(relative)
+        if not release_source_path(name):
+            continue
+        if stage != b"0":
+            raise ValueError(f"Resolve the unmerged source entry before releasing: {name}")
+        if mode != b"160000":
+            yield name
+            continue
+        module = directory / os.fsdecode(relative)
+        if module.is_symlink() or not (module / ".git").exists():
+            raise ValueError(f"Missing submodule {name}. Run git submodule update --init --recursive")
+        head = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=module).strip()
+        if head != pin:
+            raise ValueError(f"Wrong submodule revision for {name}. Run git submodule update --init --recursive")
+        # Workers have no Git metadata or credentials; transfer tracked files
+        # from each pinned checkout, including any nested submodules.
+        yield from tracked_source_files(module, name + "/")
 
 
 def source_files(root):
+    names = set(tracked_source_files(root))
     listing = subprocess.check_output(
-        ["git", "ls-files", "-z", "--cached", "--others", "--exclude-standard"], cwd=root)
-    names = {os.fsdecode(p) for p in listing.split(b"\0") if p}
-    # The parent index lists a single gitlink. Workers receive regular files
-    # and have no Git metadata or credentials to fetch the toolchain.
-    module = "snesrecomp-go"
-    if module in names:
-        directory = root / module
-        if directory.is_symlink() or not (directory / ".git").exists():
-            raise ValueError("Missing snesrecomp-go. Run git submodule update --init --recursive")
-        pin = subprocess.check_output(["git", "rev-parse", ":" + module], cwd=root)
-        head = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=directory)
-        if head != pin:
-            raise ValueError("Wrong snesrecomp-go revision. Run git submodule update --init --recursive")
-        tracked = subprocess.check_output(["git", "ls-files", "-z", "--cached"], cwd=directory)
-        names.remove(module)
-        names.update(f"{module}/{os.fsdecode(p)}" for p in tracked.split(b"\0") if p)
-
+        ["git", "ls-files", "-z", "--others", "--exclude-standard"], cwd=root)
+    names.update(os.fsdecode(p) for p in listing.split(b"\0") if p)
     files = []
     for name in sorted(names):
+        if not release_source_path(name):
+            continue
         path = root / name
         if path.is_symlink():
             raise ValueError(f"Source symlinks are not supported: {name}")
