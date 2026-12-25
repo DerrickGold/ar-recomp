@@ -2,6 +2,7 @@
 """Split release targets across SSH hosts and localhost, then verify their artifacts."""
 
 import argparse
+import base64
 from collections import deque
 from contextlib import ExitStack
 from datetime import datetime, timezone
@@ -387,9 +388,15 @@ def worker_arguments(args):
 
 def ssh_command(args):
     # SSH resolves the supplied alias using the caller's own SSH configuration.
-    # Quote every remote argument for the remote POSIX shell, including paths.
-    program = Path(__file__).read_text()
-    command = ["python3", "-c", program, *worker_arguments(args)]
+    # Keep Python source and user arguments out of the login shell's parser.
+    # Fish and POSIX shells interpret backslashes inside single quotes differently.
+    payload = base64.b64encode(json.dumps({
+        "program": Path(__file__).read_text(), "arguments": worker_arguments(args),
+    }).encode()).decode("ascii")
+    bootstrap = ('import base64,json,sys;data=json.loads(base64.b64decode(sys.argv[1]));'
+                 'sys.argv=["release-remote",*data["arguments"]];'
+                 'exec(compile(data["program"],"<release-remote>","exec"))')
+    command = ["python3", "-c", bootstrap, payload]
     shell = "export PATH=$PATH:/opt/homebrew/bin:/usr/local/bin; exec " + shlex.join(command)
     remote = shlex.join(["/bin/sh", "-c", shell])
     return ["ssh", "-T", "-o", "BatchMode=yes", "-o", "ConnectTimeout=15", args.host, remote]

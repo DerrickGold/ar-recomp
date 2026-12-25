@@ -23,7 +23,7 @@ sys.path.insert(0, str(ROOT / "tools"))
 import release_remote
 
 SSH = '''#!{python}
-import json, os, shlex, subprocess, sys
+import base64, json, os, shlex, subprocess, sys
 host = sys.argv[-2]
 if host == "localhost":
     sys.exit("localhost must never use SSH")
@@ -39,8 +39,10 @@ if os.environ.get("FAIL_HANDOFF"):
 if os.environ.get("MULTI_HOST"):
     shell = shlex.split(sys.argv[-1])[-1]
     command = shlex.split(shell.split("; exec ", 1)[1])
-    index = command.index("--remote-dir") + 1
-    command[index] += "-" + host
+    payload = json.loads(base64.b64decode(command[-1]))
+    index = payload["arguments"].index("--remote-dir") + 1
+    payload["arguments"][index] += "-" + host
+    command[-1] = base64.b64encode(json.dumps(payload).encode()).decode("ascii")
     os.environ["BUILD_HOST"] = host
     os.execvpe(command[0], command, os.environ)
 os.execv("/bin/sh", ["/bin/sh", "-c", sys.argv[-1]])
@@ -515,6 +517,24 @@ class RemoteReleaseTest(unittest.TestCase):
         self.assertIn("Permission denied", result.stderr)
         self.assertNotIn("Remote release failed", result.stderr)
         self.assertFalse((self.root / "release").exists())
+
+    def test_ssh_bootstrap_preserves_source_and_arguments_across_shells(self):
+        args = SimpleNamespace(host='build-box', remote_dir="cache's path \\ (test) $HOME",
+                               platforms='macos-arm64 linux-arm64', desktop='1',
+                               version='v1.0.0', commit_time='', keep_build=False)
+        program = ('import json,sys\nprint(json.dumps(sys.argv[1:]))\n'
+                   "# Literal backslash and apostrophe: host\\'s (comment)\n")
+        with mock.patch.object(Path, 'read_text', return_value=program):
+            command = release_remote.ssh_command(args)[-1]
+        self.assertNotIn('\\', command)
+        shells = ['/bin/sh', '/bin/bash']
+        if shutil.which('fish'):
+            shells.append(shutil.which('fish'))
+        for shell in shells:
+            with self.subTest(shell=shell):
+                result = subprocess.run([shell, '-c', command], capture_output=True,
+                                        text=True, check=True)
+                self.assertEqual(json.loads(result.stdout), release_remote.worker_arguments(args))
 
     def test_failed_upload_is_cleaned_up(self):
         # Exercise the worker before packaging starts, with a truncated upload.
