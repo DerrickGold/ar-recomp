@@ -490,9 +490,13 @@ local SSH configuration; no machine configuration is saved in the repository.
 
 On macOS, the Linux SDK disk image stays in the download cache and mounts under
 `/private/tmp`. This allows build caches on external volumes with ownership
-disabled. If an interrupted build leaves a `downloads/desktop/linux-sdk.lock`
-directory, wait until that host is idle and inspect `hdiutil info` on the host.
-Detach the SDK image if it is still listed before removing the empty lock directory.
+disabled. Each worker recovers abandoned SDK mounts when it starts, and normal
+`make release` does the same before Linux packaging. A process-held lock
+serializes image use on each host and releases automatically when its owner
+and build descendants exit. A leftover guard file does not block a new build.
+Old empty `linux-sdk.lock` directories are removed automatically after any
+abandoned image is detached. Active builds keep their mounts; cleanup never
+force-detaches an image in use. macOS Linux packaging requires Python 3.
 
 Install the build prerequisites on the remote host itself. For a macOS host,
 connect with `ssh build-host` and run the `brew install …` command above there.

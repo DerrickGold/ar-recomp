@@ -10,6 +10,7 @@ import json
 import os
 from pathlib import Path, PurePosixPath
 import re
+import select
 import selectors
 import shlex
 import shutil
@@ -121,6 +122,13 @@ def cleanup_abandoned(base):
             shutil.rmtree(work)
 
 
+def recover_packaging_cache(work, base):
+    if sys.platform == "darwin":
+        helper = work / "installer/desktop-shell/with-linux-sdk-volume.py"
+        subprocess.run([sys.executable, str(helper), "--cleanup-only",
+                        str(base / "downloads/desktop")], stdout=sys.stderr, check=True)
+
+
 def cache_directory(path):
     if path.is_symlink() or (path.exists() and not path.is_dir()):
         raise ValueError(f"Unexpected remote cache directory: {path}")
@@ -184,6 +192,17 @@ def verify_artifacts(directory, names):
             raise ValueError(f"Release checksum mismatch: {name}")
 
 
+def wait_for_build(process, watch_controller):
+    if not watch_controller:
+        return process.wait()
+    while True:
+        try:
+            return process.wait(timeout=0.25)
+        except subprocess.TimeoutExpired:
+            if select.select([sys.stdin.buffer], [], [], 0)[0] and not sys.stdin.buffer.peek(1):
+                raise ValueError('Coordinator disconnected; cancelling this host\'s build')
+
+
 def build_release(args, work, base):
     platforms, names = release_plan(args, work)
     packaging = work / "installer/packaging"
@@ -216,7 +235,7 @@ def build_release(args, work, base):
     process = subprocess.Popen(command, cwd=work, stdin=subprocess.DEVNULL,
                                stdout=sys.stderr, start_new_session=True, env=environment)
     try:
-        status = process.wait()
+        status = wait_for_build(process, getattr(args, "queue_worker", False))
         if status:
             raise subprocess.CalledProcessError(status, command)
     except BaseException:
@@ -305,8 +324,12 @@ def remote_action(args):
     location = "Local" if local else "Remote"
     base = remote_root(args.remote_dir)
     with (base / "build.lock").open("a") as lock:
-        print(f"Waiting for the {location.lower()} release cache…", file=sys.stderr, flush=True)
-        fcntl.flock(lock, fcntl.LOCK_EX)
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            print(f"Another build is using the {location.lower()} release cache; waiting…",
+                  file=sys.stderr, flush=True)
+            fcntl.flock(lock, fcntl.LOCK_EX)
         cleanup_abandoned(base)
         missing = [tool for tool in ("python3", "make", "cmake", "go")
                    if not shutil.which(tool)]
@@ -333,10 +356,12 @@ def remote_action(args):
                 with tarfile.open(snapshot) as archive:
                     extract_files(archive, work)
                 snapshot.unlink()
+                recover_packaging_cache(work, base)
                 queued_release(args, work, base)
                 return
             with tarfile.open(fileobj=sys.stdin.buffer, mode="r|*") as archive:
                 extract_files(archive, work)
+            recover_packaging_cache(work, base)
             names = build_release(args, work, base)
             print("Returning verified release artifacts…", file=sys.stderr, flush=True)
             with tarfile.open(fileobj=sys.stdout.buffer, mode="w|") as archive:

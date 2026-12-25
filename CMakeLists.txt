@@ -631,6 +631,9 @@ if(BUILD_TESTING)
             add_test(NAME actraiser_remote_release
                 COMMAND ${Python3_EXECUTABLE}
                     ${CMAKE_SOURCE_DIR}/tests/remote_release_test.py)
+            add_test(NAME actraiser_linux_sdk_volume
+                COMMAND ${Python3_EXECUTABLE} -B
+                    ${CMAKE_SOURCE_DIR}/tests/linux_sdk_volume_test.py)
         endif()
         add_test(NAME actraiser_shader_tools
             COMMAND ${Python3_EXECUTABLE}

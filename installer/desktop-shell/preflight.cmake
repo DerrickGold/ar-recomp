@@ -16,7 +16,7 @@ foreach(_platform IN LISTS _platforms)
         endif()
         list(APPEND _tools pkg-config xz zstd mksquashfs glib-compile-schemas update-mime-database)
         if(CMAKE_HOST_SYSTEM_NAME STREQUAL "Darwin")
-            list(APPEND _tools hdiutil)
+            list(APPEND _tools hdiutil python3)
         endif()
     elseif(_platform MATCHES "^windows-")
         # Go cross-compiles and packages Windows Builders; no native tools needed.

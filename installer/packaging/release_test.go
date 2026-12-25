@@ -116,6 +116,19 @@ func TestLinuxSDKMountCleanup(t *testing.T) {
 set -eu
 case "$1" in
     info)
+        if test "${2-}" = -plist; then
+            python3 - <<'PY'
+import os, pathlib, plistlib, sys
+root = pathlib.Path(os.environ['SDK_TEST_DIR'])
+images = []
+if (root / 'attached').exists():
+    point = (root / 'mountpoint').read_text().strip()
+    images.append({'image-path': (root / 'attached').read_text().strip(),
+                   'system-entities': [{'dev-entry': point, 'mount-point': point}]})
+plistlib.dump({'images': images}, sys.stdout.buffer)
+PY
+            exit
+        fi
         if test -f "$SDK_TEST_DIR/attached"; then
             printf 'image-path      : %s\n' "$(cat "$SDK_TEST_DIR/attached")"
         fi
@@ -167,11 +180,14 @@ esac
 			if os.IsNotExist(detachErr) != (mode == "attach-failed") {
 				t.Fatalf("unexpected detach attempt: %v", detachErr)
 			}
-			for _, dir := range []string{mountpoint, filepath.Join(cache, "linux-sdk.lock")} {
+			for _, dir := range []string{mountpoint} {
 				_, err := os.Stat(dir)
 				if (mode == "partially-attached" && err != nil) || (mode != "partially-attached" && !os.IsNotExist(err)) {
 					t.Fatalf("wrong cleanup result for %s: %v\n%s", dir, err, output)
 				}
+			}
+			if _, err := os.Stat(filepath.Join(cache, "linux-sdk.lock")); !os.IsNotExist(err) {
+				t.Fatalf("legacy SDK directory lock should not be created: %v", err)
 			}
 		})
 	}

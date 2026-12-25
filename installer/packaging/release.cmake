@@ -33,6 +33,13 @@ if(_desktop_targets)
     include("${CMAKE_CURRENT_LIST_DIR}/../desktop-shell/preflight.cmake")
 endif()
 get_filename_component(_repo "${CMAKE_CURRENT_LIST_DIR}/../.." ABSOLUTE)
+if(CMAKE_HOST_SYSTEM_NAME STREQUAL "Darwin" AND
+        "${_desktop_targets}" MATCHES "linux-|steam-deck")
+    find_program(_python python3 REQUIRED)
+    execute_process(COMMAND "${_python}"
+        "${_repo}/installer/desktop-shell/with-linux-sdk-volume.py" --cleanup-only
+        "${CMAKE_CURRENT_LIST_DIR}/cache/desktop" COMMAND_ERROR_IS_FATAL ANY)
+endif()
 set(_release "${_repo}/release")
 set(_build "${CMAKE_CURRENT_LIST_DIR}/build")
 foreach(_path "${_build}" "${_release}")

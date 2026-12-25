@@ -57,6 +57,8 @@ assert not (root / "private.sfc").exists()
 assert not (root / "development").exists()
 assert not (root / ".git").exists()
 assert not (root / "platforms/nds").exists()
+if os.environ.get("EXPECT_SDK_CLEANUP"):
+    assert not (root / "installer/packaging/cache/desktop/linux-sdk.lock").exists()
 if os.environ.get("EXPECT_TOOLCHAIN"):
     assert (root / "snesrecomp-go/runtime/runner.cmake").read_text() == "# pinned runtime"
     assert not (root / "snesrecomp-go/.git").exists()
@@ -136,6 +138,9 @@ class RemoteReleaseTest(unittest.TestCase):
         if not cmake:
             self.skipTest("CMake required for the real release-plan contract")
         for name in ("Makefile", "tools/release_remote.py", "installer/packaging/release.cmake",
+                     "installer/desktop-shell/with-linux-sdk-volume.py",
+                     "installer/desktop-shell/with-linux-sdk-volume.sh",
+                     "installer/desktop-shell/linux-sdk-volume.sh",
                      "installer/packaging/release_policy.cmake", "installer/packaging/release_version.cmake"):
             destination = self.root / name
             destination.parent.mkdir(parents=True, exist_ok=True)
@@ -374,6 +379,28 @@ class RemoteReleaseTest(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertFalse(abandoned.exists())
         self.assertEqual((unowned / "my-files.txt").read_text(), "keep me")
+
+    @unittest.skipUnless(sys.platform == 'darwin', 'macOS SDK mount recovery')
+    def test_worker_recovers_sdk_lock_before_starting_any_target(self):
+        self.remote.mkdir()
+        (self.remote / '.release-remote-owned').write_text(release_remote.MARKER)
+        desktop = self.remote / 'downloads/desktop'
+        desktop.mkdir(parents=True)
+        legacy = desktop / 'linux-sdk.lock'
+        legacy.mkdir()
+        (desktop / 'linux-sdk.sparseimage').touch()
+        for name, body in {
+            'ps': '#!/bin/sh\nexit 0\n',
+            'hdiutil': '#!/bin/sh\nprintf "%s\\n" '
+                       "'<plist version=\"1.0\"><dict><key>images</key><array/></dict></plist>'\n",
+        }.items():
+            path = self.bin / name
+            path.write_text(body)
+            path.chmod(0o755)
+        result = self.run_release(host='localhost', EXPECT_SDK_CLEANUP='1')
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertFalse(legacy.exists())
+        self.assertTrue((desktop / 'linux-sdk.mount.lock').is_file())
 
     def test_interrupted_build_stops_children_and_removes_the_job(self):
         # Signal the actual worker while its Make/CMake descendants are running.
@@ -813,6 +840,12 @@ class RemoteReleaseTest(unittest.TestCase):
                 os.kill(int((cache / "downloads/build.pid").read_text()), 0)
 
     def test_coordinator_interruption_stops_all_workers_and_cleans_up(self):
+        self.check_coordinator_cancellation(force=False)
+
+    def test_force_killed_coordinator_stops_orphaned_workers(self):
+        self.check_coordinator_cancellation(force=True)
+
+    def check_coordinator_cancellation(self, force):
         barrier = Path(self.temporary.name) / "barrier"
         barrier.mkdir()
         caches = [Path(str(self.remote) + "-first-box"), self.remote]
@@ -830,10 +863,14 @@ class RemoteReleaseTest(unittest.TestCase):
                     break
                 time.sleep(0.05)
             self.assertEqual(len(list(barrier.glob("*.ready"))), 2, "both workers must start")
-            process.terminate()
+            process.kill() if force else process.terminate()
             _output, errors = process.communicate(timeout=25)
             self.assertNotEqual(process.returncode, 0)
-            self.assertIn(b"interrupted", errors)
+            if not force:
+                self.assertIn(b"interrupted", errors)
+            deadline = time.monotonic() + 10
+            while any(list(cache.glob("work-*")) for cache in caches) and time.monotonic() < deadline:
+                time.sleep(0.05)
             for cache in caches:
                 self.assertFalse(list(cache.glob("work-*")))
                 pid = int((cache / "downloads/build.pid").read_text())
