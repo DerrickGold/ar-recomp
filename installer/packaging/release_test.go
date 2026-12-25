@@ -179,7 +179,7 @@ esac
 
 func TestDefaultReleaseMatrixAndExplicitLegacyEscapeHatch(t *testing.T) {
 	cmake := releaseCMake(t)
-	for _, version := range []string{"v0900", "v1.0"} {
+	for _, version := range []string{"v0900", "v1.0", "v1.0.0"} {
 		for _, legacy := range []bool{false, true} {
 			t.Run(fmt.Sprintf("%s/legacy=%t", version, legacy), func(t *testing.T) {
 				output, err := exec.Command(cmake, "-DBUILDER_PRINT_PLAN=ON", "-DSNESBUILD_VERSION="+version,

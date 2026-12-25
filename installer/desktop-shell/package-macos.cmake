@@ -30,6 +30,11 @@ execute_process(COMMAND "${CMAKE_COMMAND}" --build "${BUILDER_DIST_BUILD}" --par
     COMMAND_ERROR_IS_FATAL ANY)
 execute_process(COMMAND "${CMAKE_COMMAND}" --install "${BUILDER_DIST_BUILD}" --prefix "${_stage}/payload"
     OUTPUT_VARIABLE _install_log COMMAND_ERROR_IS_FATAL ANY)
+file(STRINGS "${BUILDER_DIST_BUILD}/CMakeCache.txt" _version REGEX "^SNESBUILD_VERSION_STAMP:INTERNAL=.")
+if(NOT _version)
+    message(FATAL_ERROR "Reconfigure the installer preset; its build records no release version")
+endif()
+string(REGEX REPLACE "^SNESBUILD_VERSION_STAMP:INTERNAL=" "" _version "${_version}")
 set(_tags production)
 if(BUILDER_SMOKE_TEST)
     string(APPEND _tags ",smoketest")
@@ -39,6 +44,6 @@ execute_process(COMMAND "${CMAKE_COMMAND}" -E env "GOOS=darwin" "GOARCH=${_arch}
     "${_go}" -C "${CMAKE_CURRENT_LIST_DIR}" build -tags "${_tags}" -trimpath
     -ldflags "-s -w" -o "${_stage}/shell" . COMMAND_ERROR_IS_FATAL ANY)
 execute_process(COMMAND "${_go}" -C "${CMAKE_CURRENT_LIST_DIR}" run ./cmd/package
-    --source "${_stage}/payload" --shell "${_stage}/shell" --output "${BUILDER_OUTPUT}"
+    --source "${_stage}/payload" --shell "${_stage}/shell" --output "${BUILDER_OUTPUT}" --version "${_version}"
     COMMAND_ERROR_IS_FATAL ANY)
 message(STATUS "Builder feasibility artifact: ${BUILDER_OUTPUT}")

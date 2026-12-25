@@ -26,6 +26,7 @@ func run() error {
 	source := flag.String("source", "", "fresh CMake install tree (not a live player installation)")
 	shell := flag.String("shell", "", "built desktop shell")
 	out := flag.String("output", "", "new .app, .AppDir, or .AppImage output path")
+	version := flag.String("version", "", "release version for the macOS app metadata")
 	sdk := flag.String("linux-sdk", "", "Linux SDK root for host-independent AppImage packaging")
 	glibcMax := flag.String("glibc-max", "", "maximum glibc for the complete Linux artifact, including offline build tools/SDL")
 	profile := flag.String("recomplauncher-profile", "", "shared RecompLauncher profile to embed in the Linux artifact")
@@ -53,6 +54,9 @@ func run() error {
 	}
 	if *source == "" || *shell == "" || *out == "" || filepath.Ext(*out) != ".app" {
 		return fmt.Errorf("--source, --shell and --output ending in .app are required")
+	}
+	if *version == "" {
+		return fmt.Errorf("--version is required for the macOS app")
 	}
 	output, err := filepath.Abs(*out)
 	if err != nil {
@@ -130,21 +134,7 @@ func run() error {
 	if err != nil {
 		return err
 	}
-	plist := `<?xml version="1.0" encoding="UTF-8"?>
-<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<plist version="1.0"><dict>
-<key>CFBundleExecutable</key><string>ActRaiserRecompBuilder</string>
-<key>CFBundleIdentifier</key><string>org.actraiserrecomp.builder</string>
-<key>CFBundleName</key><string>ActRaiser Recomp Builder</string>
-<key>CFBundleIconFile</key><string>ActRaiserRecompBuilder.icns</string>
-<key>CFBundlePackageType</key><string>APPL</string>
-<key>CFBundleShortVersionString</key><string>0.1.0</string>
-<key>CFBundleVersion</key><string>1</string>
-<key>LSMinimumSystemVersion</key><string>12.0</string>
-<key>NSHighResolutionCapable</key><true/>
-</dict></plist>
-`
-	if err = os.WriteFile(filepath.Join(app, "Contents", "Info.plist"), []byte(plist), 0644); err != nil {
+	if err = os.WriteFile(filepath.Join(app, "Contents", "Info.plist"), []byte(macOSPlist(*version)), 0644); err != nil {
 		return err
 	}
 	if err = os.WriteFile(filepath.Join(app, "Contents", "Resources", host.Name+".icns"), appicons.Builder.ICNS(), 0644); err != nil {
