@@ -249,7 +249,7 @@ void ActRaiser_ClearWidescreenMarginGaps(
      * the framebuffer is an opaque backdrop plane, so use its own backdrop
      * colour when the accepted margin repair is active. */
     const uint32 gap_fill =
-        (g_settings.diorama_mode && g_settings.diorama_margin_fix)
+        (g_settings.diorama_mode && Settings_DioramaMarginFix())
             ? ActRaiser_BackdropArgb(
                   context->cgram.data[0], context->state.brightness)
             : 0u;
@@ -810,7 +810,7 @@ void ActRaiser_ApplyWidescreenPolicy(void) {
     /* Captured-layer padding. Only meaningful in diorama mode, which is
      * the only thing that captures these layers; gating on the setting keeps
      * this a live A/B and keeps flat output untouched either way. */
-    if (g_settings.diorama_mode && g_settings.diorama_margin_fix)
+    if (g_settings.diorama_mode && Settings_DioramaMarginFix())
       frame_policy.flags |=
           SR_PPU_FRAME_POLICY_PAD_CAPTURED_TO_BUDGET;
   }

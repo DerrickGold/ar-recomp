@@ -167,6 +167,12 @@ int main(void) {
             settings.write_text(settings.read_text() + 'action_environmental_effects = Off\n')
             self.assertFalse(preview_settings(settings)['environmentalEffects'])
             self.assertNotIn('finalBattle', preview_settings(settings))
+            for mode, expected in [('Plane', 0), ('Skybox', 1), ('Plane + skybox', 2),
+                                   ('Off', 0), ('Skybox only', 1)]:
+                settings.write_text(f'diorama_skybox = {mode}\ndiorama_layer_backdrop = Off\n')
+                view = preview_settings(settings)
+                self.assertEqual(view['skybox'], expected)
+                self.assertNotIn('showBackdrop', view)
             for aspect in ('Auto', 'Stretch'):
                 settings.write_text('extended_aspect = '+aspect+'\n'
                                     'diorama_camera_mode = Dynamic Cam\n'

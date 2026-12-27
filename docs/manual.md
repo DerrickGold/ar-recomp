@@ -133,8 +133,9 @@ environment values override both files.
 
 ## Language and regional choices
 
-**Settings → Localization** keeps game text separate from regional mechanics.
-Choose an installed language pack by name under **Text source**. The built-in
+Open **Settings → Language** to choose the **Interface language** for the
+menus and the **Text source** for game dialogue. Choose an installed pack by
+name. Use the **Enhanced font** tab to adjust its appearance. The built-in
 US text supports native or enhanced fonts; translations use enhanced rendering.
 See [language packs](language-packs.md) for installation and authoring.
 
@@ -272,8 +273,8 @@ The status also records `paused`, `inspector`, `inspector-selection`, and
 `inspector-owns-pause`. A saved scene-inspector toggle leaves click-to-inspect
 armed at startup, even with debug settings hidden. Selecting a point pauses
 gameplay and logs `inspector-selected`; right-click clears it and logs
-`inspector-cleared`. Esc/F1 remain available while inspecting. F3 turns the
-inspector off and saves that choice; with the game closed, set
+`inspector-cleared`. Esc/F1 remain available while inspecting. With **Show debug settings**
+enabled, F3 turns the inspector off and saves that choice. With the game closed, set
 `scene_inspector = Off` in `settings.ini` for the same effect.
 A recurring failure report should include the affected launch's log, whether
 the animation continued, and whether clicking or switching away and back helped.
@@ -320,7 +321,7 @@ Describe behavior regardless of this toggle.
 
 ### Modern SIM menu
 
-Set **Town 3D → SIM menu → Modern** for the compact town command menu.
+Set **Town 3D → Scene → SIM menu → Modern** for the compact town command menu.
 **Original** is the default. The modern menu works with native or enhanced
 rendering, including when Town 3D itself is disabled.
 
@@ -337,7 +338,7 @@ small angel beside the current binding. The hint hides while reading Help and
 when Describe is unbound. Use advances the explanation; Back returns to the
 same selection. Navigation supports keyboard and controller.
 
-**Town 3D → SIM menu scale (%)** adjusts the dock, submenus, confirmations and
+**Town 3D → Scene → SIM menu scale (%)** adjusts the dock, submenus, confirmations and
 Message Speed selector from **50–100%** in 5% steps; the default is 50%.
 Descriptions, follow-up dialogue and the HUD keep their own sizing. Native PiP
 keeps its established size and position and may overlap the menu.
@@ -373,11 +374,12 @@ Camera bindings do nothing outside these modes.
 
 ### Host actions on the pad
 
-Seven host actions are gamepad-bindable: open settings (default L3), reset
-camera (default R3), pause, fast forward, save state, load state, and compare
-rendering. The save/load-state bindings are developer-only: capture is for
-inspection, and restore requests are rejected without changing game state.
-Use the game's normal save system to resume play.
+You can bind buttons to open settings (default L3), reset the camera
+(default R3), pause, fast-forward and compare rendering. **Show debug settings**
+also enables **Debug snapshot**, the gamepad equivalent of `F5`. This captures
+memory and hardware state for inspection. Use the game's normal save system
+to resume play. Old Load state bindings are inactive.
+
 The comparison action also has a bindable keyboard row; it is
 unbound by default on both devices. The pad also drives the settings menu using
 your SNES bindings. Keyboard hotkeys for the other host actions remain fixed so
@@ -406,27 +408,59 @@ idle. Gamepad mode selects controller gameplay and menu navigation.
 
 ## Host hotkeys
 
-Keyboard only, not re-bindable:
+These keyboard shortcuts are fixed during gameplay.
 
 | Key(s) | Function |
 |---|---|
-| `Esc` / `F1` | open the host settings overlay from any game state; press again to close |
-| `P` | pause |
-| `T` | turbo — fast-forward at 8 game frames per rendered frame (`AR_TURBO_MULT` to change) |
-| `F5` / `F7` | save / load state |
-| `F6` | level warp (see [Level warp](#level-warp)) |
-| `F2` or `C` | full diagnostic snapshot (WRAM/VRAM/CGRAM/OAM/high-OAM + screenshot). `C` is the one-hand alias and repeats while held — one snapshot per key repeat — for sweeping a glitch that only lasts a frame. Screenshots are lossless compressed PNGs; memory dumps remain binary. A long hold still creates many files; on a replay prefer `AR_SHOT_EVERY` / `AR_VRAMDUMP_GF` to capture exact frames instead |
-| `F3` | toggle scene inspector; left-click pauses/inspects, drag its panel to move it, right-click clears/resumes |
-| `F9` | cycle 4:3 authentic → widescreen raw → widescreen full (requires `ExtendedAspectRatio`; paused BG/crop changes redraw immediately, sprite/activation changes apply next game frame) |
-| `Shift`+`F9` | dump diagnostic state |
-| `-` / `+` | decrease/increase the promoted widescreen HUD by 0.25×; the first adjustment starts from the current game presentation scale |
+| `Esc` / `F1` | Open or close settings. |
+| `P` | Pause or resume. |
+| `T` | Toggle fast-forward. The default is 8 game frames per rendered frame. Adjust the speed with `AR_TURBO_MULT`. |
+| `F9` | Switch between **4:3 authentic** and **Widescreen full** when widescreen is available. **Show debug settings** adds **Widescreen raw** between them. |
+| `-` / `+` | Decrease or increase the widescreen HUD scale by 0.25×. The first adjustment starts from the current game presentation scale. |
+
+### Developer shortcuts
+
+Turn on **System → Tools → Show debug settings** to enable these shortcuts.
+Turning it off releases the keys for gameplay bindings. In the settings menu,
+`F3` still opens item details. On the world map, `C` still takes priority for
+travel when imported world content is available.
+
+| Key(s) | Function |
+|---|---|
+| `F2` | Capture a PNG screenshot and binary dumps of WRAM, VRAM, CGRAM, OAM and high OAM. Works in the settings overlay too. |
+| `C` | Capture the same diagnostic snapshot. Hold for repeated captures, which can create many files. |
+| `F3` | Toggle the [scene inspector](#scene-inspector) during gameplay. |
+| `F5` | Capture a hardware and memory snapshot for inspection. Use an in-game save to keep playable progress. |
+| `F6` | Warp to the configured [level](#level-warp). |
+| `D` | Cycle through Off, Diorama and Voxel 3D in action stages. |
+| `Shift`+`D` | Capture the action stage's rendering layers on the next frame. |
+| `Shift`+`F9` | Dump diagnostic state. |
+
+For exact frames during replay, use `AR_SHOT_EVERY` or `AR_VRAMDUMP_GF`.
 
 ## The settings overlay
 
 The overlay is available from every game state. **Saves** is its first section,
-with the game's Progress Log quill icon. The remaining sections include
-Video, Action 3D, Town 3D, Audio, Controls, Cheats, and System. Enabling
-*Show debug settings* adds the developer-only Layers section.
+with the game's Progress Log quill icon. **System** is the last regular
+section and contains Restart and Exit. **Manual** appears when a manual is
+installed. Each section remembers the last tab you visited.
+
+| To adjust | Open |
+|---|---|
+| Window mode, resolution, screen ratio, anti-aliasing or Vsync | Video → General |
+| Environmental and spell effects, depth of field or frame interpolation | Action 3D → Effects |
+| Action camera movement or camera reset | Action 3D → Camera |
+| Town rendering, voxel quality, church interior or SIM menu | Town 3D → Scene |
+| Globe, terrain, world clouds or Sky Palace | Town 3D → World |
+| Town shadows, lighting, particles or haze | Town 3D → Effects |
+| Sound levels and enhanced music | Audio |
+| Device, analog movement or camera sensitivity | Controls → Devices |
+| Menu language, translation or text rendering | Language |
+| Regional gameplay, artwork or music choices | Regions |
+
+Some controls appear only when they apply. Select **Limit** for the refresh
+rate to see the frame limit, **Custom** for voxel town quality to edit model
+details, or **Modern** for the SIM menu to change its scale.
 
 | Context | Controls |
 |---|---|
@@ -438,11 +472,12 @@ Video, Action 3D, Town 3D, Audio, Controls, Cheats, and System. Enabling
 
 Most tabs also end with `Reset <section> defaults`; pressing it twice restores
 every tab in that top-level section, including hidden developer controls,
-without changing other sections. For example, resetting Town 3D restores Scene,
-Camera, Light, and Weather together.
+without changing other sections. Resetting Town 3D covers Scene, World,
+Effects, Camera and the developer Light and Weather tabs together. Preset
+settings return to the selected preset. Other settings return to their
+built-in defaults.
 
-F2 remains available for a full snapshot while the overlay is open. The game and
-SNES input stay frozen until the overlay closes. Accepted setting changes are
+The game and SNES input stay frozen until the overlay closes. Accepted setting changes are
 written atomically to `settings.ini`; action rows are not persisted.
 
 ### Graphics presets
@@ -467,6 +502,7 @@ render resolution above the viewport size.
 
 Gray settings match the preset and can still be changed. A changed setting
 lights up and the preset gains an asterisk, for example `3D High*`.
+An asterisk on a tab such as `Effects*` shows where to find changed settings.
 Reset a single row to return it to the preset. Confirm the marked preset
 or select it again on touch to restore all its graphics settings. The
 asterisk disappears once every value matches. Changing presets replaces
@@ -491,8 +527,15 @@ Under **Action 3D → Scene → Action 3D**, choose:
 Switching to Diorama restores the modeled rooms' saved BG policies. Room
 authoring settings are preserved for Voxel 3D. Lighting and particles retain their
 separate controls. Existing `diorama_mode = On` or `1` settings select Diorama;
-choose Voxel 3D (WIP) explicitly to enable the modeled environments. The developer `D` shortcut cycles
-all three modes.
+choose Voxel 3D (WIP) explicitly to enable the modeled environments. With **Show debug settings** enabled,
+`D` cycles through all three modes.
+
+In **Action 3D → Scene → Background mode**, choose **Plane** for a
+scrolling background or **Skybox** to fill the view as the camera tilts.
+All 3D presets use **Skybox**. Enabling **System → Tools → Show debug
+settings** adds **Plane + skybox**. Both modes that draw the scrolling plane
+automatically draw the original backdrop behind it, so transparent tiles
+show the stage's intended colour. **Skybox** omits the backdrop.
 
 ### Death Heim final battle
 
@@ -524,13 +567,14 @@ ratios and camera orbit use the same renderer as the game.
 Set **Action 3D → Scene → Action 3D** to **Diorama** or **Voxel 3D**. The **Death Heim completion scene**
 switch in the same tab replaces room 1 B's native background with a bright
 ocean and opening in the clouds. It applies its own backdrop and enclosure
-while active, with any **Skybox** setting. Your saved skybox and shoebox
+while active, with any **Background mode** setting. Your saved background and shoebox
 preferences remain unchanged. Town 3D and World 3D can remain off.
 
 All completion effects are enabled by default. Turn off **Death Heim completion
 scene** to return to the native completion artwork with your normal Diorama
-settings. The switch saves automatically to `settings.ini`. To disable an
-individual effect, set its INI key to `Off` and restart:
+settings. With the scene enabled, you can adjust its individual effects
+directly below the switch. Disabling the scene hides these controls and
+retains their values in `settings.ini`.
 
 | Effect | `settings.ini` key |
 |---|---|
@@ -603,10 +647,24 @@ reloads the game and active save in the same process and window. Switching or
 importing a save uses this same reset path. Audio and game state are rebuilt;
 the window stays open.
 
-**Show debug settings** (System → Tools) reveals the developer-only rows: the
-diorama and Town 3D numeric tuning dials, their per-layer and per-stage A/B
-toggles, the granular widescreen flags, and the scene inspector. With it off,
-the menu keeps to the master toggles and the major on/off effects.
+**Show debug settings** (System → Tools) adds **Widescreen raw** to
+**Video → General → Render profile** and the `F9` cycle. It widens the view
+without scenery or object corrections. Turning off debug settings keeps
+your current profile until you select another one.
+
+The same switch reveals the developer-only rows, including the
+camera position and projection values, detailed town lighting and weather,
+individual rendering stages, widescreen flags and the scene inspector.
+It also reveals **Take snapshot** under **System → Tools**. This saves a
+screenshot and diagnostic data, just like `F2`.
+
+With debug settings and Action 3D enabled, **Action 3D → Scene** lets you
+isolate BG1, BG2, sprites and BG3/HUD or turn off **Edge margin fix**.
+Turning off debug settings restores all four layers and the edge repair
+during play. Your diagnostic choices return when you enable debug settings
+again. **Flat HUD** remains available independently.
+For scripted tests, set `AR_SHOW_DEBUG_SETTINGS=1` to activate saved layer
+overrides, `AR_DIORAMA_MARGIN_FIX` or `AR_INTERP_SOURCE_RATE`.
 
 The standalone [action editor](../tools/action_editor/README.md#background-policy)
 provides saved **Background policy** controls for each room and BG. It shows the
@@ -727,8 +785,9 @@ effect, so disabling interpolation does not force Vsync, Uncapped, Limit, or Unl
 back to the game's native tick rate. In 3D action mode, interpolation estimates
 motion between consecutive captured layer images and generates intermediate
 pixel frames; it does not alter the game's 60 Hz logic or require reconstructed
-SNES object state. The dependent *Interpolation source test* row normally stays
-at **Native 60 Hz**. **Test 30 -> 60 Hz** is a diagnostic slow-motion mode: in
+SNES object state. **Interpolation source test** appears only with both
+frame interpolation and **Show debug settings** enabled. Turning debug settings
+off restores **Native 60 Hz**. **Test 30 -> 60 Hz** is a diagnostic slow-motion mode. In
 3D action stages it deliberately advances game logic at 30 Hz while the host
 continues presenting at the selected refresh rate, making one generated
 midpoint visible between every source pair on a 60 Hz Vsync display. It is not
@@ -783,9 +842,9 @@ applies it through the same registry callback the menu uses. Diagnostic action
 probes use `key=run` (for example `save_state=run`) and may select a temporary
 slot with `AR_QUICKSTATE_SLOT=0..99`.
 
-Debug snapshots are not supported game saves. `F5` / `save_state=run` requests
-a hardware/RAM capture for inspection. `F7`, gamepad load-state bindings, and
-`load_state=run` reject restores before changing memory. The snapshot format
+With **Show debug settings** enabled, `F5` captures hardware and RAM for
+inspection. Scripts can use `save_state=run`. The `load_state=run` command
+rejects restores before changing memory. The snapshot format
 does not restore the recompiled CPU, suspended game call stack, or host-owned
 dialogue state. `AR_LOADSTATE` therefore fails startup explicitly instead of
 silently starting a recording from the wrong state. For repeatable probes, use
@@ -982,10 +1041,10 @@ and then checked against this project's WRAM map and save fixtures.
 
 ## Scene inspector
 
-A developer tool: enable it with `F3`, its Inspector-submenu toggle, or
-`AR_SCENE_INSPECTOR=1` (the Inspector tab itself is hidden unless *Show debug
-settings* is on).
-The toggle is saved across launches; hiding debug settings does not disable it.
+Enable **System → Tools → Show debug settings** to use `F3` during gameplay
+or the toggle under **System → Inspector**. You can also launch with
+`AR_SCENE_INSPECTOR=1`. The inspector setting persists across launches.
+Hiding debug settings disables the shortcut and leaves the inspector setting unchanged.
 
 Left-click the game viewport to freeze and inspect a frame. The panel reports
 game mode, camera and PPU state, BG tiles and OAM sprites under the pointer,
@@ -1078,8 +1137,8 @@ loads invalid/garbage state. Kasandora Act 2 begins at `0303`.
 | Northwall | `0601` | `0605` | `0608` selects the boss map but is **not** a valid standalone visual baseline: from a non-action warp it leaves patterned/garbage CHR and self-exits. Reach the boss naturally from `0605` for acceptance. |
 | Death Heim | `0701` | — | Boss-rush hub; verified end-to-end through every rematch and the final boss (2026-07-14) |
 
-Set the target before launch, enter a transition-capable state, then press
-`F6`. An action-to-action warp is not a naturally observed transition and may
+Set the target before launch, enable **Show debug settings**, enter a
+transition-capable state, then press `F6`. An action-to-action warp is not a naturally observed transition and may
 inherit timing/object state; reproduce suspicious gameplay behavior through
 natural progression before classifying it as a game or widescreen regression.
 

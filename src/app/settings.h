@@ -656,7 +656,6 @@ typedef struct Settings {
   bool diorama_layer_bg2;
   bool diorama_layer_bg3;
   bool diorama_layer_obj;
-  bool diorama_layer_backdrop;
   /* A5 (followup doc): true (default) = BG3 excluded from the diorama
    * capture, drawn via the anchored PresentHud_DrawComposited path (A7) —
    * flat, widescreen-spread, readable. false = BG3 captured as a diorama
@@ -760,6 +759,29 @@ typedef struct Settings {
 enum { kSettingsMaxDescriptors = 352 };
 
 extern Settings g_settings;
+
+/* Transparent BG2 tiles reveal the native backdrop wherever the scrolling
+ * plane is drawn. Skybox-only scenes must not draw that finite rectangle. */
+static inline bool Settings_DioramaUsesBackdrop(void) {
+  return g_settings.diorama_skybox != kDioramaSky_Only;
+}
+
+/* Keep the saved diagnostic choices intact, but never hide gameplay layers,
+ * reopen edge gaps or slow the game with their controls hidden. */
+static inline bool Settings_DioramaLayerVisible(bool show_layer) {
+  return !g_settings.show_debug_settings || show_layer;
+}
+
+static inline bool Settings_DioramaMarginFix(void) {
+  return !g_settings.show_debug_settings || g_settings.diorama_margin_fix;
+}
+
+static inline InterpolationSourceRate Settings_InterpolationSourceRate(void) {
+  return g_settings.show_debug_settings
+      ? (InterpolationSourceRate)g_settings.gpu_interp_source_rate
+      : kInterpolationSource_Native;
+}
+
 extern const SettingDesc g_setting_descs[];
 extern const int g_setting_desc_count;
 
@@ -866,6 +888,7 @@ bool Settings_IsDebugOnly(const SettingDesc *desc);
 bool Settings_GetLong(const SettingDesc *desc, long *value);
 /* A matching row is still editable. Unmanaged preferences never match. */
 bool Settings_MatchesGraphicsPreset(const SettingDesc *desc);
+bool Settings_OverridesGraphicsPreset(const SettingDesc *desc);
 bool Settings_GraphicsPresetModified(void);
 SettingChangeResult Settings_SetLong(const SettingDesc *desc, long value);
 SettingChangeResult Settings_SetText(const SettingDesc *desc, const char *text);

@@ -19,7 +19,7 @@
  * is the layout SwapInputBits translates into the SNES auto-joypad word. The
  * host actions after them are gamepad-only (except MagicCycle and the render
  * comparison control, see below):
- * keyboard hotkeys (Esc/F1, P, T, F5, F7) stay owned by host_input.c so a
+ * keyboard hotkeys (Esc/F1, P, T) stay owned by host_input.c so a
  * rebind cannot strand a desktop player without a way back into the menu. On a
  * Steam Deck there is no keyboard at all, so the pad needs its own way to
  * reach the overlay. */

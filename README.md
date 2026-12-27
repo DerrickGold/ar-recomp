@@ -180,8 +180,9 @@ screen edges, so backgrounds still scroll at different speeds and enemies
 can appear in the extra space. **Auto** fits the view to your window. In
 action stages it adds side bars on displays wider than 16:9.
 
-With widescreen set up, press `F9` to cycle between original 4:3, raw
-widescreen, and full widescreen with a separately scaled HUD.
+With widescreen set up, press `F9` to switch between original 4:3 and full
+widescreen. **System → Tools → Show debug settings** adds raw widescreen
+to the cycle for comparing the scenery and object corrections.
 [Display shortcuts](docs/manual.md#host-hotkeys)
 
 ![Bloodpool Act 2 in original 4:3 and expanded 16:9](/assets/widescreen-comparison.png)
@@ -534,7 +535,7 @@ game. The original sound effects still play.
 ### Languages and enhanced text
 
 Install and enable a translation in **Manage Mods → Languages**, then restart
-the game and select it under **Localization → Text source**. In **Workshop →
+the game and select it under **Language → Text source**. In **Workshop →
 Languages**, create or edit your own translation and export it as an `.o2r`
 pack for others to install. Legacy `.arlang` releases convert on installation.
 You can adjust font size and use fallback fonts for characters your main font

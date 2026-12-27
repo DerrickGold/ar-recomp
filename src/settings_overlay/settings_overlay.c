@@ -69,6 +69,7 @@ static void FormatSectionMessage(char *out, size_t capacity, const char *key,
 typedef struct MenuTab {
   SettingCategory category;
   const char *label;
+  const char *const *subset; /* Named rows sharing the Simulation category. */
   const char *page_key;   /* NULL, or the setting this tab selects */
   long page_value;
   bool regional_rules;  /* copied per-campaign model, not settings.ini fields */
@@ -103,16 +104,32 @@ typedef struct MenuSection {
 
 static const MenuTab kTabsVideo[] = {
   TAB(Display, "overlay.tab.general"),
-  TAB(Graphics, "overlay.tab.effects"),
   TAB(Crt, "CRT"),
   TAB(Widescreen, "overlay.tab.widescreen"),
 };
 static const MenuTab kTabsDiorama[] = {
   TAB(Presentation, "overlay.tab.scene"),
+  TAB(Graphics, "overlay.tab.effects"),
   TAB(DioramaCamera, "overlay.tab.camera"),
+};
+/* World and Effects keep their settings in the Simulation category so a
+ * Town reset still covers all three pages. New rows default to Scene. */
+static const char *const kWorldRows[] = {
+  "sim3d_world_navigation", "sim3d_sky_palace", "sim3d_sky_palace_volumetric",
+  "sim3d_world_underlay", "sim3d_globe_underlay", "sim3d_world_navigation_relief",
+  "sim3d_world_navigation_mountains", "sim3d_world_navigation_towns",
+  "sim3d_world_navigation_ground_detail", "sim3d_world_navigation_lighting",
+  "sim3d_world_navigation_atmosphere", "sim3d_world_navigation_clouds",
+  "sim3d_world_navigation_cloud_shadows", NULL
+};
+static const char *const kTownEffectRows[] = {
+  "sim3d_shadows", "sim3d_soft_shadows", "sim3d_rim_light", "sim3d_effect_lighting",
+  "sim3d_particles", "sim3d_backdrop", "sim3d_cloud_shroud", "sim3d_cull_haze", NULL
 };
 static const MenuTab kTabsTown[] = {
   TAB(Simulation, "overlay.tab.scene"),
+  {.category = kSettingCat_Simulation, .label = "overlay.tab.world", .subset = kWorldRows},
+  {.category = kSettingCat_Simulation, .label = "overlay.tab.effects", .subset = kTownEffectRows},
   TAB(SimCamera, "overlay.tab.camera"),
   TAB(SimLighting, "overlay.tab.light"),
   TAB(SimAtmosphere, "overlay.tab.weather"),
@@ -155,9 +172,8 @@ static const MenuTab kTabsRandomizer[] = {
   TAB(RandoSim, "overlay.tab.simulation"),
 };
 static const MenuTab kTabsLocalization[] = {
-  TAB(Localization, "overlay.tab.game_text"),
+  TAB(Localization, "overlay.section.localization"),
   TAB(LocalizationFont, "overlay.tab.font"),
-  TAB(Interface, "overlay.tab.interface"),
 };
 static const MenuTab kTabsRegional[] = {
     {.label = "overlay.region.tabs.presets",
@@ -238,6 +254,11 @@ static const MenuSection kSections[] = {
           kTabsAudio),
   SECTION(Controls, "overlay.section.controls", "overlay.section.controls.help",
           kTabsControls),
+  SECTION(Localization, "overlay.section.localization", "overlay.section.localization.help",
+          kTabsLocalization),
+  {.icon = kOverlayIcon_Regional, .label = "overlay.region.tab",
+   .navigation_label = "overlay.region.navigation", .blurb = "overlay.region.section_help",
+   .tabs = kTabsRegional, .tab_count = sizeof(kTabsRegional) / sizeof(kTabsRegional[0])},
   SECTION(Cheats, "overlay.section.cheats", "overlay.section.cheats.help",
           kTabsCheats),
   /* Before System: the manual is something a PLAYER reaches for, while System
@@ -247,11 +268,6 @@ static const MenuSection kSections[] = {
   MANUAL_SECTION(Manual, "overlay.section.manual", "overlay.section.manual.help", kTabsManual),
   SECTION(System, "overlay.section.system", "overlay.section.system.help",
           kTabsSystem),
-  SECTION(Localization, "overlay.section.localization", "overlay.section.localization.help",
-          kTabsLocalization),
-  {.icon = kOverlayIcon_Regional, .label = "overlay.region.tab",
-   .navigation_label = "overlay.region.navigation", .blurb = "overlay.region.section_help",
-   .tabs = kTabsRegional, .tab_count = sizeof(kTabsRegional) / sizeof(kTabsRegional[0])},
   /* Developer-only until a randomized run has actually been played end to end.
    * Every table it rewrites is verified against the ROM, but no seed has been
    * played through, so it must not read as a finished player feature. Placed
@@ -425,8 +441,7 @@ static int CursorBlinkOffset(void) {
 /* ── Section / tab / row addressing ─────────────────────────────────────
  * s_section indexes kSections. s_tab[section] remembers which tab that
  * section was last left on, so stepping away and back does not dump the
- * player at the top of a four-tab section. Rows are the visible descriptors
- * of the active tab's category, in descriptor-table order. */
+ * player at the top of a multi-tab section. Both layouts use the same row order. */
 /* A whole section can be hidden, which tabs and rows could already do but
  * sections could not. The layer editor is developer-only, and the Manual has no
  * useful UI without an input PDF; hiding only their rows would leave empty/dead
@@ -471,14 +486,52 @@ static bool ContextAllowsSetting(const SettingDesc *desc) {
          desc->action == kSettingAction_Restart || desc->action == kSettingAction_Exit;
 }
 
+static bool TabOwnsCategory(const MenuTab *tab, SettingCategory category) {
+  return tab->category == category ||
+         (tab->category == kSettingCat_Localization && category == kSettingCat_Interface);
+}
+
+static const char *const *TownSubset(const char *key) {
+  for (const char *const *row = kWorldRows; *row; ++row)
+    if (!strcmp(key, *row)) return kWorldRows;
+  for (const char *const *row = kTownEffectRows; *row; ++row)
+    if (!strcmp(key, *row)) return kTownEffectRows;
+  return NULL;
+}
+
+static bool TabShowsRow(const MenuTab *tab, const SettingDesc *desc) {
+  return TabOwnsCategory(tab, desc->category) &&
+         (desc->category != kSettingCat_Simulation || tab->subset == TownSubset(desc->key)) &&
+         ContextAllowsSetting(desc) && Settings_IsMenuVisible(desc);
+}
+
+/* The selector summarizes both modes. A tab marker points only to overrides
+ * that can be found on that page, including after changing debug visibility. */
+static const char *TabCaption(int index) {
+  const MenuSection *section = ActiveSection();
+  const MenuTab *tab = &section->tabs[index];
+  const char *label = Ui(tab->label);
+  if (section->tabs != kTabsVideo && section->tabs != kTabsTown &&
+      section->tabs != kTabsDiorama) return label;
+  for (int i = 0; i < g_setting_desc_count; ++i) {
+    const SettingDesc *desc = &g_setting_descs[i];
+    if (desc->category == tab->category && Settings_OverridesGraphicsPreset(desc) &&
+        TabShowsRow(tab, desc)) {
+      static char marked[128];
+      snprintf(marked, sizeof(marked), "%s*", label);
+      return marked;
+    }
+  }
+  return label;
+}
+
 static bool RawTabHidden(int section, int tab) {
   const MenuTab *menu_tab = &kSections[section].tabs[tab];
   /* Campaign-owned rows are independent of the global settings registry. */
   if (menu_tab->regional_rules || menu_tab->page_key) return false;
   for (int i = 0; i < g_setting_desc_count; i++) {
     const SettingDesc *desc = &g_setting_descs[i];
-    if (desc->category == menu_tab->category && ContextAllowsSetting(desc) &&
-        Settings_IsMenuVisible(desc))
+    if (TabShowsRow(menu_tab, desc))
       return false;
   }
   return true;
@@ -556,8 +609,7 @@ static void SyncActiveTabPage(void) {
 }
 
 static bool RowBelongsToActiveTab(const SettingDesc *desc) {
-  return desc->category == ActiveTab()->category &&
-         ContextAllowsSetting(desc) && Settings_IsMenuVisible(desc);
+  return TabShowsRow(ActiveTab(), desc);
 }
 
 static bool ActiveSectionIsCustom(void) {
@@ -579,6 +631,7 @@ static const SettingGameChangeKind kGameChangeGroupOrder[] = {
 typedef struct SettingMenuRow {
   const SettingDesc *desc;
   SettingGameChangeKind heading;
+  bool divider_before;
 } SettingMenuRow;
 
 enum {
@@ -589,49 +642,87 @@ enum {
 static SettingMenuRow s_registry_rows[kSettingMenuRowCapacity];
 static int s_registry_row_count;
 
-/* Order broad scene choices before fine adjustments. Unlisted controls
- * retain registry order, including debug rows and future additions. */
-static void OrderGraphicsRows(SettingCategory category) {
+/* '-' starts a visual group without inserting a navigation stop. If its
+ * first setting is hidden the divider follows the first visible member. */
+static void OrderMenuRows(const MenuTab *tab) {
   static const char *const general[] = {
-    "graphics_preset", "window_mode", "render_resolution", "extended_aspect",
+    "graphics_preset", "-", "gpu_backend", "window_mode", "render_resolution", "extended_aspect",
     "scene_antialiasing", "scene_supersampling", "refresh_mode",
-    "vsync_refresh_hz", "frame_limit_fps", "display_mode", "pixel_aspect",
-    "window_scale", "hd_replacements", "hd_mode7", "hd_town_filter", NULL
+    "vsync_refresh_hz", "frame_limit_fps", "gpu_frames_in_flight", "window_scale",
+    "-", "display_mode", "pixel_aspect", "hd_replacements", "hd_mode7", "hd_town_filter",
+    "-", "hud_scale_percent", "settings_menu_layout", "menu_scale_percent",
+    "picture_in_picture_corner", "picture_in_picture_window", "picture_in_picture_fullscreen",
+    "-", "show_fps", "performance_overlay", NULL
   };
   static const char *const effects[] = {
     "action_environmental_effects", "action_effect_lighting", "action_effect_particles",
-    "gpu_fx_dof", "gpu_fx_shadow", "gpu_fx_rim", "gpu_fx_edgeaa", NULL
+    "-", "gpu_fx_dof", "gpu_fx_rim", "gpu_fx_shadow", "gpu_fx_edgeaa",
+    "-", "gpu_interp_enabled", "gpu_interp_source_rate", NULL
   };
   static const char *const action[] = {
-    "graphics_preset", "diorama_mode", "diorama_skybox", "diorama_shoebox",
-    "diorama_layer_backdrop", "diorama_depth_shade", "diorama_margin_fix",
-    "diorama_vertical_extend", "diorama_layer_bg2", "diorama_layer_bg1",
-    "diorama_layer_obj", "diorama_layer_bg3", "diorama_hud_flat", NULL
+    "graphics_preset", "-", "diorama_mode", "diorama_skybox", "diorama_shoebox",
+    "diorama_hud_flat",
+    "diorama_depth_shade", "diorama_vertical_extend",
+    "-", "diorama_margin_fix", "diorama_layer_bg2",
+    "diorama_layer_bg1", "diorama_layer_obj", "diorama_layer_bg3",
+    "-", "death_heim_completion_world", NULL
   };
   static const char *const town[] = {
-    "graphics_preset", "sim3d_mode", "sim3d_voxel_preset", "sim3d_world_navigation",
-    "sim3d_sky_palace", "sim3d_church", "sim3d_world_underlay", "sim3d_globe_underlay",
-    "sim3d_landscape_height_pct", "sim3d_backdrop", "sim3d_cloud_shroud", "sim3d_cull_haze",
-    "sim3d_shadows", "sim3d_soft_shadows", "sim3d_rim_light", "sim3d_effect_lighting",
-    "sim3d_particles", "sim3d_world_navigation_relief", "sim3d_world_navigation_mountains",
-    "sim3d_world_navigation_towns", "sim3d_world_navigation_ground_detail",
-    "sim3d_world_navigation_lighting", "sim3d_world_navigation_atmosphere",
-    "sim3d_world_navigation_clouds", "sim3d_world_navigation_cloud_shadows",
-    "sim3d_sky_palace_volumetric", NULL
+    "graphics_preset", "-", "sim3d_mode", "sim3d_voxel_preset", "sim3d_church",
+    "-", "sim_menu_style", "sim_menu_scale_percent", "sim_view_range",
+    "-", "sim3d_landscape_height_pct", "sim3d_voxel_detail", "sim3d_voxel_lod",
+    "sim3d_voxel_shading", "sim3d_voxel_style", "sim3d_voxel_facing",
+    "sim3d_voxel_render_scale", NULL
+  };
+  static const char *const town_camera[] = {"sim3d_camera_mode", "sim3d_reactive_strength", NULL};
+  static const char *const action_camera[] = {"diorama_camera_mode", "diorama_reactive_strength", NULL};
+  static const char *const audio[] = {
+    "audio_enabled", "audio_master_volume", "audio_music_volume", "audio_sfx_volume",
+    "music_replacements", "audio_dialog_blip", "audio_extended_channels",
+    "-", "audio_frequency", "audio_samples", NULL
+  };
+  static const char *const input[] = {
+    "input_device", "input_gamepad_slot", "input_analog_angel", "input_stick_as_dpad",
+    "input_stick_deadzone", "input_test_sticks",
+    "-", "input_cam_sensitivity", "input_cam_invert_y", "input_cam_deadzone", NULL
+  };
+  static const char *const bindings[] = {
+    "up", "down", "left", "right", "b", "a", "y", "x", "l", "r", "start", "select",
+    "shoot_up", "shoot_right", "shoot_down", "shoot_left", "sim_describe",
+    "-", "cam_yaw_left", "cam_yaw_right", "cam_pitch_up", "cam_pitch_down",
+    "cam_zoom_in", "cam_zoom_out", "cam_reset",
+    "-", "menu", "pause", "render_compare", "turbo", "magic_cycle", "savestate", NULL
   };
   const char *const *order;
-  switch (category) {
+  switch (tab->category) {
     case kSettingCat_Display: order = general; break;
     case kSettingCat_Graphics: order = effects; break;
     case kSettingCat_Presentation: order = action; break;
-    case kSettingCat_Simulation: order = town; break;
+    case kSettingCat_Simulation: order = tab->subset ? tab->subset : town; break;
+    case kSettingCat_SimCamera: order = town_camera; break;
+    case kSettingCat_DioramaCamera: order = action_camera; break;
+    case kSettingCat_Audio: order = audio; break;
+    case kSettingCat_Input: order = input; break;
+    case kSettingCat_InputBinds: order = bindings; break;
     default: return;
   }
+  /* Leave unlisted and developer-only controls in stable registry order. */
   int next = 0;
+  bool divider = false;
   for (; *order; ++order) {
+    if (!strcmp(*order, "-")) {
+      divider = true;
+      continue;
+    }
     for (int i = next; i < s_registry_row_count; ++i) {
-      if (strcmp(s_registry_rows[i].desc->key, *order)) continue;
+      const char *key = s_registry_rows[i].desc->key;
+      if (tab->category == kSettingCat_InputBinds &&
+          (!strncmp(key, "bind_key_", 9) || !strncmp(key, "bind_pad_", 9)))
+        key += 9;
+      if (strcmp(key, *order)) continue;
       SettingMenuRow row = s_registry_rows[i];
+      row.divider_before = divider && next > 0;
+      divider = false;
       memmove(&s_registry_rows[next + 1], &s_registry_rows[next],
               (i - next) * sizeof(row));
       s_registry_rows[next++] = row;
@@ -650,7 +741,8 @@ static void RebuildRegistryMenuRows(void) {
     return;
   const SettingCategory category = ActiveTab()->category;
   if (category != kSettingCat_Enhancements) {
-    if (category == kSettingCat_Presentation || category == kSettingCat_Simulation)
+    if (category == kSettingCat_Presentation ||
+        (category == kSettingCat_Simulation && !ActiveTab()->subset))
       s_registry_rows[s_registry_row_count++] =
           (SettingMenuRow){.desc = Settings_Find("graphics_preset")};
     for (int i = 0; i < g_setting_desc_count; i++) {
@@ -659,7 +751,7 @@ static void RebuildRegistryMenuRows(void) {
         s_registry_rows[s_registry_row_count++] =
             (SettingMenuRow){.desc = desc};
     }
-    OrderGraphicsRows(category);
+    OrderMenuRows(ActiveTab());
     return;
   }
   for (int group = 0; group < kSettingMenuGroupCount; group++) {
@@ -702,13 +794,8 @@ static int TabSettingRowCount(void) {
 }
 
 /* Ordinary tabs end with a section-scoped action. Town 3D's
- * button therefore restores Scene + Camera + Light + Weather together no
- * matter which tab the player happens to be viewing.
- *
- * Completion effects reset only their own category. The layer editor's rows
- * are not registry descriptors, so
- * "reset this section's settings to defaults" has nothing to act on. It carries
- * its own per-room reset row instead, built into the list. */
+ * button restores Scene, World, Effects, Camera and developer controls
+ * together. The layer editor supplies its own per-room reset. */
 static int TabRowCount(void) {
   if (ActiveSectionIsCustom() || ActiveTabIsRegional() ||
       (s_host_settings_only && ActiveSection()->tabs == kTabsSystem)) return TabSettingRowCount();
@@ -832,13 +919,12 @@ static void ConfirmOrResetActiveSection(void) {
   }
 
   ClearSectionResetArm();
-  bool categories[kSettingCat_Count] = {false};
-  for (int tab = 0; tab < section->tab_count; tab++)
-    categories[section->tabs[tab].category] = true;
-
   SettingChangeResult aggregate = kSettingChange_Unchanged;
   for (int category = 0; category < kSettingCat_Count; category++) {
-    if (!categories[category]) continue;
+    bool owned = false;
+    for (int tab = 0; tab < section->tab_count; tab++)
+      owned |= TabOwnsCategory(&section->tabs[tab], (SettingCategory)category);
+    if (!owned) continue;
     SettingChangeResult result =
         Settings_ResetCategory((SettingCategory)category);
     if (result > aggregate) aggregate = result;
@@ -1746,7 +1832,7 @@ bool SettingsOverlay_HandleKey(SDL_Keycode key, bool pressed, bool repeat) {
   if (ManualIsOpen() && s_manual_hooks.handle_key &&
       s_manual_hooks.handle_key(key, pressed, repeat))
     return true;
-  if (key == SDLK_F2) return false;
+  if (key == SDLK_F2 && g_settings.show_debug_settings) return false;
   if (!pressed) {
     /* Releasing the key that began a held step ends it and flushes the write. */
     if (s_hold_key && key == s_hold_key) EndValueHold();
@@ -2142,8 +2228,7 @@ static int DrawMenuHeader(const MenuLayout *layout, const MenuChrome *c,
   /* A section with a single VISIBLE tab draws no strip at all — a lone
    * highlighted chip would read as a control the player can act on, and it
    * would spend a row's worth of height saying nothing. Hidden (all-debug)
-   * tabs are skipped, so with debug settings off Town 3D shows Scene/Camera
-   * and System shows no strip. */
+   * tabs are skipped, including the debug-only lighting and weather dials. */
   const int active_tab = ActiveTabIndex();
   const int tab_y = right_title_y + 13;
   int rule_y = right_title_y + 12;
@@ -2156,7 +2241,7 @@ static int DrawMenuHeader(const MenuLayout *layout, const MenuChrome *c,
       if (RawTabHidden(s_section, tab) || vcount >= 64) continue;
       if (tab == active_tab) apos = vcount;
       vis[vcount] = tab;
-      vwidth[vcount] = SmallTextWidth(Ui(section->tabs[tab].label)) + 8;
+      vwidth[vcount] = SmallTextWidth(TabCaption(tab)) + 8;
       vcount++;
     }
 
@@ -2203,7 +2288,7 @@ static int DrawMenuHeader(const MenuLayout *layout, const MenuChrome *c,
         FillLogicalRect(layout, tab_x, tab_y + 9, shown, 1, kSelectYellow);
       }
       const int chars = (shown - 8) / kDebugGlyphWidth;
-      DrawSmallTextN(layout, tab_x + 4, tab_y + 1, Ui(section->tabs[vis[i]].label),
+      DrawSmallTextN(layout, tab_x + 4, tab_y + 1, TabCaption(vis[i]),
                     chars - (partial ? 3 : 0), current ? kSelectYellow : kMutedText);
       if (partial) DrawSmallText(layout, tab_x + 4 + (chars - 3) * kDebugGlyphWidth,
                                  tab_y + 1, "...", current ? kSelectYellow : kMutedText);
@@ -2289,8 +2374,7 @@ static void DrawMenuRows(const MenuLayout *layout, const MenuChrome *c,
     }
     const SettingDesc *desc = entry.desc;
     if (!desc) continue;
-    if (row == 1 && s_top_row == 0 && s_registry_rows[0].desc &&
-        s_registry_rows[0].desc->field == &g_settings.graphics_preset)
+    if (entry.divider_before && row > s_top_row)
       FillLogicalRect(layout, right_x + 12, y - 3, right_width - 24, 1, structure_dim);
     /* Commands are separated from the settings they act on. */
     if (category == kSettingCat_Save &&

@@ -357,10 +357,11 @@ static void OnGamepadHostAction(InputAction action) {
       HostInput_ToggleTurbo();
       break;
     case kInputAction_SaveState:
-      (void)RuntimeSettings_HandleAction(Settings_Find("save_state"));
+      if (g_settings.show_debug_settings)
+        (void)RuntimeSettings_HandleAction(Settings_Find("save_state"));
       break;
     case kInputAction_LoadState:
-      (void)RuntimeSettings_HandleAction(Settings_Find("load_state"));
+      /* Legacy bindings cannot restore a recompiled game session. */
       break;
     case kInputAction_MagicCycle:
       /* Only records the request. The selection write and the OBJ tile
@@ -401,13 +402,18 @@ void HostInput_EndSession(void) {
 /* Capture wins over hotkeys; then the active menu device gets first use.
  * Suppression applies only to key-down. Key-up remains in the event pump so
  * previously accepted keys can always be released. */
-static bool IsHostHotkey(SDL_Keycode key) {
-  switch (key) {
-    case SDLK_ESCAPE: case SDLK_F1: case SDLK_P: case SDLK_T: case SDLK_F3:
+static bool IsHostHotkey(const SDL_KeyboardEvent *key) {
+  switch (key->key) {
+    case SDLK_ESCAPE: case SDLK_F1: case SDLK_P: case SDLK_T:
     case SDLK_MINUS: case SDLK_KP_MINUS: case SDLK_EQUALS: case SDLK_PLUS:
-    case SDLK_KP_PLUS: case SDLK_F5: case SDLK_F7: case SDLK_F9: case SDLK_F6:
-    case SDLK_F2: case SDLK_C: case SDLK_D:
+    case SDLK_KP_PLUS:
       return true;
+    case SDLK_F9:
+      /* Shift+F9 is a dump, never a request to change the display. */
+      return !(key->mod & SDL_KMOD_SHIFT) || g_settings.show_debug_settings;
+    case SDLK_F2: case SDLK_C: case SDLK_F3: case SDLK_D:
+    case SDLK_F5: case SDLK_F6:
+      return g_settings.show_debug_settings;
     default: return false;
   }
 }
@@ -445,7 +451,7 @@ static void HandleKeyDown(const SDL_Event *event, bool imported) {
   }
   /* Shared with producer-time routing: a new hard-wired host command must
    * be classified above, so both paths retain its ownership barrier. */
-  if (!IsHostHotkey(event->key.key)) {
+  if (!IsHostHotkey(&event->key)) {
     HostInput_HandleKeyboard((int)event->key.scancode, true,
                              event->key.repeat != 0);
     return;
@@ -461,8 +467,10 @@ static void HandleKeyDown(const SDL_Event *event, bool imported) {
     if ((event->key.mod & SDL_KMOD_SHIFT) &&
         (event->key.key == SDLK_D || event->key.key == SDLK_F9)) return;
   }
-  if (!event->key.repeat &&
-      (event->key.key == SDLK_ESCAPE || event->key.key == SDLK_F1)) {
+  /* C is the deliberate hold-to-capture shortcut. Never repeat a warp,
+   * snapshot slot write, mode change or toggle on keyboard auto-repeat. */
+  if (event->key.repeat && event->key.key != SDLK_C) return;
+  if (event->key.key == SDLK_ESCAPE || event->key.key == SDLK_F1) {
     HostInput_ClearHeld();
     SettingsOverlay_Open();
   } else if (event->key.key == SDLK_P) {
@@ -477,47 +485,39 @@ static void HandleKeyDown(const SDL_Event *event, bool imported) {
   } else if (event->key.key == SDLK_T) {
     HostInput_ToggleTurbo();
   } else if (event->key.key == SDLK_F3) {
-    if (!event->key.repeat) {
-      const SettingDesc *inspector = Settings_Find("scene_inspector");
-      SettingChangeResult result =
-          Settings_SetLong(inspector, !g_settings.scene_inspector);
-      char settings_path[kHostPathCapacity];
-      UserDataFile(settings_path, sizeof settings_path, "settings.ini");
-      if (result > kSettingChange_Unchanged && !Settings_Save(settings_path))
-        RuntimeLog_Printf("[scene-inspector] could not save settings.ini\n");
-      RuntimeLog_Printf("[scene-inspector] %s (%s)\n",
-              g_settings.scene_inspector ? "enabled — click the game to inspect"
-                                         : "disabled",
-              Settings_ChangeResultName(result));
-    }
+    const SettingDesc *inspector = Settings_Find("scene_inspector");
+    SettingChangeResult result =
+        Settings_SetLong(inspector, !g_settings.scene_inspector);
+    char settings_path[kHostPathCapacity];
+    UserDataFile(settings_path, sizeof settings_path, "settings.ini");
+    if (result > kSettingChange_Unchanged && !Settings_Save(settings_path))
+      RuntimeLog_Printf("[scene-inspector] could not save settings.ini\n");
+    RuntimeLog_Printf("[scene-inspector] %s (%s)\n",
+            g_settings.scene_inspector ? "enabled — click the game to inspect"
+                                       : "disabled",
+            Settings_ChangeResultName(result));
   } else if (event->key.key == SDLK_MINUS || event->key.key == SDLK_KP_MINUS) {
-    if (!event->key.repeat)
-      HostDevTools_AdjustHudOutputScale(-25);
+    HostDevTools_AdjustHudOutputScale(-25);
   } else if (event->key.key == SDLK_EQUALS || event->key.key == SDLK_PLUS ||
              event->key.key == SDLK_KP_PLUS) {
-    if (!event->key.repeat)
-      HostDevTools_AdjustHudOutputScale(25);
+    HostDevTools_AdjustHudOutputScale(25);
   } else if (event->key.key == SDLK_F5) {
     (void)RuntimeSettings_HandleAction(Settings_Find("save_state"));
-  } else if (event->key.key == SDLK_F7) {
-    (void)RuntimeSettings_HandleAction(Settings_Find("load_state"));
   } else if (event->key.key == SDLK_F9) {
-    if (event->key.repeat) {
-    } else if (event->key.mod & SDL_KMOD_SHIFT) {
+    if (event->key.mod & SDL_KMOD_SHIFT) {
       DumpDiagState("hotkey");
     } else if (!g_ws_active) {
       RuntimeLog_Printf("[display] F9 needs ExtendedAspectRatio "
                       "(e.g. 16:9) in config.ini; staying 4:3\n");
     } else {
       int m = Settings_CycleDisplayMode();
-      RuntimeLog_Printf("[display] mode %d/%d -> %s\n", m + 1,
-              kDisplayMode_PresetCount, Settings_DisplayModeName(m));
+      RuntimeLog_Printf("[display] mode -> %s\n", Settings_DisplayModeName(m));
     }
   } else if (event->key.key == SDLK_F6) {
     (void)RuntimeSettings_HandleAction(Settings_Find("warp_now"));
   } else if (event->key.key == SDLK_F2 || event->key.key == SDLK_C) {
     HostDevTools_TakeFullSnapshot();
-  } else if (event->key.key == SDLK_D && !event->key.repeat) {
+  } else if (event->key.key == SDLK_D) {
     if (event->key.mod & SDL_KMOD_SHIFT) {
       if (!ActRaiser_IsActionMapGroup(g_ram[kActRaiserWram_MapGroup])) {
         RuntimeLog_Printf("[diorama] layer dump requires an action stage "
@@ -538,9 +538,6 @@ static void HandleKeyDown(const SDL_Event *event, bool imported) {
         RuntimeLog_Printf("[action 3d] %s\n", value);
       }
     }
-  } else {
-    HostInput_HandleKeyboard((int)event->key.scancode, true,
-                             event->key.repeat != 0);
   }
 }
 
@@ -850,7 +847,7 @@ bool HostInput_TryHandleStreamEvent(const SDL_Event *event, bool sim_town) {
       SettingsOverlay_IsCapturing() || g_settings.scene_inspector ||
       RenderComparison_FreezesGameplay()) return false;
   if (event->type == SDL_EVENT_KEY_DOWN || event->type == SDL_EVENT_KEY_UP) {
-    if (IsHostHotkey(event->key.key) ||
+    if (IsHostHotkey(&event->key) ||
         InputMap_KeyRequiresHandoff(event->key.scancode)) return false;
     /* Preserve normal device arbitration, suppression, repeat and key-up
      * behavior. Classification above guarantees no host callback can run. */

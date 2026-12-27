@@ -226,7 +226,8 @@ static bool ActionCamera_DioramaMargins(const ActionBgPlan *plan,
           : NULL;
   const DioramaRenderOptions options = {
       .layers = DioramaLayerManifest_Table(),
-      .visible_planes = (trunk.enabled || castle || g_settings.diorama_layer_bg1)
+      .visible_planes = (trunk.enabled || castle ||
+                         Settings_DioramaLayerVisible(g_settings.diorama_layer_bg1))
                             ? (1u << SR_PPU_OVERLAY_BG1) | (1u << kDioramaPlane_Bg1Hi)
                             : 0,
       .skybox = trunk.enabled ? kDioramaSky_Only : g_settings.diorama_skybox};

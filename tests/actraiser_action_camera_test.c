@@ -294,6 +294,7 @@ static void TrunkPolicy(void) {
     assert(DioramaLayerOrder_ParseLine(
         room, "bg1-policy = edge:clamp horizontal:fixed left:0 right:0", NULL));
     assert(DioramaLayerOrder_ParseLine(room,"bg1 = z:-1 alpha:0 rake:1 bow:1",NULL));
+    g_settings.show_debug_settings = true;
     for(int sky=0;sky<3;++sky) {
       g_settings.diorama_skybox = sky;
       g_settings.diorama_layer_bg1 = false;
@@ -305,6 +306,7 @@ static void TrunkPolicy(void) {
     /* Switching to ordinary Diorama restores the authored policy instead of
      * retaining the enclosure's capture/camera override. Switching back is
      * reversible and does not rewrite either saved policy. */
+    g_settings.show_debug_settings = false;
     g_settings.diorama_layer_bg1 = true;
     g_settings.diorama_skybox = kDioramaSky_Only;
     g_settings.diorama_mode=kAction3D_Diorama;

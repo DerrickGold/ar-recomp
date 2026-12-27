@@ -413,6 +413,8 @@ static void TestDefaultsAndMetadata(void) {
   CHECK(Settings_IsDebugOnly(Settings_Find("sim3d_separated_composite")));
   CHECK(Settings_IsDebugOnly(Settings_Find("diorama_depth_shade")));
   CHECK(Settings_IsDebugOnly(Settings_Find("diorama_layer_bg2")));
+  CHECK(!Settings_IsDebugOnly(Settings_Find("diorama_reactive_strength")));
+  CHECK(!Settings_IsDebugOnly(Settings_Find("sim3d_reactive_strength")));
   CHECK(Settings_IsDebugOnly(Settings_Find("scene_inspector")));
   CHECK(Settings_IsDebugOnly(Settings_Find("dump_scene_assets")));
   /* The CRT knobs are the exception to the "numeric dial = developer" rule:
@@ -1274,6 +1276,44 @@ static void TestMutationApi(void) {
   CHECK(g_settings.ws_action && g_settings.ws_sprites);
 }
 
+static void TestDisplayModeCycle(void) {
+  const char *path = "actraiser-display-mode-cycle-test.ini";
+  ClearSettingsEnv();
+  Settings_ClearConfigLayer();
+  DisplayGeometry_SetHorizontal(43, 43);
+  Settings_Init();
+  Settings_FinalizeDisplayMode();
+  const SettingDesc *display = Settings_Find("display_mode");
+  const SettingDesc *debug = Settings_Find("show_debug_settings");
+  CHECK(!Settings_ValueAvailable(display, kDisplayMode_WideRaw));
+  CHECK(Settings_IsMenuVisible(display));
+  Settings_SetDisplayMode(kDisplayMode_43);
+  CHECK(Settings_CycleDisplayMode() == kDisplayMode_WideFull);
+  CHECK(g_settings.ws_action && g_settings.ws_sprites);
+  CHECK(Settings_CycleDisplayMode() == kDisplayMode_43);
+
+  CHECK(Settings_SetLong(debug, 1) == kSettingChange_Applied);
+  CHECK(Settings_ValueAvailable(display, kDisplayMode_WideRaw));
+  CHECK(Settings_CycleDisplayMode() == kDisplayMode_WideRaw);
+  CHECK(g_settings.ws_action && !g_settings.ws_sprites);
+  CHECK(Settings_CycleDisplayMode() == kDisplayMode_WideFull);
+  CHECK(Settings_CycleDisplayMode() == kDisplayMode_43);
+  CHECK(Settings_CycleDisplayMode() == kDisplayMode_WideRaw);
+
+  /* Hiding the choice leaves a previously selected profile intact. */
+  CHECK(Settings_SetLong(debug, 0) == kSettingChange_Applied);
+  CHECK(Settings_Save(path));
+  CHECK(FileContains(path, "display_mode = Widescreen raw"));
+  Settings_InitWithFile(path);
+  Settings_FinalizeDisplayMode();
+  CHECK(g_settings.display_mode == kDisplayMode_WideRaw);
+  CHECK(!Settings_ValueAvailable(display, kDisplayMode_WideRaw));
+  CHECK(Settings_CycleDisplayMode() == kDisplayMode_WideFull);
+  CHECK(Settings_CycleDisplayMode() == kDisplayMode_43);
+  CHECK(Settings_CycleDisplayMode() == kDisplayMode_WideFull);
+  remove(path);
+}
+
 static void TestCategoryReset(void) {
   ClearSettingsEnv();
   DisplayGeometry_SetHorizontal(43, 43);
@@ -1837,14 +1877,14 @@ static void TestInputBindings(void) {
   CHECK(menu_style && menu_style->category == kSettingCat_Simulation);
   CHECK(sim_scale && sim_scale->category == kSettingCat_Simulation);
   CHECK(g_settings.sim_menu_scale_percent == 50);
-  CHECK(!Settings_IsDebugOnly(sim_scale) && Settings_IsMenuVisible(sim_scale));
+  CHECK(!Settings_IsDebugOnly(sim_scale) && !Settings_IsMenuVisible(sim_scale));
   CHECK(!Settings_IsAvailable(sim_scale));
   CHECK(g_settings.sim_menu_style == 0);
   g_settings.sim3d_mode = false;
   CHECK(Settings_IsAvailable(menu_style));
   CHECK(Settings_SetLong(menu_style, 1) == kSettingChange_Applied);
   CHECK(g_settings.sim_menu_style == 1);
-  CHECK(Settings_IsAvailable(sim_scale)); /* Independent of the 3D renderer. */
+  CHECK(Settings_IsMenuVisible(sim_scale) && Settings_IsAvailable(sim_scale)); /* Independent of the 3D renderer. */
   CHECK(sim_scale->minval == 50 && sim_scale->maxval == 100 && sim_scale->step == 5);
   CHECK(Settings_SetLong(sim_scale, 80) == kSettingChange_Applied);
   CHECK(g_settings.sim_menu_scale_percent == 80);
@@ -2272,7 +2312,7 @@ static void TestGraphicsPresets(void) {
     CHECK(g_settings.diorama_camera_mode == kDioramaCam_Free);
   }
   CHECK(g_settings.diorama_skybox == kDioramaSky_Only && !g_settings.diorama_shoebox &&
-        !g_settings.diorama_layer_backdrop);
+        !Settings_DioramaUsesBackdrop());
   CHECK(g_settings.sim3d_voxel_preset == kSimBackgroundVoxelPreset_Quality);
   CHECK(g_settings.sim3d_sky_palace_volumetric && g_settings.sim3d_soft_shadows);
   CHECK(g_settings.scene_antialiasing == kSceneAntiAliasing_Smaa);
@@ -2957,9 +2997,13 @@ static void TestVsyncRefreshRates(void) {
   CHECK(g_settings.vsync_refresh_hz == 120);
 
   const SettingDesc *refresh = Settings_Find("refresh_mode");
+  const SettingDesc *limit = Settings_Find("frame_limit_fps");
+  CHECK(!Settings_IsMenuVisible(limit));
   CHECK(Settings_SetLong(refresh, kRefreshMode_Limit) == kSettingChange_Applied);
+  CHECK(Settings_IsMenuVisible(limit));
   CHECK(!Settings_IsMenuVisible(rate));
   CHECK(Settings_SetLong(refresh, kRefreshMode_Vsync) == kSettingChange_Applied);
+  CHECK(!Settings_IsMenuVisible(limit));
   CHECK(Settings_IsMenuVisible(rate));
   Settings_SetVsyncRefreshRates(single_rate, 2);
   CHECK(!Settings_IsMenuVisible(rate));
@@ -3210,6 +3254,50 @@ static void TestLegacyLowEndSetting(void) {
   remove(path);
 }
 
+static void TestDiagnosticControls(void) {
+  ClearSettingsEnv();
+  const char *path = "actraiser-diagnostic-controls-test.ini";
+  CHECK(WriteTextFile(path,
+      "diorama_mode = On\ndiorama_layer_bg1 = Off\ndiorama_layer_obj = Off\n"
+      "diorama_margin_fix = Off\ngpu_interp_enabled = On\n"
+      "gpu_interp_source_rate = Test 30 -> 60 Hz\nshow_debug_settings = Off\n"));
+  Settings_InitWithFile(path);
+  g_settings.input_bind_page = kInputClass_Gamepad;
+  const char *keys[] = {
+    "diorama_layer_bg1", "diorama_layer_bg2", "diorama_layer_obj", "diorama_layer_bg3",
+    "diorama_margin_fix", "gpu_interp_source_rate", "take_snapshot", "bind_pad_savestate",
+  };
+  const SettingDesc *debug = Settings_Find("show_debug_settings");
+  for (int pass = 0; pass < 3; ++pass) {
+    const bool enabled = pass == 1;
+    CHECK(Settings_SetLong(debug, enabled) >= kSettingChange_Unchanged);
+    for (size_t i = 0; i < sizeof(keys) / sizeof(keys[0]); ++i) {
+      const SettingDesc *desc = Settings_Find(keys[i]);
+      CHECK(desc && Settings_IsDebugOnly(desc));
+      CHECK(Settings_IsMenuVisible(desc) == enabled);
+    }
+    CHECK(!Settings_IsMenuVisible(Settings_Find("bind_pad_loadstate")));
+    CHECK(Settings_IsMenuVisible(Settings_Find("gpu_interp_enabled")));
+    CHECK(Settings_IsMenuVisible(Settings_Find("diorama_skybox")));
+    CHECK(Settings_IsMenuVisible(Settings_Find("diorama_hud_flat")));
+    CHECK(Settings_IsMenuVisible(Settings_Find("bind_pad_render_compare")));
+    CHECK(Settings_DioramaLayerVisible(g_settings.diorama_layer_obj) == !enabled);
+    CHECK(Settings_DioramaMarginFix() == !enabled);
+    CHECK(Settings_InterpolationSourceRate() ==
+          (enabled ? kInterpolationSource_Test30 : kInterpolationSource_Native));
+  }
+  CHECK(Settings_Save(path));
+  Settings_InitWithFile(path);
+  CHECK(!g_settings.show_debug_settings && !g_settings.diorama_layer_bg1);
+  CHECK(!g_settings.diorama_margin_fix && g_settings.gpu_interp_source_rate == kInterpolationSource_Test30);
+  CHECK(Settings_SetLong(Settings_Find("graphics_preset"), kGraphicsPreset_Ultra) >= kSettingChange_Unchanged);
+  CHECK(Settings_SetLong(Settings_Find("diorama_layer_obj"), 0) == kSettingChange_Applied);
+  CHECK(!Settings_GraphicsPresetModified());
+  CHECK(Settings_SetLong(debug, 1) == kSettingChange_Applied);
+  CHECK(Settings_GraphicsPresetModified());
+  remove(path);
+}
+
 static void TestCompletionSettings(void) {
   ClearSettingsEnv();
   Settings_Init();
@@ -3229,12 +3317,17 @@ static void TestCompletionSettings(void) {
       CHECK(Settings_IsMenuVisible(desc) == (i == 0));
     }
   }
+  g_settings.show_debug_settings = false;
+  CHECK(!Settings_IsMenuVisible(Settings_Find("diorama_layer_bg2")));
   g_settings.diorama_mode = true;
+  CHECK(!Settings_IsMenuVisible(Settings_Find("diorama_layer_bg2")));
   g_settings.sim3d_mode=g_settings.sim3d_world_navigation=false;
   for (int skybox = kDioramaSky_Off; skybox < kDioramaSky_Count; skybox++) {
     g_settings.diorama_skybox = skybox;
-    for(unsigned i=0;i<sizeof(keys)/sizeof(keys[0]);i++)
+    for (unsigned i = 0; i < sizeof(keys) / sizeof(keys[0]); i++) {
       CHECK(Settings_IsAvailable(Settings_Find(keys[i])));
+      CHECK(Settings_IsMenuVisible(Settings_Find(keys[i])));
+    }
     CHECK(g_settings.diorama_skybox == skybox);
   }
   g_settings.diorama_skybox = kDioramaSky_Off;
@@ -3242,6 +3335,7 @@ static void TestCompletionSettings(void) {
   CHECK(Settings_SetLong(Settings_Find(keys[9]),0)==kSettingChange_Applied);
   const char *path="actraiser-completion-settings-test.ini";
   CHECK(WriteTextFile(path, "diorama_mode = On\n"
+                            "diorama_layer_backdrop = Off\n"
                             "death_heim_final_battle = On\n"
                             "action_environmental_effects = Off\n"
                             "diorama_skybox = Off\n"
@@ -3255,12 +3349,21 @@ static void TestCompletionSettings(void) {
   }
   CHECK(Settings_Save(path));
   CHECK(!FileContains(path,"death_heim_final_battle"));
+  CHECK(!FileContains(path,"diorama_layer_backdrop"));
+  CHECK(FileContains(path,"diorama_skybox = Plane\n"));
   Settings_InitWithFile(path);
   CHECK(g_settings.death_heim_completion_world && !g_settings.death_heim_completion_feathers);
   CHECK(!g_settings.action_environmental_effects); /* Retired flag cannot override the master. */
   CHECK(!g_settings.death_heim_completion_sun_glints);
   CHECK(!g_settings.sim3d_mode && !g_settings.sim3d_world_navigation);
   CHECK(g_settings.diorama_skybox == kDioramaSky_Off);
+  CHECK(!Settings_Find("diorama_layer_backdrop") && Settings_DioramaUsesBackdrop());
+  const SettingDesc *background = Settings_Find("diorama_skybox");
+  CHECK(Settings_SetText(background, "Skybox only") == kSettingChange_Applied);
+  CHECK(!Settings_DioramaUsesBackdrop());
+  CHECK(Settings_SetText(background, "Skybox") == kSettingChange_Unchanged);
+  CHECK(Settings_SetText(background, "Plane") == kSettingChange_Applied);
+  CHECK(Settings_DioramaUsesBackdrop());
   CHECK(Settings_SetLong(Settings_Find(keys[0]),0)==kSettingChange_Applied);
   CHECK(!Settings_IsAvailable(Settings_Find(keys[1])));
   remove(path);
@@ -3335,6 +3438,7 @@ int main(int argc, char **argv) {
   TestDefaultsAndMetadata();
   TestRememberTownPreference();
   TestConnectedWorldDefaults();
+  TestDiagnosticControls();
   TestCompletionSettings();
   TestLegacyLowEndSetting();
   TestVideoSettingAudit();
@@ -3351,6 +3455,7 @@ int main(int argc, char **argv) {
   TestConfigSettingsEnvironmentPrecedence();
   TestLegacySeedEncodings();
   TestMutationApi();
+  TestDisplayModeCycle();
   TestCategoryReset();
   TestCheatsCanBeStagedOutsideTheirRuntimeMode();
   TestNoWideBudget();

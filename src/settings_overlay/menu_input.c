@@ -35,10 +35,10 @@ bool OverlayMenuInput_ActionNav(InputAction action, MenuNav *out) {
 bool OverlayMenuInput_KeyNav(SDL_Keycode key, MenuNav *out) {
   if (!out) return false;
   const SDL_Scancode sc = SDL_GetScancodeFromKey(key, NULL);
-  /* Fixed recovery controls remain usable even with broken/unbound game
-   * controls. F2 belongs to the host, not to menu navigation. */
+  /* A bound F2 can navigate the menu unless the snapshot hotkey owns it. */
+  if (key == SDLK_F2 && g_settings.show_debug_settings) return false;
+  /* Fixed recovery controls remain usable even with unbound game controls. */
   switch (sc) {
-    case SDL_SCANCODE_F2: return false;
     case SDL_SCANCODE_F3: *out = kMenuNav_Details; return true;
     case SDL_SCANCODE_ESCAPE:
     case SDL_SCANCODE_F1: *out = kMenuNav_Close; return true;

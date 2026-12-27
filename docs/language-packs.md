@@ -9,7 +9,7 @@ defines the complete script syntax and game constraints.
 
 1. Open **Manage Mods** and choose the `.o2r`, or drop it onto the Builder.
 2. Use the **Languages** filter to preview, enable or uninstall packs.
-3. Restart the game and choose the enabled pack under **Localization → Text source**.
+3. Restart the game and choose the enabled pack under **Language → Text source**.
 
 The same picker converts legacy `.arlang` publications to `.o2r`.
 Installing v1 content prepares a v2 game copy.
@@ -27,7 +27,7 @@ Use the game's writable data directory, not the inside of an application bundle:
    folder. For a legacy `.arlang`, use `game-assets/languages/packs/`.
 3. Start the game normally. Older `utils/` bundles still use their `run-game`
    script.
-4. Open the system overlay → Localization → Game text and select its package name.
+4. Open the system overlay → Language → Text source and select its package name.
 
 The filename can contain spaces and does not have to match the package name,
 ID or locale. Avoid filenames starting with a dot: hidden entries are ignored.

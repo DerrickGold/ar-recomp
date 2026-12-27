@@ -531,8 +531,7 @@
         <label><input id="sharedEffects" type="checkbox" checked> Scene effects</label>
         <details class="popup-section"><summary>Advanced display &amp; capture</summary>
           <label>Pixel shape <select id="sharedPixels"><option value="0">Square</option><option value="1">CRT 4:3</option></select></label>
-          <label>Background <select id="sharedSky"><option value="0">Plane only</option><option value="1" selected>Skybox only</option><option value="2">Both</option></select></label>
-          <label title="Solid color behind tile planes. Hidden in Skybox only mode."><input id="sharedBackdrop" type="checkbox"> Show backdrop</label>
+          <label>Background mode <select id="sharedSky"><option value="0">Plane</option><option value="1" selected>Skybox</option><option value="2">Plane + skybox</option></select></label>
           <label title="Captured pixels per side; game default 120">Capture width margin <input id="sharedExtra" type="number" min="0" max="128" step="8" value="120"></label>
           <label>Capture row budget <select id="sharedVertical"><option value="0">0</option><option value="32">32</option><option value="64" selected>64</option></select></label>
         </details>

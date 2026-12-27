@@ -33,7 +33,10 @@ void Diorama_PublishLiveLayerSection(uint8_t map_group, uint8_t map_number,
 void Diorama_SeedCameraFromSettings(void);
 void Diorama_AdjustCamera(float d_yaw, float d_pitch, float d_zoom);
 bool Diorama_UpdateDynamicCamera(float elapsed_seconds, bool input_active);
+/* Existing host shortcuts also restore scene layers. The Camera tab only
+ * resets the two poses and motion strength. */
 void Diorama_ResetCamera(void);
+void Diorama_ResetCameraPose(void);
 bool Diorama_IsActiveThisFrame(void);
 /* Whether the frame being drawn is a diorama frame: the frame draw latches
  * Diorama_IsActiveThisFrame into it once per frame, and turning diorama mode

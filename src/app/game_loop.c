@@ -1483,7 +1483,7 @@ void GameLoop_Run(const GameSessionConfig *config) {
     const uint64_t source_interval_ns = HostDisplayPacing_SourceFrameIntervalNs(
         kHostDisplayEmulationFrameIntervalNs, Diorama_IsActiveThisFrame(),
         g_settings.gpu_interp_enabled,
-        (InterpolationSourceRate)g_settings.gpu_interp_source_rate);
+        Settings_InterpolationSourceRate());
     const bool source_interpolation = Diorama_IsActiveThisFrame() && g_settings.gpu_interp_enabled;
     const uint64_t source_now_ns = SDL_GetTicksNS();
     if (stream.queue && stream.playout.interval_ns &&
@@ -1592,7 +1592,7 @@ void GameLoop_Run(const GameSessionConfig *config) {
               kHostDisplayEmulationFrameIntervalNs,
               Diorama_IsActiveThisFrame(),
               g_settings.gpu_interp_enabled,
-              (InterpolationSourceRate)g_settings.gpu_interp_source_rate);
+              Settings_InterpolationSourceRate());
       uint64_t now_ns = SDL_GetTicksNS();
       uint64_t dt = now_ns - last_time_ns;
       last_time_ns = now_ns;

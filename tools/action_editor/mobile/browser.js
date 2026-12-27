@@ -96,7 +96,7 @@
       cameraPan={x:nativeCamera.x-view.x,y:nativeCamera.y-view.y};
       if(!api.RoomPreview_SetCameraPan(cameraPan.x,cameraPan.y))throw Error('Invalid inspection pan.');
       api.RoomPreview_EnableEffects(view.effects?1:0);
-      api.RoomPreview_ShowBackdrop(bundle.view.showBackdrop?1:0);
+      api.RoomPreview_ShowBackdrop(0); // Mobile always uses Skybox only.
       const render=()=>view.original?
         api.RoomPreview_RenderFlat(values[0],values[1],values[2],values[5],values[6],values[11]):
         api.RoomPreview_Render(...values);
@@ -297,7 +297,7 @@
         focusX:view.x,focusY:view.y,yaw:view.yaw,pitch:view.pitch,zoom:view.zoom,
         frame:view.frame,baselineDistance:bundle.view.distance??3.25},
       mode:view.original?'original-2d':'voxel-3d',effects:!view.original&&!!view.effects,
-      presentation:{pixelAspect:bundle.view.pixelAspect,skybox:1,backdrop:!!bundle.view.showBackdrop},
+      presentation:{pixelAspect:bundle.view.pixelAspect,skybox:1,backdrop:false},
       image:{width:canvas.width,height:canvas.height+92},
       pin:point?{x:Math.round(point.x),y:Math.round(point.y),tile}:null};
     const shot=document.createElement('canvas');shot.width=canvas.width;shot.height=canvas.height+92;

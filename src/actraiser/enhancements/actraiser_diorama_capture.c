@@ -481,7 +481,7 @@ void ActRaiser_PrepareDioramaCapture(const SrPpuStateSnapshot *ppu) {
   s_bg2_source_bounds = (DioramaBgSourceBounds){0};
   int source_x0, source_x1;
   s_track_bg2_source_bounds =
-      want_capture && ppu && g_settings.diorama_margin_fix &&
+      want_capture && ppu && Settings_DioramaMarginFix() &&
       (g_settings.diorama_skybox != kDioramaSky_Off ||
        DioramaTrunk_ResolveForMode(g_settings.diorama_mode, g_ram[kActRaiserWram_MapGroup],
                                    g_ram[kActRaiserWram_CurrentMap],
@@ -950,7 +950,7 @@ ActRaiser_PrepareSkyboxView(const SrPpuFrameTransactionContext *context,
       .flags = SR_PPU_BACKGROUND_VIEW_NATIVE_PAGE,
     };
   }
-  if (skybox_capable && profile_diorama && g_settings.diorama_margin_fix &&
+  if (skybox_capable && profile_diorama && Settings_DioramaMarginFix() &&
       (trunk || g_settings.diorama_skybox != kDioramaSky_Off) && sky_layer->valid &&
       sky_layer->source == kActionBgSource_WorldMap &&
       !sky_layer->wrap_world_x && sky_layer->band_count == 0 &&

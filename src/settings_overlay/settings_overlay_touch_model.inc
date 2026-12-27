@@ -113,7 +113,7 @@ int OverlayTouch_TabCount(void) {
 const char *OverlayTouch_TabLabel(int position) {
   if (SaveSlotMenu_Active()) return SaveSlotMenu_TouchTabLabel(position);
   const int tab = TabAtVisiblePosition(position);
-  return tab < 0 ? "" : Ui(ActiveSection()->tabs[tab].label);
+  return tab < 0 ? "" : TabCaption(tab);
 }
 
 int OverlayTouch_ActiveTab(void) {
@@ -212,7 +212,7 @@ bool OverlayTouch_RowAt(int index, OverlayTouchRow *out) {
            touch_help && touch_help[0] ? touch_help : RowHelp(desc));
   out->available = Settings_IsAvailable(desc);
   out->preset_match = Settings_MatchesGraphicsPreset(desc);
-  out->preset_selector = desc->field == &g_settings.graphics_preset;
+  out->divider_before = entry.divider_before;
   out->restart = desc->apply == kApply_Restart;
   return true;
 }

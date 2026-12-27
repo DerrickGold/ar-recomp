@@ -762,7 +762,7 @@ bool SceneInspector_SelectFiltered(int screen_x, int screen_y,
   Append(&panel,
          "CANDIDATES; WINDOWS/COLOR MATH MAY MASK A LAYER\n"
          "HASHES MATCH AR_TILE_CENSUS; TILE PLANE RESERVED\n"
-         "LEFT CLICK INSPECT  RIGHT CLICK CLEAR  F3 DISABLE\n");
+         "LEFT INSPECT  RIGHT CLEAR  F3 DISABLE (DEBUG ON)\n");
 
   if (mode != 7 && bg_count) {
     Append(&report,

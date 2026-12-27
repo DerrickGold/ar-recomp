@@ -87,7 +87,7 @@ bool RuntimeSettings_HandleAction(const SettingDesc *desc) {
     break;
   }
   case kSettingAction_DioramaReset: {
-    Diorama_ResetCamera();
+    Diorama_ResetCameraPose();
     break;
   }
   case kSettingAction_SimCameraReset: {

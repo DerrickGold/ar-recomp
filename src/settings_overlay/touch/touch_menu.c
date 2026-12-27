@@ -747,8 +747,8 @@ static void DrawRow(const OverlayTouchRow *row, const RowGeometry *g, ArRenderRe
     DrawFitted(button, Sp(16), kOnAccent, kArUiTextAlignment_Center, row->label);
     return;
   }
-  if (row->preset_selector)
-    Fill((ArRenderRectI){rect.x + padding, rect.y + rect.h - Dp(2),
+  if (row->divider_before)
+    Fill((ArRenderRectI){rect.x + padding, rect.y,
                          rect.w - 2 * padding, Dp(2)}, kTextDim);
   const uint32_t label_color = !row->available ? kTextOff : row->preset_match ? kTextDim : kText;
   const uint32_t help_color = row->available ? kTextDim : kTextOff;

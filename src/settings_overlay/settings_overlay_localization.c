@@ -66,7 +66,13 @@ const char *SettingsOverlay_LocalizedLabel(ArUiLocale locale,
 
 const char *SettingsOverlay_LocalizedHelp(ArUiLocale locale,
                                         const SettingDesc *desc) {
-  return desc ? DescriptorText(locale, desc, "help", desc->tooltip) : "";
+  if (!desc) return "";
+  if ((desc->field == &g_settings.display_mode &&
+       Settings_ValueAvailable(desc, kDisplayMode_WideRaw)) ||
+      (desc->field == &g_settings.diorama_skybox &&
+       Settings_ValueAvailable(desc, kDioramaSky_Both)))
+    return DescriptorText(locale, desc, "help.debug", desc->tooltip);
+  return DescriptorText(locale, desc, "help", desc->tooltip);
 }
 
 const char *SettingsOverlay_LocalizedGameChangeHeading(

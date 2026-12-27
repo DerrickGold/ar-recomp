@@ -386,7 +386,7 @@ installation keeps every supplied message, including unfinished translations.
 It does not ask you to confirm redistribution rights or filter someone else's
 work. Those choices belong to **Export .o2r…**, where publishers choose
 whether to include WIP translations. Restart the game and select the package
-name in the overlay's Localization settings with Enhanced text rendering.
+name in the overlay's Language settings with Enhanced text rendering.
 
 Use **Fonts** to choose a primary TTF/OTF, add ordered fallback fonts, or restore
 the bundled font. File selections are copied into the project by **Save**;

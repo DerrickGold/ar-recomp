@@ -752,10 +752,26 @@ static const char *const kSimVoxelRenderScaleLabels[] = {
 };
 
 static const char *const kDioramaSkyModeLabels[] = {
-  "Off",
-  "Skybox only",
+  "Plane",
+  "Skybox",
   "Plane + skybox",
 };
+
+static bool ParseDioramaSkyMode(const char *text, void *field) {
+  if (!text || !text[0]) return false;
+  /* Older settings named the skybox switch instead of the background. */
+  if (!strcmp(text, "Off") || !strcmp(text, "Plane only")) text = "Plane";
+  if (!strcmp(text, "Skybox only")) text = "Skybox";
+  if (!strcmp(text, "Both")) text = "Plane + skybox";
+  for (int i = 0; i < kDioramaSky_Count; ++i) {
+    if (!strcmp(text, kDioramaSkyModeLabels[i]) ||
+        (text[0] == '0' + i && !text[1])) {
+      *(int *)field = i;
+      return true;
+    }
+  }
+  return false;
+}
 
 static const char *const kScreenAspectLabels[] = {
   "4:3",
@@ -885,6 +901,18 @@ static void OnLegacyUncappedChanged(const SettingDesc *desc) {
 }
 
 static bool WidescreenActive(void) { return g_ws_active; }
+/* Gate interactive choices only. Explicit profiles in settings files and
+ * capture scripts keep their existing values and numeric IDs. */
+static bool DisplayModeOffered(long value) {
+  return value == kDisplayMode_43 || value == kDisplayMode_WideFull ||
+         (value == kDisplayMode_WideRaw && g_settings.show_debug_settings);
+}
+
+static bool DioramaSkyModeOffered(long value) {
+  return value == kDioramaSky_Off || value == kDioramaSky_Only ||
+         (value == kDioramaSky_Both && g_settings.show_debug_settings);
+}
+
 static bool WindowScaleAvailable(void) {
   return g_settings.window_mode == kWindowMode_Windowed;
 }
@@ -1363,14 +1391,18 @@ static bool RandoEnemyTypesOn(void) {
   { #id, env_name, text, help, kSettingType_Bool, kApply_Passive, cat, \
     &g_settings.id, def, 0, 1, 1, is_sticky, NULL, 0, active, changed, \
     NULL, NULL, true }
-/* The completion scene has one player-facing switch. Individual effects are
- * default-on INI overrides, retained when ordinary menu changes save settings. */
+#define DIORAMA_LAYER_SETTING(id, text, help) \
+  { .key = #id, .label = text, .tooltip = help, .type = kSettingType_Bool, \
+    .apply = kApply_Passive, .category = kSettingCat_Presentation, \
+    .field = &g_settings.id, .defval = 1, .maxval = 1, .step = 1, \
+    .available = Diorama_ModeIsOn, .hide_when_unavailable = true }
+/* The individual effects retain their preferences while the scene is off. */
 #define COMPLETION_EFFECT_SETTING(id, env_name, text, help) \
   { .key = #id, .env = env_name, .label = text, .tooltip = help, \
     .type = kSettingType_Bool, .apply = kApply_Passive, \
     .category = kSettingCat_Presentation, .field = &g_settings.id, \
     .defval = 1, .maxval = 1, .step = 1, \
-    .available = CompletionEffectsAvailable, .modern_env = true, .menu_hidden = true }
+    .available = CompletionEffectsAvailable, .modern_env = true, .hide_when_unavailable = true }
 #define INT_SETTING(id, env_name, text, help, cat, def, lo, hi, parser, active) \
   { #id, env_name, text, help, kSettingType_Int, kApply_Passive, cat, \
     &g_settings.id, def, lo, hi, 1, false, NULL, 0, active, NULL, \
@@ -1483,12 +1515,13 @@ const SettingDesc g_setting_descs[] = {
     &g_settings.graphics_preset, kGraphicsPreset_Custom, 0, kGraphicsPreset_Count - 1, 1,
     false, kGraphicsPresetLabels, kGraphicsPreset_Count, .value_available = GraphicsPresetOffered },
   { "display_mode", "AR_DISPLAY_MODE", "Render profile",
-    "4:3 authentic shows the original frame. Widescreen raw widens it without fixes. "
-    "Widescreen full adds scenery and object fixes for the wider view.",
+    "4:3 authentic shows the original frame. Widescreen full adjusts scenery and objects "
+    "for the wider view.",
     kSettingType_Enum, kApply_Callback, kSettingCat_Display,
     &g_settings.display_mode, kDisplayMode_WideFull, kDisplayMode_43,
     kDisplayMode_WideFull, 1, false, kDisplayModeLabels,
-    kDisplayMode_PresetCount, WidescreenActive, DisplayModeChanged, NULL, NULL },
+    kDisplayMode_PresetCount, WidescreenActive, DisplayModeChanged, NULL, NULL,
+    .value_available = DisplayModeOffered },
   { "hud_scale_percent", "AR_HUD_SCALE", "HUD output scale",
     "Resize the enhanced HUD. At 100%, it draws at its original size in output pixels. The "
     "change appears wherever the enhanced HUD is visible.",
@@ -1610,7 +1643,7 @@ const SettingDesc g_setting_descs[] = {
     "Set the target frames per second used by Refresh rate: Limit.",
     kSettingType_Int, kApply_Callback, kSettingCat_Display,
     &g_settings.frame_limit_fps, 60, 20, 480, 5, false, NULL, 0,
-    FrameLimitActive, NULL, NULL, NULL, .modern_env = true },
+    FrameLimitActive, NULL, NULL, NULL, .modern_env = true, .hide_when_unavailable = true },
   { "gpu_frames_in_flight", "AR_GPU_FRAMES_IN_FLIGHT", "GPU frames in flight",
     "Limit the frames queued for GPU presentation. Fewer can reduce input lag. "
     "More can improve throughput. Auto uses one with VSync and two otherwise.",
@@ -1665,7 +1698,7 @@ const SettingDesc g_setting_descs[] = {
     kSettingType_Int, kApply_Passive, kSettingCat_Simulation,
     &g_settings.sim_menu_scale_percent, 50, 50, 100, 5, false, NULL, 0,
     SimMenuModernSelected, NULL, NULL, NULL,
-    .modern_env = true, .player_visible = true },
+    .modern_env = true, .player_visible = true, .hide_when_unavailable = true },
   { "sim_view_range", "AR_SIM_VIEW_RANGE", "Extended actor range",
     "Keep town actors and projectiles active farther offscreen, in original game pixels. "
     "The game has 44 slots for them, so higher values can fill the slots sooner. 0 uses the "
@@ -1692,59 +1725,58 @@ const SettingDesc g_setting_descs[] = {
                kSettingCat_Simulation, 1, false, SkyPalaceCloudsAvailable, NULL),
   BOOL_SETTING_MODERN(sim3d_world_navigation_lighting,
                "AR_SIM3D_WORLD_NAV_LIGHTING",
-               "World navigation lighting",
+               "Globe lighting",
                "Light the globe, its terrain, and the connected world underlay in towns. "
-               "World navigation cloud shadows use this lighting too.",
+               "Cloud shadows use this lighting too.",
                kSettingCat_Simulation, 1, false,
                WorldGlobeAvailable, NULL),
   BOOL_SETTING_MODERN(sim3d_world_navigation_clouds,
                "AR_SIM3D_WORLD_NAV_CLOUDS",
-               "World navigation clouds",
+               "Globe clouds",
                "Show cloud banks over the globe. They are visible when zoomed out and fade "
                "as the Sky Palace descends beneath them.",
                kSettingCat_Simulation, 1, false,
                WorldNavigation3DEnabled, NULL),
   BOOL_SETTING_MODERN(sim3d_world_navigation_cloud_shadows,
                "AR_SIM3D_WORLD_NAV_CLOUD_SHADOWS",
-               "World navigation cloud shadows",
+               "Cloud shadows",
                "Cast cloud shadows on the globe. Turning this off saves rendering work "
-               "while the clouds stay visible. Requires world navigation lighting and "
-               "clouds.",
+               "while the clouds stay visible. Requires Globe lighting and Globe clouds.",
                kSettingCat_Simulation, 1, false,
                WorldNavigation3DEnabled, NULL),
   BOOL_SETTING_MODERN(sim3d_world_navigation_atmosphere,
                "AR_SIM3D_WORLD_NAV_ATMOSPHERE",
-               "World navigation atmosphere",
+               "Atmosphere",
                "Show the blue atmosphere around the globe. Clouds, haze, and the space "
                "backdrop have separate controls.",
                kSettingCat_Simulation, 1, false,
                WorldNavigation3DEnabled, NULL),
   BOOL_SETTING_MODERN(sim3d_world_navigation_towns,
                "AR_SIM3D_WORLD_NAV_TOWNS",
-               "World navigation town models",
+               "Town models",
                "Show 3D buildings and trees in developed towns on the globe. Off shows "
                "their live map artwork. The 3D view inside a town has its own setting.",
                kSettingCat_Simulation, 1, false,
                WorldGlobeAvailable, NULL),
   BOOL_SETTING_MODERN(sim3d_world_navigation_relief,
                "AR_SIM3D_WORLD_NAV_RELIEF",
-               "World navigation terrain relief",
+               "Terrain relief",
                "Raise mountains and town terrain above the globe. Off keeps the globe "
                "smooth. Terrain inside towns has its own setting.",
                kSettingCat_Simulation, 1, false,
                WorldGlobeAvailable, NULL),
   BOOL_SETTING_MODERN(sim3d_world_navigation_ground_detail,
                "AR_SIM3D_WORLD_NAV_GROUND_DETAIL",
-               "World navigation detailed ground",
+               "Ground detail",
                "Show live paths, shorelines, and terrain at the original town map "
                "resolution on the globe.",
                kSettingCat_Simulation, 1, false,
                WorldGlobeAvailable, NULL),
   BOOL_SETTING_MODERN(sim3d_world_navigation_mountains,
                "AR_SIM3D_WORLD_NAV_MOUNTAINS",
-               "World navigation native mountains",
+               "Mountain detail",
                "Show detailed mountain faces and walls from the town maps on the globe. Off "
-               "uses simpler relief. Requires World navigation terrain relief.",
+               "uses simpler relief. Requires Terrain relief.",
                kSettingCat_Simulation, 1, false,
                WorldGlobeAvailable, NULL),
   /* The enhanced renderer, stage by stage. Each is an ordinary toggle so a
@@ -1795,7 +1827,7 @@ const SettingDesc g_setting_descs[] = {
     kSimBackgroundVoxelDetail_Low, kSimBackgroundVoxelDetail_Ultra, 1, false,
     kSimVoxelDetailLabels, kSimBackgroundVoxelDetail_Count,
     Sim3DOrWorldNavigationModelCustomEnabled, NULL, NULL, NULL,
-    .modern_env = true, .player_visible = true },
+    .modern_env = true, .player_visible = true, .hide_when_unavailable = true },
   { "sim3d_voxel_lod", "AR_SIM3D_VOXEL_LOD", "Voxel detail scaling",
     "Fixed uses your chosen detail everywhere. Adaptive uses simpler models when buildings "
     "or trees appear too small to show the extra detail.",
@@ -1804,7 +1836,7 @@ const SettingDesc g_setting_descs[] = {
     kSimBackgroundVoxelLod_Fixed, kSimBackgroundVoxelLod_Adaptive, 1, false,
     kSimVoxelLodLabels, kSimBackgroundVoxelLod_Count,
     Sim3DVoxelCustomEnabled, NULL, NULL, NULL,
-    .modern_env = true, .player_visible = true },
+    .modern_env = true, .player_visible = true, .hide_when_unavailable = true },
   { "sim3d_voxel_shading", "AR_SIM3D_VOXEL_SHADING", "Voxel shading",
     "Basic lights each face evenly. Ambient occlusion adds contact shadows. Materials + AO "
     "also lights foliage, stone, roofs, and metal differently.",
@@ -1815,7 +1847,7 @@ const SettingDesc g_setting_descs[] = {
     kSimBackgroundVoxelShading_MaterialAware, 1, false,
     kSimVoxelShadingLabels, kSimBackgroundVoxelShading_Count,
     Sim3DVoxelCustomEnabled, NULL, NULL, NULL,
-    .modern_env = true, .player_visible = true },
+    .modern_env = true, .player_visible = true, .hide_when_unavailable = true },
   { "sim3d_voxel_style", "AR_SIM3D_VOXEL_STYLE", "Voxel styling",
     "Basic keeps simple shapes. Silhouette trim adds eaves and wall details. Architectural "
     "adds factory courtyards. Varied gives models more individual details.",
@@ -1824,7 +1856,7 @@ const SettingDesc g_setting_descs[] = {
     kSimBackgroundVoxelStyle_Basic, kSimBackgroundVoxelStyle_Varied, 1,
     false, kSimVoxelStyleLabels, kSimBackgroundVoxelStyle_Count,
     Sim3DOrWorldNavigationModelCustomEnabled, NULL, NULL, NULL,
-    .modern_env = true, .player_visible = true },
+    .modern_env = true, .player_visible = true, .hide_when_unavailable = true },
   { "sim3d_voxel_facing", "AR_SIM3D_VOXEL_FACING", "Voxel camera facing",
     "Shared lean tilts every model toward the camera by the same amount. Per-model lean "
     "keeps houses and windmills upright and shows more depth in factories and trees.",
@@ -1833,7 +1865,7 @@ const SettingDesc g_setting_descs[] = {
     kSimBackgroundVoxelFacing_Shared, kSimBackgroundVoxelFacing_PerModel, 1,
     false, kSimVoxelFacingLabels, kSimBackgroundVoxelFacing_Count,
     Sim3DVoxelCustomEnabled, NULL, NULL, NULL,
-    .modern_env = true, .player_visible = true },
+    .modern_env = true, .player_visible = true, .hide_when_unavailable = true },
   { "sim3d_voxel_render_scale", "AR_SIM3D_VOXEL_RENDER_SCALE",
     "Voxel edge quality",
     "Native draws at scene resolution. Pixel-clean aligns edges with screen pixels. Smooth "
@@ -1846,7 +1878,7 @@ const SettingDesc g_setting_descs[] = {
     kSimBackgroundVoxelRenderScale_PixelClean, 1, false,
     kSimVoxelRenderScaleLabels, kSimBackgroundVoxelRenderScale_Count,
     Sim3DVoxelCustomEnabled, NULL, NULL, NULL,
-    .modern_env = true, .player_visible = true },
+    .modern_env = true, .player_visible = true, .hide_when_unavailable = true },
   BOOL_SETTING_MODERN(sim3d_object_billboards, "AR_SIM3D_BILLBOARDS",
                "Object billboards",
                "Draw objects as separate sprites standing on the tilted town map.",
@@ -2137,7 +2169,7 @@ const SettingDesc g_setting_descs[] = {
     "at its resting position.",
     kSettingType_Int, kApply_Passive, kSettingCat_SimCamera,
     &g_settings.sim3d_reactive_strength, 100, 0, 200, 10, false, NULL, 0,
-    Sim3DDynamicCameraAvailable, NULL, NULL, NULL, .modern_env = true },
+    Sim3DDynamicCameraAvailable, NULL, NULL, NULL, .modern_env = true, .player_visible = true },
   { "sim3d_height_pop_pct", "AR_SIM3D_HEIGHT_POP",
     "Flying sprite pop",
     "Make flying sprites look larger at their assigned height. 0% keeps natural "
@@ -2186,23 +2218,18 @@ const SettingDesc g_setting_descs[] = {
     kSettingType_Int, kApply_Passive, kSettingCat_DioramaCamera,
     &g_settings.diorama_dyncam_baseline_distance_x100, 0, 0, 2000, 25, false,
     NULL, 0, DioramaDynamicCameraAvailable, NULL, NULL, NULL },
-  INT_SETTING(diorama_reactive_strength, NULL, "Reactive strength",
-              "Set how strongly Dynamic Cam sways with gameplay. 0 keeps it at its resting "
-              "position.",
-              kSettingCat_DioramaCamera, 35, 0, 100, NULL,
-              DioramaDynamicCameraAvailable),
-  /* Promotes BG2 to an enveloping dimmed+DoF'd skybox so
-   * camera tilt/yaw/zoom never reveals the void past the finite backdrop
-   * quad's edges. Off keeps the default presentation; see DioramaSkyMode
-   * (settings.h) for what the other two modes do. */
-  { "diorama_skybox", NULL, "Skybox",
-    "Off keeps BG2 on a scrolling plane, which can leave gaps at the edges. Skybox only "
-    "fills the background. Plane + skybox keeps the scrolling plane and fills its gaps.",
+  { "diorama_reactive_strength", NULL, "Reactive strength",
+    "Set how strongly Dynamic Cam sways with gameplay. 0 keeps it at its resting position.",
+    kSettingType_Int, kApply_Passive, kSettingCat_DioramaCamera,
+    &g_settings.diorama_reactive_strength, 35, 0, 100, 1, false, NULL, 0,
+    DioramaDynamicCameraAvailable, NULL, NULL, NULL, .player_visible = true },
+  { "diorama_skybox", NULL, "Background mode",
+    "Plane scrolls the background with the stage. Skybox fills the view as the camera tilts.",
     kSettingType_Enum, kApply_Passive, kSettingCat_Presentation,
     &g_settings.diorama_skybox, kDioramaSky_Off,
     kDioramaSky_Off, kDioramaSky_Both, 1, false,
     kDioramaSkyModeLabels, kDioramaSky_Count, Diorama_ModeIsOn, NULL,
-    NULL, NULL },
+    ParseDioramaSkyMode, NULL, .value_available = DioramaSkyModeOffered },
     BOOL_SETTING_MODERN(
         death_heim_completion_world, "AR_DEATH_HEIM_COMPLETION_WORLD", "Death Heim completion scene",
         "Show a sunlit ocean when you clear Death Heim. Requires Diorama or Voxel 3D. The "
@@ -2297,35 +2324,21 @@ const SettingDesc g_setting_descs[] = {
   INT_SETTING(diorama_depth_shade, NULL, "Depth shading",
               "Set how much darker distant layers appear.",
               kSettingCat_Presentation, 100, 0, 100, NULL, Diorama_ModeIsOn),
-  /* Default off: the backdrop plane is a finite quad drawn behind everything,
-   * and at a level bound the never-written margin columns read as an opaque
-   * black seam over the scene. With the
-   * plane hidden the skybox/clear shows through instead, which is what the
-   * tilted box wants in every mode. Turn it on to get the flat backdrop
-   * colour back. */
-  BOOL_SETTING(diorama_layer_backdrop, NULL, "Show backdrop",
-               "Show the diorama backdrop plane. Its edges can leave a dark seam at the "
-               "start or end of a stage.",
-               kSettingCat_Presentation, 0, false, Diorama_ModeIsOn, NULL),
-  BOOL_SETTING(diorama_layer_bg2, NULL, "Show BG2",
-               "Show the BG2 scrolling background in the diorama.",
-               kSettingCat_Presentation, 1, false, Diorama_ModeIsOn, NULL),
-  BOOL_SETTING(diorama_layer_bg1, NULL, "Show BG1",
-               "Show the BG1 playfield in the diorama.",
-               kSettingCat_Presentation, 1, false, Diorama_ModeIsOn, NULL),
-  BOOL_SETTING(diorama_layer_obj, NULL, "Show sprites",
-               "Show the sprite layer in the diorama.",
-               kSettingCat_Presentation, 1, false, Diorama_ModeIsOn, NULL),
-  BOOL_SETTING(diorama_layer_bg3, NULL, "Show BG3/HUD",
-               "Show the BG3 HUD layer in the diorama.",
-               kSettingCat_Presentation, 1, false, Diorama_ModeIsOn, NULL),
+  DIORAMA_LAYER_SETTING(diorama_layer_bg2, "Show BG2",
+                        "Show the BG2 scrolling background in the diorama."),
+  DIORAMA_LAYER_SETTING(diorama_layer_bg1, "Show BG1",
+                        "Show the BG1 playfield in the diorama."),
+  DIORAMA_LAYER_SETTING(diorama_layer_obj, "Show sprites",
+                        "Show the sprite layer in the diorama."),
+  DIORAMA_LAYER_SETTING(diorama_layer_bg3, "Show BG3/HUD",
+                        "Show the BG3 HUD layer in the diorama."),
   BOOL_SETTING(diorama_hud_flat, NULL, "Flat HUD",
                "On keeps the HUD flat, scaled, and fixed to the screen. Off tilts it with "
                "the other diorama layers.",
                kSettingCat_Presentation, 1, false, Diorama_ModeIsOn, NULL),
   ACTION_SETTING("diorama_reset", kSettingAction_DioramaReset,
-                 kSettingCat_DioramaCamera, Diorama_ModeIsOn, false, "Reset defaults",
-                              "Return all diorama controls to their defaults."),
+                 kSettingCat_DioramaCamera, Diorama_ModeIsOn, false, "Reset camera",
+                 "Restore both camera positions and the strength of Dynamic Cam movement."),
   /* Load-only migration alias; Refresh rate is the sole live control. */
   BOOL_SETTING(uncapped_framerate, NULL, "Uncapped framerate",
                "Legacy compatibility alias for Refresh rate > Uncapped.",
@@ -2355,7 +2368,7 @@ const SettingDesc g_setting_descs[] = {
     "switch.",
     kSettingType_Bool, kApply_Restart, kSettingCat_Graphics,
     &g_settings.gpu_shaders_enabled, 0, 0, 1, 1, false, NULL, 0,
-    NULL, NULL, NULL, NULL },
+    NULL, NULL, NULL, NULL, .menu_hidden = true },
   BOOL_SETTING(gpu_fx_rim, "AR_GPU_FX_RIM", "Rim lighting",
                "Add a warm glow around sprite edges in the diorama.",
                kSettingCat_Graphics, 1, false, GpuShadersActive, NULL),
@@ -2383,7 +2396,7 @@ const SettingDesc g_setting_descs[] = {
     &g_settings.gpu_interp_source_rate, kInterpolationSource_Native,
     kInterpolationSource_Native, kInterpolationSource_Test30, 1, false,
     kInterpolationSourceLabels, kInterpolationSource_Count,
-    FrameInterpolationActive, NULL, NULL, NULL, .modern_env = true },
+    FrameInterpolationActive, NULL, NULL, NULL, .modern_env = true, .hide_when_unavailable = true },
   /* CRT post-process (kSettingCat_Crt). One fullscreen pass at the end of
    * presentation, so unlike the diorama-only gpu_fx_* rows above it covers
    * every render mode at once. Needs the same "gpu" backend, hence the shared
@@ -2570,13 +2583,16 @@ const SettingDesc g_setting_descs[] = {
   BINDING_HOST_SETTING(kInputAction_CamReset, "cam_reset", "Cam reset"),
 
   /* Host actions are gamepad-only rows (see input_map.h): the keyboard's
-     Esc/F1, P, T, F5, and F7 hotkeys stay hard-wired so a bad rebind can
+     Esc/F1, P, and T hotkeys stay hard-wired so a bad rebind can
      never lock a desktop player out of the menu. On a Deck there is no
      keyboard, so the pad must be able to reach the overlay by itself. */
   BINDING_HOST_SETTING(kInputAction_Menu, "menu", "Open menu"),
   BINDING_HOST_SETTING(kInputAction_Pause, "pause", "Pause emulation"),
   BINDING_HOST_SETTING(kInputAction_Turbo, "turbo", "Fast forward"),
-  BINDING_HOST_SETTING(kInputAction_SaveState, "savestate", "Save state"),
+  BINDING_SETTING(kInputAction_SaveState, kInputClass_Gamepad, "bind_pad_savestate",
+                  "Debug snapshot",
+                  "Assign a button to capture memory and hardware state for inspection. "
+                  "Use an in-game save to keep playable progress."),
   BINDING_HOST_SETTING(kInputAction_LoadState, "loadstate", "Load state"),
   /* The one host action with a keyboard row (input_map.h): it is a debug
      control, not a way in or out of the menu, so a bad rebind costs nothing.
@@ -2609,8 +2625,8 @@ const SettingDesc g_setting_descs[] = {
    * while the census and redraw hooks preserve their support and tiles. */
   BOOL_SETTING(show_debug_settings, "AR_SHOW_DEBUG_SETTINGS",
                "Show debug settings",
-               "Show advanced controls for diorama and 3D town rendering, along with the "
-               "scene inspector and other developer tools.",
+               "Show advanced 3D controls and the scene inspector. Enable developer "
+               "keyboard shortcuts for diagnostics, warps and rendering tests.",
                kSettingCat_Extras, 0, false, NULL, NULL),
   { .key = "ar2_master", .env = "AR_AR2_MASTER", .label = "ActRaiser 2 Master",
     .tooltip = "Switch to the ActRaiser 2 Master mid-level to glide, dive, and use his "
@@ -3293,9 +3309,11 @@ bool Settings_IsMenuVisible(const SettingDesc *desc) {
   /* Bindings exist for both device classes at all times, but only the class
    * selected by input_bind_page (i.e. the active Controls tab) is listed. */
   if (desc->category == kSettingCat_InputBinds) {
+    InputAction action;
     InputClass klass;
-    if (!InputMap_DescribeRow(desc, NULL, &klass)) return true;
-    return (int)klass == g_settings.input_bind_page;
+    if (!InputMap_DescribeRow(desc, &action, &klass)) return true;
+    /* Accept old config entries, but there is no resumable state to load. */
+    return action != kInputAction_LoadState && (int)klass == g_settings.input_bind_page;
   }
 
   if (desc->category != kSettingCat_Save) return true;
@@ -3439,6 +3457,14 @@ static bool GraphicsPresetValue(const SettingDesc *desc, int preset, long *value
 }
 
 static bool MatchesGraphicsValue(const SettingDesc *desc, long expected) {
+  /* These switches default to on in every preset. A suspended diagnostic
+   * override must not mark the player's active preset as modified. */
+  if (desc->field == &g_settings.diorama_margin_fix)
+    return Settings_DioramaMarginFix() == expected;
+  if (desc->field == &g_settings.diorama_layer_bg1 ||
+      desc->field == &g_settings.diorama_layer_bg2 ||
+      desc->field == &g_settings.diorama_layer_obj)
+    return Settings_DioramaLayerVisible(*(const bool *)desc->field) == expected;
   const struct HardwareSetting *hardware = HardwareSettingFor(desc);
   if (hardware && hardware->suppressed) return hardware->requested == expected;
   if (desc->field == &g_settings.diorama_mode && s_voxel_fallback)
@@ -3453,13 +3479,15 @@ bool Settings_MatchesGraphicsPreset(const SettingDesc *desc) {
          MatchesGraphicsValue(desc, expected);
 }
 
+bool Settings_OverridesGraphicsPreset(const SettingDesc *desc) {
+  long expected;
+  return GraphicsPresetValue(desc, g_settings.graphics_preset, &expected) &&
+         !MatchesGraphicsValue(desc, expected);
+}
+
 bool Settings_GraphicsPresetModified(void) {
-  for (int i = 0; i < g_setting_desc_count; ++i) {
-    const SettingDesc *desc = &g_setting_descs[i];
-    long expected;
-    if (GraphicsPresetValue(desc, g_settings.graphics_preset, &expected) &&
-        !MatchesGraphicsValue(desc, expected)) return true;
-  }
+  for (int i = 0; i < g_setting_desc_count; ++i)
+    if (Settings_OverridesGraphicsPreset(&g_setting_descs[i])) return true;
   return false;
 }
 
@@ -3757,17 +3785,15 @@ bool Settings_IsDebugOnly(const SettingDesc *desc) {
    * If the CRT tab ever grows a genuine internal A/B, list its key below
    * rather than re-hiding the category by type. */
 
-  /* A few Bool rows in those same categories are internal A/B or plumbing
-   * toggles rather than real user-facing effects: the separated compositor
-   * stage, the cull-lift inset, the picker exit easing, the per-layer capture
-   * toggles, and the flat-HUD A/B curiosity. */
+  /* Diagnostic captures, layer isolation and renderer comparisons. */
   static const char *const kDebugKeys[] = {
+    "take_snapshot", "bind_pad_savestate", "gpu_interp_source_rate",
+    "diorama_margin_fix", "diorama_layer_bg1", "diorama_layer_bg2",
+    "diorama_layer_obj", "diorama_layer_bg3",
     "sim3d_separated_composite", "sim3d_cull_lift_inset",
     /* Town 3D stages that should never be off in normal play — turning them
      * off just breaks the projection. */
     "sim3d_ground_projection", "sim3d_object_billboards", "sim3d_virtual_height",
-    "diorama_layer_bg1", "diorama_layer_bg2", "diorama_layer_bg3",
-    "diorama_layer_obj", "diorama_layer_backdrop", "diorama_hud_flat",
   };
   for (size_t i = 0; i < sizeof(kDebugKeys) / sizeof(kDebugKeys[0]); i++)
     if (!strcmp(desc->key, kDebugKeys[i])) return true;
@@ -3950,7 +3976,8 @@ static bool Settings_LoadInternal(const char *path, bool boot, int rank,
 
     /* Retired controls may remain until the next save. Native nebula lighting
      * now follows environmental effects; its old flag must not override them. */
-    if (!strcmp(key, "cheat_moonjump_button") ||
+    if (!strcmp(key, "diorama_layer_backdrop") ||
+        !strcmp(key, "cheat_moonjump_button") ||
         !strcmp(key, "death_heim_final_battle")) continue;
     if (!strcmp(key, "input_angel_deadzone")) {
       char *end = NULL;
@@ -4250,21 +4277,16 @@ void Settings_ReconcileDisplayModeAfterGeometryChange(int previous_mode) {
 }
 
 int Settings_CycleDisplayMode(void) {
-  /* A bespoke env/menu combination enters the comparison cycle at the
-   * authentic baseline; the cycle itself always remains exactly three steps. */
-  int next = (g_settings.display_mode >= 0 &&
-              g_settings.display_mode < kDisplayMode_PresetCount)
-                 ? (g_settings.display_mode + 1) % kDisplayMode_PresetCount
-                 : kDisplayMode_43;
-  /* A1 (followup doc): route through Settings_SetLong on the descriptor
-   * rather than calling Settings_SetDisplayMode directly, so FinishChange
-   * fires the runtime change observer (OnRuntimeSettingChanged) — the same
-   * HostDisplay_RecomputeLogicalPresentation() path every other renderer-mutating settings
-   * change gets. DisplayModeChanged
-   * (the descriptor's on_change) still calls Settings_SetDisplayMode to set
-   * the ws_* flags; no recursion, since that function writes fields
-   * directly rather than going back through Settings_SetLong. */
-  Settings_SetLong(Settings_Find("display_mode"), next);
+  /* F9 follows the menu's choices and notifies the same runtime observer.
+   * A custom profile starts the cycle at authentic 4:3. */
+  const SettingDesc *display = Settings_Find("display_mode");
+  int next = g_settings.display_mode;
+  for (int i = 0; i < kDisplayMode_PresetCount; ++i) {
+    next = next >= 0 && next < kDisplayMode_PresetCount - 1 ? next + 1 : kDisplayMode_43;
+    if (!Settings_ValueAvailable(display, next)) continue;
+    Settings_SetLong(display, next);
+    break;
+  }
   return g_settings.display_mode;
 }
 

@@ -139,38 +139,36 @@ bool Diorama_UpdateDynamicCamera(float elapsed_seconds, bool input_active) {
       &s_diorama_manual, elapsed_seconds, input_active);
 }
 
-void Diorama_ResetCamera(void) {
-  const uint64_t reseed_token = HostDisplay_BeginVoxelCameraReset();
-  static const char *const kResetKeys[] = {
-    "diorama_tilt_x_mrad",
-    "diorama_tilt_y_mrad",
-    "diorama_distance_x100",
-    /* B4-baseline (followup doc): Reset Camera also returns Dynamic Cam's
-     * dedicated baseline pose to its defaults, so it's a true "return
-     * everything camera-related to defaults" action regardless of which
-     * mode is active. */
-    "diorama_dyncam_baseline_tilt_x_mrad",
-    "diorama_dyncam_baseline_tilt_y_mrad",
-    "diorama_dyncam_baseline_distance_x100",
-    "diorama_reactive_strength",
-    "diorama_depth_shade",
-    "diorama_layer_backdrop",
-    "diorama_layer_bg2",
-    "diorama_layer_bg1",
-    "diorama_layer_obj",
-    "diorama_layer_bg3",
-    "diorama_skybox",
-    "diorama_shoebox",
-  };
-  for (size_t i = 0; i < sizeof(kResetKeys) / sizeof(kResetKeys[0]); i++) {
-    const SettingDesc *row = Settings_Find(kResetKeys[i]);
+static void ResetKeys(const char *const *keys) {
+  for (; *keys; ++keys) {
+    const SettingDesc *row = Settings_Find(*keys);
     if (row) Settings_Reset(row);
   }
+}
+
+static void ResetCamera(bool include_scene) {
+  const uint64_t reseed_token = HostDisplay_BeginVoxelCameraReset();
+  /* Free and Dynamic have separate baselines. Keep the selected mode. */
+  static const char *const camera_keys[] = {
+    "diorama_tilt_x_mrad", "diorama_tilt_y_mrad", "diorama_distance_x100",
+    "diorama_dyncam_baseline_tilt_x_mrad", "diorama_dyncam_baseline_tilt_y_mrad",
+    "diorama_dyncam_baseline_distance_x100", "diorama_reactive_strength", NULL
+  };
+  static const char *const scene_keys[] = {
+    "diorama_depth_shade", "diorama_layer_bg2",
+    "diorama_layer_bg1", "diorama_layer_obj", "diorama_layer_bg3",
+    "diorama_skybox", "diorama_shoebox", NULL
+  };
+  ResetKeys(camera_keys);
+  if (include_scene) ResetKeys(scene_keys);
   Diorama_SeedCameraFromSettings();
   s_diorama_settings_dirty = true;
   s_diorama_settings_dirty_at = HostClock_Milliseconds();
   HostDisplay_EndVoxelCameraReset(reseed_token);
 }
+
+void Diorama_ResetCamera(void) { ResetCamera(true); }
+void Diorama_ResetCameraPose(void) { ResetCamera(false); }
 
 void Diorama_FlushSettingsIfDirty(void) {
   /* Called with runner ownership returned, including before settings UI. */
@@ -239,13 +237,17 @@ void Diorama_CaptureRenderOptions(DioramaRenderOptions *options) {
   uint32_t visible = 0;
   for (int plane = 0; plane < kDioramaPlane_Count; ++plane) {
     bool enabled = false;
-    if (plane == kDioramaPlane_Backdrop) enabled = g_settings.diorama_layer_backdrop;
-    else if (DioramaPlaneIsObjectPriority(plane)) enabled = g_settings.diorama_layer_obj;
+    if (plane == kDioramaPlane_Backdrop) enabled = Settings_DioramaUsesBackdrop();
+    else if (DioramaPlaneIsObjectPriority(plane))
+      enabled = Settings_DioramaLayerVisible(g_settings.diorama_layer_obj);
     else if (plane == SR_PPU_OVERLAY_BG1 || plane == kDioramaPlane_Bg1Hi ||
-             plane == kDioramaPlane_Bg1Far) enabled = g_settings.diorama_layer_bg1;
+             plane == kDioramaPlane_Bg1Far)
+      enabled = Settings_DioramaLayerVisible(g_settings.diorama_layer_bg1);
     else if (plane == SR_PPU_OVERLAY_BG2 || plane == kDioramaPlane_Bg2Hi ||
-             plane == kDioramaPlane_Bg2Far) enabled = g_settings.diorama_layer_bg2;
-    else if (plane == SR_PPU_OVERLAY_BG3) enabled = g_settings.diorama_layer_bg3;
+             plane == kDioramaPlane_Bg2Far)
+      enabled = Settings_DioramaLayerVisible(g_settings.diorama_layer_bg2);
+    else if (plane == SR_PPU_OVERLAY_BG3)
+      enabled = Settings_DioramaLayerVisible(g_settings.diorama_layer_bg3);
     if (enabled) visible |= 1u << plane;
   }
   *options = (DioramaRenderOptions){
@@ -254,7 +256,7 @@ void Diorama_CaptureRenderOptions(DioramaRenderOptions *options) {
     .depth_shade = (float)g_settings.diorama_depth_shade / kPercentScale,
     .hud_flat = g_settings.diorama_hud_flat,
     .shoebox = g_settings.diorama_shoebox,
-    .margin_fix = g_settings.diorama_margin_fix,
+    .margin_fix = Settings_DioramaMarginFix(),
     .shadow_blur = g_settings.gpu_fx_shadow,
     .rim_light = g_settings.gpu_fx_rim,
     .depth_of_field = g_settings.gpu_fx_dof,

@@ -349,7 +349,7 @@ static const struct {
                                SDL_GAMEPAD_BUTTON_RIGHT_STICK },
   [kInputAction_Pause]     = { "Pause emulation", 0, kInputBind_None, 0 },
   [kInputAction_Turbo]     = { "Fast forward", 0, kInputBind_None, 0 },
-  [kInputAction_SaveState] = { "Save state", 0, kInputBind_None, 0 },
+  [kInputAction_SaveState] = { "Debug snapshot", 0, kInputBind_None, 0 },
   [kInputAction_LoadState] = { "Load state", 0, kInputBind_None, 0 },
   /* M is free of every hard-wired hotkey and every default pad-action key.
    * No pad default: the cheat must not ride a button a normal session

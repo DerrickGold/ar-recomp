@@ -219,8 +219,8 @@ long SettingsOverlay_HoldStepForTest(const struct SettingDesc *desc,
                                      uint64_t held_ms);
 
 /* Returns true when the event belongs to the overlay and must not reach the
- * host hotkey/SNES input paths. F2 is deliberately left available so visual
- * snapshots can include the menu. */
+ * host hotkey/SNES input paths. With debug settings enabled, F2 passes
+ * through so snapshots can include the menu. */
 bool SettingsOverlay_HandleKey(SDL_Keycode key, bool pressed, bool repeat);
 
 /* Gamepad path. Navigation follows the player's OWN gamepad bindings (menu

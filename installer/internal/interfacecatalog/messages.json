@@ -2260,6 +2260,15 @@
   {
     "key": "setting.display_mode.help",
     "text": [
+      "4:3 authentic shows the original frame. Widescreen full adjusts scenery and objects for the wider view.",
+      "Le 4:3 authentique affiche le cadre d’origine. L’écran large complet adapte les décors et les objets à la vue élargie.",
+      "Originalgetreues 4:3 zeigt den ursprünglichen Bildausschnitt. Vollständiges Breitbild passt die Umgebung und die Objekte an das breitere Bild an.",
+      "本来の4:3では元の画面を表示します。ワイド・完全対応では広い画面に合わせて背景やオブジェクトを調整します。"
+    ]
+  },
+  {
+    "key": "setting.display_mode.help.debug",
+    "text": [
       "4:3 authentic shows the original frame. Widescreen raw widens it without fixes. Widescreen full adds scenery and object fixes for the wider view.",
       "Choisissez le 4:3 authentique, l’écran large sans correction ou l’écran large HLE complet.",
       "Wähle originalgetreues 4:3, unverändertes Breitbild oder vollständiges HLE-Breitbild.",
@@ -2414,7 +2423,7 @@
   {
     "key": "setting.sim3d_world_navigation_lighting.help",
     "text": [
-      "Light the globe, its terrain, and the connected world underlay in towns. World navigation cloud shadows use this lighting too.",
+      "Light the globe, its terrain, and the connected world underlay in towns. Cloud shadows use this lighting too.",
       "Éclaire le globe et son relief et ajoute des ombres directionnelles de nuages entre les villes. Utilise les réglages communs et éclaire aussi l’arrière-plan connecté du mode simulation.",
       "Beleuchtet Globus und Relief und fügt gerichtete Wolkenschatten zwischen den Städten hinzu. Nutzt gemeinsame Regler und beleuchtet auch den verbundenen SIM-Weltuntergrund.",
       "地球と地形を照らし、町間の世界に方向付きの雲の影を加えます。共通の設定を使い、町とつながるSIMモードの背景も照らします。"
@@ -2441,10 +2450,10 @@
   {
     "key": "setting.sim3d_world_navigation_cloud_shadows.help",
     "text": [
-      "Cast cloud shadows on the globe. Turning this off saves rendering work while the clouds stay visible. Requires world navigation lighting and clouds.",
-      "Projette les ombres des nuages sur le globe. Désactivez séparément pour garder les nuages visibles avec moins de travail de rendu. Nécessite éclairage et nuages de navigation.",
-      "Wirft Wolkenschatten auf den Globus. Separat ausschaltbar, um sichtbare Wolken bei geringerem Aufwand zu behalten. Benötigt Navigationslicht und -wolken.",
-      "地球に雲の影を落とします。個別に無効化すると雲を残しながら描画負荷を減らせます。世界移動の照明と雲が必要です。"
+      "Cast cloud shadows on the globe. Turning this off saves rendering work while the clouds stay visible. Requires Globe lighting and Globe clouds.",
+      "Projette les ombres des nuages sur le globe. Désactivez séparément pour garder les nuages visibles avec moins de travail de rendu. Nécessite l’éclairage et les nuages du globe.",
+      "Wirft Wolkenschatten auf den Globus. Separat ausschaltbar, um sichtbare Wolken bei geringerem Aufwand zu behalten. Benötigt Globusbeleuchtung und Wolken am Globus.",
+      "地球に雲の影を落とします。個別に無効化すると雲を残しながら描画負荷を減らせます。地球の照明と地球の雲が必要です。"
     ]
   },
   {
@@ -2486,7 +2495,7 @@
   {
     "key": "setting.sim3d_world_navigation_mountains.help",
     "text": [
-      "Show detailed mountain faces and walls from the town maps on the globe. Off uses simpler relief. Requires World navigation terrain relief.",
+      "Show detailed mountain faces and walls from the town maps on the globe. Off uses simpler relief. Requires Terrain relief.",
       "Utilise sur le globe les découpes, faces inclinées et parois d’origine des montagnes des villes. Désactivé garde le relief général et évite ce travail. Le relief du terrain doit aussi être activé.",
       "Nutzt Originalausschnitte, geneigte Flächen und Seitenwände der Stadtberge auf dem Globus. Aus behält das Übersichtsrelief und spart diese Bergarbeit. Benötigt aktiviertes Geländerelief.",
       "町の山の元の切り抜き、斜面、側壁を地球上で使います。無効時は概略の起伏を残して山の処理を省きます。地形の起伏も有効である必要があります。"
@@ -3027,10 +3036,19 @@
   {
     "key": "setting.diorama_skybox.help",
     "text": [
-      "Off keeps BG2 on a scrolling plane, which can leave gaps at the edges. Skybox only fills the background. Plane + skybox keeps the scrolling plane and fills its gaps.",
-      "Désactivé : BG2 est un plan parallaxe dans la boîte (des vides peuvent apparaître aux bords inclinés). Ciel seul : BG2 remplit le fond. Plan + ciel : conserve la parallaxe tout en comblant les vides.",
-      "Aus: BG2 ist eine Parallaxenebene im Kasten; beim Neigen können Lücken am Rand entstehen. Nur Himmel: BG2 füllt den Hintergrund. Ebene + Himmel: Parallaxe mit ausgefüllten Lücken.",
-      "オフ：BG2を箱内の視差平面として表示（傾けると端に空白が出る場合あり）。背景のみ：BG2で背景を埋めます。平面＋背景：視差を保ちつつ隙間を埋めます。"
+      "Plane scrolls the background with the stage. Skybox fills the view as the camera tilts.",
+      "Plan fait défiler le décor avec le niveau. Ciel panoramique couvre tout le champ de vision quand la caméra s’incline.",
+      "Ebene lässt den Hintergrund mit dem Level scrollen. Skybox füllt das Sichtfeld auch bei geneigter Kamera aus.",
+      "平面ではステージに合わせて背景がスクロールします。スカイボックスではカメラを傾けても背景が画面全体を覆います。"
+    ]
+  },
+  {
+    "key": "setting.diorama_skybox.help.debug",
+    "text": [
+      "Plane scrolls the background with the stage. Skybox fills the view as the camera tilts. Plane + skybox adds scenery beyond the plane’s edges.",
+      "Plan fait défiler le décor avec le niveau. Ciel panoramique couvre tout le champ de vision quand la caméra s’incline. Plan + ciel panoramique prolonge le décor au-delà du plan.",
+      "Ebene lässt den Hintergrund mit dem Level scrollen. Skybox füllt das Sichtfeld auch bei geneigter Kamera aus. Ebene + Skybox ergänzt die Kulisse über die Ränder der Ebene hinaus.",
+      "平面ではステージに合わせて背景がスクロールします。スカイボックスではカメラを傾けても背景が画面全体を覆います。平面＋スカイボックスでは、平面の外側にスカイボックスが表示されます。"
     ]
   },
   {
@@ -3097,15 +3115,6 @@
     ]
   },
   {
-    "key": "setting.diorama_layer_backdrop.help",
-    "text": [
-      "Show the diorama backdrop plane. Its edges can leave a dark seam at the start or end of a stage.",
-      "Diorama : affiche le plan du fond. Désactivé par défaut : ses marges non remplies forment une jointure noire en début/fin de niveau.",
-      "Diorama: Hintergrundebene anzeigen. Standardmäßig aus, da ihre unbeschriebenen Ränder am Levelanfang/-ende als schwarze Naht erscheinen.",
-      "ジオラマ：最背面の平面を表示します。有限の平面の未描画部分がステージ端で黒い継ぎ目になるため、初期設定はオフです。"
-    ]
-  },
-  {
     "key": "setting.diorama_layer_bg2.help",
     "text": [
       "Show the BG2 scrolling background in the diorama.",
@@ -3153,10 +3162,10 @@
   {
     "key": "setting.diorama_reset.help",
     "text": [
-      "Return all diorama controls to their defaults.",
-      "Rétablit les valeurs par défaut de tous les réglages du diorama.",
-      "Alle Diorama-Regler auf Standardwerte zurücksetzen.",
-      "ジオラマの全設定を初期値に戻します。"
+      "Restore both camera positions and the strength of Dynamic Cam movement.",
+      "Rétablit les deux positions de caméra et l’intensité des mouvements de la caméra dynamique.",
+      "Beide Kamerapositionen und die Bewegungsstärke der dynamischen Kamera zurücksetzen.",
+      "両方のカメラ位置とダイナミックカメラの揺れの強さを初期値に戻します。"
     ]
   },
   {
@@ -3767,10 +3776,10 @@
   {
     "key": "setting.bind_pad_savestate.help",
     "text": [
-      "Confirm, then press the button you want to assign. Use the Reset shortcut to restore the default.",
-      "Validez, puis appuyez sur le bouton à attribuer. Le raccourci Réinitialiser rétablit le réglage par défaut.",
-      "Bestätige und drücke die gewünschte Taste am Controller. Zurücksetzen stellt die Standardbelegung wieder her.",
-      "決定してから割り当てるボタンを押します。初期化の操作で既定の割り当てに戻ります。"
+      "Assign a button to capture memory and hardware state for inspection. Use an in-game save to keep playable progress.",
+      "Attribuez un bouton pour capturer la mémoire et l’état du matériel à des fins de diagnostic. Sauvegardez dans le jeu pour conserver votre progression.",
+      "Weise eine Taste zu, um Speicher und Hardwarezustand für die Diagnose zu erfassen. Speichere deinen Fortschritt im Spiel.",
+      "調査用にメモリとハードウェアの状態を記録するボタンを割り当てます。進行状況はゲーム内でセーブしてください。"
     ]
   },
   {
@@ -3929,10 +3938,10 @@
   {
     "key": "setting.show_debug_settings.help",
     "text": [
-      "Show advanced controls for diorama and 3D town rendering, along with the scene inspector and other developer tools.",
-      "Affiche les réglages réservés au développement : valeurs du diorama/de la ville 3D, commutateurs A/B des couches et étapes, et inspecteur de scène. Désactivé, seuls les principaux réglages et effets restent visibles.",
-      "Entwicklerzeilen anzeigen: numerische Diorama-/3D-Stadt-Regler, Ebenen- und Stufen-A/B-Schalter sowie Szeneninspektor. Aus zeigt nur Hauptschalter und wichtige Effekte.",
-      "開発者用の行を表示します。ジオラマ・3D街の数値調整、レイヤーや描画段階の比較、シーン検査が対象です。オフでは主要設定と効果の切り替えだけを表示します。"
+      "Show advanced 3D controls and the scene inspector. Enable developer keyboard shortcuts for diagnostics, warps and rendering tests.",
+      "Affiche les réglages 3D avancés et l’inspecteur de scène. Active les raccourcis clavier de développement pour les diagnostics, les téléportations et les tests de rendu.",
+      "Zeigt erweiterte 3D-Einstellungen und den Szeneninspektor an. Aktiviert Tastenkürzel für Diagnose, Levelwechsel und Darstellungstests.",
+      "3Dの詳細設定とシーンインスペクターを表示します。診断、ワープ、描画テスト用の開発者向けキーボードショートカットも有効になります。"
     ]
   },
   {
@@ -4176,9 +4185,9 @@
     "key": "setting.load_state.help",
     "text": [
       "Debug snapshot restore is unavailable. Use Continue to load an in-game save.",
-      "Restauration de débogage non prise en charge (F7). Rejetée sans modifier le jeu ; utilisez les sauvegardes sur pile.",
-      "Nicht unterstützte Debug-Wiederherstellung (F7). Anfragen werden ohne Zustandsänderung abgewiesen; Batteriespeicher nutzen.",
-      "デバッグ復元は未対応です（F7）。ゲーム状態を変えずに要求を拒否します。通常のバッテリーセーブを使用してください。"
+      "Impossible de restaurer un instantané de débogage. Utilisez Continuer pour charger une sauvegarde du jeu.",
+      "Debug-Abbilder können nicht wiederhergestellt werden. Lade einen Spielstand über Fortsetzen.",
+      "デバッグ用スナップショットは復元できません。「つづきから」でゲーム内のセーブデータを読み込んでください。"
     ]
   },
   {
@@ -4941,14 +4950,14 @@
   {"key":"setting.sim3d_world_navigation.label","text":["World navigation 3D","Navigation du monde en 3D","Weltnavigation in 3D","世界移動の3D表示"]},
   {"key":"setting.sim3d_sky_palace.label","text":["Sky Palace globe backdrop","Globe derrière le palais céleste","Globus hinter dem Himmelspalast","天空城の地球背景"]},
   {"key":"setting.sim3d_sky_palace_volumetric.label","text":["Sky Palace volumetric clouds","Nuages volumétriques du palais","Volumenwolken am Himmelspalast","天空城の立体的な雲"]},
-  {"key":"setting.sim3d_world_navigation_lighting.label","text":["World navigation lighting","Éclairage de navigation du monde","Beleuchtung der Weltnavigation","世界移動の照明"]},
-  {"key":"setting.sim3d_world_navigation_clouds.label","text":["World navigation clouds","Nuages de navigation du monde","Wolken der Weltnavigation","世界移動の雲"]},
-  {"key":"setting.sim3d_world_navigation_cloud_shadows.label","text":["World navigation cloud shadows","Ombres des nuages du monde","Wolkenschatten der Weltnavigation","世界移動の雲の影"]},
-  {"key":"setting.sim3d_world_navigation_atmosphere.label","text":["World navigation atmosphere","Atmosphère de navigation du monde","Atmosphäre der Weltnavigation","世界移動の大気"]},
-  {"key":"setting.sim3d_world_navigation_towns.label","text":["World navigation town models","Modèles des villes du monde","Stadtmodelle der Weltnavigation","世界移動の町モデル"]},
-  {"key":"setting.sim3d_world_navigation_relief.label","text":["World navigation terrain relief","Relief du terrain du monde","Geländerelief der Weltnavigation","世界移動の地形の起伏"]},
-  {"key":"setting.sim3d_world_navigation_ground_detail.label","text":["World navigation detailed ground","Sol détaillé du monde","Bodendetails der Weltnavigation","世界移動の地面の詳細"]},
-  {"key":"setting.sim3d_world_navigation_mountains.label","text":["World navigation native mountains","Montagnes d’origine du monde","Originalberge der Weltnavigation","世界移動の元の山"]},
+  {"key":"setting.sim3d_world_navigation_lighting.label","text":["Globe lighting","Éclairage du globe","Globusbeleuchtung","地球の照明"]},
+  {"key":"setting.sim3d_world_navigation_clouds.label","text":["Globe clouds","Nuages du globe","Wolken am Globus","地球の雲"]},
+  {"key":"setting.sim3d_world_navigation_cloud_shadows.label","text":["Cloud shadows","Ombres des nuages","Wolkenschatten","雲の影"]},
+  {"key":"setting.sim3d_world_navigation_atmosphere.label","text":["Atmosphere","Atmosphère","Atmosphäre","大気"]},
+  {"key":"setting.sim3d_world_navigation_towns.label","text":["Town models","Modèles de villes","Stadtmodelle","町のモデル"]},
+  {"key":"setting.sim3d_world_navigation_relief.label","text":["Terrain relief","Relief du terrain","Geländerelief","地形の起伏"]},
+  {"key":"setting.sim3d_world_navigation_ground_detail.label","text":["Ground detail","Détails du sol","Bodendetails","地面の詳細"]},
+  {"key":"setting.sim3d_world_navigation_mountains.label","text":["Mountain detail","Détails des montagnes","Bergdetails","山の詳細"]},
   {"key":"setting.sim3d_separated_composite.label","text":["Separated layer capture","Capture séparée des couches","Getrennte Ebenenerfassung","レイヤーの分離キャプチャ"]},
   {"key":"setting.sim3d_ground_projection.label","text":["Ground projection","Projection du sol","Bodenprojektion","地面の投影"]},
   {"key":"setting.sim3d_voxel_preset.label","text":["Voxel town quality","Qualité des villes en voxels","Qualität der Voxelstadt","ボクセルの町の品質"]},
@@ -5038,9 +5047,9 @@
   {"key":"setting.diorama_dyncam_baseline_tilt_x_mrad.label","text":["Dynamic baseline pitch","Inclinaison dynamique de base","Dynamische Grundneigung","動的カメラの基準ピッチ"]},
   {"key":"setting.diorama_dyncam_baseline_distance_x100.label","text":["Dynamic baseline distance","Distance dynamique de base","Dynamischer Grundabstand","動的カメラの基準距離"]},
   {"key":"setting.diorama_reactive_strength.label","text":["Reactive strength","Intensité de réaction","Reaktionsstärke","反応の強さ"]},
-  {"key":"setting.diorama_skybox.label","text":["Skybox","Ciel panoramique","Skybox","スカイボックス"]},
-  {"key":"setting.diorama_skybox.value.0","text":["Off","Désactivé","Aus","オフ"]},
-  {"key":"setting.diorama_skybox.value.1","text":["Skybox only","Ciel panoramique seul","Nur Skybox","スカイボックスのみ"]},
+  {"key":"setting.diorama_skybox.label","text":["Background mode","Mode d’arrière-plan","Hintergrundmodus","背景モード"]},
+  {"key":"setting.diorama_skybox.value.0","text":["Plane","Plan","Ebene","平面"]},
+  {"key":"setting.diorama_skybox.value.1","text":["Skybox","Ciel panoramique","Skybox","スカイボックス"]},
   {"key":"setting.diorama_skybox.value.2","text":["Plane + skybox","Plan + ciel panoramique","Ebene + Skybox","平面＋スカイボックス"]},
   {"key":"setting.diorama_margin_fix.label","text":["Edge margin fix","Correction des marges","Randkorrektur","端の余白補正"]},
   {"key":"setting.diorama_shoebox.label","text":["Shoebox walls","Parois du diorama","Dioramawände","ジオラマの壁"]},
@@ -5049,13 +5058,12 @@
   {"key":"setting.diorama_distance_x100.label","text":["Camera distance","Distance de caméra","Kameraabstand","カメラ距離"]},
   {"key":"setting.diorama_vertical_extend.label","text":["Vertical extend","Extension verticale","Vertikale Erweiterung","縦方向の拡張"]},
   {"key":"setting.diorama_depth_shade.label","text":["Depth shading","Ombrage de profondeur","Tiefenschattierung","奥行きの陰影"]},
-  {"key":"setting.diorama_layer_backdrop.label","text":["Show backdrop","Afficher le fond","Hintergrund anzeigen","背景を表示"]},
   {"key":"setting.diorama_layer_bg2.label","text":["Show BG2","Afficher BG2","BG2 anzeigen","BG2を表示"]},
   {"key":"setting.diorama_layer_bg1.label","text":["Show BG1","Afficher BG1","BG1 anzeigen","BG1を表示"]},
   {"key":"setting.diorama_layer_obj.label","text":["Show sprites","Afficher les sprites","Sprites anzeigen","スプライトを表示"]},
   {"key":"setting.diorama_layer_bg3.label","text":["Show BG3/HUD","Afficher BG3/HUD","BG3/HUD anzeigen","BG3・HUDを表示"]},
   {"key":"setting.diorama_hud_flat.label","text":["Flat HUD","Interface HUD plane","Flaches HUD","平面のHUD"]},
-  {"key":"setting.diorama_reset.label","text":["Reset defaults","Rétablir les valeurs par défaut","Standardwerte zurücksetzen","初期値に戻す"]},
+  {"key":"setting.diorama_reset.label","text":["Reset camera","Réinitialiser la caméra","Kamera zurücksetzen","カメラを初期化"]},
   {"key":"setting.uncapped_framerate.label","text":["Uncapped framerate","Fréquence d’images débloquée","Freigegebene Bildrate","フレームレート制限解除"]},
   {"key":"setting.action_effect_lighting.label","text":["Action spell lighting","Éclairage des sorts d’action","Zauberlicht im Actionmodus","アクションの魔法照明"]},
   {"key":"setting.action_effect_particles.label","text":["Action spell particles","Particules des sorts d’action","Zauberpartikel im Actionmodus","アクションの魔法粒子"]},
@@ -5161,7 +5169,7 @@
   {"key":"setting.bind_pad_menu.label","text":["Open menu","Ouvrir le menu","Menü öffnen","メニューを開く"]},
   {"key":"setting.bind_pad_pause.label","text":["Pause emulation","Suspendre l’émulation","Emulation pausieren","エミュレーションを一時停止"]},
   {"key":"setting.bind_pad_turbo.label","text":["Fast forward","Avance rapide","Vorspulen","早送り"]},
-  {"key":"setting.bind_pad_savestate.label","text":["Save state","Sauvegarder un état","Zustand speichern","ステートを保存"]},
+  {"key":"setting.bind_pad_savestate.label","text":["Debug snapshot","Instantané de débogage","Debug-Abbild","デバッグ用スナップショット"]},
   {"key":"setting.bind_pad_loadstate.label","text":["Load state","Charger un état","Zustand laden","ステートを読み込み"]},
   {"key":"setting.bind_key_magic_cycle.label","text":["Cycle magic spell","Parcourir les sorts","Zauber durchschalten","魔法を切り替え"]},
   {"key":"setting.bind_pad_magic_cycle.label","text":["Cycle magic spell","Parcourir les sorts","Zauber durchschalten","魔法を切り替え"]},
@@ -6560,7 +6568,7 @@
   {"key":"overlay.section.system","text":["System","Système","System","システム"]},
   {"key":"sim.menu.system_settings","text":["System Settings","Paramètres système","Systemeinstellungen","システム設定"]},
   {"key":"overlay.section.system.help","text":["Restart or quit, change gameplay options, or open diagnostic tools.","Commandes système, redémarrage, fermeture et inspection de scène.","Systembefehle, Neustart, Beenden und Szeneninspektor.","システム操作、再起動、終了、シーンの検査。"]},
-  {"key":"overlay.section.localization","text":["Localization","Langues","Sprachen","言語設定"]},
+  {"key":"overlay.section.localization","text":["Language","Langue","Sprache","言語"]},
   {"key":"overlay.section.localization.help","text":["Choose the menu language, game translation, and font appearance.","Langue de l’interface, texte du jeu et police améliorée.","Menüsprache, Spieltext und verbesserte Schrift.","メニューの言語、ゲーム内の文章、高精細フォントの設定。"]},
   {"key":"overlay.section.randomizer","text":["Randomizer","Aléatoire","Zufallsmodus","ランダマイザー"]},
   {"key":"overlay.section.randomizer.help","text":["Experimental. Shuffle enemies, statues, and lairs, or mix regional rules for a new campaign.","Fonction expérimentale. Mélangez les ennemis, les statues et les antres, ou combinez les règles régionales d’une nouvelle partie.","Experimentell. Gegner, Statuen und Monsterhöhlen mischen oder Regionalregeln für eine neue Kampagne kombinieren.","実験的な機能です。敵・像・魔物の巣をシャッフルしたり、新しいゲームの地域別ルールを組み合わせたりできます。"]},
@@ -6569,6 +6577,7 @@
   {"key":"overlay.tab.general","text":["General","Général","Allgemein","全般"]},
   {"key":"overlay.tab.effects","text":["Effects","Effets","Effekte","効果"]},
   {"key":"overlay.tab.widescreen","text":["Widescreen","Panoramique","Breitbild","ワイド画面"]},
+  {"key":"overlay.tab.world","text":["World","Monde","Welt","世界"]},
   {"key":"overlay.tab.scene","text":["Scene","Scène","Szene","シーン"]},
   {"key":"overlay.tab.camera","text":["Camera","Caméra","Kamera","カメラ"]},
   {"key":"overlay.tab.light","text":["Light","Lumière","Licht","照明"]},

@@ -97,13 +97,13 @@ enum {
   kSection_Town3D,
   kSection_Audio,
   kSection_Controls,
+  kSection_Localization,
+  kSection_Regional,
   kSection_Cheats,
   /* The in-game manual: a player-facing section, so it sits ahead of System's
    * host commands. */
   kSection_Manual,
   kSection_System,
-  kSection_Localization,
-  kSection_Regional,
   /* Developer-only until a seeded run has been played end to end, so it sits
    * with Layers rather than among the player sections. */
   kSection_Randomizer,
@@ -157,25 +157,14 @@ static void CheckManualSectionAvailability(void) {
   CHECK(total == kPlayerSectionCountWithoutManual);
   NavToSection(kSection_Cheats);
 
-  /* DOWN skips the hidden raw Manual section and lands on System. Its visible
-   * ordinal closes the gap, followed by Localization, Regions and then Saves. */
+  /* Manual can disappear between Cheats and System. System still wraps
+   * directly to Saves and back with developer sections hidden. */
   CHECK(SettingsOverlay_HandleKey(SDLK_DOWN, true, false));
   CHECK(SettingsOverlay_GetNavigationState(&selected, NULL, NULL, NULL));
   CHECK(selected == kSystemVisibleOrdinalWithoutManual);
   CHECK(SettingsOverlay_HandleKey(SDLK_DOWN, true, false));
   CHECK(SettingsOverlay_GetNavigationState(&selected, NULL, NULL, NULL));
-  CHECK(selected == kSection_Localization - 1);
-  CHECK(SettingsOverlay_HandleKey(SDLK_DOWN, true, false));
-  CHECK(SettingsOverlay_GetNavigationState(&selected, NULL, NULL, NULL));
-  CHECK(selected == kSection_Regional - 1);
-  CHECK(SettingsOverlay_HandleKey(SDLK_DOWN, true, false));
-  CHECK(SettingsOverlay_GetNavigationState(&selected, NULL, NULL, NULL));
   CHECK(selected == kSection_Save);
-
-  /* UP must likewise skip the missing section. Restoring availability inserts
-   * Manual back ahead of System and makes it reachable again. */
-  CHECK(SettingsOverlay_HandleKey(SDLK_UP, true, false));
-  CHECK(SettingsOverlay_HandleKey(SDLK_UP, true, false));
   CHECK(SettingsOverlay_HandleKey(SDLK_UP, true, false));
   CHECK(SettingsOverlay_GetNavigationState(&selected, NULL, NULL, NULL));
   CHECK(selected == kSystemVisibleOrdinalWithoutManual);
@@ -213,6 +202,8 @@ static void RowToKey(const char *key) {
     if (!strcmp(SettingsOverlay_SelectedKey(), key)) return;
     CHECK(SettingsOverlay_HandleKey(SDLK_DOWN, true, false));
   }
+  fprintf(stderr, "Cannot reach '%s' from '%s' (debug %d)\n",
+          key, SettingsOverlay_SelectedKey(), g_settings.show_debug_settings);
   CHECK(!"row not reachable");
 }
 
@@ -253,6 +244,38 @@ static void TestSessionWindowModeMenu(const char *settings_path) {
   Settings_Init();
 }
 
+static void TestSkyboxChoices(void) {
+  const SettingDesc *sky = Settings_Find("diorama_skybox");
+  const SettingDesc *debug = Settings_Find("show_debug_settings");
+  long choices[kDioramaSky_Count];
+  RowToKey("diorama_skybox");
+  CHECK(OverlayTouch_EnumValues(sky, choices, kDioramaSky_Count) == 3);
+  CHECK(choices[2] == kDioramaSky_Both);
+  CHECK(strstr(SettingsOverlay_LocalizedHelp(kArUiLocale_English, sky), "Plane + skybox"));
+  OverlayTouch_SetValue(sky, kDioramaSky_Both);
+  OverlayTouch_SetValue(debug, 0);
+  CHECK(g_settings.diorama_skybox == kDioramaSky_Both);
+  CHECK(OverlayTouch_EnumValues(sky, choices, kDioramaSky_Count) == 2);
+  CHECK(choices[0] == kDioramaSky_Off && choices[1] == kDioramaSky_Only);
+  CHECK(!strstr(SettingsOverlay_LocalizedHelp(kArUiLocale_English, sky), "Plane + skybox"));
+  CHECK(SettingsOverlay_HandleKey(SDLK_RIGHT, true, false));
+  CHECK(g_settings.diorama_skybox == kDioramaSky_Off);
+  char label[64];
+  SettingsOverlay_LocalizedValue(kArUiLocale_English, sky, label, sizeof(label));
+  CHECK(!strcmp(label, "Plane") && Settings_DioramaUsesBackdrop());
+  CHECK(SettingsOverlay_HandleKey(SDLK_LEFT, true, false));
+  CHECK(g_settings.diorama_skybox == kDioramaSky_Only && !Settings_DioramaUsesBackdrop());
+  SettingsOverlay_LocalizedValue(kArUiLocale_English, sky, label, sizeof(label));
+  CHECK(!strcmp(label, "Skybox"));
+  OverlayTouch_SetValue(sky, kDioramaSky_Both);
+  CHECK(g_settings.diorama_skybox == kDioramaSky_Only);
+  CHECK(SettingsOverlay_HandleKey(SDLK_RIGHT, true, false));
+  CHECK(g_settings.diorama_skybox == kDioramaSky_Off);
+  OverlayTouch_SetValue(debug, 1);
+  CHECK(SettingsOverlay_HandleKey(SDLK_LEFT, true, false));
+  CHECK(g_settings.diorama_skybox == kDioramaSky_Both);
+}
+
 static void TestCompletionToggle(const char *settings_path) {
   const char *protected_keys[] = {
     "diorama_mode", "diorama_skybox", "diorama_shoebox",
@@ -266,24 +289,31 @@ static void TestCompletionToggle(const char *settings_path) {
   CHECK(Settings_SetLong(Settings_Find("diorama_shoebox"), 1) >= kSettingChange_Unchanged);
   CHECK(Settings_SetLong(Settings_Find("death_heim_completion_world"), 1) >=
         kSettingChange_Unchanged);
-  /* Explicit INI effect overrides survive editing the single menu switch. */
+  /* Individual effects keep their values while the scene switch hides them. */
   CHECK(Settings_SetLong(Settings_Find("death_heim_completion_feathers"), 0) >=
         kSettingChange_Unchanged);
   CHECK(Settings_SetLong(Settings_Find("death_heim_completion_sun_glints"), 0) >=
         kSettingChange_Unchanged);
   NavToSection(kSection_Action3D);
   int tabs = 0;
-  CHECK(SettingsOverlay_GetTabState(NULL, &tabs) && tabs == 2);
+  CHECK(SettingsOverlay_GetTabState(NULL, &tabs) && tabs == 3);
+  NavToTab(1);
+  OverlayTouchRow effect;
+  CHECK(OverlayTouch_RowAt(0, &effect) && effect.desc == Settings_Find("action_environmental_effects"));
   NavToTab(0);
   CHECK(SettingsOverlay_HandleKey(SDLK_Z, true, false));
+  TestSkyboxChoices();
   for (int skybox = kDioramaSky_Off; skybox < kDioramaSky_Count; skybox++) {
     CHECK(Settings_SetLong(Settings_Find("diorama_skybox"), skybox) >=
           kSettingChange_Unchanged);
     RowToKey("death_heim_completion_world");
     CHECK(SettingsOverlay_HandleKey(SDLK_Z, true, false));
     CHECK(!g_settings.death_heim_completion_world);
+    CHECK(!Settings_IsMenuVisible(Settings_Find("death_heim_completion_feathers")));
     CHECK(SettingsOverlay_HandleKey(SDLK_Z, true, false));
     CHECK(g_settings.death_heim_completion_world);
+    CHECK(Settings_IsMenuVisible(Settings_Find("death_heim_completion_feathers")));
+    RowToKey("death_heim_completion_feathers");
     CHECK(Settings_Load(settings_path));
     CHECK(g_settings.diorama_skybox == skybox && g_settings.diorama_shoebox);
     CHECK(!g_settings.death_heim_completion_feathers);
@@ -524,7 +554,7 @@ static void CheckRegionalControls(SDL_Renderer *renderer, SDL_Surface *surface) 
   CHECK(SettingsOverlay_HandleKey(SDLK_DOWN, true, false));
   int selected = -1;
   CHECK(SettingsOverlay_GetNavigationState(&selected, NULL, NULL, NULL) &&
-        selected == kSection_Randomizer);
+        selected == kSection_Cheats);
   s_fake_region.editable = true;
   SettingsOverlay_Close();
   SettingsOverlay_Open();
@@ -824,7 +854,7 @@ static void CaptureRegionalReview(SDL_Renderer *renderer, SDL_Surface *surface) 
     CaptureRegionalHighlights(renderer, surface, timeline, directory, &frame);
   } else {
     RegionalReviewFrame(renderer, surface, timeline, directory, &frame, 0.6);
-    for (unsigned section = 0; section < kSection_Regional; ++section) {
+    for (unsigned section = kSection_Video; section < kSection_Regional; ++section) {
       CHECK(SettingsOverlay_HandleKey(SDLK_DOWN, true, false));
       RegionalReviewFrame(renderer, surface, timeline, directory, &frame, 0.22);
     }
@@ -1272,7 +1302,12 @@ static void CheckInterfaceCatalogs(SDL_Renderer *renderer, SDL_Surface *surface)
   const SettingDesc *font = Settings_Find("localization_font_sampling");
   CHECK(language && language->category == kSettingCat_Interface);
   NavToSection(kSection_Localization);
-  NavToTab(2);
+  NavToTab(0);
+  CHECK(OverlayTouch_TabCount() == 2);
+  OverlayTouchRow language_row;
+  CHECK(OverlayTouch_RowAt(0, &language_row) && language_row.desc == language);
+  CHECK(OverlayTouch_RowAt(1, &language_row) &&
+        language_row.desc == Settings_Find("localization_content"));
   CHECK(SettingsOverlay_HandleKey(SDLK_Z, true, false));
   RowToKey("interface_language");
   int native_sampling = g_settings.localization_font_sampling;
@@ -1332,7 +1367,7 @@ static void CheckInterfaceCatalogs(SDL_Renderer *renderer, SDL_Surface *surface)
   SettingsOverlay_LocalizedValue(kArUiLocale_Japanese, &copy, value, sizeof(value));
   Settings_FormatValue(&copy, serialized, sizeof(serialized));
   CHECK(!strcmp(value, serialized));
-  NavToTab(2);
+  NavToTab(0);
   RowToKey("interface_language");
   /* Use the real menu change/persistence path too, not just direct formatting.
    * Feedback must occupy the description region without covering the title. */
@@ -1421,6 +1456,12 @@ static void CheckMenuInputHints(void) {
   g_settings = saved;
   g_settings.input_bind[kInputClass_Keyboard][kInputAction_L] =
       INPUT_BIND_MAKE(kInputBind_Key, SDL_SCANCODE_F2, false);
+  g_settings.show_debug_settings = false;
+  CHECK(OverlayMenuInput_KeyNav(SDLK_F2, &nav) && nav == kMenuNav_TabPrev);
+  CHECK(OverlayMenuInput_Hint(text, sizeof(text), kMenuNav_TabPrev, kInputClass_Keyboard));
+  CHECK(!strcmp(text, "F2"));
+  g_settings.show_debug_settings = true;
+  CHECK(!OverlayMenuInput_KeyNav(SDLK_F2, &nav));
   CHECK(OverlayMenuInput_Hint(text, sizeof(text), kMenuNav_TabPrev, kInputClass_Keyboard));
   CHECK(!strcmp(text, "["));
   CHECK(OverlayMenuInput_PairHint(text, sizeof(text), kMenuNav_TabPrev, kMenuNav_TabNext,
@@ -1711,16 +1752,16 @@ static void CheckLayerEditorSection(void) {
    *
    * Driven from the last PLAYER-visible section, which is the property under
    * test -- not that section's name. */
-  NavToSection(kSection_Regional);
+  NavToSection(kSection_System);
   CHECK(SettingsOverlay_HandleKey(SDLK_DOWN, true, false));
   int wrapped = -1;
   CHECK(SettingsOverlay_GetNavigationState(&wrapped, NULL, NULL, &total));
   CHECK(wrapped == 0);
   CHECK(total == kPlayerSectionCount);
-  /* UP from the first reaches Regional rules, not a hidden developer section. */
+  /* UP from the first reaches System, not a hidden developer section. */
   CHECK(SettingsOverlay_HandleKey(SDLK_UP, true, false));
   CHECK(SettingsOverlay_GetNavigationState(&wrapped, NULL, NULL, NULL));
-  CHECK(wrapped == kSection_Regional);
+  CHECK(wrapped == kSection_System);
 
   /* The randomizer is gated at BOTH levels: its section is debug_only so the
    * nav column omits it (asserted by the count above), and its rows are
@@ -1746,7 +1787,7 @@ static void CheckLayerEditorSection(void) {
   CHECK(total == kDebugSectionCount);
   /* ...and revealed by the same flag, so the gate is a switch and not a wall. */
   CHECK(Settings_IsMenuVisible(Settings_Find("rando_enable")));
-  /* With debug on, DOWN from Localization reaches the first hidden section and one
+  /* With debug on, DOWN from System reaches the first hidden section and one
    * more DOWN reaches the last -- which is what pins the reported ordinal to
    * the VISIBLE numbering that the nav column draws in. */
   CHECK(SettingsOverlay_HandleKey(SDLK_DOWN, true, false));
@@ -3361,7 +3402,7 @@ int main(int argc, char **argv) {
   CHECK(SettingsOverlay_HandleKey(SDLK_Z, true, false));
   CHECK(!strcmp(SettingsOverlay_SelectedKey(), "graphics_preset"));
   OverlayTouchRow preset_row, filter_row;
-  CHECK(OverlayTouch_RowAt(0, &preset_row) && preset_row.preset_selector && preset_row.available);
+  CHECK(OverlayTouch_RowAt(0, &preset_row) && preset_row.desc == Settings_Find("graphics_preset") && preset_row.available);
   long choices[kGraphicsPreset_Count];
   CHECK(OverlayTouch_EnumValues(preset_row.desc, choices, kGraphicsPreset_Count) == 6);
   OverlayTouch_SetValue(preset_row.desc, kGraphicsPreset_Classic);
@@ -3376,6 +3417,8 @@ int main(int argc, char **argv) {
   CHECK(SettingsOverlay_HandleKey(SDLK_LEFT, true, false));
   CHECK(OverlayTouch_RowAt(filter_index, &filter_row) && !filter_row.preset_match);
   CHECK(OverlayTouch_RowAt(0, &preset_row) && !strcmp(preset_row.value, "Enhanced*"));
+  CHECK(!strcmp(OverlayTouch_TabLabel(0), "General*"));
+  CHECK(!strcmp(OverlayTouch_TabLabel(1), "CRT"));
   RowToKey("graphics_preset");
   HostClockStub_SetMilliseconds(HostClock_Milliseconds() + 3000);
   SettingsOverlay_Tick();
@@ -3389,6 +3432,7 @@ int main(int argc, char **argv) {
   }
   CHECK(SettingsOverlay_HandleKey(SDLK_Z, true, false));
   CHECK(g_settings.hd_mode7 && !Settings_GraphicsPresetModified());
+  CHECK(!strcmp(OverlayTouch_TabLabel(0), "General"));
   CHECK(SettingsOverlay_HandleKey(SDLK_LEFT, true, false));
   CHECK(g_settings.graphics_preset == kGraphicsPreset_Classic);
   RowToKey("hud_scale_percent");
@@ -3447,11 +3491,35 @@ int main(int argc, char **argv) {
   CHECK(SettingsOverlay_HandleKey(SDLK_RIGHT, true, false));
   CHECK(g_settings.extended_aspect == kScreenAspect_1610);
 
+  /* Keyboard and touch must agree, including while toggling debug live. */
+  RowToKey("display_mode");
+  const SettingDesc *profile = Settings_Find("display_mode");
+  long profiles[kDisplayMode_PresetCount];
+  CHECK(OverlayTouch_EnumValues(profile, profiles, kDisplayMode_PresetCount) == 3);
+  CHECK(profiles[1] == kDisplayMode_WideRaw);
+  CHECK(strstr(SettingsOverlay_LocalizedHelp(kArUiLocale_English, profile), "Widescreen raw"));
+  OverlayTouch_SetValue(profile, kDisplayMode_43);
+  CHECK(SettingsOverlay_HandleKey(SDLK_RIGHT, true, false));
+  CHECK(g_settings.display_mode == kDisplayMode_WideRaw);
+  OverlayTouch_SetValue(Settings_Find("show_debug_settings"), 0);
+  CHECK(OverlayTouch_EnumValues(profile, profiles, kDisplayMode_PresetCount) == 2);
+  CHECK(profiles[0] == kDisplayMode_43 && profiles[1] == kDisplayMode_WideFull);
+  CHECK(!strstr(SettingsOverlay_LocalizedHelp(kArUiLocale_English, profile), "Widescreen raw"));
+  CHECK(SettingsOverlay_HandleKey(SDLK_RIGHT, true, false));
+  CHECK(g_settings.display_mode == kDisplayMode_WideFull);
+  OverlayTouch_SetValue(profile, kDisplayMode_WideRaw);
+  CHECK(g_settings.display_mode == kDisplayMode_WideFull);
+  CHECK(SettingsOverlay_HandleKey(SDLK_LEFT, true, false));
+  CHECK(g_settings.display_mode == kDisplayMode_43);
+  CHECK(SettingsOverlay_HandleKey(SDLK_RIGHT, true, false));
+  CHECK(g_settings.display_mode == kDisplayMode_WideFull);
+  OverlayTouch_SetValue(Settings_Find("show_debug_settings"), 1);
+
   /* Widescreen is now a TAB of Video rather than its own nav entry, and
    * switching tabs must swap the row list without leaving the section.
-   * Index 3: Video's tabs are General, Effects, CRT, Widescreen — this index
-   * moves whenever a tab is inserted before it. */
-  NavToTab(3);
+   * Video has General, CRT and the debug-only Widescreen tab. */
+  CHECK(OverlayTouch_TabCount() == 3);
+  NavToTab(2);
   CHECK(!strcmp(SettingsOverlay_SelectedKey(), "ws_action"));
   NavToTab(0);
   CHECK(!strcmp(SettingsOverlay_SelectedKey(), "graphics_preset"));
@@ -3463,6 +3531,7 @@ int main(int argc, char **argv) {
   for (size_t i = 0; i < sizeof(general_first_rows) / sizeof(general_first_rows[0]); ++i) {
     CHECK(OverlayTouch_RowAt((int)i, &filter_row) &&
           filter_row.desc == Settings_Find(general_first_rows[i]));
+    CHECK(filter_row.divider_before == (i == 1));
   }
   CHECK(SettingsOverlay_HandleKey(SDLK_X, true, false));
 
@@ -3496,6 +3565,7 @@ int main(int argc, char **argv) {
   CHECK(!g_settings.sim3d_church);
   RowToKey("sim3d_voxel_preset");
   long presets[kSimBackgroundVoxelPreset_Count];
+  CHECK(!Settings_IsMenuVisible(Settings_Find("sim3d_voxel_detail")));
   const int preset_count = OverlayTouch_EnumValues(Settings_Find("sim3d_voxel_preset"),
       presets, kSimBackgroundVoxelPreset_Count);
   CHECK(preset_count == kSimBackgroundVoxelPreset_Count - 1);
@@ -3510,6 +3580,7 @@ int main(int argc, char **argv) {
   CHECK(SettingsOverlay_HandleKey(SDLK_RIGHT, true, false));
   CHECK(SettingsOverlay_HandleKey(SDLK_RIGHT, true, false));
   CHECK(g_settings.sim3d_voxel_preset == kSimBackgroundVoxelPreset_Custom);
+  CHECK(Settings_IsMenuVisible(Settings_Find("sim3d_voxel_detail")));
 #if AR_SIM3D_TERRAIN_ELEVATION
   RowToKey("sim3d_landscape_height_pct");
   CHECK(g_settings.sim3d_landscape_height_pct == kSimTownTerrainLandscapeHeightDefaultPct);
@@ -3543,20 +3614,29 @@ int main(int argc, char **argv) {
    * grows every time a render stage lands. Toggling one from the menu must
    * also change what the renderer is asked for, since the fold is the only
    * thing standing between these rows and the frame payload. */
-  RowToKey("sim3d_shadows");
+  NavToTab(1);
+  CHECK(!strcmp(SettingsOverlay_SelectedKey(), "sim3d_world_navigation"));
+  CHECK(!strcmp(OverlayTouch_TabLabel(1), "World"));
+  CHECK(SettingsOverlay_HandleKey(SDLK_Z, true, false));
+  CHECK(!strcmp(OverlayTouch_TabLabel(1), "World*"));
+  CHECK(SettingsOverlay_HandleKey(SDLK_Z, true, false));
+  CHECK(!strcmp(OverlayTouch_TabLabel(1), "World"));
+  NavToTab(2);
+  CHECK(!strcmp(SettingsOverlay_SelectedKey(), "sim3d_shadows"));
   CHECK(g_settings.sim3d_shadows);
   CHECK(Settings_Sim3DRequestedFeatures() & kSimFeature_Shadows);
   CHECK(SettingsOverlay_HandleKey(SDLK_Z, true, false));
   CHECK(!g_settings.sim3d_shadows);
+  CHECK(!strcmp(OverlayTouch_TabLabel(2), "Effects*"));
   CHECK(!(Settings_Sim3DRequestedFeatures() & kSimFeature_Shadows));
   CHECK(SettingsOverlay_HandleKey(SDLK_Z, true, false));
   CHECK(g_settings.sim3d_shadows);
   /* The camera/light/weather splits are separate tabs of the same section. */
-  NavToTab(1);
-  CHECK(!strcmp(SettingsOverlay_SelectedKey(), "sim3d_camera_mode"));
-  NavToTab(2);
-  CHECK(!strcmp(SettingsOverlay_SelectedKey(), "sim3d_shadow_opacity_pct"));
   NavToTab(3);
+  CHECK(!strcmp(SettingsOverlay_SelectedKey(), "sim3d_camera_mode"));
+  NavToTab(4);
+  CHECK(!strcmp(SettingsOverlay_SelectedKey(), "sim3d_shadow_opacity_pct"));
+  NavToTab(5);
   CHECK(!strcmp(SettingsOverlay_SelectedKey(), "sim3d_underlay_haze_pct"));
 
   /* Every tab ends with one section-scoped reset button. Town 3D spans four
@@ -3573,6 +3653,8 @@ int main(int argc, char **argv) {
   CHECK(Settings_SetLong(sim_corner, sim_corner->defval + sim_corner->step) ==
         kSettingChange_Applied);
   CHECK(Settings_SetLong(volume, 75) == kSettingChange_Applied);
+  CHECK(Settings_SetLong(Settings_Find("sim3d_world_navigation"), 1) == kSettingChange_Applied);
+  CHECK(Settings_SetLong(Settings_Find("sim3d_shadows"), 0) == kSettingChange_Applied);
   CHECK(g_settings.sim3d_mode); /* made non-default by the Scene test above */
   RowToKey("reset_section_defaults");
   const char *reset_preview = getenv("AR_OVERLAY_RESET_TEST_BMP");
@@ -3588,6 +3670,9 @@ int main(int argc, char **argv) {
   CHECK(g_settings.sim3d_tilt_x_mrad != sim_tilt->defval);
   CHECK(SettingsOverlay_HandleKey(SDLK_Z, true, false)); /* confirm */
   CHECK(!g_settings.sim3d_mode);
+  CHECK(!g_settings.sim3d_world_navigation && g_settings.sim3d_shadows);
+  CHECK(!strcmp(OverlayTouch_TabLabel(1), "World"));
+  CHECK(!strcmp(OverlayTouch_TabLabel(2), "Effects"));
   CHECK(g_settings.sim3d_tilt_x_mrad == sim_tilt->defval);
   CHECK(g_settings.sim3d_shadow_opacity_pct == sim_shadow->defval);
   CHECK(g_settings.sim3d_cull_corner_px == sim_corner->defval);
@@ -3598,11 +3683,16 @@ int main(int argc, char **argv) {
   TestCompletionToggle(settings_path);
 
   /* Audio frequency is a bounded preset selector, not an arbitrary integer
-   * editor. Audio starts with Enable audio, then Audio frequency. The
+   * editor. Volume and music controls precede device tuning. The
    * default is Auto (device-native, Hz==0 sentinel); stepping LEFT pins the
    * explicit 48 kHz preset. */
   NavToSection(kSection_Audio);
   CHECK(SettingsOverlay_HandleKey(SDLK_Z, true, false));
+  CHECK(OverlayTouch_RowAt(1, &filter_row) && filter_row.desc == Settings_Find("audio_master_volume"));
+  CHECK(OverlayTouch_RowAt(2, &filter_row) && filter_row.desc == Settings_Find("audio_music_volume"));
+  CHECK(OverlayTouch_RowAt(3, &filter_row) && filter_row.desc == Settings_Find("audio_sfx_volume"));
+  CHECK(OverlayTouch_RowAt(7, &filter_row) && filter_row.divider_before &&
+        filter_row.desc == Settings_Find("audio_frequency"));
   RowToKey("audio_frequency");
   CHECK(g_settings.audio_frequency == kAudioFrequency_Auto);
   CHECK(Settings_AudioFrequencyHz() == 0);
@@ -3642,7 +3732,11 @@ int main(int argc, char **argv) {
     NavToSection(kSection_Video);
     NavToTab(0);
     CHECK(SettingsOverlay_HandleKey(SDLK_Z, true, false));
-    RowToKey("gpu_backend");
+    CHECK(OverlayTouch_RowAt(1, &filter_row) && filter_row.desc == api && filter_row.divider_before);
+    CHECK(OverlayTouch_RowAt(2, &filter_row) && filter_row.desc == Settings_Find("window_mode") &&
+          !filter_row.divider_before);
+    CHECK(SettingsOverlay_HandleKey(SDLK_DOWN, true, false));
+    CHECK(!strcmp(SettingsOverlay_SelectedKey(), "gpu_backend"));
     CHECK(g_settings.gpu_backend == kGpuBackend_Automatic);
     CHECK(SettingsOverlay_HandleKey(SDLK_LEFT, true, false));
     CHECK(g_settings.gpu_backend == kGpuBackend_Vulkan);
@@ -3656,6 +3750,9 @@ int main(int argc, char **argv) {
     SettingsOverlay_LocalizedValue(kArUiLocale_English, api, value, sizeof(value));
     CHECK(!strcmp(value, "Automatic"));
     Settings_SetGpuBackendActive(kGpuBackend_Direct3D12);
+    SettingsOverlay_Refresh();
+    CHECK(OverlayTouch_RowAt(7, &filter_row) && filter_row.desc == Settings_Find("refresh_mode"));
+    CHECK(OverlayTouch_RowAt(8, &filter_row) && filter_row.desc == Settings_Find("gpu_frames_in_flight"));
     SettingsOverlay_LocalizedValue(kArUiLocale_English, api, value, sizeof(value));
     CHECK(!strcmp(value, "Automatic (Direct3D 12)"));
     for (int locale = 0; locale < kArUiLocale_Count; ++locale) {
@@ -3758,6 +3855,9 @@ int main(int argc, char **argv) {
   NavToTab(1);
   CHECK(g_settings.input_bind_page == kInputClass_Keyboard);
   CHECK(!strcmp(SettingsOverlay_SelectedKey(), "bind_key_up"));
+  CHECK(OverlayTouch_RowAt(12, &filter_row) && filter_row.desc == Settings_Find("bind_key_shoot_up"));
+  CHECK(OverlayTouch_RowAt(17, &filter_row) && filter_row.divider_before &&
+        filter_row.desc == Settings_Find("bind_key_cam_yaw_left"));
 
   const char *controls_preview = getenv("AR_OVERLAY_CONTROLS_TEST_BMP");
   if (renderer && controls_preview && controls_preview[0]) {
@@ -3942,11 +4042,12 @@ int main(int argc, char **argv) {
   CHECK(Settings_IsMenuVisible(Settings_Find("sim3d_tilt_x_mrad")));
   CHECK(Settings_IsMenuVisible(Settings_Find("sim3d_diagnostic_layers")));
   CHECK(Settings_IsMenuVisible(Settings_Find("scene_inspector")));
+  CHECK(Settings_IsMenuVisible(Settings_Find("take_snapshot")));
   NavToSection(kSection_Town3D);
   {
     int tabs = -1;
     CHECK(SettingsOverlay_GetTabState(NULL, &tabs));
-    CHECK(tabs == 4); /* Scene, Camera, Light, Weather */
+    CHECK(tabs == 6); /* Scene, World, Effects, Camera, Light, Weather */
   }
 
   /* Turn it off through the menu the way a player would (System > Tools). */
@@ -3962,6 +4063,7 @@ int main(int argc, char **argv) {
   CHECK(!Settings_IsMenuVisible(Settings_Find("sim3d_diagnostic_layers")));
   CHECK(!Settings_IsMenuVisible(Settings_Find("sim3d_separated_composite")));
   CHECK(!Settings_IsMenuVisible(Settings_Find("diorama_layer_bg1")));
+  CHECK(!Settings_IsMenuVisible(Settings_Find("take_snapshot")));
   CHECK(!Settings_IsMenuVisible(Settings_Find("scene_inspector")));
   /* ...while master toggles, major on/off effects, and camera mode stay. */
   CHECK(Settings_IsMenuVisible(Settings_Find("sim3d_mode")));
@@ -3992,16 +4094,16 @@ int main(int argc, char **argv) {
     CHECK(tabs == 2);
   }
   CHECK(SettingsOverlay_HandleKey(SDLK_X, true, false)); /* back to nav column */
-  /* Town 3D collapses to Scene + Camera; cycling never lands on a hidden tab. */
+  /* Town 3D collapses to Scene, World, Effects and Camera; cycling never lands on a hidden tab. */
   NavToSection(kSection_Town3D);
   {
     int tabs = -1, active = -1;
     CHECK(SettingsOverlay_GetTabState(&active, &tabs));
-    CHECK(tabs == 2);
+    CHECK(tabs == 4);
     for (int i = 0; i < 6; i++) {
       CHECK(SettingsOverlay_HandleKey(SDLK_RIGHTBRACKET, true, false));
       CHECK(SettingsOverlay_GetTabState(&active, NULL));
-      CHECK(active >= 0 && active < 2);
+      CHECK(active >= 0 && active < 4);
     }
   }
   /* Restore for the section-sweep contact sheet below. */
@@ -4126,7 +4228,7 @@ int main(int argc, char **argv) {
                                      "BG1 T$03A P1 PAL3 PIX2 CENTER MAP$7104\n"
                                      "OBJ#12 16X16 BASE$80 SUB$91 PAL4 PRI2 PIX7\n"
                                      "CANDIDATES; WINDOWS/COLOR MATH MAY MASK A LAYER\n"
-                                     "LEFT CLICK INSPECT  RIGHT CLICK CLEAR  F3 DISABLE",
+                                     "LEFT INSPECT  RIGHT CLEAR  F3 DISABLE (DEBUG ON)",
                                      (ArRenderPointI){surface_width / 2, surface_height - 1});
     SDL_RenderPresent(renderer);
     const char *debug_preview = getenv("AR_OVERLAY_DEBUG_TEST_BMP");
@@ -4174,6 +4276,7 @@ int main(int argc, char **argv) {
   /* Imported gameplay uses the same preference descriptors without exposing
    * the suspended game's save/editor actions. Restore the full menu on exit. */
   SettingsOverlay_Close();
+  g_settings.show_debug_settings = false;
   SettingsOverlay_Open();
   int full_sections = 0, host_sections = 0;
   CHECK(SettingsOverlay_GetNavigationState(NULL, NULL, NULL, &full_sections));
@@ -4182,6 +4285,7 @@ int main(int argc, char **argv) {
   CHECK(host_sections == 6);
   CHECK(!SettingsOverlay_OpenSaveSlots(false));
   NavToSection(1); /* Action settings in the reduced navigation. */
+  NavToTab(0); /* A previous preview may have left Camera selected. */
   CHECK(SettingsOverlay_HandleKey(SDLK_Z, true, false));
   CHECK(!strcmp(SettingsOverlay_SelectedKey(), "graphics_preset"));
   CHECK(OverlayTouch_RowAt(1, &filter_row) && filter_row.desc == Settings_Find("diorama_mode"));
@@ -4231,7 +4335,14 @@ int main(int argc, char **argv) {
   NavToTab(0);
   RowToKey("retry_imported_level");
   RowToKey("return_imported_world");
+  for (int i = 0; i < OverlayTouch_RowCount(); ++i) {
+    OverlayTouchRow row;
+    CHECK(OverlayTouch_RowAt(i, &row) && row.desc != Settings_Find("take_snapshot"));
+  }
+  g_settings.show_debug_settings = true;
+  SettingsOverlay_Refresh();
   RowToKey("take_snapshot");
+  g_settings.show_debug_settings = false;
   Settings_SetImportedLevelActive(false);
   CHECK(!Settings_IsAvailable(Settings_Find("retry_imported_level")));
   CHECK(!Settings_IsAvailable(Settings_Find("return_imported_world")));

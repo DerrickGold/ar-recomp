@@ -500,13 +500,13 @@ depth, framing and background policies save independently: A keeps the existing
 overrides. Both sections travel together in **Save project**. Effects settings
 remain shared by raw room 1.
 
-In game, choose **Diorama → Skybox → Skybox only** to enlarge A's faces around
+In game, choose **Action 3D → Scene → Background mode → Skybox** to enlarge A's faces around
 the scene. Their live eye sprites are captured into the same skybox image;
 the scrolling water stays on its foreground BG2 plane. The skybox uses the
 authentic 256-pixel face region, independently of the water's repeat policy.
 Its lower edge stays above the projected cloud band as the camera moves,
 keeping the bottom faces clear without reducing their size.
-In **Skybox only**, A's water plane is lowered until its bottom covers the
+In **Skybox**, A's water plane is lowered until its bottom covers the
 viewport, preserving the original water artwork and scrolling animation.
 Authored far-band tiles and stamps feed that image too. B uses its own captured
 completion background and never receives A's face/eye promotion.
@@ -623,10 +623,9 @@ independent controls.
 
 The view bar also controls square/CRT pixel aspect,
 inspection zoom/tilt, capture width margin, 0/32/64 row budget, and all three
-**Background mode** choices (Plane only, Skybox only, Both). **Show backdrop**
-separately toggles the solid SNES backing behind the tile planes. It reads
-`diorama_layer_backdrop` from the game settings at build time, defaulting to off,
-and is disabled in Skybox only mode, which always hides that backing.
+**Background mode** choices (Plane, Skybox, Plane + skybox). Both modes that
+use a plane automatically draw the original SNES backdrop behind transparent
+tiles. Skybox omits the backdrop.
 This preview preference does not modify exported scenery or game settings.
 Camera/clock/coverage changes regenerate visible art from the complete
 room; orbit-only changes reuse rasterized surfaces. Existing tile, pixel, depth,

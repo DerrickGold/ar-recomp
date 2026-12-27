@@ -43,6 +43,7 @@ static bool s_inspector_selection;
 static int s_pads, s_keys, s_pad_events, s_menu_keys, s_menu_pads;
 static int s_stick_events;
 static int s_clears, s_mouse, s_text, s_actions;
+static int s_snapshots, s_diagnostics, s_layer_dumps;
 static const char *s_last_setting;
 static InputMapActionFn s_action_handler;
 static bool s_input_open;
@@ -155,6 +156,7 @@ float Diorama_ZoomStep(void) {
   return .5f;
 }
 void DumpDiagState(const char * tag) {
+  ++s_diagnostics;
 }
 uint32_t ForcedInput_Apply(uint32_t live_inputs, int host_frame) {
   return 0;
@@ -162,6 +164,7 @@ uint32_t ForcedInput_Apply(uint32_t live_inputs, int host_frame) {
 void HostDevTools_AdjustHudOutputScale(int delta_percent) {
 }
 void HostDevTools_ArmDioramaDump(void) {
+  ++s_layer_dumps;
 }
 void HostDevTools_ClearInspectorPresentation(void) {
 }
@@ -172,6 +175,7 @@ bool HostDevTools_InspectWindowPoint(int window_x, int window_y) {
   return true;
 }
 void HostDevTools_TakeFullSnapshot(void) {
+  ++s_snapshots;
 }
 bool HostDisplay_WindowPointToOutput(int window_x, int window_y, int * output_x, int * output_y) {
   return 0;
@@ -312,7 +316,7 @@ void SettingsOverlay_Open(void) {
   s_overlay = true;
 }
 const char *Settings_ChangeResultName(SettingChangeResult result) {
-  return 0;
+  return "unchanged";
 }
 int Settings_CycleDisplayMode(void) {
   return 0;
@@ -367,6 +371,59 @@ static void Key(Uint32 type, SDL_Keycode key) {
   event.key.key = key;
   event.key.scancode = SDL_SCANCODE_A;
   assert(HostInput_HandleEvent(&event));
+}
+
+static void CheckDeveloperKeys(void) {
+  const SDL_KeyboardEvent shortcuts[] = {
+    {.key = SDLK_F2, .scancode = SDL_SCANCODE_F2},
+    {.key = SDLK_C, .scancode = SDL_SCANCODE_C},
+    {.key = SDLK_F3, .scancode = SDL_SCANCODE_F3},
+    {.key = SDLK_F5, .scancode = SDL_SCANCODE_F5},
+    {.key = SDLK_F6, .scancode = SDL_SCANCODE_F6},
+    {.key = SDLK_D, .scancode = SDL_SCANCODE_D},
+    {.key = SDLK_D, .scancode = SDL_SCANCODE_D, .mod = SDL_KMOD_SHIFT},
+    {.key = SDLK_F9, .scancode = SDL_SCANCODE_F9, .mod = SDL_KMOD_SHIFT},
+  };
+  const int actions = s_actions;
+  g_ram[kActRaiserWram_MapGroup] = kActRaiserActionMapGroup_First;
+  g_settings.show_debug_settings = false;
+  for (size_t i = 0; i < sizeof(shortcuts) / sizeof(shortcuts[0]); ++i) {
+    SDL_Event event = {.key = shortcuts[i]};
+    event.type = SDL_EVENT_KEY_DOWN;
+    const int keys = s_keys;
+    /* Physical C still hands off for world travel before normal dispatch. */
+    if (event.key.scancode == SDL_SCANCODE_C) {
+      assert(!HostInput_TryHandleStreamEvent(&event, false));
+      assert(HostInput_HandleEvent(&event));
+    } else {
+      assert(HostInput_TryHandleStreamEvent(&event, false));
+    }
+    assert(HostInput_HandleImportedEvent(&event, true));
+    assert(s_keys == keys + 2);
+  }
+  assert(s_actions == actions && !s_snapshots && !s_diagnostics && !s_layer_dumps);
+  g_settings.show_debug_settings = true;
+  const int keys = s_keys;
+  for (size_t i = 0; i < sizeof(shortcuts) / sizeof(shortcuts[0]); ++i) {
+    SDL_Event event = {.key = shortcuts[i]};
+    event.type = SDL_EVENT_KEY_DOWN;
+    assert(!HostInput_TryHandleStreamEvent(&event, false));
+    assert(HostInput_HandleEvent(&event));
+    if (event.key.key == SDLK_F3) assert(!strcmp(s_last_setting, "scene_inspector"));
+    if (event.key.key == SDLK_F5) assert(!strcmp(s_last_setting, "save_state"));
+    if (event.key.key == SDLK_F6) assert(!strcmp(s_last_setting, "warp_now"));
+    if (event.key.key == SDLK_D && !event.key.mod)
+      assert(!strcmp(s_last_setting, "diorama_mode"));
+    event.key.repeat = true;
+    assert(HostInput_HandleEvent(&event));
+  }
+  assert(s_keys == keys && s_actions == actions + 2);
+  assert(s_snapshots == 3 && s_diagnostics == 1 && s_layer_dumps == 1);
+  /* A restore cannot resume native execution. F7 is free even in debug. */
+  Key(SDL_EVENT_KEY_DOWN, SDLK_F7);
+  assert(s_keys == keys + 1 && s_actions == actions + 2);
+  g_settings.show_debug_settings = false;
+  g_ram[kActRaiserWram_MapGroup] = 0;
 }
 
 static void CheckStreamedCamera(void) {
@@ -554,12 +611,19 @@ int main(void) {
   CheckStreamedCamera();
 
   /* Keyboard and pad save-state commands reach the same application action. */
+  g_settings.show_debug_settings = true;
   Key(SDL_EVENT_KEY_DOWN, SDLK_F5);
   assert(s_actions == 1 && !strcmp(s_last_setting, "save_state"));
   HostInput_BeginSession();
   assert(s_action_handler);
   s_action_handler(kInputAction_SaveState);
   assert(s_actions == 2 && !strcmp(s_last_setting, "save_state"));
+  s_action_handler(kInputAction_LoadState);
+  assert(s_actions == 2);
+  g_settings.show_debug_settings = false;
+  s_action_handler(kInputAction_SaveState);
+  s_action_handler(kInputAction_LoadState);
+  assert(s_actions == 2);
   if (!HostInput_IsPaused()) HostInput_TogglePause();
   if (!HostInput_IsTurbo()) HostInput_ToggleTurbo();
   HostInput_RequestPausedRedraw();
@@ -610,6 +674,7 @@ int main(void) {
   assert(!s_inspector_selection && HostInput_IsPaused());
   HostInput_TogglePause();
   g_settings.scene_inspector = false;
+  CheckDeveloperKeys();
   const int keys_before_stream = s_keys;
   event = (SDL_Event){.type = SDL_EVENT_KEY_DOWN};
   event.key.key = SDLK_A;
@@ -621,8 +686,7 @@ int main(void) {
   s_key_host_binding = true;
   assert(!HostInput_TryHandleStreamEvent(&event, false));
   s_key_host_binding = false;
-  const SDL_Keycode host_keys[] = {SDLK_ESCAPE, SDLK_P, SDLK_T, SDLK_F5,
-      SDLK_F7, SDLK_F9, SDLK_D, SDLK_C, SDLK_PLUS};
+  const SDL_Keycode host_keys[] = {SDLK_ESCAPE, SDLK_F1, SDLK_P, SDLK_T, SDLK_F9, SDLK_PLUS};
   for (unsigned i = 0; i < sizeof(host_keys)/sizeof(host_keys[0]); ++i) {
     event.type = SDL_EVENT_KEY_DOWN;
     event.key.key = host_keys[i];

@@ -358,8 +358,9 @@ void RoomPreview_SetProjectionOffsets(const ArRenderPointF *planes, ArRenderPoin
   s_skybox_offset = skybox;
 }
 static bool s_effects_enabled = true;
-/* Presentation preference: keep the game's default and retain it across room loads. */
-static bool s_show_backdrop;
+/* Plane rendering needs the native backing colour. Skybox mode excludes
+ * this plane during projection, including when using the native preview. */
+static bool s_show_backdrop = true;
 static unsigned s_effect_vertices;
 static EditorReceiverPreviewSettings s_receivers;
 static bool s_receiver_rim;

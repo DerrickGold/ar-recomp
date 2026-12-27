@@ -30,17 +30,17 @@ static uint32_t SourcePlanes(unsigned source) {
 static uint32_t RequestedPlanes(void) {
   _Static_assert(kDioramaPlane_Count <= 32, "diorama masks need one bit per plane");
   uint32_t mask = 0;
-  if (g_settings.diorama_layer_backdrop && g_settings.diorama_skybox != kDioramaSky_Only)
+  if (Settings_DioramaUsesBackdrop())
     mask |= PlaneBit(kDioramaPlane_Backdrop);
-  if (g_settings.diorama_layer_bg1)
+  if (Settings_DioramaLayerVisible(g_settings.diorama_layer_bg1))
     mask |= SourcePlanes(SR_PPU_OVERLAY_BG1);
-  if (g_settings.diorama_layer_bg2)
+  if (Settings_DioramaLayerVisible(g_settings.diorama_layer_bg2))
     mask |= SourcePlanes(SR_PPU_OVERLAY_BG2);
   else if (g_settings.diorama_skybox != kDioramaSky_Off)
     mask |= SourcePlanes(SR_PPU_OVERLAY_BG2);
-  if (g_settings.diorama_layer_obj)
+  if (Settings_DioramaLayerVisible(g_settings.diorama_layer_obj))
     mask |= SourcePlanes(SR_PPU_OVERLAY_OBJ);
-  if (g_settings.diorama_layer_bg3 && !g_settings.diorama_hud_flat)
+  if (Settings_DioramaLayerVisible(g_settings.diorama_layer_bg3) && !g_settings.diorama_hud_flat)
     mask |= PlaneBit(SR_PPU_OVERLAY_BG3);
   return mask;
 }

@@ -54,7 +54,8 @@ int main(void) {
   assert(!slot.diorama_plane_content_mask && !slot.diorama_plane_additive_mask);
   assert(!promotion_queries);
   g_diorama_frame_active = true;
-  g_settings.diorama_layer_backdrop = true;
+  g_settings.show_debug_settings = true;
+  g_settings.diorama_skybox = kDioramaSky_Off;
   Capture(NULL);
   assert(slot.diorama_plane_request_mask == Bit(kDioramaPlane_Backdrop));
   assert(!slot.diorama_plane_content_mask && !slot.diorama_plane_additive_mask);
@@ -132,6 +133,11 @@ int main(void) {
   g_settings.diorama_layer_obj = false;
   Capture(&ppu);
   assert(!slot.diorama_obj_attributes[2].data);
+  g_settings.show_debug_settings = false;
+  Capture(&ppu);
+  assert(slot.diorama_obj_attributes[2].data == &attribute);
+  assert(!g_settings.diorama_layer_obj);
+  g_settings.show_debug_settings = true;
   /* Independent capture has no winner flags, but retains the complete native
    * TS membership, including every BG1 virtual and OBJ priority band. */
   memset(&ppu,0,sizeof(ppu));
