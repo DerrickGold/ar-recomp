@@ -712,14 +712,15 @@ static RowGeometry MeasureRow(const OverlayTouchRow *row, int width) {
   return g;
 }
 
-static void DrawSwitch(int right, int cy, bool on, bool enabled) {
+static void DrawSwitch(int right, int cy, bool on, const OverlayTouchRow *row) {
   const ArRenderRectI track = {right - Dp(52), cy - Dp(16), Dp(52), Dp(32)};
-  const uint32_t track_color = on ? (enabled ? kAccent : kAccentOff)
-                                  : (enabled ? kSurfaceHigh : kDivider);
+  const uint32_t active = row->preset_match ? kTextDim : kAccent;
+  const uint32_t track_color = on ? (row->available ? active : kAccentOff)
+                                  : (row->available ? kSurfaceHigh : kDivider);
   FillRound(track, (float)Dp(16), track_color);
   const float radius = (float)Dp(on ? 12 : 9);
   const float x = on ? (float)(track.x + track.w - Dp(16)) : (float)(track.x + Dp(16));
-  const uint32_t thumb = !enabled ? kTextOff : on ? kOnAccent : kTextDim;
+  const uint32_t thumb = !row->available ? kTextOff : on ? kOnAccent : kTextDim;
   Circle(x, (float)cy, radius, thumb);
 }
 
@@ -746,7 +747,10 @@ static void DrawRow(const OverlayTouchRow *row, const RowGeometry *g, ArRenderRe
     DrawFitted(button, Sp(16), kOnAccent, kArUiTextAlignment_Center, row->label);
     return;
   }
-  const uint32_t label_color = row->available ? kText : kTextOff;
+  if (row->preset_selector)
+    Fill((ArRenderRectI){rect.x + padding, rect.y + rect.h - Dp(2),
+                         rect.w - 2 * padding, Dp(2)}, kTextDim);
+  const uint32_t label_color = !row->available ? kTextOff : row->preset_match ? kTextDim : kText;
   const uint32_t help_color = row->available ? kTextDim : kTextOff;
   const int label_font = Sp(16), help_font = Sp(13);
   int y = rect.y + Dp(14);
@@ -767,7 +771,7 @@ static void DrawRow(const OverlayTouchRow *row, const RowGeometry *g, ArRenderRe
   if (g->switch_widget) {
     long value = 0;
     (void)Settings_GetLong(row->desc, &value);
-    DrawSwitch(right, label_cy, value != 0, row->available);
+    DrawSwitch(right, label_cy, value != 0, row);
     return;
   }
   if (g->chevron) {
@@ -777,7 +781,8 @@ static void DrawRow(const OverlayTouchRow *row, const RowGeometry *g, ArRenderRe
   if (g->value_width > 0)
     DrawFitted((ArRenderRectI){right - g->value_width, label_cy - LineHeight(Sp(15)) / 2,
                                g->value_width, LineHeight(Sp(15))},
-               Sp(15), row->available ? kAccent : kTextOff, kArUiTextAlignment_Right,
+               Sp(15), !row->available ? kTextOff : row->preset_match ? kTextDim : kAccent,
+               kArUiTextAlignment_Right,
                row->value);
 }
 

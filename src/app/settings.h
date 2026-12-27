@@ -348,6 +348,17 @@ typedef struct SettingsPin {
   uint8 val;
 } SettingsPin;
 
+typedef enum GraphicsPreset {
+  kGraphicsPreset_Classic,
+  kGraphicsPreset_Enhanced,
+  kGraphicsPreset_Low,
+  kGraphicsPreset_Medium,
+  kGraphicsPreset_High,
+  kGraphicsPreset_Ultra,
+  kGraphicsPreset_Custom,  /* Legacy settings with no chosen baseline. */
+  kGraphicsPreset_Count,
+} GraphicsPreset;
+
 typedef struct Settings {
   /* Content and presentation are independent; catalogue selection replaces
    * the development-pack choice without changing the presentation contract. */
@@ -360,6 +371,7 @@ typedef struct Settings {
   int localization_font_pixel_size;
   /* Independent of game packs/fonts. Serialized as a stable locale code. */
   int interface_language;
+  int graphics_preset;
   int display_mode;
   /* Absolute host-output HUD scale percent. 0 follows the game's current
    * presentation scale; 100 means one output pixel per SNES pixel vertically. */
@@ -852,6 +864,9 @@ int Settings_GpuBackendActive(void);
  * visible either way. */
 bool Settings_IsDebugOnly(const SettingDesc *desc);
 bool Settings_GetLong(const SettingDesc *desc, long *value);
+/* A matching row is still editable. Unmanaged preferences never match. */
+bool Settings_MatchesGraphicsPreset(const SettingDesc *desc);
+bool Settings_GraphicsPresetModified(void);
 SettingChangeResult Settings_SetLong(const SettingDesc *desc, long value);
 SettingChangeResult Settings_SetText(const SettingDesc *desc, const char *text);
 SettingChangeResult Settings_Reset(const SettingDesc *desc);

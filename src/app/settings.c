@@ -640,6 +640,14 @@ static bool ParsePixelAspect(const char *text, void *field) {
   return false;
 }
 
+static const char *const kGraphicsPresetLabels[] = {
+  "Classic", "Enhanced", "3D Low", "3D Medium", "3D High", "3D Ultra", "Custom",
+};
+
+static bool GraphicsPresetOffered(long value) {
+  return value >= kGraphicsPreset_Classic && value < kGraphicsPreset_Custom;
+}
+
 static const char *const kDisplayModeLabels[] = {
   "4:3 authentic",
   "Widescreen raw",
@@ -1468,6 +1476,12 @@ const SettingDesc g_setting_descs[] = {
     kSettingType_Int, kApply_Passive, kSettingCat_LocalizationFont,
     &g_settings.localization_font_pixel_size, 2, 2, 8, 2, false,
     NULL, 0, TextPixelationSelected, NULL, NULL, NULL, true },
+  { "graphics_preset", NULL, "Graphics preset",
+    "Set graphics for Action and Simulation. Gray settings match the preset. "
+    "An asterisk marks changes. Select the preset again to restore it.",
+    kSettingType_Enum, kApply_Passive, kSettingCat_Display,
+    &g_settings.graphics_preset, kGraphicsPreset_Custom, 0, kGraphicsPreset_Count - 1, 1,
+    false, kGraphicsPresetLabels, kGraphicsPreset_Count, .value_available = GraphicsPresetOffered },
   { "display_mode", "AR_DISPLAY_MODE", "Render profile",
     "4:3 authentic shows the original frame. Widescreen raw widens it without fixes. "
     "Widescreen full adds scenery and object fixes for the wider view.",
@@ -3341,12 +3355,144 @@ static SettingChangeResult FinishChange(const SettingDesc *desc,
   return result;
 }
 
+/* Only listed visual settings participate. Keep display geometry, UI/HUD,
+ * camera controls, frame pacing, interpolation and CRT independently editable.
+ * Apply and compare against the very same values, including inactive effects. */
+static bool GraphicsPresetValue(const SettingDesc *desc, int preset, long *value) {
+  if (!desc || !GraphicsPresetOffered(preset)) return false;
+  static const struct {
+    const void *field;
+    int values[kGraphicsPreset_Custom];
+  } settings[] = {
+#define LEVELS(field, ...) {&g_settings.field, {__VA_ARGS__}}
+    /*                                  Classic, Enhanced, Low, Medium, High, Ultra */
+    LEVELS(hd_replacements,                  0, 1, 1, 1, 1, 1),
+    LEVELS(hd_mode7,                         0, 1, 1, 1, 1, 1),
+    LEVELS(hd_town_filter,                   0, 1, 1, 1, 1, 1),
+    LEVELS(action_environmental_effects,     0, 1, 1, 1, 1, 1),
+    LEVELS(action_effect_lighting,           0, 1, 1, 1, 1, 1),
+    LEVELS(action_effect_particles,          0, 1, 1, 1, 1, 1),
+    LEVELS(gpu_fx_rim,                       0, 1, 0, 1, 1, 1),
+    LEVELS(gpu_fx_dof,                       0, 1, 0, 0, 1, 1),
+    LEVELS(gpu_fx_shadow,                    0, 1, 0, 0, 1, 1),
+    LEVELS(gpu_fx_edgeaa,                    0, 1, 0, 1, 1, 1),
+    LEVELS(scene_supersampling,              0, 0, 0, 0, 0, 1),
+    LEVELS(scene_antialiasing, kSceneAntiAliasing_Off, kSceneAntiAliasing_Off,
+           kSceneAntiAliasing_Off, kSceneAntiAliasing_Fxaa,
+           kSceneAntiAliasing_Smaa, kSceneAntiAliasing_Smaa),
+    LEVELS(diorama_mode, kAction3D_Off, kAction3D_Off, kAction3D_Diorama,
+           kAction3D_Voxel, kAction3D_Voxel, kAction3D_Voxel),
+    LEVELS(diorama_skybox, kDioramaSky_Off, kDioramaSky_Off, kDioramaSky_Only,
+           kDioramaSky_Only, kDioramaSky_Only, kDioramaSky_Only),
+    LEVELS(sim3d_mode,                       0, 0, 1, 1, 1, 1),
+    LEVELS(sim3d_church,                     0, 0, 1, 1, 1, 1),
+    LEVELS(sim3d_world_navigation,           0, 0, 1, 1, 1, 1),
+    LEVELS(sim3d_voxel_preset, kSimBackgroundVoxelPreset_Balanced,
+           kSimBackgroundVoxelPreset_Balanced, kSimBackgroundVoxelPreset_Performance,
+           kSimBackgroundVoxelPreset_Performance, kSimBackgroundVoxelPreset_Balanced,
+           kSimBackgroundVoxelPreset_Quality),
+    LEVELS(sim3d_sky_palace_volumetric,      1, 1, 0, 0, 1, 1),
+    LEVELS(sim3d_world_navigation_lighting,  1, 1, 0, 1, 1, 1),
+    LEVELS(sim3d_world_navigation_clouds,    1, 1, 0, 1, 1, 1),
+    LEVELS(sim3d_world_navigation_cloud_shadows, 1, 1, 0, 0, 1, 1),
+    LEVELS(sim3d_world_navigation_atmosphere,1, 1, 0, 1, 1, 1),
+    LEVELS(sim3d_world_navigation_towns,     1, 1, 0, 1, 1, 1),
+    LEVELS(sim3d_world_navigation_relief,    1, 1, 0, 1, 1, 1),
+    LEVELS(sim3d_world_navigation_ground_detail, 1, 1, 0, 0, 1, 1),
+    LEVELS(sim3d_world_navigation_mountains, 1, 1, 0, 1, 1, 1),
+    LEVELS(sim3d_globe_underlay,             1, 1, 0, 1, 1, 1),
+    LEVELS(sim3d_shadows,                    1, 1, 0, 1, 1, 1),
+    LEVELS(sim3d_soft_shadows,               1, 1, 0, 0, 1, 1),
+    LEVELS(sim3d_rim_light,                  1, 1, 0, 1, 1, 1),
+    LEVELS(sim3d_effect_lighting,            1, 1, 0, 1, 1, 1),
+    LEVELS(sim3d_particles,                  1, 1, 1, 1, 1, 1),
+    LEVELS(sim3d_cloud_shroud,               1, 1, 0, 1, 1, 1),
+#undef LEVELS
+  };
+  for (size_t i = 0; i < sizeof(settings) / sizeof(settings[0]); i++) {
+    if (settings[i].field == desc->field) {
+      *value = settings[i].values[preset];
+      return true;
+    }
+  }
+  /* Shared scene construction and fine tuning use their registry defaults. */
+  if (desc->category == kSettingCat_SimLighting || desc->category == kSettingCat_SimAtmosphere ||
+      (desc->category == kSettingCat_Presentation && desc->field != &g_settings.diorama_layer_bg3 &&
+       desc->field != &g_settings.diorama_hud_flat &&
+       desc->field != &g_settings.diorama_vertical_extend) ||
+      desc->field == &g_settings.sim3d_landscape_height_pct ||
+      desc->field == &g_settings.sim3d_height_scale_x100 ||
+      desc->field == &g_settings.sim3d_height_pop_pct ||
+      desc->field == &g_settings.sim3d_sky_palace ||
+      desc->field == &g_settings.sim3d_world_underlay ||
+      desc->field == &g_settings.sim3d_separated_composite ||
+      desc->field == &g_settings.sim3d_ground_projection ||
+      desc->field == &g_settings.sim3d_object_billboards ||
+      desc->field == &g_settings.sim3d_virtual_height ||
+      desc->field == &g_settings.sim3d_cull_haze ||
+      desc->field == &g_settings.sim3d_cull_lift_inset ||
+      desc->field == &g_settings.sim3d_backdrop) {
+    *value = desc->defval;
+    return true;
+  }
+  return false;
+}
+
+static bool MatchesGraphicsValue(const SettingDesc *desc, long expected) {
+  const struct HardwareSetting *hardware = HardwareSettingFor(desc);
+  if (hardware && hardware->suppressed) return hardware->requested == expected;
+  if (desc->field == &g_settings.diorama_mode && s_voxel_fallback)
+    return expected == kAction3D_Voxel;
+  long current;
+  return Settings_GetLong(desc, &current) && current == expected;
+}
+
+bool Settings_MatchesGraphicsPreset(const SettingDesc *desc) {
+  long expected;
+  return GraphicsPresetValue(desc, g_settings.graphics_preset, &expected) &&
+         MatchesGraphicsValue(desc, expected);
+}
+
+bool Settings_GraphicsPresetModified(void) {
+  for (int i = 0; i < g_setting_desc_count; ++i) {
+    const SettingDesc *desc = &g_setting_descs[i];
+    long expected;
+    if (GraphicsPresetValue(desc, g_settings.graphics_preset, &expected) &&
+        !MatchesGraphicsValue(desc, expected)) return true;
+  }
+  return false;
+}
+
+static SettingChangeResult ApplyGraphicsPreset(const SettingDesc *selector, int preset) {
+  const bool changed = g_settings.graphics_preset != preset;
+  g_settings.graphics_preset = preset;
+  SettingChangeResult result = kSettingChange_Unchanged;
+  for (int i = 0; i < g_setting_desc_count; ++i) {
+    const SettingDesc *desc = &g_setting_descs[i];
+    long value;
+    if (!GraphicsPresetValue(desc, preset, &value)) continue;
+    struct HardwareSetting *hardware = HardwareSettingFor(desc);
+    if (hardware && hardware->suppressed) {
+      /* Remember the choice for capable devices without enabling it here. */
+      if (hardware->requested != value) result = kSettingChange_Applied;
+      hardware->requested = value != 0;
+      continue;
+    }
+    SettingChangeResult row = Settings_SetLong(desc, value);
+    if (row > result) result = row;
+  }
+  if (changed) FinishChange(selector, false);
+  return changed && result == kSettingChange_Unchanged ? kSettingChange_Applied : result;
+}
+
 SettingChangeResult Settings_SetLong(const SettingDesc *desc, long value) {
   if (desc && desc->can_change && !desc->can_change())
     return kSettingChange_Rejected;
   long old_value;
   if (!Settings_GetLong(desc, &old_value)) return kSettingChange_Rejected;
   value = NormalizeLong(desc, value);
+  if (desc->field == &g_settings.graphics_preset && GraphicsPresetOffered(value))
+    return ApplyGraphicsPreset(desc, (int)value);
   struct HardwareSetting *hardware = HardwareSettingFor(desc);
   if (hardware && s_hardware_known && Settings_HardwareUnavailableReason(desc)) {
     if (value != 0) return kSettingChange_Rejected;
@@ -3453,6 +3599,12 @@ SettingChangeResult Settings_Reset(const SettingDesc *desc) {
   if (desc->type == kSettingType_Custom ||
       desc->type == kSettingType_Binding)
     return Settings_SetText(desc, "");
+  if (desc->field == &g_settings.graphics_preset)
+    return Settings_SetLong(desc, GraphicsPresetOffered(g_settings.graphics_preset)
+        ? g_settings.graphics_preset : kGraphicsPreset_Classic);
+  long value;
+  if (GraphicsPresetValue(desc, g_settings.graphics_preset, &value))
+    return Settings_SetLong(desc, value);
   return Settings_SetLong(desc, desc->defval);
 }
 
@@ -3462,7 +3614,8 @@ SettingChangeResult Settings_ResetCategory(SettingCategory category) {
   SettingChangeResult aggregate = kSettingChange_Unchanged;
   for (int i = 0; i < g_setting_desc_count; i++) {
     const SettingDesc *desc = &g_setting_descs[i];
-    if (desc->category != category || desc->type == kSettingType_Action)
+    if (desc->category != category || desc->type == kSettingType_Action ||
+        desc->field == &g_settings.graphics_preset)
       continue;
     SettingChangeResult result = Settings_Reset(desc);
     /* The enum is deliberately ordered by consequence for accepted changes:
@@ -3829,9 +3982,15 @@ static bool Settings_LoadInternal(const char *path, bool boot, int rank,
       success = false;
       continue;
     }
-    bool applied = boot
-        ? ApplyBootLayerValue(desc, value, rank, false)
-        : Settings_SetText(desc, value) != kSettingChange_Rejected;
+    /* The saved preset is a reference. Replaying it here would overwrite
+     * individual overrides when a settings file is reordered. */
+    bool applied;
+    if (desc->field == &g_settings.graphics_preset)
+      applied = ParseEnumLayerValue(desc, value, &g_settings.graphics_preset);
+    else if (boot)
+      applied = ApplyBootLayerValue(desc, value, rank, false);
+    else
+      applied = Settings_SetText(desc, value) != kSettingChange_Rejected;
     if (applied && desc->field == &g_settings.input_stick_deadzone)
       stick_deadzone_seen = true;
     if (!applied) {
@@ -3874,6 +4033,11 @@ void Settings_InitWithFile(const char *path) {
 
   for (int i = 0; i < g_setting_desc_count; i++)
     SetSettingDefault(&g_setting_descs[i]);
+
+  /* Existing (including partial) settings files retain their original
+   * defaults. Seed new profiles before applying config and environment. */
+  if (!path || !*path || !sr_path_exists(path))
+    Settings_SetLong(Settings_Find("graphics_preset"), kGraphicsPreset_Classic);
 
   /* Preserve the private visual-fixture bootstrap as a default only. Explicit
    * config/file/environment selections (including Native) still win. */

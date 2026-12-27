@@ -50,6 +50,8 @@ typedef struct OverlayTouchRow {
   char value[192];          /* formatted current value; may be empty */
   char help[1024];
   bool available;
+  bool preset_match;        /* Muted appearance only, still interactive. */
+  bool preset_selector;
   bool restart;             /* takes effect after a restart */
   bool focused;             /* the shell's selected row */
   bool chevron;             /* Slot rows: opens a page */

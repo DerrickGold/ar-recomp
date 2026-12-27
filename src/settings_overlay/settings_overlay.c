@@ -589,6 +589,57 @@ enum {
 static SettingMenuRow s_registry_rows[kSettingMenuRowCapacity];
 static int s_registry_row_count;
 
+/* Order broad scene choices before fine adjustments. Unlisted controls
+ * retain registry order, including debug rows and future additions. */
+static void OrderGraphicsRows(SettingCategory category) {
+  static const char *const general[] = {
+    "graphics_preset", "window_mode", "render_resolution", "extended_aspect",
+    "scene_antialiasing", "scene_supersampling", "refresh_mode",
+    "vsync_refresh_hz", "frame_limit_fps", "display_mode", "pixel_aspect",
+    "window_scale", "hd_replacements", "hd_mode7", "hd_town_filter", NULL
+  };
+  static const char *const effects[] = {
+    "action_environmental_effects", "action_effect_lighting", "action_effect_particles",
+    "gpu_fx_dof", "gpu_fx_shadow", "gpu_fx_rim", "gpu_fx_edgeaa", NULL
+  };
+  static const char *const action[] = {
+    "graphics_preset", "diorama_mode", "diorama_skybox", "diorama_shoebox",
+    "diorama_layer_backdrop", "diorama_depth_shade", "diorama_margin_fix",
+    "diorama_vertical_extend", "diorama_layer_bg2", "diorama_layer_bg1",
+    "diorama_layer_obj", "diorama_layer_bg3", "diorama_hud_flat", NULL
+  };
+  static const char *const town[] = {
+    "graphics_preset", "sim3d_mode", "sim3d_voxel_preset", "sim3d_world_navigation",
+    "sim3d_sky_palace", "sim3d_church", "sim3d_world_underlay", "sim3d_globe_underlay",
+    "sim3d_landscape_height_pct", "sim3d_backdrop", "sim3d_cloud_shroud", "sim3d_cull_haze",
+    "sim3d_shadows", "sim3d_soft_shadows", "sim3d_rim_light", "sim3d_effect_lighting",
+    "sim3d_particles", "sim3d_world_navigation_relief", "sim3d_world_navigation_mountains",
+    "sim3d_world_navigation_towns", "sim3d_world_navigation_ground_detail",
+    "sim3d_world_navigation_lighting", "sim3d_world_navigation_atmosphere",
+    "sim3d_world_navigation_clouds", "sim3d_world_navigation_cloud_shadows",
+    "sim3d_sky_palace_volumetric", NULL
+  };
+  const char *const *order;
+  switch (category) {
+    case kSettingCat_Display: order = general; break;
+    case kSettingCat_Graphics: order = effects; break;
+    case kSettingCat_Presentation: order = action; break;
+    case kSettingCat_Simulation: order = town; break;
+    default: return;
+  }
+  int next = 0;
+  for (; *order; ++order) {
+    for (int i = next; i < s_registry_row_count; ++i) {
+      if (strcmp(s_registry_rows[i].desc->key, *order)) continue;
+      SettingMenuRow row = s_registry_rows[i];
+      memmove(&s_registry_rows[next + 1], &s_registry_rows[next],
+              (i - next) * sizeof(row));
+      s_registry_rows[next++] = row;
+      break;
+    }
+  }
+}
+
 /* Build once per refresh, in display order. Count, selection and drawing all
  * consume this same list. Each descriptor appears at most once, plus at most
  * one heading per group, so the registry's compile-time bound also covers it.
@@ -597,13 +648,18 @@ static void RebuildRegistryMenuRows(void) {
   s_registry_row_count = 0;
   if (ActiveSectionIsCustom() || ActiveTabIsRegional())
     return;
-  if (ActiveTab()->category != kSettingCat_Enhancements) {
+  const SettingCategory category = ActiveTab()->category;
+  if (category != kSettingCat_Enhancements) {
+    if (category == kSettingCat_Presentation || category == kSettingCat_Simulation)
+      s_registry_rows[s_registry_row_count++] =
+          (SettingMenuRow){.desc = Settings_Find("graphics_preset")};
     for (int i = 0; i < g_setting_desc_count; i++) {
       const SettingDesc *desc = &g_setting_descs[i];
       if (RowBelongsToActiveTab(desc) && SaveSlotMenu_EditorRowVisible(desc))
         s_registry_rows[s_registry_row_count++] =
             (SettingMenuRow){.desc = desc};
     }
+    OrderGraphicsRows(category);
     return;
   }
   for (int group = 0; group < kSettingMenuGroupCount; group++) {
@@ -1046,6 +1102,10 @@ static void ActivateSelectedRow(void) {
   const SettingDesc *desc = SelectedDesc();
   if (!desc || !Settings_IsAvailable(desc)) {
     SetStatus(Ui("overlay.status.unavailable"));
+    return;
+  }
+  if (desc->field == &g_settings.graphics_preset && Settings_GraphicsPresetModified()) {
+    SaveAcceptedChange(Settings_Reset(desc));
     return;
   }
   switch (desc->type) {
@@ -1755,6 +1815,10 @@ static void FormatRowValue(const SettingDesc *desc, bool selected, char *value,
         !SettingsOverlayWidgets_HasTextBackend())
       Settings_FormatValue(desc, value, (int)capacity);
   }
+  if (desc->field == &g_settings.graphics_preset && Settings_GraphicsPresetModified()) {
+    size_t length = strlen(value);
+    if (length + 1 < capacity) memcpy(value + length, "*", 2);
+  }
   if (!value[0] && desc != s_capture_desc)
     snprintf(value, capacity, "%s", Ui("overlay.value.custom"));
 }
@@ -2225,6 +2289,9 @@ static void DrawMenuRows(const MenuLayout *layout, const MenuChrome *c,
     }
     const SettingDesc *desc = entry.desc;
     if (!desc) continue;
+    if (row == 1 && s_top_row == 0 && s_registry_rows[0].desc &&
+        s_registry_rows[0].desc->field == &g_settings.graphics_preset)
+      FillLogicalRect(layout, right_x + 12, y - 3, right_width - 24, 1, structure_dim);
     /* Commands are separated from the settings they act on. */
     if (category == kSettingCat_Save &&
         desc->action == kSettingAction_SaveApplySession)
@@ -2242,8 +2309,9 @@ static void DrawMenuRows(const MenuLayout *layout, const MenuChrome *c,
       DrawGlyph(layout, selector_x + CursorBlinkOffset(), y, '>',
                 kText_Warning);
     }
-    TextStyle style = available && s_submenu_open
-        ? kText_Normal : kText_Dim;
+    TextStyle style = kText_Dim;
+    if (available && s_submenu_open)
+      style = Settings_MatchesGraphicsPreset(desc) ? kText_Preset : kText_Normal;
 
     char value[512];
     FormatRowValue(desc, selected, value, sizeof(value));

@@ -211,6 +211,8 @@ bool OverlayTouch_RowAt(int index, OverlayTouchRow *out) {
   snprintf(out->help, sizeof(out->help), "%s",
            touch_help && touch_help[0] ? touch_help : RowHelp(desc));
   out->available = Settings_IsAvailable(desc);
+  out->preset_match = Settings_MatchesGraphicsPreset(desc);
+  out->preset_selector = desc->field == &g_settings.graphics_preset;
   out->restart = desc->apply == kApply_Restart;
   return true;
 }

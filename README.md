@@ -165,6 +165,14 @@ The game you build contains data from your ROM and is for your own use.
 
 ## Features
 
+### Graphics presets
+
+Open **Video → General → Graphics preset** to set up Action and Simulation
+together. Choose **Classic** for the original 2D look, **Enhanced** for 2D
+with lighting and particles, or one of four **3D** levels. **3D Ultra** uses
+the trailer's graphics settings. You can still adjust each effect individually.
+[Compare the six presets](docs/manual.md#graphics-presets)
+
 ### Widescreen
 
 See more of the stage at 16:9 or 16:10. The game draws beyond the original

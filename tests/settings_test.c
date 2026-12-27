@@ -197,9 +197,10 @@ static void TestDefaultsAndMetadata(void) {
   CHECK(g_settings.sim3d_rim_light);
   CHECK(g_settings.sim3d_effect_lighting);
   CHECK(g_settings.sim3d_particles);
-  CHECK(g_settings.action_effect_lighting);
-  CHECK(g_settings.action_effect_particles);
-  CHECK(g_settings.action_environmental_effects);
+  CHECK(g_settings.graphics_preset == kGraphicsPreset_Classic);
+  CHECK(!g_settings.action_effect_lighting);
+  CHECK(!g_settings.action_effect_particles);
+  CHECK(!g_settings.action_environmental_effects);
   CHECK(!g_settings.sim3d_picker_exit_ease);
   CHECK(g_settings.sim3d_diagnostic_layers == 0);
   /* Camera baseline captured from a tuned session (2026-07-22), not derived:
@@ -2219,6 +2220,103 @@ static void TestAction3DMode(void) {
   remove(path);
 }
 
+static void TestGraphicsPresets(void) {
+  const char *path = "actraiser-graphics-presets-test.ini";
+  remove(path);
+  ClearSettingsEnv();
+  Settings_ClearConfigLayer();
+  Settings_InitWithFile(path);
+  Settings_FinalizeDisplayMode();
+  const SettingDesc *preset = Settings_Find("graphics_preset");
+  const SettingDesc *environment = Settings_Find("action_environmental_effects");
+  CHECK(preset && Settings_IsMenuVisible(preset));
+  CHECK(g_settings.graphics_preset == kGraphicsPreset_Classic);
+  CHECK(!Settings_GraphicsPresetModified());
+  CHECK(!g_settings.hd_mode7 && !g_settings.hd_replacements && !g_settings.hd_town_filter);
+  CHECK(!g_settings.action_environmental_effects && !g_settings.gpu_fx_rim);
+  CHECK(Settings_MatchesGraphicsPreset(environment));
+
+  g_settings.pixel_aspect = kPixelAspect_Square;
+  g_settings.extended_aspect = kScreenAspect_169;
+  g_settings.render_resolution = kRenderResolution_720p;
+  g_settings.sim_menu_style = 1;
+  g_settings.sim_view_range = 128;
+  g_settings.hud_scale_percent = 125;
+  g_settings.localization_font_scale_percent = 150;
+  g_settings.crt_enabled = true;
+  g_settings.gpu_interp_enabled = true;
+  g_settings.diorama_hud_flat = false;
+  g_settings.diorama_layer_bg3 = false;
+  g_settings.diorama_camera_mode = kDioramaCam_Free;
+  const int display = g_settings.display_mode;
+  CHECK(!Settings_GraphicsPresetModified());
+  CHECK(!Settings_MatchesGraphicsPreset(Settings_Find("pixel_aspect")));
+  for (int i = kGraphicsPreset_Enhanced; i <= kGraphicsPreset_Ultra; ++i) {
+    CHECK(Settings_SetLong(preset, i) == kSettingChange_Applied);
+    CHECK(g_settings.graphics_preset == i && !Settings_GraphicsPresetModified());
+    CHECK(g_settings.hd_mode7 && g_settings.hd_town_filter && g_settings.hd_replacements);
+    CHECK(g_settings.action_environmental_effects && g_settings.action_effect_lighting &&
+          g_settings.action_effect_particles);
+    CHECK(g_settings.diorama_mode == (i == kGraphicsPreset_Enhanced ? kAction3D_Off :
+          i == kGraphicsPreset_Low ? kAction3D_Diorama : kAction3D_Voxel));
+    CHECK(g_settings.sim3d_mode == (i >= kGraphicsPreset_Low));
+    CHECK(g_settings.sim3d_world_navigation == (i >= kGraphicsPreset_Low));
+    CHECK(g_settings.scene_supersampling == (i == kGraphicsPreset_Ultra));
+    CHECK(g_settings.pixel_aspect == kPixelAspect_Square && g_settings.display_mode == display);
+    CHECK(g_settings.extended_aspect == kScreenAspect_169 &&
+          g_settings.render_resolution == kRenderResolution_720p);
+    CHECK(g_settings.sim_menu_style == 1 && g_settings.sim_view_range == 128);
+    CHECK(g_settings.hud_scale_percent == 125 && g_settings.localization_font_scale_percent == 150);
+    CHECK(g_settings.crt_enabled && g_settings.gpu_interp_enabled);
+    CHECK(!g_settings.diorama_hud_flat && !g_settings.diorama_layer_bg3);
+    CHECK(g_settings.diorama_camera_mode == kDioramaCam_Free);
+  }
+  CHECK(g_settings.diorama_skybox == kDioramaSky_Only && !g_settings.diorama_shoebox &&
+        !g_settings.diorama_layer_backdrop);
+  CHECK(g_settings.sim3d_voxel_preset == kSimBackgroundVoxelPreset_Quality);
+  CHECK(g_settings.sim3d_sky_palace_volumetric && g_settings.sim3d_soft_shadows);
+  CHECK(g_settings.scene_antialiasing == kSceneAntiAliasing_Smaa);
+  CHECK(g_settings.gpu_fx_dof && g_settings.gpu_fx_edgeaa &&
+        g_settings.gpu_fx_rim && g_settings.gpu_fx_shadow);
+  CHECK(Settings_SetLong(environment, 0) == kSettingChange_Applied);
+  CHECK(Settings_GraphicsPresetModified() && !Settings_MatchesGraphicsPreset(environment));
+  CHECK(Settings_MatchesGraphicsPreset(Settings_Find("diorama_mode")));
+  const SettingDesc *supersampling = Settings_Find("scene_supersampling");
+  CHECK(Settings_SetLong(supersampling, 0) == kSettingChange_Applied);
+  CHECK(Settings_Reset(supersampling) == kSettingChange_Applied);
+  CHECK(g_settings.scene_supersampling && !g_settings.action_environmental_effects);
+  CHECK(Settings_Save(path));
+  CHECK(FileContains(path, "graphics_preset = 3D Ultra\n"));
+  Settings_InitWithFile(path);
+  CHECK(g_settings.graphics_preset == kGraphicsPreset_Ultra && Settings_GraphicsPresetModified());
+  CHECK(!g_settings.action_environmental_effects);
+  CHECK(Settings_SetLong(environment, 1) == kSettingChange_Applied);
+  CHECK(!Settings_GraphicsPresetModified());
+  Settings_FallBackToDiorama();
+  CHECK(!Settings_GraphicsPresetModified());
+  Settings_ApplyRenderCapabilities(0);
+  CHECK(!Settings_GraphicsPresetModified());
+  CHECK(Settings_SetLong(preset, kGraphicsPreset_Classic) == kSettingChange_Applied);
+  CHECK(!Settings_GraphicsPresetModified());
+  CHECK(Settings_SetLong(preset, kGraphicsPreset_Ultra) == kSettingChange_Applied);
+  CHECK(!g_settings.sim3d_mode && !g_settings.action_environmental_effects);
+  CHECK(!Settings_GraphicsPresetModified());
+  Settings_ApplyRenderCapabilities(kRenderFeature_All);
+  CHECK(g_settings.sim3d_mode && g_settings.action_environmental_effects);
+  CHECK(WriteTextFile(path, "action_environmental_effects = Off\ngraphics_preset = 3D Ultra\n"));
+  CHECK(Settings_Load(path));
+  CHECK(Settings_GraphicsPresetModified() && !g_settings.action_environmental_effects);
+  CHECK(Settings_Reset(preset) == kSettingChange_Applied);
+  CHECK(!Settings_GraphicsPresetModified() && g_settings.action_environmental_effects);
+  CHECK(WriteTextFile(path, "action_effect_particles = Off\n"));
+  Settings_InitWithFile(path);
+  CHECK(g_settings.graphics_preset == kGraphicsPreset_Custom && !Settings_GraphicsPresetModified());
+  CHECK(!g_settings.action_effect_particles && g_settings.action_effect_lighting);
+  CHECK(!Settings_MatchesGraphicsPreset(environment));
+  remove(path);
+  Settings_Init();
+}
+
 static void TestEnvironmentalEffectsSetting(void) {
   const char *path = "actraiser-environmental-effects-test.ini";
   ClearSettingsEnv();
@@ -2230,6 +2328,8 @@ static void TestEnvironmentalEffectsSetting(void) {
   if (!environment) return;
   CHECK(!Settings_IsDebugOnly(environment));
   CHECK(Settings_IsMenuVisible(environment));
+  CHECK(Settings_SetLong(Settings_Find("graphics_preset"), kGraphicsPreset_Enhanced)
+        == kSettingChange_Applied);
   CHECK(Settings_SetText(environment, "Off") == kSettingChange_Applied);
   CHECK(!g_settings.action_environmental_effects);
   CHECK(g_settings.action_effect_lighting && g_settings.action_effect_particles);
@@ -3228,6 +3328,7 @@ int main(int argc, char **argv) {
   TestUserDataFile();
   TestRimLightAvailabilityFollowsBlendSupport();
   TestEffectAvailabilityFollowsRendererSupport();
+  TestGraphicsPresets();
   TestEnvironmentalEffectsSetting();
   TestAction3DMode();
   TestScalePercentToOutput();

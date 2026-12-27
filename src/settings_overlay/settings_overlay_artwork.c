@@ -41,6 +41,9 @@ const uint32_t kTextPalettes[kTextStyle_Count][4] = {
    * distinct from its warm-white label without the neon cyan drift. */
   { ARGB(0, 0, 0, 0), ARGB(255, 0, 0, 0),
     ARGB(255, 49, 82, 164), ARGB(255, 156, 205, 255) },
+  /* Preset matches are editable, a lighter steel than disabled controls. */
+  { ARGB(0, 0, 0, 0), ARGB(255, 0, 0, 0),
+    ARGB(255, 74, 104, 130), ARGB(255, 164, 196, 219) },
 };
 
 /* Compact 5x8 fallback and supplemental punctuation, five pixels wide in the

@@ -10,6 +10,7 @@ typedef enum TextStyle {
   kText_Dim,
   kText_Warning,
   kText_Value,
+  kText_Preset,
   kTextStyle_Count,
 } TextStyle;
 

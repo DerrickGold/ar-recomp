@@ -3359,6 +3359,38 @@ int main(int argc, char **argv) {
    * only then do Up/Down select rows and Left/Right edit values. */
   NavToTab(0);
   CHECK(SettingsOverlay_HandleKey(SDLK_Z, true, false));
+  CHECK(!strcmp(SettingsOverlay_SelectedKey(), "graphics_preset"));
+  OverlayTouchRow preset_row, filter_row;
+  CHECK(OverlayTouch_RowAt(0, &preset_row) && preset_row.preset_selector && preset_row.available);
+  long choices[kGraphicsPreset_Count];
+  CHECK(OverlayTouch_EnumValues(preset_row.desc, choices, kGraphicsPreset_Count) == 6);
+  OverlayTouch_SetValue(preset_row.desc, kGraphicsPreset_Classic);
+  CHECK(SettingsOverlay_HandleKey(SDLK_RIGHT, true, false));
+  CHECK(g_settings.graphics_preset == kGraphicsPreset_Enhanced);
+  CHECK(OverlayTouch_RowAt(0, &preset_row) && !strcmp(preset_row.value, "Enhanced"));
+  RowToKey("hd_mode7");
+  int filter_index = 0;
+  while (filter_index < OverlayTouch_RowCount() &&
+         OverlayTouch_RowAt(filter_index, &filter_row) && !filter_row.focused) ++filter_index;
+  CHECK(filter_index < OverlayTouch_RowCount() && filter_row.preset_match && filter_row.available);
+  CHECK(SettingsOverlay_HandleKey(SDLK_LEFT, true, false));
+  CHECK(OverlayTouch_RowAt(filter_index, &filter_row) && !filter_row.preset_match);
+  CHECK(OverlayTouch_RowAt(0, &preset_row) && !strcmp(preset_row.value, "Enhanced*"));
+  RowToKey("graphics_preset");
+  HostClockStub_SetMilliseconds(HostClock_Milliseconds() + 3000);
+  SettingsOverlay_Tick();
+  const char *preset_preview = getenv("AR_OVERLAY_TEST_PRESET_BMP");
+  if (renderer && preset_preview && preset_preview[0]) {
+    SDL_SetRenderDrawColor(renderer, 32, 24, 16, 255);
+    SDL_RenderClear(renderer);
+    SettingsOverlay_Render((ArRenderRectI){0, 0, surface_width, surface_height});
+    SDL_RenderPresent(renderer);
+    CHECK(SDL_SaveBMP(surface, preset_preview));
+  }
+  CHECK(SettingsOverlay_HandleKey(SDLK_Z, true, false));
+  CHECK(g_settings.hd_mode7 && !Settings_GraphicsPresetModified());
+  CHECK(SettingsOverlay_HandleKey(SDLK_LEFT, true, false));
+  CHECK(g_settings.graphics_preset == kGraphicsPreset_Classic);
   RowToKey("hud_scale_percent");
   const SettingDesc *hud_scale = Settings_Find("hud_scale_percent");
   CHECK(hud_scale != NULL);
@@ -3395,6 +3427,8 @@ int main(int argc, char **argv) {
   if (saved) fclose(saved);
 
   /* Classic filters can be selected independently without a replacement pack. */
+  CHECK(!g_settings.hd_mode7 && !g_settings.hd_town_filter);
+  OverlayTouch_SetValue(Settings_Find("hd_mode7"), 1);
   RowToKey("hd_mode7");
   CHECK(g_settings.hd_mode7 && !g_settings.hd_town_filter);
   CHECK(SettingsOverlay_HandleKey(SDLK_LEFT, true, false));
@@ -3420,7 +3454,16 @@ int main(int argc, char **argv) {
   NavToTab(3);
   CHECK(!strcmp(SettingsOverlay_SelectedKey(), "ws_action"));
   NavToTab(0);
-  CHECK(!strcmp(SettingsOverlay_SelectedKey(), "display_mode"));
+  CHECK(!strcmp(SettingsOverlay_SelectedKey(), "graphics_preset"));
+  CHECK(OverlayTouch_RowAt(0, &preset_row) && !strcmp(preset_row.value, "Classic*"));
+  static const char *const general_first_rows[] = {
+    "graphics_preset", "window_mode", "render_resolution", "extended_aspect",
+    "scene_antialiasing", "scene_supersampling", "refresh_mode",
+  };
+  for (size_t i = 0; i < sizeof(general_first_rows) / sizeof(general_first_rows[0]); ++i) {
+    CHECK(OverlayTouch_RowAt((int)i, &filter_row) &&
+          filter_row.desc == Settings_Find(general_first_rows[i]));
+  }
   CHECK(SettingsOverlay_HandleKey(SDLK_X, true, false));
 
   /* Drive the Town 3D section through the same key path a user does. This
@@ -3429,6 +3472,9 @@ int main(int argc, char **argv) {
   NavToSection(kSection_Town3D);
   NavToTab(0);
   CHECK(SettingsOverlay_HandleKey(SDLK_Z, true, false));
+  CHECK(!strcmp(SettingsOverlay_SelectedKey(), "graphics_preset"));
+  CHECK(OverlayTouch_RowAt(0, &preset_row) && !strcmp(preset_row.value, "Classic*"));
+  CHECK(SettingsOverlay_HandleKey(SDLK_DOWN, true, false));
   CHECK(!strcmp(SettingsOverlay_SelectedKey(), "sim3d_mode"));
   CHECK(!g_settings.sim3d_mode);
   CHECK(!g_settings.sim3d_world_navigation);
@@ -4137,6 +4183,8 @@ int main(int argc, char **argv) {
   CHECK(!SettingsOverlay_OpenSaveSlots(false));
   NavToSection(1); /* Action settings in the reduced navigation. */
   CHECK(SettingsOverlay_HandleKey(SDLK_Z, true, false));
+  CHECK(!strcmp(SettingsOverlay_SelectedKey(), "graphics_preset"));
+  CHECK(OverlayTouch_RowAt(1, &filter_row) && filter_row.desc == Settings_Find("diorama_mode"));
   RowToKey("diorama_mode");
   const int previous_diorama = g_settings.diorama_mode;
   for(int step=1;step<=kAction3D_Count;++step){

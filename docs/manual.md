@@ -445,6 +445,38 @@ F2 remains available for a full snapshot while the overlay is open. The game and
 SNES input stay frozen until the overlay closes. Accepted setting changes are
 written atomically to `settings.ini`; action rows are not persisted.
 
+### Graphics presets
+
+Open **Video → General**, **Action 3D → Scene**, or **Town 3D → Scene**.
+The first row, **Graphics preset**, changes both Action and Simulation.
+New installs start on **Classic**. If you already have settings, they stay
+in place under **Custom** until you choose a preset.
+
+| Preset | Action | Towns and world |
+|---|---|---|
+| Classic | Original 2D artwork and effects | Original 2D towns and world map |
+| Enhanced | 2D with environmental effects, spell lighting and particles | 2D with HD town backgrounds and HD Mode 7 |
+| 3D Low | Layered Diorama with a skybox | Performance towns, simplified globe and lighting |
+| 3D Medium | Voxel 3D with FXAA and rim lighting | Performance towns, connected globe and ground shadows |
+| 3D High | Voxel 3D with SMAA, depth of field and soft shadow blur | Balanced towns, soft shadows and volumetric palace clouds |
+| 3D Ultra | Voxel 3D with the trailer's skybox, lighting and supersampling | Quality towns with full globe detail and lighting |
+
+Enhanced and all 3D presets use installed HD artwork when available. Voxel
+stages use Diorama in rooms without voxel models. Supersampling needs a fixed
+render resolution above the viewport size.
+
+Gray settings match the preset and can still be changed. A changed setting
+lights up and the preset gains an asterisk, for example `3D High*`.
+Reset a single row to return it to the preset. Confirm the marked preset
+or select it again on touch to restore all its graphics settings. The
+asterisk disappears once every value matches. Changing presets replaces
+previous graphics adjustments.
+
+Resolution, screen ratio, pixel aspect, HUD, fonts, town menus, camera
+controls, CRT filters, frame interpolation and gameplay choices stay as you
+set them. To match the trailer's framing, choose **16:9** and **Square pixels**
+separately.
+
 ### Action 3D modes
 
 Under **Action 3D → Scene → Action 3D**, choose:
@@ -663,7 +695,7 @@ The phosphor mask follows the window's pixel grid at every setting.
 
 **Video → General** has two filters that work without an HD artwork pack.
 
-- **HD Mode 7** is on by default outside the authentic preset. It samples the
+- **HD Mode 7** is off in Classic and on in Enhanced and the 3D presets. It samples the
   original artwork on a finer grid to smooth rotation
   and zoom on the title screen and classic world map. The game uses GPU
   sampling when supported and falls back to the CPU renderer as needed.
