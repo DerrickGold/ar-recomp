@@ -266,6 +266,7 @@
                             "builder.language.saved_workshop",
       {detail: draft.saveFailure});
     $("editor-bar").dataset.dirty = String(hasEdits());
+    if (hasEdits()) delete $("editor-bar").dataset.saved;
     $("save-progress").disabled = busy || !state.project || native || !hasEdits();
     label("font-check", hasEdits() ? "builder.editor.save_check" : "builder.editor.check_coverage");
   }
@@ -1005,6 +1006,7 @@
         throw error;
       }
       await adopt(next, true);
+      $("editor-bar").dataset.saved = "true";
       const update = next.installationUpdate;
       if (update?.error) {
         const error = window.workshopFeedback?.responseError ?
@@ -1028,10 +1030,11 @@
       saveProgress();
     });
   document.addEventListener("keydown", event => {
-    if (!panel.hidden && flow.phase === "edit" && flow.kind !== "home" &&
-      (event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "s") {
+    if (!event.defaultPrevented && !event.altKey && !event.shiftKey &&
+      !panel.hidden && flow.phase === "edit" && flow.kind !== "home" &&
+      (event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "s" && !document.querySelector("dialog[open]")) {
       event.preventDefault();
-      saveProgress();
+      if (!event.repeat) saveProgress();
     }
   });
   const toolMenus = [...$("message-tools").querySelectorAll("details")];

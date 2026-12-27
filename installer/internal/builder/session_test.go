@@ -15,20 +15,29 @@ func TestSessionReadyRunsAfterListeningAndCloseStopsServer(t *testing.T) {
 	err := Run(ctx, Options{ProjectRoot: t.TempDir(), Build: func(context.Context, string, io.Writer) (Result, error) { return Result{}, nil },
 		Ready: func(url string) error {
 			client := &http.Client{Timeout: time.Second, Transport: &http.Transport{Proxy: nil}}
+			defer client.CloseIdleConnections()
+			// Finish each response before starting the next request or shutting
+			// down the server. The transport can reuse one loopback connection.
+			check := func(endpoint string, response *http.Response) error {
+				defer response.Body.Close()
+				if response.StatusCode != http.StatusOK {
+					t.Errorf("%s: %d", endpoint, response.StatusCode)
+				}
+				_, err := io.Copy(io.Discard, response.Body)
+				return err
+			}
 			response, err := client.Get(url + "status")
 			if err != nil {
 				return err
 			}
-			response.Body.Close()
-			if response.StatusCode != 200 {
-				t.Errorf("status: %d", response.StatusCode)
+			if err := check("status", response); err != nil {
+				return err
 			}
 			response, err = client.Post(url+"close", "application/json", nil)
 			if err != nil {
 				return err
 			}
-			response.Body.Close()
-			return nil
+			return check("close", response)
 		}})
 	if err != nil {
 		t.Fatal(err)

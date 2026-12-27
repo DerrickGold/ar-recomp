@@ -13,6 +13,7 @@
 <link rel="stylesheet" href="builder/feedback.css">
 <link rel="stylesheet" href="builder/launcher.css">
 <link rel="stylesheet" href="builder/mobile.css">
+<link rel="stylesheet" href="builder/polish.css">
 <script type="application/json" id="interface-catalog">{{UI_CATALOG}}</script>
 <script src="builder/interface-text.js" defer></script>
 <script src="builder/i18n.js" defer></script>
@@ -36,7 +37,7 @@
       <div class="tabs" role="tablist" aria-orientation="horizontal" aria-label="Builder sections" data-i18n-aria="builder.nav.sections">
         <button class="tab" id="tab-home" role="tab" aria-selected="true" aria-controls="panel-home"><span data-i18n="builder.nav.play">Play</span></button>
         <button class="tab" id="tab-build" role="tab" aria-selected="false" aria-controls="panel-build" tabindex="-1"><span data-i18n="builder.nav.setup">Setup</span></button>
-        <button class="tab" id="tab-workshop" role="tab" aria-selected="false" aria-controls="panel-workshop" tabindex="-1"><span data-i18n="builder.nav.workshop">Workshop</span></button>
+        <button class="tab" id="tab-workshop" role="tab" aria-selected="false" aria-controls="panel-workshop" tabindex="-1"><span data-i18n="builder.nav.workshop">Workshop</span><span class="draft-dot"><span class="sr-only" data-i18n="builder.workshop.unsaved">Unsaved changes</span></span></button>
         <button class="tab" id="tab-mods" role="tab" aria-selected="false" aria-controls="panel-mods" tabindex="-1"><span data-i18n="builder.nav.mods">Manage Mods</span></button>
         <button class="tab" id="tab-progress" role="tab" aria-selected="false" aria-controls="build-view" tabindex="-1" hidden><span data-i18n="builder.build.status">Build status</span><span class="badge" aria-hidden="true"></span></button>
         <button class="tab" id="tab-settings" data-i18n-title="builder.nav.settings" data-i18n-aria="builder.nav.settings" role="tab" aria-selected="false" aria-controls="panel-settings" tabindex="-1"><span data-i18n="builder.nav.settings">Builder Settings</span></button>
@@ -50,7 +51,7 @@
       <span id="workspace-status" class="status-badge" role="status" data-i18n="builder.checking">Checking installation…</span>
       <span id="track" role="progressbar" aria-label="Build progress" data-i18n-aria="builder.progress" aria-valuemin="0" aria-valuemax="100" hidden><span id="dock-pct" aria-hidden="true">0%</span></span>
       <button id="dock-error" class="secondary" type="button" hidden data-i18n="builder.feedback.view">View error details</button>
-      <button id="dock-launch" type="button" hidden disabled data-i18n="builder.home.play">▶ Play ActRaiser</button>
+      <button id="dock-launch" type="button" hidden disabled data-i18n="builder.home.play">Play ActRaiser</button>
     </div>
     <label class="bar-language" for="interface-language">
       <span class="sr-only" data-i18n="interface.language">Interface language</span>
@@ -119,7 +120,7 @@
                 <span class="sr-only" data-i18n="interface.language">Interface language</span>
                 <span id="big-screen-language-name" lang="en">English</span>
               </button>
-              <button id="big-settings-open" class="quiet" type="button" aria-haspopup="dialog" data-i18n-aria="builder.nav.settings" data-i18n-title="builder.nav.settings">⚙</button>
+              <button id="big-settings-open" class="quiet" type="button" aria-haspopup="dialog" data-i18n-aria="builder.nav.settings" data-i18n-title="builder.nav.settings"></button>
             </div>
           </div>
           <div id="big-screen-menu">
@@ -235,7 +236,7 @@
           <p id="saved-rom-note" class="muted" role="status" hidden></p>
           <div class="actions">
             <button id="build" type="submit" data-i18n="builder.nav.build_game">Build game</button>
-            <button id="launch" class="secondary" type="button" disabled data-i18n="builder.home.play">▶ Play ActRaiser</button>
+            <button id="launch" class="secondary" type="button" disabled data-i18n="builder.home.play">Play ActRaiser</button>
           </div>
         </form>
       </div>
@@ -271,7 +272,7 @@
           <div class="play-title" id="play-title" data-i18n="builder.build.built">Your game is built and ready</div>
           <div class="play-sub" id="play-sub"></div>
         </div>
-        <button id="play" type="button" class="play-btn" data-i18n="builder.home.play">▶ Play ActRaiser</button>
+        <button id="play" type="button" class="play-btn" data-i18n="builder.home.play">Play ActRaiser</button>
       </div>
     </div>
 
@@ -320,7 +321,7 @@
     <progress id="build-progress" max="100" aria-label="Build progress" data-i18n-aria="builder.progress" hidden></progress>
     <p id="build-phase" class="muted" hidden></p>
     <div id="build-view-actions" class="actions" hidden>
-      <button id="build-view-play" type="button" hidden data-i18n="builder.home.play">▶ Play ActRaiser</button>
+      <button id="build-view-play" type="button" hidden data-i18n="builder.home.play">Play ActRaiser</button>
       <button id="build-report" class="secondary" type="button" data-i18n="builder.big_screen.save_report" hidden>Save build report</button>
       <button id="build-view-back" class="quiet" type="button" data-i18n="common.back">Back</button>
     </div>
@@ -380,12 +381,24 @@
       <div class="workshop-tools">
         <button type="button" class="secondary" data-nav="localization" disabled>
           <strong data-i18n="builder.workshop.translations">Translations</strong>
+          <span class="draft-note" data-i18n="builder.workshop.unsaved">Unsaved changes</span>
           <span data-i18n="builder.workshop.language_help">Create or edit a translation and publish a language pack.</span>
           <span data-language-status data-i18n="builder.language.source_checking" role="status">Checking the native US language source…</span>
         </button>
-        <button type="button" class="secondary" data-nav="assets"><strong data-i18n="builder.assets.music">Music</strong><span data-i18n="builder.workshop.asset_help">Compare original tracks, edit replacements, and package music mods.</span></button>
-        <button type="button" class="secondary" id="workshop-package-title"><strong data-i18n="builder.assets.title_art">Title artwork</strong><span data-i18n="builder.workshop.title_help">Package a custom PNG for the title screen.</span></button>
-        <button type="button" class="secondary" id="workshop-package-pdf"><strong data-i18n="builder.workshop.manuals">Manuals</strong><span data-i18n="builder.workshop.manual_help">Turn a compatible PDF manual into a shareable mod.</span></button>
+        <button type="button" class="secondary" data-nav="assets">
+          <strong data-i18n="builder.assets.music">Music</strong><span class="draft-note" data-i18n="builder.workshop.unsaved">Unsaved changes</span>
+          <span data-i18n="builder.workshop.asset_help">Compare original tracks, edit replacements, and package music mods.</span>
+        </button>
+        <button type="button" class="secondary" id="workshop-package-title">
+          <strong data-i18n="builder.assets.title_art">Title artwork</strong>
+          <span class="draft-note"><b data-i18n="builder.workshop.resume">Resume draft</b> · <span data-i18n="builder.workshop.session">This draft is kept until you close Builder.</span></span>
+          <span data-i18n="builder.workshop.title_help">Package a custom PNG for the title screen.</span>
+        </button>
+        <button type="button" class="secondary" id="workshop-package-pdf">
+          <strong data-i18n="builder.workshop.manuals">Manuals</strong>
+          <span class="draft-note"><b data-i18n="builder.workshop.resume">Resume draft</b> · <span data-i18n="builder.workshop.session">This draft is kept until you close Builder.</span></span>
+          <span data-i18n="builder.workshop.manual_help">Turn a compatible PDF manual into a shareable mod.</span>
+        </button>
       </div>
       <section id="home-translations" hidden>
         <div class="section-heading"><h2 data-i18n="builder.home.translations">Return to your translations</h2></div>
@@ -393,10 +406,10 @@
       </section>
     </div>
     <div id="workshop-navigation" class="actions" hidden>
-      <button type="button" class="workshop-back" data-nav="workshop"><span aria-hidden="true">←</span> <span data-i18n="builder.nav.workshop">Workshop</span></button>
+      <button type="button" class="workshop-back" data-nav="workshop"><span data-i18n="builder.nav.workshop">Workshop</span></button>
       <div class="workshop-tabs" role="tablist" aria-label="Workshop" data-i18n-aria="builder.nav.workshop">
-        <button class="tab" id="tab-localization" role="tab" aria-selected="false" aria-controls="panel-localization" tabindex="-1" disabled data-i18n-title="builder.language.unavailable_title" title="Requires the native US language source"><span class="nav-icon" aria-hidden="true">文</span><span data-i18n="builder.workshop.translations">Translations</span></button>
-        <button class="tab" id="tab-assets" role="tab" aria-selected="false" aria-controls="panel-assets" tabindex="-1"><span class="nav-icon" aria-hidden="true">♫</span><span data-i18n="builder.assets.music">Music</span></button>
+        <button class="tab" id="tab-localization" role="tab" aria-selected="false" aria-controls="panel-localization" tabindex="-1" disabled data-i18n-title="builder.language.unavailable_title" title="Requires the native US language source"><span class="nav-icon" aria-hidden="true"></span><span data-i18n="builder.workshop.translations">Translations</span></button>
+        <button class="tab" id="tab-assets" role="tab" aria-selected="false" aria-controls="panel-assets" tabindex="-1"><span class="nav-icon" aria-hidden="true"></span><span data-i18n="builder.assets.music">Music</span></button>
       </div>
     </div>
   <section class="panel" id="panel-assets" role="tabpanel" aria-labelledby="tab-assets" hidden>
@@ -410,7 +423,7 @@
           <button type="button" id="discard-assets" class="quiet" hidden disabled data-i18n="builder.assets.discard_all_menu">Discard all changes…</button>
           <input id="asset-pack-music-import-file" type="file" accept=".o2r" hidden>
           <button type="button" id="asset-pack-music-import-open" class="secondary" data-i18n="builder.mods.import_edit">Import .o2r…</button>
-          <button type="submit" id="save-assets-top" disabled data-i18n="common.save">Save</button>
+          <button type="submit" id="save-assets-top" aria-keyshortcuts="Control+s Meta+s" title="Ctrl+S / ⌘S" disabled data-i18n="common.save">Save</button>
           <button type="button" id="asset-pack-export-open" class="secondary" data-i18n="builder.mods.install_export">Export or install…</button>
         </div>
       </div>
@@ -507,14 +520,28 @@
         <h2 id="about-title" data-i18n="builder.settings.about">About and updates</h2>
         <p id="settings-versions" class="muted" hidden></p>
         <div class="project-links">
-          <a href="https://github.com/DerrickGold/ar-recomp/releases" target="_blank" rel="noopener noreferrer" data-project-link="releases"><span data-i18n="builder.links.updates">Check for updates</span><span aria-hidden="true">↗</span></a>
-          <a href="https://github.com/DerrickGold/ar-recomp" target="_blank" rel="noopener noreferrer" data-project-link="repository"><span data-i18n="builder.links.repository">GitHub repository</span><span aria-hidden="true">↗</span></a>
+          <a href="https://github.com/DerrickGold/ar-recomp/releases" target="_blank" rel="noopener noreferrer" data-project-link="releases"><span data-i18n="builder.links.updates">Check for updates</span><span aria-hidden="true" class="external-icon"></span></a>
+          <a href="https://github.com/DerrickGold/ar-recomp" target="_blank" rel="noopener noreferrer" data-project-link="repository"><span data-i18n="builder.links.repository">GitHub repository</span><span aria-hidden="true" class="external-icon"></span></a>
           <p id="project-link-status" role="status" hidden></p>
         </div>
       </section>
       <section class="settings-group" aria-labelledby="settings-help-title">
         <h2 id="settings-help-title" data-i18n="builder.settings.help">Help</h2>
         <button class="secondary" type="button" id="settings-guide" hidden data-i18n="builder.guide.open">Setup guide</button>
+        <details class="workshop-help shortcut-help">
+          <summary data-i18n="builder.settings.keys">Keyboard shortcuts</summary>
+          <dl>
+            <dt data-i18n="builder.settings.switch_mode">Switch between desktop and Big Screen</dt><dd><kbd>F8</kbd></dd>
+            <dt data-i18n="builder.settings.save_edits">Save translation or music edits</dt><dd><kbd>Ctrl+S</kbd> / <kbd>⌘S</kbd></dd>
+            <dt data-i18n="builder.settings.dismiss">Close a dialog</dt><dd><kbd>Esc</kbd></dd>
+          </dl>
+          <strong data-i18n="builder.settings.big_keys">Big Screen navigation</strong>
+          <dl>
+            <dt data-i18n="builder.settings.move">Move focus</dt><dd><kbd>↑ ↓ ← →</kbd></dd>
+            <dt data-i18n="builder.big_screen.select_action">Select</dt><dd><kbd>Enter</kbd></dd>
+            <dt data-i18n="builder.big_screen.page_list">Page through the list</dt><dd><kbd>PgUp</kbd> / <kbd>PgDn</kbd></dd>
+          </dl>
+        </details>
         <details class="workshop-help"><summary data-i18n="builder.help.projects">How do workshop projects and installed packs differ?</summary><p data-i18n="builder.help.projects_help">Opening a pack makes an editable workshop copy. Install it once from the editor; saving then automatically updates the installed copy. Restart the game to load changes. Choose the package name in the game’s localization settings; translated packs use enhanced text rendering.</p></details>
       </section>
     </div>
@@ -525,7 +552,7 @@
     <div class="pack-dialog-heading editor-toolbar">
       <div class="editor-identity">
         <h2 id="asset-pack-export-heading" data-i18n="builder.mods.pack_music">Create music pack</h2>
-        <span id="asset-pack-edit-status" role="status" hidden data-i18n="builder.assets.track_unsaved">Unsaved</span>
+        <span id="asset-pack-edit-status" role="status" hidden data-i18n="builder.workshop.session">This draft is kept until you close Builder.</span>
       </div>
       <div class="actions">
         <input id="asset-pack-file-import-file" type="file" accept=".o2r" hidden>

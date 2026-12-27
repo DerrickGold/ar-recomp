@@ -35,6 +35,8 @@
 
     function status(key, args) {
       report.hidden = !key;
+      report.dataset.kind = key === "builder.big_screen.loading" || key === "builder.assets.preview_progress" ? "loading" :
+        key === "builder.assets.preview_failed_detail" ? "failed" : key === "builder.big_screen.no_audio" ? "idle" : "succeeded";
       if (key) ui.set(report, key, args);
     }
 
@@ -95,7 +97,8 @@
       control.append(labels);
       const badges = document.createElement("span");
       badges.className = "big-mod-badges";
-      for (const key of [typeof enabled === "boolean" && (enabled ? "enabled" : "disabled"), status].filter(Boolean)) {
+      const toggle = typeof enabled === "boolean" && status !== "active_pack" && (enabled ? "enabled" : "disabled");
+      for (const key of [toggle, status].filter(Boolean)) {
         const badge = document.createElement("span");
         badge.className = "mod-status";
         if (key === "enabled" || key === "active_pack") badge.dataset.state = "enabled";

@@ -1,7 +1,7 @@
 (() => {
   "use strict";
 
-  window.workshopPublishing = (request, requests, onInstalled, fetchResponse, finishMusicPack) => {
+  window.workshopPublishing = (request, requests, {onInstalled, fetchResponse, finishMusicPack, onDrafts} = {}) => {
     const ui = window.workshopI18n;
     const {musicType, titleType, manualType, jsonOptions, targetName} = window.workshopModPacks;
     const key = name => "builder.mods." + name;
@@ -49,8 +49,15 @@
         return {values, targets};
     }
 
-    function hasEdits() {
-      return !!currentDraft() || [...drafts.keys()].some(key => key !== draftKey);
+    // The open form supersedes its snapshot, even when every edit was reverted.
+    function draftState(changed = !!currentDraft()) {
+      const keys = [...drafts.keys()].filter(key => key !== draftKey);
+      if (changed) keys.push(draftKey);
+      return {
+        music: keys.some(key => key === musicType || key.startsWith(musicType + ":")),
+        title: keys.includes(titleType),
+        manual: keys.includes(manualType),
+      };
     }
 
     function updateExportButtons() {
@@ -67,6 +74,7 @@
       importButton.disabled = exportBusy;
       exportClose.disabled = exportBusy;
       editStatus.hidden = !currentDraft();
+      onDrafts?.(draftState(!editStatus.hidden));
       discard.hidden = editStatus.hidden && !importedSource;
       ui.set(discard, key(importedSource ? "finish_editing" : "discard_draft"));
       discard.disabled = exportBusy;
@@ -200,11 +208,13 @@
         if (key === musicType || key.startsWith(musicType + ":")) drafts.delete(key);
       }
       if (exportType === musicType) draftKey = undefined;
+      onDrafts?.(draftState());
     }
 
     function clearDraftAndClose() {
       drafts.delete(draftKey);
       draftKey = undefined;
+      onDrafts?.(draftState());
       if (exportType !== musicType) {
         const input = exportType === titleType ? artworkInput : manualInput;
         input.value = "";
@@ -279,11 +289,10 @@
     return {
       openMusic: (trackID, source) => openExport(musicType, trackID, source),
       importFilePack, clearMusicDetails,
-      hasMusicDetails: () => (exportType === musicType && !!currentDraft()) ||
-        [...drafts.keys()].some(key => key === musicType || key.startsWith(musicType + ":")),
+      hasMusicDetails: () => draftState().music,
       openTitle: () => openExport(titleType),
       openManual: () => openExport(manualType),
-      hasEdits,
+      hasEdits: () => Object.values(draftState()).some(Boolean),
     };
   };
 })();

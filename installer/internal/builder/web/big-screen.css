@@ -531,10 +531,6 @@ body[data-big-screen=true] dialog .big-back-label + span { display:none; }
   scroll-padding-block:7px;
 }
 [data-big-screen=true] #big-screen-rom .rom-slot:focus { outline-offset:2px; }
-.big-mod-entry[aria-pressed=true] .mod-status[data-state=enabled]:first-child::before {
-  content:"✓" / "";
-  margin-inline-end:.35em;
-}
 @media (max-width:650px) {
   [data-big-screen=true] .home-hero {
     grid-template-columns:minmax(0,1fr);

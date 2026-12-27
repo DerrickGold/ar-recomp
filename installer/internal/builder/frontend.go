@@ -39,6 +39,7 @@ func serveFrontend(w http.ResponseWriter, r *http.Request, endpoint string) {
 		"builder/button-glyphs.css":       "web/button-glyphs.css",
 		"builder/button-glyphs.png":       "web/button-glyphs.png",
 		"builder/mobile.css":              "web/mobile.css",
+		"builder/polish.css":              "web/polish.css",
 		"builder/mobile.js":               "web/mobile.js",
 		"builder/mod-packs.js":            "web/mod-packs.js",
 		"builder/mod-preview.js":          "web/mod-preview.js",

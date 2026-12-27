@@ -52,9 +52,6 @@ body:not([data-big-screen=true]) {
 .sidebar-bottom button::before, :root:not([data-mobile=true]) #tab-settings::before {
   font:22px/1 var(--font-ui); color:inherit;
 }
-#open-big-screen::before {content:"⛶"}
-#close::before {content:"×"}
-:root:not([data-mobile=true]) #tab-settings::before {content:"⚙"}
 :root:not([data-mobile=true]) .bar-language {flex:none}
 :root:not([data-mobile=true]) #dock-launch {white-space:nowrap; max-width:none}
 /* Keep the same tab row across pages even when Play is only offered in

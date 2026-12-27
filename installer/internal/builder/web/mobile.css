@@ -73,12 +73,6 @@
   height:22px;
   font-family:var(--font-ui);
 }
-:root[data-mobile=true] #tab-home::before { content:"▶"; font-size:18px !important; }
-:root[data-mobile=true] #tab-workshop::before { content:"✎"; }
-:root[data-mobile=true] #tab-build::before { content:"⚒"; }
-:root[data-mobile=true] #tab-mods::before { content:"❖"; }
-:root[data-mobile=true] #tab-progress::before { content:"◔"; }
-:root[data-mobile=true] #tab-settings::before { content:"⚙"; }
 :root[data-mobile=true] body:not([data-big-screen=true]) .sidebar .tab[aria-selected=true] {
   background:transparent;
   color:var(--gold);

@@ -193,7 +193,9 @@
         description.append(state, source);
         choicesRow.append(description);
         heading.append(include, disabled);
-        card.append(choicesRow);
+        const otherSource = document.createElement("span");
+        otherSource.className = "muted";
+        card.append(choicesRow, otherSource);
         check.addEventListener("change", () => {
           const excluded = !!packs.get(packID)?.excludedTargets?.includes(id);
           check.checked = !excluded;
@@ -216,6 +218,9 @@
           check.setAttribute("aria-label", label.textContent + " · " + name);
           include.hidden = !pack?.enabled || !(pack.targets?.length > 1 || excluded);
           disabled.hidden = !!pack?.enabled;
+          const current = packs.get(slot?.winner);
+          otherSource.hidden = shared || !current || slot.winner === packID || slot.needsChoice;
+          if (!otherSource.hidden) ui.set(otherSource, "builder.mods.asset_source", {name: current.name || current.id});
           choicesRow.hidden = !shared;
           if (!shared) {
             card.removeAttribute("data-source-state");
@@ -226,7 +231,6 @@
             return;
           }
 
-          const current = packs.get(slot.winner);
           const active = slot.winner === packID;
           card.dataset.sourceState = slot.needsChoice ? "conflict" : active ? "active" : "alternate";
           ui.set(state, slot.needsChoice ? "builder.mods.conflict_badge" : active ? "builder.mods.active_pack" : "builder.mods.overridden");

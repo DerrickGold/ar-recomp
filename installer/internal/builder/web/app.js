@@ -38,6 +38,7 @@ let assetsLoaded=false;
 let previewPolling=false, previewTimer=0;
 const homePrimary=document.querySelector("#home-primary"), workspaceStatus=document.querySelector("#workspace-status");
 let canLaunch=false, closed=false, launching=false;
+let launchCommitted=false, suppressSplash=false;
 let savedROM="", buildSubmitting=false, latestModeData=null;
 let selectedROM="", firstBuildAttempted=false;
 const savedROMNote=document.querySelector("#saved-rom-note");
@@ -541,6 +542,7 @@ function refreshAssetDirtyState(){
   });
   const dirty=changes>0;
   assetBar.dataset.dirty=String(dirty);
+  if(dirty) delete assetBar.dataset.saved;
   saveAssetsTop.disabled=!dirty||savingMusicDraft;
   discardAssets.hidden=!dirty;
   discardAssets.disabled=!dirty||savingMusicDraft;
@@ -1001,6 +1003,7 @@ async function saveMusicDraft(){
     assetRows.forEach(clearRowSelection);
     paintAssetConfiguration(result.config);
     assetState.dataset.kind="succeeded";
+    assetBar.dataset.saved="true";
     ui.set(assetState,result.changed===false?"builder.assets.nothing_saved":"builder.assets.draft_saved");
     return true;
   } catch(error){
@@ -1014,6 +1017,12 @@ async function saveMusicDraft(){
     refreshAssetDirtyState();
   }
 }
+document.addEventListener("keydown",event=>{
+  if(activeTab!==assetTab||bigScreen||closed||event.defaultPrevented||event.altKey||event.shiftKey||
+    !(event.metaKey||event.ctrlKey)||event.key.toLowerCase()!=="s"||document.querySelector("dialog[open]")) return;
+  event.preventDefault();
+  if(!event.repeat&&!saveAssetsTop.disabled) return saveMusicDraft();
+});
 assetForm.addEventListener("submit",event=>{
   event.preventDefault();
   return saveMusicDraft();
@@ -1033,7 +1042,7 @@ packageMusic.addEventListener("click",async ()=>{
 const playBox=document.querySelector("#play-box"), playButton=document.querySelector("#play");
 const playButtons=[playButton,launch,dockLaunch,buildViewPlay,bigBuildPlay];
 function setLaunching(value){
-  launching=value;
+  launchCommitted=launching=value;
   document.body.dataset.launching=String(value);
   for(const button of playButtons){
     const label=button===bigBuildPlay?"builder.big_screen.play":"builder.home.play";
@@ -1100,7 +1109,7 @@ function updateBigScreen(){
   form.hidden=!install.canRebuild;
   homePrimary.hidden=!bigROM.hidden||data?.mode==="unusable";
   homePrimary.disabled=busy||(!canLaunch&&!install.canRebuild);
-  ui.set(homePrimary,launching?"builder.launch.starting":building?"builder.home.building":canLaunch?"builder.big_screen.play":
+  ui.set(homePrimary,launchCommitted?"builder.launch.starting":building?"builder.home.building":canLaunch?"builder.big_screen.play":
     coreROM()?"builder.home.build":install.canRebuild?"builder.big_screen.choose_rom":"builder.home.checking");
   bigRebuild.hidden=!bigROM.hidden||!install.canRebuild||!install.canLaunch||!rebuild||building;
   bigRebuild.disabled=busy;
@@ -1279,7 +1288,7 @@ function updateHome(){
   ui.set(home("guide-step"),"builder.output.step",{step:step-offset,total:4-offset});
   ui.set(home("home-title"),title);
   ui.set(home("home-game-note"),selecting&&!play?"builder.roms.checking_files":note);
-  ui.set(homePrimary,launching?"builder.launch.starting":label);
+  ui.set(homePrimary,launchCommitted?"builder.launch.starting":label);
   home("home-files").hidden=play||building||!install.canRebuild;
   home("home-folder").hidden=!currentFolder;
   home("home-folder-name").textContent=currentFolder;
@@ -1609,6 +1618,7 @@ function updateMenuShortcuts(data){
   }
 }
 function showLaunchSplash(){
+  if(suppressSplash||document.hidden) return;
   updateMenuShortcuts(latestModeData);
   ui.unbind(launchHint);
   launchHint.textContent="";
@@ -1637,8 +1647,12 @@ function launchAccepted(){
 }
 document.querySelector("#launch-dismiss").addEventListener("click",hideLaunchSplash);
 launchSplash.addEventListener("cancel",event=>{event.preventDefault();hideLaunchSplash();});
-window.addEventListener("blur",hideLaunchSplash);
-document.addEventListener("visibilitychange",()=>{if(document.hidden) hideLaunchSplash();});
+function leaveBuilder(){
+  if(launching) suppressSplash=true;
+  hideLaunchSplash();
+}
+window.addEventListener("blur",leaveBuilder);
+document.addEventListener("visibilitychange",()=>{if(document.hidden) leaveBuilder();});
 document.addEventListener("workshop:closed",hideLaunchSplash);
 
 const staleBuildDialog=document.querySelector("#stale-build-dialog");
@@ -1703,13 +1717,16 @@ async function launchWithModRecovery(waitForWindow){
   return false;
 }
 
-async function doLaunch(){
+async function doLaunch(event){
   if(closed||launching) return;
   if(launchSplash.open||isBuilding()||romChecklist.isSelecting()) return;
   bigBuildError="";
   reportStatus.hidden=true;
-  showLaunchSplash();
-  setLaunching(true);
+  const opener=event?.currentTarget||homePrimary;
+  let cancelled=false;
+  launching=true;
+  suppressSplash=false;
+  opener.setAttribute("aria-busy","true");
   const buttons=[homePrimary,...playButtons];
   const previous=buttons.map(button=>button.disabled);
   buttons.forEach(button=>button.disabled=true);
@@ -1719,13 +1736,13 @@ async function doLaunch(){
     // Recheck on the click: the game or Builder may have changed since the
     // initial page load. All Play buttons share this path, including the dock.
     const data=await responseJSON(await fetchResponse("status",{cache:"no-store"}));
-    if(closed||data.playing)return;
+    opener.removeAttribute("aria-busy");
+    if(closed||data.playing||document.querySelector("dialog[open]"))return;
     launchStatus=data;
     applyMode(data);
     if(data.state==="building"){void refresh();return;}
     const info=data.install||{}, state=info.build?.state||"unknown";
     if(info.canLaunch&&state!=="current"&&state!=="unavailable"&&displayedBuildVersion!==dismissedBuildVersion){
-      hideLaunchSplash();
       document.querySelector("#stale-build-review").hidden=!info.canRebuild;
       ui.set(document.querySelector("#stale-build-review"),savedROM?"builder.version.rebuild_now":"builder.version.review");
       const action=await new Promise(resolve=>{
@@ -1741,10 +1758,12 @@ async function doLaunch(){
         else selectTab(buildTab);
         return;
       }
-      if(action!=="play"||closed)return;
-      showLaunchSplash();
+      if(action!=="play"||closed){cancelled=true;return;}
+      suppressSplash=false;
     }
     if(closed)return;
+    setLaunching(true);
+    showLaunchSplash();
     showKey("idle","builder.build.launching");
     const waitForWindow=closeOnLaunch&&canCloseOnLaunch&&!hasUnsavedWorkshopEdits()&&!modRequests.isWriting();
     const result=await launchWithModRecovery(waitForWindow);
@@ -1768,6 +1787,7 @@ async function doLaunch(){
     showKey("failed","builder.request_failed",{detail:error.message},error,"Launch game");
   }
   finally {
+    opener.removeAttribute("aria-busy");
     if(!launched) hideLaunchSplash();
     pendingStalePlay=null;
     setLaunching(false);
@@ -1780,6 +1800,7 @@ async function doLaunch(){
       }
       if(bigScreen&&bigROMOpen&&!bigROM.hidden&&!document.querySelector("dialog[open]")) preferredROMRow()?.focus();
       updateBigScreen();
+      if(cancelled&&!opener.disabled&&!document.querySelector("dialog[open]")) opener.focus({preventScroll:true});
     }
   }
 }
@@ -2091,14 +2112,23 @@ window.workshopShowInstalledMods=async (type,catalog)=>{
   if(catalog) assetPacks.showInstalled(catalog);
   else await assetPacks.load();
 };
-const publishing=window.workshopPublishing(modRequest,modRequests,result=>{
-  if(showInstalledMods({type:result.installedType,catalog:result})) assetPacks.showInstalled(result);
-},fetchResponse,async ()=>{
-  const form=new FormData();
-  form.set("finish-pack","1");
-  const result=await modRequests.write(()=>modRequest("music-draft",{method:"POST",body:form}));
-  importGeneration++;
-  paintAssetConfiguration(result.config);
+const publishing=window.workshopPublishing(modRequest,modRequests,{
+  fetchResponse,
+  onInstalled(result){
+    if(showInstalledMods({type:result.installedType,catalog:result})) assetPacks.showInstalled(result);
+  },
+  async finishMusicPack(){
+    const form=new FormData();
+    form.set("finish-pack","1");
+    const result=await modRequests.write(()=>modRequest("music-draft",{method:"POST",body:form}));
+    importGeneration++;
+    paintAssetConfiguration(result.config);
+  },
+  onDrafts({music,title,manual}){
+    assetBar.dataset.draft=String(music);
+    home("workshop-package-title").dataset.draft=String(title);
+    home("workshop-package-pdf").dataset.draft=String(manual);
+  },
 });
 
 function bindPackImport(button,input,handle){

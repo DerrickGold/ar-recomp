@@ -504,7 +504,15 @@
       group.append(heading, content);
       rows.append(group);
     }
-    if (!rows.children.length && !catalog.legacyManual) emptyList(rows, key("empty_all"));
+    if (!rows.children.length && !catalog.legacyManual) {
+      const empty = document.createElement("div");
+      empty.className = "mod-empty-all";
+      const heading = document.createElement("h3"), help = document.createElement("p");
+      ui.set(heading, key("empty_all"));
+      ui.set(help, key("empty_help"));
+      empty.append(heading, help);
+      rows.append(empty);
+    }
   }
 
 
@@ -538,6 +546,7 @@
       message = pack?.choices?.length && !pack.release ? "installed_language_release" : "installed_language";
     } else if (slots.length && !slots.some(slot => slot.winner === id)) message = "installed_alternate";
     status.hidden = false;
+    status.dataset.kind = message === "installed_conflict" ? "warning" : "succeeded";
     ui.set(status, key(message), {name});
 
   }
@@ -581,6 +590,7 @@
 
     function show(message, args = {}) {
       status.hidden = !message;
+      status.dataset.kind = message === "builder.big_screen.loading" ? "loading" : "succeeded";
       if (message) ui.set(status, message, args);
     }
     function fail(error, operation) {

@@ -6,6 +6,8 @@
       let projects = [];
 
       function render() {
+        $("library-filter").hidden = projects.length === 0;
+        if (!projects.length) $("library-search").value = "";
         const search = $("library-search").value.trim().toLocaleLowerCase();
         const rows = projects.filter(project =>
           [project.name, project.locale, project.id].join(" ").toLocaleLowerCase().includes(search));

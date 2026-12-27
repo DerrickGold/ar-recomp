@@ -1,0 +1,150 @@
+/* Shared monochrome actions inherit the control color. Controller prompts
+   use the separate in-game glyph sheet. */
+:root {
+  --icon-gear:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M10 2h4l.6 2.6 2 .9 2.4-1.3 2.8 4.6-2.1 1.8v2.8l2.1 1.8-2.8 4.6-2.4-1.3-2 .9L14 22h-4l-.6-2.6-2-.9L5 19.8l-2.8-4.6 2.1-1.8v-2.8L2.2 8.8 5 4.2l2.4 1.3 2-.9z M15.5 12a3.5 3.5 0 1 1-7 0 3.5 3.5 0 0 1 7 0'/%3E%3C/svg%3E");
+  --icon-expand:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 9V4h5m6 0h5v5m0 6v5h-5m-6 0H4v-5'/%3E%3C/svg%3E");
+  --icon-close:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 5l14 14M19 5 5 19'/%3E%3C/svg%3E");
+  --icon-play:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='black' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 4v16l13-8z'/%3E%3C/svg%3E");
+  --icon-back:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 12H4m7-7-7 7 7 7'/%3E%3C/svg%3E");
+  --icon-external:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M10 5H4v15h15v-6m-8-1 9-9m-7 0h7v7'/%3E%3C/svg%3E");
+  --icon-music:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M9 17V5l11-2v12M9 17a3.5 3 0 1 1-7 0 3.5 3 0 0 1 7 0m11-2a3.5 3 0 1 1-7 0 3.5 3 0 0 1 7 0'/%3E%3C/svg%3E");
+  --icon-language:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M2 5h12M8 2v3m4 0q-1 8-10 12m3-9q2 5 6 7m1 6 5-12 5 12m-8-4h6'/%3E%3C/svg%3E");
+  --icon-import:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 15v5h18v-5M12 3v12m-5-5 5 5 5-5'/%3E%3C/svg%3E");
+  --icon-export:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 15v5h18v-5M12 15V3M7 8l5-5 5 5'/%3E%3C/svg%3E");
+  --icon-pack:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 7l9-5 9 5v10l-9 5-9-5zM3 7l9 5 9-5m-9 5v10M7.5 4.5l9 5'/%3E%3C/svg%3E");
+  --icon-edit:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 16 17 3l4 4L8 20l-5 1zM14 6l4 4'/%3E%3C/svg%3E");
+  --icon-tools:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M14 4a6 6 0 0 0-2 7L3 20l2 2 9-9a6 6 0 0 0 7-8l-4 4-3-3 4-4a6 6 0 0 0-4 2z'/%3E%3C/svg%3E");
+  --icon-clock:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0M12 6v6l4 2'/%3E%3C/svg%3E");
+  --icon-check:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 12l5 5L20 6'/%3E%3C/svg%3E");
+  --icon-warning:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 3 2 21h20zM12 10v4m0 3v.1'/%3E%3C/svg%3E");
+  --icon-error:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0M12 7v6m0 4v.1'/%3E%3C/svg%3E");
+  --icon-info:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0M12 8v.1M12 12v5'/%3E%3C/svg%3E");
+  --icon-pending:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M21 12a9 9 0 1 1-9-9'/%3E%3C/svg%3E");
+}
+
+#tab-settings, #big-settings-open { --icon:var(--icon-gear) }
+#open-big-screen { --icon:var(--icon-expand) }
+#close { --icon:var(--icon-close) }
+[data-i18n="builder.home.play"], #tab-home { --icon:var(--icon-play) }
+#tab-workshop { --icon:var(--icon-edit) }
+#tab-build { --icon:var(--icon-tools) }
+#tab-mods, .mod-empty-all { --icon:var(--icon-pack) }
+#tab-progress { --icon:var(--icon-clock) }
+.workshop-back, [data-i18n="builder.language.back_languages"] { --icon:var(--icon-back) }
+.external-icon { --icon:var(--icon-external) }
+#tab-assets .nav-icon { --icon:var(--icon-music) }
+#tab-localization .nav-icon { --icon:var(--icon-language) }
+#asset-pack-music-import-open, #asset-pack-file-import-open, #asset-pack-install { --icon:var(--icon-import) }
+#asset-pack-export-open, #asset-pack-export-submit { --icon:var(--icon-export) }
+
+:root[data-mobile=true] .sidebar .tab::before,
+:root:not([data-mobile=true]) :is(#tab-settings,#open-big-screen,#close)::before,
+#big-settings-open::before, .external-icon, .workshop-tabs .nav-icon, .mod-empty-all::before,
+:is([data-i18n="builder.home.play"],.workshop-back,[data-i18n="builder.language.back_languages"],
+   #asset-pack-music-import-open,#asset-pack-file-import-open,#asset-pack-install,
+   #asset-pack-export-open,#asset-pack-export-submit)::before,
+:is(.status-badge,#state,#asset-state,#preview-state,#asset-pack-status,#big-customize-status)[data-kind]:not(:empty)::before,
+.mod-status:is([data-state=problem],[data-i18n="builder.mods.active_pack"])::before,
+.editor-bar[data-saved=true] .editor-identity [role=status]::before,
+.workshop-feedback h2::before, #loc-feedback[data-error=true]:not(:empty)::before {
+  content:"";
+  display:inline-block;
+  width:1.12em;
+  height:1.12em;
+  flex:none;
+  vertical-align:-.19em;
+  background-color:currentColor;
+  -webkit-mask:var(--icon) center/contain no-repeat;
+  mask:var(--icon) center/contain no-repeat;
+}
+:is([data-i18n="builder.home.play"],[data-i18n="builder.language.back_languages"],
+   #asset-pack-music-import-open,#asset-pack-file-import-open,#asset-pack-install,
+   #asset-pack-export-open,#asset-pack-export-submit)::before,
+:is(.status-badge,#state,#asset-state,#preview-state,#asset-pack-status,#big-customize-status)[data-kind]::before,
+.mod-status::before, .editor-bar[data-saved=true] .editor-identity [role=status]::before,
+.workshop-feedback h2::before, #loc-feedback[data-error=true]::before { margin-inline-end:.35em }
+#big-screen-panel #big-settings-open { display:grid; place-items:center }
+.mod-empty-all { text-align:center; padding:clamp(16px,5vh,56px) 12px; color:var(--muted) }
+.mod-empty-all::before { width:2.25em; height:2.25em; color:var(--gold); margin-bottom:.6em }
+.mod-empty-all h3 { color:var(--ink); font-size:1.15em; margin:0 0 .35em }
+.mod-empty-all p { max-width:54ch; margin:auto; text-wrap:balance }
+.shortcut-help dl { display:grid; grid-template-columns:1fr auto; gap:8px 12px; align-items:baseline }
+.shortcut-help dd { margin:0; text-align:end }
+.shortcut-help kbd { padding:2px 5px; color:var(--ink); font:600 .94em var(--font-ui); border:1px solid #536680; border-bottom-width:2px; border-radius:5px }
+.shortcut-help + .workshop-help { margin-top:10px }
+
+/* Each card owns its draft. Keep the unsaved indicator separate from the
+   selected tab marker and the build progress badge. */
+#tab-workshop .draft-dot, .workshop-tools .draft-note { display:none }
+body:has(#asset-bar[data-dirty=true],#asset-bar[data-draft=true],#loc-editor-bar[data-dirty=true],.workshop-tools [data-draft=true]) #tab-workshop .draft-dot,
+.editor-bar[data-dirty=true] .editor-identity [role=status]::before {
+  content:"";
+  display:inline-block;
+  width:8px;
+  height:8px;
+  border-radius:50%;
+  background:var(--gold);
+  flex:none;
+}
+.editor-bar[data-dirty=true] .editor-identity [role=status]::before { margin-inline-end:.55em }
+:root[data-mobile=true] #tab-workshop .draft-dot { position:absolute; top:6px; right:14% }
+.workshop-tools button[data-draft=true] .draft-note,
+body:has(#asset-bar[data-dirty=true],#asset-bar[data-draft=true]) .workshop-tools [data-nav=assets] .draft-note,
+body:has(#loc-editor-bar[data-dirty=true]) .workshop-tools [data-nav=localization] .draft-note {
+  display:block;
+  font-weight:600;
+  color:var(--gold);
+}
+.workshop-tools button[data-draft=true] .draft-note + span,
+body:has(#asset-bar[data-dirty=true],#asset-bar[data-draft=true]) .workshop-tools [data-nav=assets] .draft-note + span,
+body:has(#loc-editor-bar[data-dirty=true]) .workshop-tools [data-nav=localization] .draft-note + span { display:none }
+
+/* Keep the status message visible alongside its symbol. */
+:where(.status-badge,#state,#asset-state,#preview-state,#asset-pack-status,#big-customize-status)[data-kind] {
+  --icon:var(--icon-info);
+  color:var(--muted);
+}
+[role=status]:is([data-kind=succeeded],[data-kind=ready]),
+.mod-status[data-i18n="builder.mods.active_pack"], .editor-bar[data-saved=true] .editor-identity [role=status]::before {
+  --icon:var(--icon-check);
+  color:var(--ok);
+}
+[role=status][data-kind=failed], .workshop-feedback h2::before, #loc-feedback[data-error=true]::before {
+  --icon:var(--icon-error);
+  color:var(--bad);
+}
+[role=status][data-kind=warning], .mod-status[data-state=problem] {
+  --icon:var(--icon-warning);
+  color:var(--gold);
+}
+[role=status]:is([data-kind=building],[data-kind=loading]) { --icon:var(--icon-pending) }
+@keyframes builder-pending { to { transform:rotate(1turn) } }
+@keyframes builder-saved { 75% { opacity:1 } to { opacity:0 } }
+@media (prefers-reduced-motion:no-preference) {
+  button, .project-links a {
+    transition:background-color 120ms, color 120ms, border-color 120ms, box-shadow 90ms, filter 120ms;
+  }
+  button:enabled:not([aria-disabled=true]):active { box-shadow:inset 0 2px 5px #0006 }
+  [data-big-screen=true] :is(#big-screen-panel,dialog) :is(button,a[href],input,textarea,summary):focus {
+    transition:background-color 120ms, border-color 120ms, outline-offset 100ms;
+  }
+  .preference-switch, .preference-switch::before { transition:transform 130ms ease-out, background-color 130ms }
+  progress::-webkit-progress-value { transition:width 160ms linear }
+  progress::-moz-progress-bar { transition:width 160ms linear }
+  [role=status]:is([data-kind=building],[data-kind=loading])::before { animation:builder-pending .85s linear infinite }
+  .editor-bar[data-saved=true] .editor-identity [role=status]::before { animation:builder-saved 1.6s forwards }
+  @supports (transition-behavior:allow-discrete) {
+    dialog.builder-dialog, dialog.builder-dialog::backdrop {
+      opacity:0;
+      transition:opacity 90ms ease-in, display 90ms allow-discrete, overlay 90ms allow-discrete;
+    }
+    dialog.builder-dialog[open], dialog.builder-dialog[open]::backdrop {
+      opacity:1;
+      transition-duration:140ms;
+      transition-timing-function:ease-out;
+    }
+    @starting-style {
+      dialog.builder-dialog[open], dialog.builder-dialog[open]::backdrop { opacity:0 }
+    }
+  }
+}

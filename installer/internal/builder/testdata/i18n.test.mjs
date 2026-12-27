@@ -150,6 +150,26 @@ test("choosing an MP3 or renamed MP3 explains how to fix the audio format",async
   }
 });
 
+test("translation search stays available for zero matches and resets when the library empties",()=>{
+  const {context,ui}=setup();
+  const nodes=new Map();
+  const $=id=>{
+    if(!nodes.has(id)) nodes.set(id,new Node("div"));
+    return nodes.get(id);
+  };
+  $("library").replaceChildren=()=>{};
+  runInNewContext(readFileSync(new URL("../localization_library.js",import.meta.url),"utf8"),context);
+  const library=context.window.workshopLanguageLibrary.create({$,ui,label:(id,key)=>ui.set($(id),key)});
+  $("library-search").value="missing";
+  library.show([{name:"French",locale:"fr",id:"fr"}]);
+  assert.equal($("library-filter").hidden,false);
+  assert.equal($("library-empty").textContent,ui.text("builder.language.no_packages"));
+  library.show([]);
+  assert.equal($("library-filter").hidden,true);
+  assert.equal($("library-search").value,"");
+  assert.equal($("library-empty").textContent,ui.text("builder.language.empty_projects"));
+});
+
 test("pack publishing keeps metadata and regional selections per draft through close and discard", async()=>{
   const {doc,context}=setup(), nodes=new Map();
   doc.getElementById=id=>{
@@ -181,9 +201,10 @@ test("pack publishing keeps metadata and regional selections per draft through c
   };
   runInNewContext(readFileSync(new URL("../web/workshop-publishing.js",import.meta.url),"utf8"),context);
   const tracks=[{id:"song-09",track:"song-09"},{id:"song-09-fillmore",track:"song-09"},{id:"song-11",track:"song-11"}];
-  let rejectExport;
+  let rejectExport, draftState;
   const publishing=context.window.workshopPublishing(async(_path,options)=>options.method==="POST"
-    ? new Promise((_resolve,reject)=>{rejectExport=reject;}) : tracks);
+    ? new Promise((_resolve,reject)=>{rejectExport=reject;}) : tracks,
+    undefined,{onDrafts(state){draftState={...state};}});
   const open=async action=>{dialog.close();await action();return fields.map(field=>field.value);};
   const selected=()=>selections.querySelectorAll("input:checked").map(box=>box.value);
   await publishing.openMusic("song-09");
@@ -192,6 +213,7 @@ test("pack publishing keeps metadata and regional selections per draft through c
   for(const box of selections.querySelectorAll("input"))box.checked=false;
   await selections.fire("change");
   assert.equal(publishing.hasEdits(),true,"clearing every target is an edit");
+  assert.deepEqual(draftState,{music:true,title:false,manual:false});
   await open(()=>publishing.openMusic("song-11"));
   assert.deepEqual(selected(),["song-11"]);
   await open(()=>publishing.openMusic("song-09"));
@@ -203,14 +225,21 @@ test("pack publishing keeps metadata and regional selections per draft through c
   await get("asset-pack-export-discard").fire("click");
   assert.equal(dialog.open,false);
   assert.equal(publishing.hasEdits(),false);
+  assert.deepEqual(draftState,{music:false,title:false,manual:false});
   await publishing.openTitle();
   assert.equal(publishing.hasEdits(),false);
   fields[0].value="Title artwork";
   fields[1].value="2.1.0";
   assert.deepEqual(await open(publishing.openManual),["","1.0.0"]);
   assert.equal(publishing.hasEdits(),true,"a canceled artwork draft still contains unsaved work");
+  assert.deepEqual(draftState,{music:false,title:true,manual:false});
   fields[0].value="Manual";
   assert.deepEqual(await open(publishing.openTitle),["Title artwork","2.1.0"]);
+  assert.deepEqual(draftState,{music:false,title:true,manual:true});
+  fields[0].value="";
+  fields[1].value="1.0.0";
+  await get("asset-pack-export-form").fire("input");
+  assert.deepEqual(draftState,{music:false,title:false,manual:true},"reverting the open form supersedes its snapshot");
   assert.deepEqual(await open(publishing.openManual),["Manual","1.0.0"]);
   assert.deepEqual(await open(()=>publishing.openMusic("song-09")),["","1.0.0"]);
   fields[0].value="First track";
@@ -282,7 +311,7 @@ function setupAssetApp(tracks=[["song-09","Track 09"],["song-01","Sky Palace"]],
   node("asset-track-options").hidden=true;
   node("build-view").hidden=true;
   node("home-projects").replaceChildren=()=>{};
-  const tabs=[node("tab-home"),node("tab-build"),node("tab-progress"),node("tab-workshop")];
+  const tabs=[node("tab-home"),node("tab-build"),node("tab-progress"),node("tab-workshop"),node("tab-assets")];
   tabs.forEach(tab=>tab.setAttribute("aria-controls",tab.id.replace("tab-","panel-")));
   node("tab-progress").setAttribute("aria-controls","build-view");
   node("tab-progress").hidden=true;
@@ -328,6 +357,7 @@ function setupAssetApp(tracks=[["song-09","Track 09"],["song-01","Sky Palace"]],
   const windowEvents=new Node("window");
   s.context.window.addEventListener=windowEvents.addEventListener.bind(windowEvents);
   const splash=node("launch-splash");
+  splash.open=false;
   splash.showModal=()=>{assert.ok(!splash.open);splash.open=true;};
   splash.close=()=>{splash.open=false;};
   // Keep long-lived UI timers from holding the Node process open.
@@ -360,7 +390,7 @@ function setupAssetApp(tracks=[["song-09","Track 09"],["song-01","Sky Palace"]],
   if(measureHeader){
     s.context.window.ResizeObserver=s.context.ResizeObserver;
     header.querySelector=selector=>node(selector);
-    node(".tabs").children=tabs;
+    node(".tabs").children=tabs.filter(tab=>tab!==node("tab-assets"));
     for(const tab of tabs)tab.getBoundingClientRect=()=>({width:150});
     s.context.getComputedStyle=()=>({columnGap:"10px",paddingLeft:"16px",paddingRight:"16px"});
     header.clientWidth=1030;
@@ -387,6 +417,33 @@ function setupAssetApp(tracks=[["song-09","Track 09"],["song-01","Sky Palace"]],
   runInNewContext(source.replace(/\}\)\(\);\s*$/,"window.testApplyMode=applyMode;\nwindow.testRefresh=refresh;\n})();"),s.context);
   return {...s,node,windowEvents,rows,list,pickerHost,requests,urls,reportROMUpload,droppedROMs,pickerCalls,closeRequests,setOpenDialog(dialog){openDialog=dialog;},applyMode:s.context.window.testApplyMode,refresh:s.context.window.testRefresh};
 }
+
+test("music save shortcuts only submit the active editor once and leave modal input alone",async()=>{
+  for(const modifier of ["ctrlKey","metaKey"]){
+    const s=setupAssetApp();
+    const save=extra=>s.doc.fire("keydown",{key:"s",[modifier]:true,preventDefault(){},...extra});
+    await save();
+    await s.node("tab-assets").fire("click");
+    s.rows[0].file.files=[{name:"pending.ogg"}];
+    await s.rows[0].file.fire("change");
+    assert.equal(s.node("save-assets-top").disabled,false);
+    s.context.FormData=class {};
+    const requests=[];
+    s.context.fetch=async path=>{
+      requests.push(path);
+      return {ok:false,json:async()=>({error:"Unable to write file"})};
+    };
+    s.setOpenDialog(s.node("asset-pack-export"));
+    await save();
+    s.setOpenDialog(null);
+    await save({repeat:true});
+    await save({shiftKey:true});
+    assert.deepEqual(requests,[]);
+    await save();
+    assert.deepEqual(requests,["music-draft"]);
+    assert.equal(s.node("asset-bar").dataset.dirty,"true","a failed save keeps the draft");
+  }
+});
 
 test("discard all music edits names changes on hidden tracks and honors cancellation",async()=>{
   const s=setupAssetApp();
@@ -577,7 +634,8 @@ test("Play shows immediate feedback and lets the game take focus before or after
   for(const id of ["home-primary","play","launch","dock-launch","build-view-play","big-build-play"]){
     const s=stalePlayFixture("current"),splash=s.node("launch-splash");
     const click=s.node(id).fire("click");
-    assert.equal(splash.open,true,id);
+    assert.equal(splash.open,false,id);
+    assert.equal(s.node(id).disabled,true,id);
     await s.node("play").fire("click");
     if(id==="launch") await s.windowEvents.fire("blur");
     await click;
@@ -628,9 +686,19 @@ test("a foreground Builder offers switching help then dismisses the splash",asyn
 
 test("dismissing a pending splash does not cancel or duplicate launch",async()=>{
   const s=stalePlayFixture("current");
+  const fetch=s.context.fetch;
+  let finish,started;
+  const pending=new Promise(resolve=>{started=resolve;});
+  s.context.fetch=async(path,options)=>{
+    if(path==="launch") await new Promise(resolve=>{finish=resolve;started();});
+    return fetch(path,options);
+  };
   const click=s.node("play").fire("click");
+  await pending;
+  assert.equal(s.node("launch-splash").open,true);
   await s.node("launch-splash").fire("cancel",{preventDefault(){}});
   await s.node("dock-launch").fire("click");
+  finish();
   await click;
   assert.equal(s.node("launch-splash").open,false);
   assert.deepEqual(s.requests,[["status","GET"],["launch","POST"]]);
@@ -701,7 +769,8 @@ test("all Play buttons warn on stale or legacy builds; cancel never launches",as
   for(const state of ["rebuild","unknown"]){
     for(const id of ["home-primary","play","launch","dock-launch"]){
       const s=stalePlayFixture(state);
-      const clicking=s.node(id).fire("click");await s.opened;
+      const clicking=s.node(id).fire("click",{currentTarget:s.node(id)});await s.opened;
+      assert.notEqual(s.node(id).textContent,s.ui.text("builder.launch.starting"));
       assert.equal(s.node("launch-splash").open,false);
       assert.deepEqual(s.requests,[["status","GET"]]);
       assert.equal(s.dialog.open,true);
@@ -709,6 +778,7 @@ test("all Play buttons warn on stale or legacy builds; cancel never launches",as
       assert.deepEqual(s.requests,[["status","GET"]]);
       assert.equal(s.dialog.open,false);
       assert.equal(s.node(id).disabled,false);
+      assert.equal(s.doc.activeElement,s.node(id));
     }
   }
 });

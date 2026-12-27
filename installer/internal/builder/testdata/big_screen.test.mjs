@@ -415,7 +415,7 @@ test("both providers get a passive flag and each Preview opens the first pending
   });
   const flags = () => rows.querySelectorAll("span").filter(node => node.dataset.state === "problem");
   paint();
-  assert.deepEqual(flags().map(flag => flag.textContent), ["2 unresolved conflicts","2 unresolved conflicts"]);
+  assert.deepEqual(flags().map(flag => flag.textContent), ["Choose sources for 2 replacements","Choose sources for 2 replacements"]);
   assert.equal(rows.querySelectorAll("button").length, 2, "only the two preview buttons are needed");
   for (const pack of packs) {
     const preview = rows.querySelectorAll("button").find(button => button.dataset.modControl === "details:" + pack.id);
@@ -425,14 +425,14 @@ test("both providers get a passive flag and each Preview opens the first pending
   }
   slots[0].needsChoice = false;
   paint();
-  assert.deepEqual(flags().map(flag => flag.textContent), ["Conflict","Conflict"]);
+  assert.deepEqual(flags().map(flag => flag.textContent), ["Source selection required","Source selection required"]);
   slots[1].needsChoice = false;
   paint();
   assert.equal(flags().length, 0);
-  assert.ok(rows.querySelectorAll("span").some(node => node.textContent === "Inactive"));
+  assert.ok(rows.querySelectorAll("span").some(node => node.textContent === "No active replacements"));
   slots[1].winner = "other";
   paint();
-  assert.ok(rows.querySelectorAll("span").some(node => node.textContent === "2 of 3 assets active"));
+  assert.ok(rows.querySelectorAll("span").some(node => node.textContent === "2 of 3 replacements active"));
 });
 
 for (const [typeKey, slot] of [
@@ -600,8 +600,11 @@ test("both music previews switch just the shared track and preserve the mounted 
   assert.match(include.getAttribute("aria-label"), /Excluded.*Title Theme/);
   assert.equal(titleCard.querySelector("select"), undefined);
   assert.equal(titleCard.hasAttribute("data-source-state"), false);
+  const winner = titleCard.querySelectorAll("span").find(node => node.textContent === "Using Solo");
+  assert.equal(winner.hidden, false);
   await include.fire("change");
   assert.equal(include.checked, true);
+  assert.equal(winner.hidden, true);
   assert.equal(titleCard.querySelector("select").value, "solo");
   assert.deepEqual(writes, [["select","solo"],["select","suite"],["select","solo"],["exclude-target","suite"],["include-target","suite"]]);
   assert.equal(titleCard.querySelector("button"), player);
