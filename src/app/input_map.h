@@ -144,8 +144,9 @@ enum {
  * gamecontrollerdb.txt sitting next to the ROM. Safe to call headless. */
 void InputMap_Init(void);
 void InputMap_Shutdown(void);
-/* Main-thread only. Returns whether the next gameplay tick needs observation. */
-bool InputMap_UpdateRumble(bool playing, RumbleImpact impact);
+/* Main-thread only. Pass SDL_GetTicks() even on frames without a new impact
+ * to advance active effects. Returns whether to observe the next tick. */
+bool InputMap_UpdateRumble(bool playing, RumbleImpact impact, Uint64 now);
 /* Resolve Auto to Gamepad on Steam Deck without changing the saved setting.
  * Explicit Keyboard/Gamepad choices are retained; disconnected-pad fallback
  * is still handled by the shared input arbiter. */

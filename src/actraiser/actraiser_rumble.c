@@ -89,7 +89,7 @@ void ActRaiserRumble_Arrow(void) {
 
 static RumbleImpact TownImpact(void) {
   if (tick.ram[kActRaiserWram_AngelCurrentHp] < tick.hp)
-    return (RumbleImpact){kRumble_AngelHurt, 0};
+    return (RumbleImpact){kRumble_Hurt, 0};
   if (!tick.miracle && Word(kActRaiserWram_SimUserMiracleActive)) {
     switch (Word(kActRaiserWram_SimMiracleKind)) {
       case 1: return (RumbleImpact){kRumble_Lightning, 0};

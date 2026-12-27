@@ -101,7 +101,7 @@ static void PublishImpact(RumbleImpact impact) {
 static void ServiceRumble(bool playing) {
   const unsigned event = atomic_exchange(&s_pending_rumble, 0);
   RumbleImpact impact = {(RumbleCue)(event >> 2), (int)(event & 3) - 1};
-  atomic_store(&s_observe_rumble, InputMap_UpdateRumble(playing, impact));
+  atomic_store(&s_observe_rumble, InputMap_UpdateRumble(playing, impact, SDL_GetTicks()));
 }
 
 static void RtlDrawPpuFrame(void) {

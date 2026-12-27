@@ -1587,7 +1587,8 @@ static void TestRumbleEvents(void) {
   ActRaiserRumble_Begin(ram);
   ActRaiserRumble_Arrow();
   ram[kActRaiserWram_AngelCurrentHp]--;
-  CHECK(ActRaiserRumble_End().cue == kRumble_AngelHurt);
+  hit = ActRaiserRumble_End();
+  CHECK(hit.cue == kRumble_Hurt && !hit.side);
   free(ram);
 }
 
@@ -1639,32 +1640,62 @@ static void TestRumbleOutput(void) {
     InputMap_HandleEvent(&added);
   }
   const RumbleImpact right = {kRumble_Hurt, 1}, left = {kRumble_Hurt, -1};
+  const RumbleImpact shot = {kRumble_Arrow, 0}, idle = {0};
+  const Uint64 now = SDL_GetTicks();
   g_settings.input_device = kInputDevice_Auto;
-  CHECK(!InputMap_UpdateRumble(true, right));
+  CHECK(!InputMap_UpdateRumble(true, right, now));
   InputMap_HandlePadButton(SDL_GAMEPAD_BUTTON_WEST, true);
   InputMap_HandlePadButton(SDL_GAMEPAD_BUTTON_WEST, false);
-  CHECK(InputMap_UpdateRumble(true, (RumbleImpact){kRumble_Arrow, 0}));
-  CHECK(motors[0].high > 0 && !motors[0].right);
-  const int arrow = motors[0].high;
-  CHECK(InputMap_UpdateRumble(true, right));
-  CHECK(motors[0].low && motors[0].high > arrow && motors[0].right > motors[0].left);
+
+  // A release starts at the triggers, overlaps both pairs, then reaches the grips.
+  CHECK(InputMap_UpdateRumble(true, shot, now));
+  const int trigger = motors[0].left;
+  CHECK(trigger > 0 && motors[0].right == trigger && !motors[0].low && !motors[0].high);
+  CHECK(InputMap_UpdateRumble(true, idle, now + 23));
+  CHECK(motors[0].left == trigger && !motors[0].high);
+  CHECK(InputMap_UpdateRumble(true, idle, now + 24));
+  CHECK(motors[0].left > 0 && motors[0].left < trigger && motors[0].right == motors[0].left);
+  CHECK(motors[0].low > 0 && motors[0].high > motors[0].low);
+  const int overlap = motors[0].high;
+  CHECK(InputMap_UpdateRumble(true, idle, now + 48));
+  CHECK(!motors[0].left && !motors[0].right && motors[0].high > overlap);
+  const int grip = motors[0].high;
+
+  // A second shot restarts the release. Damage immediately replaces it.
+  CHECK(InputMap_UpdateRumble(true, shot, now + 60));
+  CHECK(motors[0].left == trigger && !motors[0].high);
+  CHECK(InputMap_UpdateRumble(true, right, now + 61));
+  CHECK(motors[0].low && motors[0].right > motors[0].left);
   const int half = motors[0].low;
-  CHECK(InputMap_UpdateRumble(true, (RumbleImpact){kRumble_Strike, -1}));
+  CHECK(InputMap_UpdateRumble(true, (RumbleImpact){kRumble_Strike, -1}, now + 62));
+  CHECK(InputMap_UpdateRumble(true, idle, now + 93));
   CHECK(motors[0].low == half && motors[0].right > motors[0].left);
-  CHECK(!InputMap_UpdateRumble(false, left));
+  CHECK(!InputMap_UpdateRumble(false, left, now + 94));
   CHECK(!motors[0].low && !motors[0].right);
+  // Town damage uses the same impact with equal trigger levels on both sides.
+  CHECK(InputMap_UpdateRumble(true, shot, now + 95));
+  CHECK(InputMap_UpdateRumble(true, (RumbleImpact){kRumble_Hurt, 0}, now + 96));
+  CHECK(motors[0].low == half && motors[0].left && motors[0].left == motors[0].right);
+  CHECK(!InputMap_UpdateRumble(false, idle, now + 97));
   g_settings.input_rumble_strength = 100;
-  CHECK(InputMap_UpdateRumble(true, left));
+  CHECK(InputMap_UpdateRumble(true, shot, now + 100));
+  CHECK(abs(motors[0].left - trigger * 2) <= 1);
+  // A late update 120 ms after release still reaches the extended grip phase.
+  CHECK(InputMap_UpdateRumble(true, idle, now + 220));
+  CHECK(abs(motors[0].high - grip * 2) <= 1 && !motors[0].left);
+  CHECK(InputMap_UpdateRumble(true, left, now + 221));
   CHECK(motors[0].left > motors[0].right && abs(motors[0].low - half * 2) <= 1);
   g_settings.input_device = kInputDevice_Gamepad;
   g_settings.input_gamepad_slot = 2;
-  CHECK(InputMap_UpdateRumble(true, right));
+  // Grip-only pads respond immediately.
+  CHECK(InputMap_UpdateRumble(true, shot, now + 222));
   CHECK(!motors[0].low && !motors[0].left && motors[1].low && !motors[1].right);
+  CHECK(abs(motors[1].high - grip * 2) <= 1);
   g_settings.input_rumble = false;
-  CHECK(!InputMap_UpdateRumble(true, left) && !motors[1].low);
+  CHECK(!InputMap_UpdateRumble(true, left, now + 223) && !motors[1].low);
   g_settings.input_rumble = true;
   g_settings.input_device = kInputDevice_Keyboard;
-  CHECK(!InputMap_UpdateRumble(true, left) && !motors[1].low);
+  CHECK(!InputMap_UpdateRumble(true, left, now + 224) && !motors[1].low);
   InputMap_Shutdown();
   for (int i = 0; i < 2; ++i) SDL_DetachVirtualJoystick(ids[i]);
   SDL_QuitSubSystem(SDL_INIT_GAMEPAD);

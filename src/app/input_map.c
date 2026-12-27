@@ -172,18 +172,35 @@ typedef struct {
   uint16_t ms;
 } RumblePulse;
 
+/* Let the grip motors reach speed after the trigger-to-grip transfer. */
+enum {
+  kBowTransferMs = 48, kBowGripMs = 120, kBowReleaseMs = kBowTransferMs + kBowGripMs,
+  kBowLow = 45, kBowHigh = 82,
+};
+
 static const RumblePulse kRumblePulses[kRumble_Count] = {
-  [kRumble_Arrow]     = {  6,  28,  0,  32},
+  [kRumble_Arrow]     = {kBowLow, kBowHigh, 0, kBowGripMs},
   [kRumble_Miracle]   = { 28,  25,  0, 100},
   [kRumble_Strike]    = { 29,  65, 25,  55},
   [kRumble_Defeat]    = { 50,  76, 32,  80},
   [kRumble_Cast]      = { 52,  65,  0, 150},
   [kRumble_Lightning] = { 57,  95,  0, 110},
   [kRumble_Quake]     = { 92,  32,  0, 290},
-  [kRumble_AngelHurt] = { 47,  62,  0, 100},
   [kRumble_Hurt]      = { 74,  65, 35, 140},
   [kRumble_HeavyHurt] = { 95,  80, 45, 200},
   [kRumble_Death]     = {100,  85, 48, 300},
+};
+
+/* Release the string at the fingertips, then transfer the pulse to the
+ * grips. Each stage lasts until the next offset, with a common stop time
+ * so a late frame can skip ahead without stretching the effect. */
+static const struct {
+  unsigned offset;
+  uint8_t low, high, trigger;
+} kBowRelease[] = {
+  { 0,  0,  0, 40},
+  {24, 24, 44, 20},
+  {kBowTransferMs, kBowLow, kBowHigh, 0},
 };
 
 static SDL_JoystickID s_last_pad_input;
@@ -192,6 +209,7 @@ static struct {
   RumbleCue cue;
   Uint64 until;
   bool triggers;
+  unsigned bow_stage;
 } s_rumble;
 
 static void StopRumble(void) {
@@ -208,7 +226,30 @@ static Uint16 MotorLevel(int percent) {
   return (Uint16)(UINT16_MAX * percent * g_settings.input_rumble_strength / 10000);
 }
 
-bool InputMap_UpdateRumble(bool playing, RumbleImpact impact) {
+static void ApplyRumble(GamepadSlot *pad, RumblePulse pulse, int side) {
+  if (pad->rumble)
+    SDL_RumbleGamepad(pad->pad, MotorLevel(pulse.low), MotorLevel(pulse.high), pulse.ms);
+  if (pad->trigger_rumble && (pulse.trigger || s_rumble.triggers)) {
+    const Uint16 level = MotorLevel(pulse.trigger);
+    SDL_RumbleGamepadTriggers(pad->pad, side > 0 ? level / 2 : level,
+        side < 0 ? level / 2 : level, pulse.ms);
+  }
+  s_rumble.triggers = pad->trigger_rumble && pulse.trigger;
+}
+
+static void UpdateBowRelease(GamepadSlot *pad, Uint64 now) {
+  const unsigned remaining = (unsigned)(s_rumble.until - now);
+  const unsigned elapsed = kBowReleaseMs - remaining;
+  unsigned stage = 0;
+  while (stage + 1 < SDL_arraysize(kBowRelease) && elapsed >= kBowRelease[stage + 1].offset)
+    ++stage;
+  if (stage == s_rumble.bow_stage) return;
+  s_rumble.bow_stage = stage;
+  ApplyRumble(pad, (RumblePulse){kBowRelease[stage].low, kBowRelease[stage].high,
+      kBowRelease[stage].trigger, (uint16_t)remaining}, 0);
+}
+
+bool InputMap_UpdateRumble(bool playing, RumbleImpact impact, Uint64 now) {
   GamepadSlot *pad = SelectedGamepad();
   const InputDeviceMode mode = InputMap_DeviceMode();
   if (!playing || !g_settings.input_rumble || g_settings.input_rumble_strength <= 0 ||
@@ -218,21 +259,28 @@ bool InputMap_UpdateRumble(bool playing, RumbleImpact impact) {
     return false;
   }
   if (s_rumble.id && s_rumble.id != pad->id) StopRumble();
-  if (impact.cue <= kRumble_None || impact.cue >= kRumble_Count) return true;
-  const Uint64 now = SDL_GetTicks();
-  if (s_rumble.id && now < s_rumble.until && impact.cue <= s_rumble.cue) return true;
-  const RumblePulse *pulse = &kRumblePulses[impact.cue];
-  if (pad->rumble)
-    SDL_RumbleGamepad(pad->pad, MotorLevel(pulse->low), MotorLevel(pulse->high), pulse->ms);
-  if (pad->trigger_rumble && (pulse->trigger || s_rumble.triggers)) {
-    const Uint16 level = MotorLevel(pulse->trigger);
-    SDL_RumbleGamepadTriggers(pad->pad, impact.side > 0 ? level / 2 : level,
-        impact.side < 0 ? level / 2 : level, pulse->ms);
+  const bool active = s_rumble.id && now < s_rumble.until;
+  const bool phased = pad->rumble && pad->trigger_rumble;
+  if (impact.cue <= kRumble_None || impact.cue >= kRumble_Count) {
+    if (active && phased && s_rumble.cue == kRumble_Arrow) UpdateBowRelease(pad, now);
+    return true;
   }
+  // A fresh shot can restart the release. Stronger cues still take priority.
+  if (active && impact.cue <= s_rumble.cue &&
+      !(impact.cue == kRumble_Arrow && s_rumble.cue == kRumble_Arrow)) return true;
   s_rumble.id = pad->id;
-  s_rumble.until = now + pulse->ms;
   s_rumble.cue = impact.cue;
-  s_rumble.triggers = pad->trigger_rumble && pulse->trigger;
+  if (impact.cue == kRumble_Arrow && phased) {
+    s_rumble.until = now + kBowReleaseMs;
+    s_rumble.bow_stage = SDL_arraysize(kBowRelease);
+    UpdateBowRelease(pad, now);
+  } else {
+    RumblePulse pulse = kRumblePulses[impact.cue];
+    if (impact.cue == kRumble_Arrow && !pad->rumble)
+      pulse = (RumblePulse){0, 0, kBowRelease[0].trigger, 64};
+    s_rumble.until = now + pulse.ms;
+    ApplyRumble(pad, pulse, impact.side);
+  }
   return true;
 }
 

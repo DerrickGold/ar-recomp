@@ -4,7 +4,7 @@
 /* Increasing priority. A burst of lighter impacts must not interrupt damage. */
 typedef enum {
   kRumble_None, kRumble_Arrow, kRumble_Miracle, kRumble_Strike, kRumble_Defeat,
-  kRumble_Cast, kRumble_Lightning, kRumble_Quake, kRumble_AngelHurt,
+  kRumble_Cast, kRumble_Lightning, kRumble_Quake,
   kRumble_Hurt, kRumble_HeavyHurt, kRumble_Death, kRumble_Count
 } RumbleCue;
 
