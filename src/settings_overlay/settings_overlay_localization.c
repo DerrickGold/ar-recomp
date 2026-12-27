@@ -64,9 +64,17 @@ const char *SettingsOverlay_LocalizedLabel(ArUiLocale locale,
   return desc ? DescriptorText(locale, desc, "label", desc->label) : "";
 }
 
+const char *SettingsOverlay_PresetDescription(ArUiLocale locale, int preset) {
+  char key[64];
+  snprintf(key, sizeof(key), "overlay.preset.description.%d", preset);
+  return ArUiCatalog_Text(locale, key, "");
+}
+
 const char *SettingsOverlay_LocalizedHelp(ArUiLocale locale,
                                         const SettingDesc *desc) {
   if (!desc) return "";
+  if (desc->field == &g_settings.graphics_preset)
+    return SettingsOverlay_PresetDescription(locale, g_settings.graphics_preset);
   if ((desc->field == &g_settings.display_mode &&
        Settings_ValueAvailable(desc, kDisplayMode_WideRaw)) ||
       (desc->field == &g_settings.diorama_skybox &&

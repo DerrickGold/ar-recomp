@@ -644,7 +644,7 @@ static const char *const kGraphicsPresetLabels[] = {
   "Classic", "Enhanced", "3D Low", "3D Medium", "3D High", "3D Ultra", "Custom",
 };
 
-static bool GraphicsPresetOffered(long value) {
+static bool BuiltInGraphicsPreset(long value) {
   return value >= kGraphicsPreset_Classic && value < kGraphicsPreset_Custom;
 }
 
@@ -950,6 +950,10 @@ static bool DioramaDynamicCameraAvailable(void) {
       g_settings.diorama_camera_mode == kDioramaCam_Dynamic;
 }
 
+static bool ActionReactivityAvailable(void) {
+  return !g_settings.reduced_motion && DioramaDynamicCameraAvailable();
+}
+
 /* The frame-limit FPS row only matters when Refresh rate is Limit. */
 static bool FrameLimitActive(void) {
   return g_settings.refresh_mode == kRefreshMode_Limit;
@@ -1211,6 +1215,9 @@ static bool Sim3DFreeCameraAvailable(void) {
 static bool Sim3DDynamicCameraAvailable(void) {
   return Sim3DGroundEnabled() &&
       g_settings.sim3d_camera_mode == kSimCam_Dynamic;
+}
+static bool TownReactivityAvailable(void) {
+  return !g_settings.reduced_motion && Sim3DDynamicCameraAvailable();
 }
 static bool Sim3DCullHazeAvailable(void) {
   return Sim3DWorldUnderlayEnabled() &&
@@ -1513,7 +1520,11 @@ const SettingDesc g_setting_descs[] = {
     "An asterisk marks changes. Select the preset again to restore it.",
     kSettingType_Enum, kApply_Passive, kSettingCat_Display,
     &g_settings.graphics_preset, kGraphicsPreset_Custom, 0, kGraphicsPreset_Count - 1, 1,
-    false, kGraphicsPresetLabels, kGraphicsPreset_Count, .value_available = GraphicsPresetOffered },
+    false, kGraphicsPresetLabels, kGraphicsPreset_Count },
+  BOOL_SETTING_MODERN(reduced_motion, "AR_REDUCED_MOTION", "Reduced motion",
+    "Stop automatic camera tilt and jolts in Action and Towns. Dynamic Cam still "
+    "returns to center after you move the camera.",
+    kSettingCat_Display, 0, false, NULL, NULL),
   { "display_mode", "AR_DISPLAY_MODE", "Render profile",
     "4:3 authentic shows the original frame. Widescreen full adjusts scenery and objects "
     "for the wider view.",
@@ -2169,7 +2180,7 @@ const SettingDesc g_setting_descs[] = {
     "at its resting position.",
     kSettingType_Int, kApply_Passive, kSettingCat_SimCamera,
     &g_settings.sim3d_reactive_strength, 100, 0, 200, 10, false, NULL, 0,
-    Sim3DDynamicCameraAvailable, NULL, NULL, NULL, .modern_env = true, .player_visible = true },
+    TownReactivityAvailable, NULL, NULL, NULL, .modern_env = true, .player_visible = true },
   { "sim3d_height_pop_pct", "AR_SIM3D_HEIGHT_POP",
     "Flying sprite pop",
     "Make flying sprites look larger at their assigned height. 0% keeps natural "
@@ -2222,7 +2233,7 @@ const SettingDesc g_setting_descs[] = {
     "Set how strongly Dynamic Cam sways with gameplay. 0 keeps it at its resting position.",
     kSettingType_Int, kApply_Passive, kSettingCat_DioramaCamera,
     &g_settings.diorama_reactive_strength, 35, 0, 100, 1, false, NULL, 0,
-    DioramaDynamicCameraAvailable, NULL, NULL, NULL, .player_visible = true },
+    ActionReactivityAvailable, NULL, NULL, NULL, .player_visible = true },
   { "diorama_skybox", NULL, "Background mode",
     "Plane scrolls the background with the stage. Skybox fills the view as the camera tilts.",
     kSettingType_Enum, kApply_Passive, kSettingCat_Presentation,
@@ -3252,6 +3263,55 @@ bool Settings_IsAvailable(const SettingDesc *desc) {
          (desc->category == kSettingCat_Cheats ||
           !desc->available || desc->available());
 }
+
+/* Describe the dependency that is blocking this particular row. Hardware
+ * limitations and campaign locks have their own, more specific messages. */
+const char *Settings_UnavailableHelpKey(const SettingDesc *desc) {
+  if (!desc || Settings_IsAvailable(desc)) return NULL;
+  if (Settings_HardwareUnavailableReason(desc)) return "overlay.hardware_unavailable";
+  const SettingAvailableFn gate = desc->available;
+  if ((gate == Sim3DRimLightAvailable && !Present_SimRimMaskSupported()) ||
+      ((gate == Sim3DEffectLightingAvailable || gate == Sim3DParticlesAvailable) &&
+       !Present_EffectRendererSupported())) return "overlay.hardware_unavailable";
+  if (gate == WindowScaleAvailable) return "overlay.needs.window";
+  if (gate == PictureInPictureFullscreenAvailable) return "overlay.needs.pip";
+  if (gate == WidescreenActive) return "overlay.needs.wide";
+  if (gate == HdReplacementsAvailable) return "overlay.needs.artwork";
+  if (gate == TextPresentationSelectable) return "overlay.needs.original";
+  if (gate == EnhancedTextSelected || gate == TextPixelationSelected)
+    return EnhancedTextSelected() ? "overlay.needs.pixelation" : "overlay.needs.text";
+  if (gate == Diorama_ModeIsOn || gate == CompletionSceneAvailable ||
+      (gate == ActionReactivityAvailable && !Diorama_ModeIsOn()))
+    return "overlay.needs.action";
+  if (gate == ActionReactivityAvailable || gate == TownReactivityAvailable) {
+    if (gate == TownReactivityAvailable && !Sim3DGroundEnabled()) return "overlay.needs.town";
+    return g_settings.reduced_motion ? "overlay.needs.motion" : "overlay.needs.dynamic";
+  }
+  if (gate == Sim3DBackdropAvailable || gate == Sim3DOrWorldNavigationHazeAvailable ||
+      gate == Sim3DLandscapeHeightAvailable) return "overlay.needs.terrain";
+  if (gate == Sim3DCloudShroudAvailable || gate == Sim3DCullHazeAvailable)
+    return Sim3DGroundEnabled() ? "overlay.needs.map" : "overlay.needs.town";
+  if (gate == Sim3DGlobeUnderlayAvailable && Sim3DGroundEnabled())
+    return "overlay.needs.underlay";
+  if (gate == Sim3DSoftShadowsAvailable && Sim3DGroundEnabled())
+    return "overlay.needs.shadows";
+  if (gate == Sim3D_ModeIsOn || gate == Sim3DGroundEnabled ||
+      gate == Sim3DWorldUnderlayAvailable || gate == Sim3DGlobeUnderlayAvailable ||
+      gate == Sim3DShadowsAvailable || gate == Sim3DSoftShadowsAvailable ||
+      gate == Sim3DRimLightAvailable || gate == Sim3DEffectLightingAvailable ||
+      gate == Sim3DParticlesAvailable) return "overlay.needs.town";
+  if (gate == WorldNavigation3DEnabled || gate == SkyPalaceCloudsAvailable)
+    return WorldNavigation3DEnabled() ? "overlay.needs.palace" : "overlay.needs.world";
+  if (gate == Sim3DOrWorldNavigationModelsAvailable) return "overlay.needs.models";
+  if (gate == WorldGlobeAvailable) return "overlay.needs.globe";
+  if (gate == WorldNavigationLightingAvailable)
+    return WorldGlobeAvailable() ? "overlay.needs.lighting" : "overlay.needs.globe";
+  if (gate == WorldNavigationCloudsAvailable)
+    return WorldNavigation3DEnabled() ? "overlay.needs.clouds" : "overlay.needs.world";
+  if (gate == ActionEffectRendererAvailable || gate == GpuShadersActive)
+    return "overlay.hardware_unavailable";
+  return NULL;
+}
 bool Settings_IsRandomizer(const SettingDesc *desc) {
   return desc &&
       (desc->category == kSettingCat_RandoSeed || desc->category == kSettingCat_RandoEnemies ||
@@ -3340,6 +3400,36 @@ long Settings_Maximum(const SettingDesc *desc) {
   return desc && desc->enum_maximum ? desc->enum_maximum() : desc ? desc->maxval : 0;
 }
 
+/* Compare against startup values, so reverting a change also dismisses the
+ * notice. A soft restart reopens audio and saves but keeps the video device. */
+static long s_restart_baseline[kSettingsMaxDescriptors];
+
+static void RememberRestartValues(bool application_start) {
+  for (int i = 0; i < g_setting_desc_count; ++i) {
+    const SettingDesc *desc = &g_setting_descs[i];
+    if (desc->apply != kApply_Restart) continue;
+    if (application_start || desc->category == kSettingCat_Audio ||
+        desc->category == kSettingCat_Save)
+      Settings_GetLong(desc, &s_restart_baseline[i]);
+  }
+}
+
+void Settings_BeginRuntimeSession(void) { RememberRestartValues(false); }
+
+static bool RestartPending(bool app_only) {
+  for (int i = 0; i < g_setting_desc_count; ++i) {
+    const SettingDesc *desc = &g_setting_descs[i];
+    long value;
+    if (app_only && desc->field != &g_settings.gpu_backend) continue;
+    if (desc->apply == kApply_Restart && !desc->menu_hidden &&
+        Settings_GetLong(desc, &value) && value != s_restart_baseline[i]) return true;
+  }
+  return false;
+}
+
+bool Settings_RestartPending(void) { return RestartPending(false); }
+bool Settings_RelaunchPending(void) { return RestartPending(true); }
+
 static long NormalizeLong(const SettingDesc *desc, long value) {
   if (desc->field == &g_settings.localization_presentation &&
       g_settings.localization_content != 0)
@@ -3377,7 +3467,7 @@ static SettingChangeResult FinishChange(const SettingDesc *desc,
  * camera controls, frame pacing, interpolation and CRT independently editable.
  * Apply and compare against the very same values, including inactive effects. */
 static bool GraphicsPresetValue(const SettingDesc *desc, int preset, long *value) {
-  if (!desc || !GraphicsPresetOffered(preset)) return false;
+  if (!desc || !BuiltInGraphicsPreset(preset)) return false;
   static const struct {
     const void *field;
     int values[kGraphicsPreset_Custom];
@@ -3456,6 +3546,10 @@ static bool GraphicsPresetValue(const SettingDesc *desc, int preset, long *value
   return false;
 }
 
+bool Settings_GraphicsPresetDefault(const SettingDesc *desc, long *value) {
+  return value && GraphicsPresetValue(desc, g_settings.graphics_preset, value);
+}
+
 static bool MatchesGraphicsValue(const SettingDesc *desc, long expected) {
   /* These switches default to on in every preset. A suspended diagnostic
    * override must not mark the player's active preset as modified. */
@@ -3491,14 +3585,41 @@ bool Settings_GraphicsPresetModified(void) {
   return false;
 }
 
+/* One personal profile, indexed in memory by descriptor and on disk by key.
+ * Keep only preset-owned values. A fallback on the current device must not
+ * overwrite the requested graphics on a more capable one. */
+static struct {
+  bool present[kSettingsMaxDescriptors];
+  long values[kSettingsMaxDescriptors];
+} s_custom_graphics;
+
+static void RememberCustomGraphics(void) {
+  for (int i = 0; i < g_setting_desc_count; ++i) {
+    const SettingDesc *desc = &g_setting_descs[i];
+    long ignored, value;
+    if (!GraphicsPresetValue(desc, kGraphicsPreset_Classic, &ignored) ||
+        !Settings_GetLong(desc, &value)) continue;
+    const struct HardwareSetting *hardware = HardwareSettingFor(desc);
+    if (hardware && hardware->suppressed) value = hardware->requested;
+    if (desc->field == &g_settings.diorama_mode && s_voxel_fallback)
+      value = kAction3D_Voxel;
+    s_custom_graphics.present[i] = true;
+    s_custom_graphics.values[i] = value;
+  }
+}
+
 static SettingChangeResult ApplyGraphicsPreset(const SettingDesc *selector, int preset) {
   const bool changed = g_settings.graphics_preset != preset;
+  if (preset == kGraphicsPreset_Custom && !changed) return kSettingChange_Unchanged;
   g_settings.graphics_preset = preset;
   SettingChangeResult result = kSettingChange_Unchanged;
   for (int i = 0; i < g_setting_desc_count; ++i) {
     const SettingDesc *desc = &g_setting_descs[i];
     long value;
-    if (!GraphicsPresetValue(desc, preset, &value)) continue;
+    if (preset == kGraphicsPreset_Custom) {
+      if (!s_custom_graphics.present[i]) continue;
+      value = s_custom_graphics.values[i];
+    } else if (!GraphicsPresetValue(desc, preset, &value)) continue;
     struct HardwareSetting *hardware = HardwareSettingFor(desc);
     if (hardware && hardware->suppressed) {
       /* Remember the choice for capable devices without enabling it here. */
@@ -3519,8 +3640,12 @@ SettingChangeResult Settings_SetLong(const SettingDesc *desc, long value) {
   long old_value;
   if (!Settings_GetLong(desc, &old_value)) return kSettingChange_Rejected;
   value = NormalizeLong(desc, value);
-  if (desc->field == &g_settings.graphics_preset && GraphicsPresetOffered(value))
+  if (desc->field == &g_settings.graphics_preset) {
+    /* Browsing several stock presets must not replace the custom snapshot. */
+    if (old_value == kGraphicsPreset_Custom || Settings_GraphicsPresetModified())
+      RememberCustomGraphics();
     return ApplyGraphicsPreset(desc, (int)value);
+  }
   struct HardwareSetting *hardware = HardwareSettingFor(desc);
   if (hardware && s_hardware_known && Settings_HardwareUnavailableReason(desc)) {
     if (value != 0) return kSettingChange_Rejected;
@@ -3628,7 +3753,7 @@ SettingChangeResult Settings_Reset(const SettingDesc *desc) {
       desc->type == kSettingType_Binding)
     return Settings_SetText(desc, "");
   if (desc->field == &g_settings.graphics_preset)
-    return Settings_SetLong(desc, GraphicsPresetOffered(g_settings.graphics_preset)
+    return Settings_SetLong(desc, BuiltInGraphicsPreset(g_settings.graphics_preset)
         ? g_settings.graphics_preset : kGraphicsPreset_Classic);
   long value;
   if (GraphicsPresetValue(desc, g_settings.graphics_preset, &value))
@@ -3974,6 +4099,21 @@ static bool Settings_LoadInternal(const char *path, bool boot, int rank,
     char *value = TextParse_TrimLeft(equals + 1);
     TextParse_StripInlineComment(value);
 
+    static const char prefix[] = "custom_graphics.";
+    if (!strncmp(key, prefix, sizeof(prefix) - 1)) {
+      const SettingDesc *custom = Settings_Find(key + sizeof(prefix) - 1);
+      long ignored;
+      if (!GraphicsPresetValue(custom, kGraphicsPreset_Classic, &ignored)) continue;
+      char *end;
+      const long parsed = strtol(value, &end, 10);
+      if (end == value || *end || parsed < custom->minval || parsed > Settings_Maximum(custom))
+        continue;
+      const int index = (int)(custom - g_setting_descs);
+      s_custom_graphics.present[index] = true;
+      s_custom_graphics.values[index] = NormalizeLong(custom, parsed);
+      continue;
+    }
+
     /* Retired controls may remain until the next save. Native nebula lighting
      * now follows environmental effects; its old flag must not override them. */
     if (!strcmp(key, "diorama_layer_backdrop") ||
@@ -4037,6 +4177,7 @@ static bool Settings_LoadInternal(const char *path, bool boot, int rank,
 }
 
 void Settings_InitWithFile(const char *path) {
+  memset(&s_custom_graphics, 0, sizeof(s_custom_graphics));
   s_voxel_fallback = false;
   Settings_SetDeathHeimHost(NULL);
   SettingsChangeObserver observer = s_change_observer;
@@ -4064,7 +4205,7 @@ void Settings_InitWithFile(const char *path) {
   /* Existing (including partial) settings files retain their original
    * defaults. Seed new profiles before applying config and environment. */
   if (!path || !*path || !sr_path_exists(path))
-    Settings_SetLong(Settings_Find("graphics_preset"), kGraphicsPreset_Classic);
+    ApplyGraphicsPreset(Settings_Find("graphics_preset"), kGraphicsPreset_Classic);
 
   /* Preserve the private visual-fixture bootstrap as a default only. Explicit
    * config/file/environment selections (including Native) still win. */
@@ -4107,6 +4248,7 @@ void Settings_InitWithFile(const char *path) {
    * the resolved aspect settings. Keep a truthful placeholder in the meantime. */
   g_settings.display_mode = s_boot_display_rank
       ? s_boot_display_mode : kDisplayMode_Custom;
+  RememberRestartValues(true);
   s_change_observer = observer;
 }
 
@@ -4208,6 +4350,17 @@ static bool SaveSettings(const char *path, bool deferred) {
     written = snprintf(text + used, capacity - used, "%s = %s\n", desc->key, value);
     if (written < 0 || (size_t)written >= capacity - used) used = capacity;
     else used += (size_t)written;
+  }
+  /* While Custom is active the ordinary rows already contain its latest
+   * values. The separate copy is only needed while a stock preset is active. */
+  if (g_settings.graphics_preset != kGraphicsPreset_Custom) {
+    for (int i = 0; used < capacity && i < g_setting_desc_count; ++i) {
+      if (!s_custom_graphics.present[i]) continue;
+      written = snprintf(text + used, capacity - used, "custom_graphics.%s = %ld\n",
+                         g_setting_descs[i].key, s_custom_graphics.values[i]);
+      if (written < 0 || (size_t)written >= capacity - used) used = capacity;
+      else used += (size_t)written;
+    }
   }
   bool success = false;
   if (used < capacity) {

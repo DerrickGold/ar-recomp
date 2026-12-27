@@ -171,7 +171,12 @@ Open **Video → General → Graphics preset** to set up Action and Simulation
 together. Choose **Classic** for the original 2D look, **Enhanced** for 2D
 with lighting and particles, or one of four **3D** levels. **3D Ultra** uses
 the trailer's graphics settings. You can still adjust each effect individually.
-[Compare the six presets](docs/manual.md#graphics-presets)
+**Custom** remembers your last personal setup when you switch presets.
+[Compare the six built-in presets](docs/manual.md#graphics-presets)
+
+Turn on **Video → General → Reduced motion** to stop automatic camera tilt
+and jolts in Action and Towns. You can still rotate and zoom manually, and
+Dynamic Cam returns to center when you release the controls.
 
 ### Widescreen
 
@@ -191,7 +196,7 @@ to the cycle for comparing the scenery and object corrections.
 
 <a name="diorama-3d-for-action-stages"></a>
 
-Open **Action 3D → Scene → Action 3D** to choose how the stages look:
+Open **Action → Scene → Action 3D** to choose how the stages look:
 
 | Mode | What you'll see |
 |---|---|
@@ -219,7 +224,7 @@ while settings remain responsive. Room-by-room visual polish is ongoing.
 
 In Diorama and Voxel 3D, turn on **Environmental effects** to add glow and
 drifting dust to Death Heim's final battle. The **Death Heim completion scene**
-setting under **Action 3D → Scene** adds an ocean vista to the ending and works
+setting under **Action → Scene** adds an ocean vista to the ending and works
 with any skybox setting. [Death Heim visuals](docs/manual.md#death-heim-final-battle)
 
 ### GPU and CRT effects
@@ -382,7 +387,7 @@ See [Save slots](docs/manual.md#save-slots) and the
 | **3D anti-aliasing** | Smooth jagged edges with the lighter FXAA filter or use SMAA to preserve more corner detail. |
 | **3D supersampling** | Draw 3D scenes at a higher resolution and shrink them to fit for smoother edges. This takes more GPU time. |
 | **Refresh rate** | Choose Vsync, Uncapped, a custom FPS limit, or Unlimited. |
-| **Graphics API** | Choose a graphics API and restart to apply it. The game falls back to Automatic if the selected API can't start. |
+| **Graphics API** | Choose a graphics API and relaunch the app to apply it. The game falls back to Automatic if the selected API can't start. |
 | **FPS counter** | Check how many frames the game displays each second. |
 | **Performance overlay** | Inspect frame timing while you play. [Performance overlay guide](docs/performance-overlay.md) |
 | **Widescreen HUD size** | Resize the separate widescreen HUD from 25% to 400%. |

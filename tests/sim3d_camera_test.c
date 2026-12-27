@@ -154,6 +154,25 @@ static void TestTownRotationFromVisiblePose(void) {
       }
     }
   }
+  /* Reduced motion suppresses the angel's movement response while the
+   * player's manual orbit still returns to the center of Fillmore. */
+  ResetTownOrbit();
+  g_settings.sim3d_camera_mode = kSimCam_Dynamic;
+  g_settings.sim3d_dyncam_baseline_tilt_y_mrad = 0;
+  g_settings.sim3d_reactive_strength = 70;
+  g_settings.reduced_motion = true;
+  Sim3DCamera_Adjust(.1f, 0, 0);
+  const float held_yaw = CapturedTownYaw();
+  assert(held_yaw > .09f);
+  Sim3DCameraFrame reduced;
+  Sim3DCamera_CaptureFrame(&reduced, 0);
+  assert(reduced.reactive_strength == 0);
+  assert(Sim3DCamera_UpdateDynamic(.035f, false));
+  assert(CapturedTownYaw() > 0 && CapturedTownYaw() < held_yaw);
+  g_settings.reduced_motion = false;
+  Sim3DCamera_CaptureFrame(&reduced, 0);
+  assert(reduced.reactive_strength == 70);
+
   /* Enabling the globe while an ordinary dynamic orbit is held must clamp
    * both the captured view and the next input/return animation immediately. */
   for (int sign = -1; sign <= 1; sign += 2) {

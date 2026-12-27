@@ -219,7 +219,7 @@ The corresponding preference keys are:
 
 These preferences seed new setups; a saved campaign's recipe takes precedence
 on Continue. Standard with shuffle off retains the original rush execution.
-The **Action 3D → Death Heim** controls remain separate visual options.
+The **Action → Scene → Death Heim** controls remain separate visual options.
 For the native arena, teleport, music and save contracts, see the
 [Death Heim technical reference](https://github.com/DerrickGold/ar-recomp/blob/main/docs/actraiser-1/death-heim-boss-rush.md).
 
@@ -321,7 +321,7 @@ Describe behavior regardless of this toggle.
 
 ### Modern SIM menu
 
-Set **Town 3D → Scene → SIM menu → Modern** for the compact town command menu.
+Set **Towns → Scene → SIM menu → Modern** for the compact town command menu.
 **Original** is the default. The modern menu works with native or enhanced
 rendering, including when Town 3D itself is disabled.
 
@@ -338,14 +338,14 @@ small angel beside the current binding. The hint hides while reading Help and
 when Describe is unbound. Use advances the explanation; Back returns to the
 same selection. Navigation supports keyboard and controller.
 
-**Town 3D → Scene → SIM menu scale (%)** adjusts the dock, submenus, confirmations and
+**Towns → Scene → SIM menu scale (%)** adjusts the dock, submenus, confirmations and
 Message Speed selector from **50–100%** in 5% steps; the default is 50%.
 Descriptions, follow-up dialogue and the HUD keep their own sizing. Native PiP
 keeps its established size and position and may overlap the menu.
 
 ### 3D church interiors
 
-Under **Town 3D → Scene**, enable **Simulation town 3D** and **Church interior
+Under **Towns → Scene**, enable **Simulation town 3D** and **Church interior
 3D**, then choose **Listen** or **Take an Offering** in a town. The optional
 interior shows a stone church and altar with soft lighting, dust and a view of
 the surrounding terrain. People retain their original animated sprites;
@@ -448,11 +448,11 @@ installed. Each section remembers the last tab you visited.
 | To adjust | Open |
 |---|---|
 | Window mode, resolution, screen ratio, anti-aliasing or Vsync | Video → General |
-| Environmental and spell effects, depth of field or frame interpolation | Action 3D → Effects |
-| Action camera movement or camera reset | Action 3D → Camera |
-| Town rendering, voxel quality, church interior or SIM menu | Town 3D → Scene |
-| Globe, terrain, world clouds or Sky Palace | Town 3D → World |
-| Town shadows, lighting, particles or haze | Town 3D → Effects |
+| Environmental and spell effects, depth of field or frame interpolation | Action → Effects |
+| Action camera movement or camera reset | Action → Camera |
+| Town rendering, voxel quality, church interior or SIM menu | Towns → Scene |
+| Globe, terrain, world clouds or Sky Palace | Towns → World |
+| Town shadows, lighting, particles or haze | Towns → Effects |
 | Sound levels and enhanced music | Audio |
 | Device, analog movement or camera sensitivity | Controls → Devices |
 | Menu language, translation or text rendering | Language |
@@ -460,7 +460,17 @@ installed. Each section remembers the last tab you visited.
 
 Some controls appear only when they apply. Select **Limit** for the refresh
 rate to see the frame limit, **Custom** for voxel town quality to edit model
-details, or **Modern** for the SIM menu to change its scale.
+details, or **Modern** for the SIM menu to change its scale. Highlight an
+unavailable graphics option to see which setting it depends on.
+
+A gold circular arrow marks settings that require a restart. A reminder
+stays visible until you restart or undo the changes. For **Graphics API**,
+quit and relaunch the app. **Restart Game** keeps the same graphics device.
+
+**Video → General → Reduced motion** turns off automatic camera tilt and
+impact jolts in Action and Towns. You can still rotate and zoom manually.
+Dynamic Cam still returns to center when you release the controls. Turning
+Reduced motion off restores the reaction strength you set for each camera.
 
 | Context | Controls |
 |---|---|
@@ -472,7 +482,7 @@ details, or **Modern** for the SIM menu to change its scale.
 
 Most tabs also end with `Reset <section> defaults`; pressing it twice restores
 every tab in that top-level section, including hidden developer controls,
-without changing other sections. Resetting Town 3D covers Scene, World,
+without changing other sections. Resetting Towns covers Scene, World,
 Effects, Camera and the developer Light and Weather tabs together. Preset
 settings return to the selected preset. Other settings return to their
 built-in defaults.
@@ -482,7 +492,7 @@ written atomically to `settings.ini`; action rows are not persisted.
 
 ### Graphics presets
 
-Open **Video → General**, **Action 3D → Scene**, or **Town 3D → Scene**.
+Open **Video → General**, **Action → Scene**, or **Towns → Scene**.
 The first row, **Graphics preset**, changes both Action and Simulation.
 New installs start on **Classic**. If you already have settings, they stay
 in place under **Custom** until you choose a preset.
@@ -501,12 +511,18 @@ stages use Diorama in rooms without voxel models. Supersampling needs a fixed
 render resolution above the viewport size.
 
 Gray settings match the preset and can still be changed. A changed setting
-lights up and the preset gains an asterisk, for example `3D High*`.
+lights up and the preset gains an asterisk, for example `3D High*`. Highlight
+the changed row to see the preset’s original value.
 An asterisk on a tab such as `Effects*` shows where to find changed settings.
 Reset a single row to return it to the preset. Confirm the marked preset
 or select it again on touch to restore all its graphics settings. The
-asterisk disappears once every value matches. Changing presets replaces
-previous graphics adjustments.
+asterisk disappears once every value matches.
+
+**Custom** holds one personal graphics setup. Switching away from a modified
+preset or reapplying it saves your adjustments here, replacing the previous
+Custom setup. You can try any number of unmodified presets and return to
+Custom, even after closing the game. If you have no saved setup yet, Custom
+starts with your current graphics. Edits you make in Custom update that setup.
 
 Resolution, screen ratio, pixel aspect, HUD, fonts, town menus, camera
 controls, CRT filters, frame interpolation and gameplay choices stay as you
@@ -515,7 +531,7 @@ separately.
 
 ### Action 3D modes
 
-Under **Action 3D → Scene → Action 3D**, choose:
+Under **Action → Scene → Action 3D**, choose:
 
 - **Off** — flat action-stage rendering.
 - **Diorama** — the default when enabling Action 3D, with separated layers using
@@ -530,7 +546,7 @@ separate controls. Existing `diorama_mode = On` or `1` settings select Diorama;
 choose Voxel 3D (WIP) explicitly to enable the modeled environments. With **Show debug settings** enabled,
 `D` cycles through all three modes.
 
-In **Action 3D → Scene → Background mode**, choose **Plane** for a
+In **Action → Scene → Background mode**, choose **Plane** for a
 scrolling background or **Skybox** to fill the view as the camera tilts.
 All 3D presets use **Skybox**. Enabling **System → Tools → Show debug
 settings** adds **Plane + skybox**. Both modes that draw the scrolling plane
@@ -539,7 +555,7 @@ show the stage's intended colour. **Skybox** omits the backdrop.
 
 ### Death Heim final battle
 
-With **Action 3D → Scene → Action 3D** set to **Diorama** or **Voxel 3D**, and **Environmental effects** enabled,
+With **Action → Scene → Action 3D** set to **Diorama** or **Voxel 3D**, and **Environmental effects** enabled,
 room `07:08` enhances its original nebula artwork. The native blue and
 magenta ribbons, stars, black space, wave animation and layer geometry remain.
 Bright filaments receive a soft coloured glow and a modest colour/contrast
@@ -564,7 +580,7 @@ ratios and camera orbit use the same renderer as the game.
 
 ### Death Heim completion scene
 
-Set **Action 3D → Scene → Action 3D** to **Diorama** or **Voxel 3D**. The **Death Heim completion scene**
+Set **Action → Scene → Action 3D** to **Diorama** or **Voxel 3D**. The **Death Heim completion scene**
 switch in the same tab replaces room 1 B's native background with a bright
 ocean and opening in the clouds. It applies its own backdrop and enclosure
 while active, with any **Background mode** setting. Your saved background and shoebox
@@ -658,7 +674,7 @@ individual rendering stages, widescreen flags and the scene inspector.
 It also reveals **Take snapshot** under **System → Tools**. This saves a
 screenshot and diagnostic data, just like `F2`.
 
-With debug settings and Action 3D enabled, **Action 3D → Scene** lets you
+With debug settings and Action 3D enabled, **Action → Scene** lets you
 isolate BG1, BG2, sprites and BG3/HUD or turn off **Edge margin fix**.
 Turning off debug settings restores all four layers and the edge repair
 during play. Your diagnostic choices return when you enable debug settings

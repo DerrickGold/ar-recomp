@@ -295,6 +295,7 @@ static void TestCompletionToggle(const char *settings_path) {
   CHECK(Settings_SetLong(Settings_Find("death_heim_completion_sun_glints"), 0) >=
         kSettingChange_Unchanged);
   NavToSection(kSection_Action3D);
+  CHECK(!strcmp(OverlayTouch_SectionTitle(), "Action"));
   int tabs = 0;
   CHECK(SettingsOverlay_GetTabState(NULL, &tabs) && tabs == 3);
   NavToTab(1);
@@ -3404,11 +3405,14 @@ int main(int argc, char **argv) {
   OverlayTouchRow preset_row, filter_row;
   CHECK(OverlayTouch_RowAt(0, &preset_row) && preset_row.desc == Settings_Find("graphics_preset") && preset_row.available);
   long choices[kGraphicsPreset_Count];
-  CHECK(OverlayTouch_EnumValues(preset_row.desc, choices, kGraphicsPreset_Count) == 6);
+  CHECK(OverlayTouch_EnumValues(preset_row.desc, choices, kGraphicsPreset_Count) == kGraphicsPreset_Count);
+  CHECK(choices[kGraphicsPreset_Custom] == kGraphicsPreset_Custom);
+  CHECK(strstr(preset_row.help, "Original 2D") != NULL);
   OverlayTouch_SetValue(preset_row.desc, kGraphicsPreset_Classic);
   CHECK(SettingsOverlay_HandleKey(SDLK_RIGHT, true, false));
   CHECK(g_settings.graphics_preset == kGraphicsPreset_Enhanced);
   CHECK(OverlayTouch_RowAt(0, &preset_row) && !strcmp(preset_row.value, "Enhanced"));
+  CHECK(strstr(preset_row.help, "particles") != NULL);
   RowToKey("hd_mode7");
   int filter_index = 0;
   while (filter_index < OverlayTouch_RowCount() &&
@@ -3417,6 +3421,8 @@ int main(int argc, char **argv) {
   CHECK(SettingsOverlay_HandleKey(SDLK_LEFT, true, false));
   CHECK(OverlayTouch_RowAt(filter_index, &filter_row) && !filter_row.preset_match);
   CHECK(OverlayTouch_RowAt(0, &preset_row) && !strcmp(preset_row.value, "Enhanced*"));
+  CHECK(strstr(filter_row.help, "Enhanced default is On.") != NULL);
+  CHECK(strstr(preset_row.help, "Select again") != NULL);
   CHECK(!strcmp(OverlayTouch_TabLabel(0), "General*"));
   CHECK(!strcmp(OverlayTouch_TabLabel(1), "CRT"));
   RowToKey("graphics_preset");
@@ -3435,6 +3441,22 @@ int main(int argc, char **argv) {
   CHECK(!strcmp(OverlayTouch_TabLabel(0), "General"));
   CHECK(SettingsOverlay_HandleKey(SDLK_LEFT, true, false));
   CHECK(g_settings.graphics_preset == kGraphicsPreset_Classic);
+  /* Reapplying Enhanced saved Enhanced* to Custom. Browsing Classic did
+   * not replace it, and the strength preference stays outside the slot. */
+  RowToKey("reduced_motion");
+  CHECK(!g_settings.reduced_motion);
+  CHECK(SettingsOverlay_HandleKey(SDLK_Z, true, false));
+  CHECK(g_settings.reduced_motion && !Settings_GraphicsPresetModified());
+  RowToKey("graphics_preset");
+  OverlayTouch_SetValue(preset_row.desc, kGraphicsPreset_Custom);
+  CHECK(g_settings.graphics_preset == kGraphicsPreset_Custom);
+  CHECK(!g_settings.hd_mode7 && g_settings.action_effect_lighting);
+  CHECK(OverlayTouch_RowAt(0, &preset_row) && !strcmp(preset_row.value, "Custom"));
+  CHECK(SettingsOverlay_HandleKey(SDLK_RIGHT, true, false));
+  CHECK(g_settings.graphics_preset == kGraphicsPreset_Classic && g_settings.reduced_motion);
+  RowToKey("reduced_motion");
+  CHECK(SettingsOverlay_HandleKey(SDLK_Z, true, false));
+  CHECK(!g_settings.reduced_motion);
   RowToKey("hud_scale_percent");
   const SettingDesc *hud_scale = Settings_Find("hud_scale_percent");
   CHECK(hud_scale != NULL);
@@ -3539,6 +3561,7 @@ int main(int argc, char **argv) {
    * guards both the master toggle and the A/B stage selectors against
    * becoming display-only rows. */
   NavToSection(kSection_Town3D);
+  CHECK(!strcmp(OverlayTouch_SectionTitle(), "Towns"));
   NavToTab(0);
   CHECK(SettingsOverlay_HandleKey(SDLK_Z, true, false));
   CHECK(!strcmp(SettingsOverlay_SelectedKey(), "graphics_preset"));

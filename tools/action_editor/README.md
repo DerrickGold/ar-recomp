@@ -500,7 +500,7 @@ depth, framing and background policies save independently: A keeps the existing
 overrides. Both sections travel together in **Save project**. Effects settings
 remain shared by raw room 1.
 
-In game, choose **Action 3D → Scene → Background mode → Skybox** to enlarge A's faces around
+In game, choose **Action → Scene → Background mode → Skybox** to enlarge A's faces around
 the scene. Their live eye sprites are captured into the same skybox image;
 the scrolling water stays on its foreground BG2 plane. The skybox uses the
 authentic 256-pixel face region, independently of the water's repeat policy.
@@ -515,7 +515,7 @@ B's enhanced completion scene surrounds the native platform, hero and text
 with an ocean vista, clouds, light shafts, reflections, cherubs and feathers.
 It preserves the original ending's text, music and timing.
 
-The in-game switch lives under **Action 3D → Scene → Death Heim completion scene**. It
+The in-game switch lives under **Action → Scene → Death Heim completion scene**. It
 enables the vista independently of Town 3D and World navigation 3D; it requires
 Action Diorama 3D and applies its own backdrop and enclosure with any skybox
 preference. Turning it off restores B's captured artwork using the player's

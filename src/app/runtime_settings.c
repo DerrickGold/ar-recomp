@@ -156,6 +156,7 @@ static void OnRuntimeSettingChanged(const SettingDesc *desc,
 
 void RuntimeSettings_BeginSession(void) {
   s_lifecycle_request = kRuntimeLifecycle_None;
+  Settings_BeginRuntimeSession();
   Settings_SetChangeObserver(OnRuntimeSettingChanged);
   Settings_SetActionObserver(RuntimeSettings_HandleAction);
 }

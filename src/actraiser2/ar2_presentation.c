@@ -79,7 +79,7 @@ static DioramaCameraView Camera(const ArImportedGameFrame *frame, uint64_t now) 
     s_capture_ns = now;
   }
   Diorama_CaptureCameraPresentationState(&s_camera.controls);
-  s_camera.reactive_strength = g_settings.diorama_reactive_strength;
+  s_camera.reactive_strength = Settings_CameraReactivity(g_settings.diorama_reactive_strength);
   return DioramaCamera_Present(&s_presenter, &s_camera, s_capture_ns, now);
 }
 

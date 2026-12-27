@@ -331,7 +331,8 @@ enum {
 };
 
 void Sim3DCamera_CaptureFrame(Sim3DCameraFrame *frame, int elapsed_ticks) {
-  *frame = (Sim3DCameraFrame){.reactive_strength = g_settings.sim3d_reactive_strength};
+  *frame = (Sim3DCameraFrame){
+      .reactive_strength = Settings_CameraReactivity(g_settings.sim3d_reactive_strength)};
   Sim3DCameraObservation input = {
     .in_town = ActRaiser_IsSimulationTown(
         g_ram[kActRaiserWram_MapGroup], g_ram[kActRaiserWram_CurrentMap]),

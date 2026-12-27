@@ -286,6 +286,12 @@ static void CheckImpulseLifetime(void) {
   Near(view.distance_scale, 1 - .3f * expf(-1));
   assert(!memcmp(&original, &frame, sizeof(frame)));
 
+  /* Reducing motion mid-kick clears it immediately even on a held frame. */
+  frame.reactive_strength = 0;
+  view = DioramaCamera_Present(&presenter, &frame, 11, 1200000000);
+  Near(view.pose.tilt_x, .2f);
+  Near(view.distance_scale, 1);
+  frame.reactive_strength = original.reactive_strength;
   frame.controls.mode = kDioramaCam_Free;
   (void)DioramaCamera_Present(&presenter, &frame, 11, 1200000000);
   frame.controls.mode = kDioramaCam_Dynamic;

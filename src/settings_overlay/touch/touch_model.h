@@ -149,5 +149,6 @@ void OverlayTouch_SlotAdvanced(void);
 
 /* Localized interface text by catalog key. */
 const char *OverlayTouch_Text(const char *key);
+const char *OverlayTouch_PresetDescription(int preset);
 
 #endif /* AR_TOUCH_MODEL_H */

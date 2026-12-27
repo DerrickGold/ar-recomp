@@ -12,6 +12,7 @@ const char *SettingsOverlay_LocalizedLabel(ArUiLocale locale,
                                          const SettingDesc *desc);
 const char *SettingsOverlay_LocalizedHelp(ArUiLocale locale,
                                         const SettingDesc *desc);
+const char *SettingsOverlay_PresetDescription(ArUiLocale locale, int preset);
 const char *SettingsOverlay_LocalizedGameChangeHeading(
     ArUiLocale locale, SettingGameChangeKind kind);
 int SettingsOverlay_LocalizedValue(ArUiLocale locale, const SettingDesc *desc,

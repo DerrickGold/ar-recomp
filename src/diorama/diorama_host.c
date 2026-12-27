@@ -23,7 +23,7 @@ bool g_diorama_frame_active;
 static DioramaCameraObserver s_camera_observer = DIORAMA_CAMERA_OBSERVER_INIT;
 
 void DioramaCamera_CaptureMotion(DioramaCameraFrame *frame, int elapsed_ticks) {
-  frame->reactive_strength = g_settings.diorama_reactive_strength;
+  frame->reactive_strength = Settings_CameraReactivity(g_settings.diorama_reactive_strength);
   uint16_t minimum, maximum;
   const bool horizontal_locked = Diorama_IsActiveThisFrame() &&
       ActRaiser_ActionCameraTravel(&minimum, &maximum) && minimum == maximum;

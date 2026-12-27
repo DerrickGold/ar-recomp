@@ -241,11 +241,7 @@ static const MenuSection kSections[] = {
   SECTION(Save, "overlay.section.save", "overlay.section.save.help", kTabsSave),
   SECTION(Video, "overlay.section.video", "overlay.section.video.help",
           kTabsVideo),
-  /* Both 3D sections are named for the MODE they apply to, not the technique
-     they apply. "Diorama" is the technique; a player looking for the action
-     stages' visuals has no reason to guess that word, and it left the pair
-     reading as unrelated features when they are the same idea per mode. Named
-     this way the blurbs carry the technique instead. */
+  /* Both sections contain 2D and 3D preferences. */
   SECTION(Action, "overlay.section.action", "overlay.section.action.help",
           kTabsDiorama),
   SECTION(Town, "overlay.section.town", "overlay.section.town.help",
@@ -306,7 +302,7 @@ void SettingsOverlay_SetHostSettingsOnly(bool enabled) {
 }
 static bool s_submenu_open;
 static int s_section;
-/* Per-section tab memory: leaving Town 3D on its Weather tab and coming back
+/* Per-section tab memory: leaving Towns on its Weather tab and coming back
  * later returns to Weather, not to Scene. */
 static int s_tab[kSectionCount];
 /* Horizontal scroll of the tab strip (index of the first shown VISIBLE tab)
@@ -470,7 +466,7 @@ static const MenuSection *ActiveSection(void) {
 }
 
 /* A tab is hidden when it holds no visible rows — which happens when every row
- * it would list is developer-only and debug settings are off (the Town 3D
+ * it would list is developer-only and debug settings are off (the Towns
  * Light/Weather tabs and the System Inspector tab collapse this way). Page tabs
  * (Save pages, Controls binding pages) share always-visible rows, so they never
  * collapse and are cheap to short-circuit. */
@@ -650,7 +646,7 @@ static void OrderMenuRows(const MenuTab *tab) {
     "scene_antialiasing", "scene_supersampling", "refresh_mode",
     "vsync_refresh_hz", "frame_limit_fps", "gpu_frames_in_flight", "window_scale",
     "-", "display_mode", "pixel_aspect", "hd_replacements", "hd_mode7", "hd_town_filter",
-    "-", "hud_scale_percent", "settings_menu_layout", "menu_scale_percent",
+    "-", "reduced_motion", "hud_scale_percent", "settings_menu_layout", "menu_scale_percent",
     "picture_in_picture_corner", "picture_in_picture_window", "picture_in_picture_fullscreen",
     "-", "show_fps", "performance_overlay", NULL
   };
@@ -793,7 +789,7 @@ static int TabSettingRowCount(void) {
   return RegistryMenuRowCount();
 }
 
-/* Ordinary tabs end with a section-scoped action. Town 3D's
+/* Ordinary tabs end with a section-scoped action. The Towns section's
  * button restores Scene, World, Effects, Camera and developer controls
  * together. The layer editor supplies its own per-room reset. */
 static int TabRowCount(void) {
@@ -882,10 +878,14 @@ static void PersistChange(SettingChangeResult result) {
     RuntimeLog_Printf("[settings-menu] could not save %s\n", settings_path);
     return;
   }
-  if (result == kSettingChange_RestartPending)
-    SetStatus(Ui("overlay.status.restart_required"));
+  if (result == kSettingChange_RestartPending && Settings_RestartPending())
+    SetStatus(Ui(Settings_RelaunchPending() ? "overlay.restart.app" : "overlay.status.restart_required"));
   else if (result == kSettingChange_AppliedStickyDisable)
     SetStatus(Ui("overlay.status.sticky_effects"));
+  else if (result == kSettingChange_Applied && SelectedDesc() &&
+           (SelectedDesc()->field == &g_settings.graphics_preset ||
+            Settings_OverridesGraphicsPreset(SelectedDesc())))
+    s_status[0] = 0;  /* Keep the live preset description or default visible. */
   else
     SetStatus(Ui("overlay.status.applied"));
 }
@@ -1115,7 +1115,8 @@ static void ChangeSelectedValue(int direction) {
   }
   const SettingDesc *desc = SelectedDesc();
   if (!desc || !Settings_IsAvailable(desc)) {
-    SetStatus(Ui("overlay.status.unavailable"));
+    const char *reason = Settings_UnavailableHelpKey(desc);
+    SetStatus(Ui(reason ? reason : "overlay.status.unavailable"));
     return;
   }
   switch (desc->type) {
@@ -1187,7 +1188,8 @@ static void ActivateSelectedRow(void) {
   }
   const SettingDesc *desc = SelectedDesc();
   if (!desc || !Settings_IsAvailable(desc)) {
-    SetStatus(Ui("overlay.status.unavailable"));
+    const char *reason = Settings_UnavailableHelpKey(desc);
+    SetStatus(Ui(reason ? reason : "overlay.status.unavailable"));
     return;
   }
   if (desc->field == &g_settings.graphics_preset && Settings_GraphicsPresetModified()) {
@@ -1224,7 +1226,8 @@ static void ResetSelectedValue(void) {
   }
   const SettingDesc *desc = SelectedDesc();
   if (!desc || !Settings_IsAvailable(desc)) {
-    SetStatus(Ui("overlay.status.unavailable"));
+    const char *reason = Settings_UnavailableHelpKey(desc);
+    SetStatus(Ui(reason ? reason : "overlay.status.unavailable"));
     return;
   }
   InputAction action;
@@ -1910,15 +1913,47 @@ static void FormatRowValue(const SettingDesc *desc, bool selected, char *value,
 }
 
 /* A row's explanation, including why it cannot be changed right now. */
-static const char *RowHelp(const SettingDesc *desc) {
-  const char *help = SettingsOverlay_LocalizedHelp(SettingsOverlay_InterfaceLocale(), desc);
+static const char *RowHelp(const SettingDesc *desc, const char *touch_help) {
+  const ArUiLocale locale = SettingsOverlay_InterfaceLocale();
+  const char *help = touch_help && *touch_help ? touch_help :
+      SettingsOverlay_LocalizedHelp(locale, desc);
+  const char *reason = Settings_UnavailableHelpKey(desc);
+  if (reason) help = Ui(reason);
   if (Settings_IsRandomizer(desc) && Randomizer_CampaignBound())
     help = Ui("overlay.randomizer.campaign_locked");
-  const char *hardware_help = Settings_HardwareUnavailableReason(desc);
-  if (hardware_help) help = ArUiCatalog_Text(SettingsOverlay_InterfaceLocale(),
-      "overlay.hardware_unavailable", hardware_help);
   if (desc->field == &g_settings.interface_language &&
       !SettingsOverlayWidgets_HasTextBackend()) help = Ui("overlay.font_unavailable");
+  /* Consumed immediately by the footer or copied into the touch row. */
+  static char annotated[1536];
+  if (desc->field == &g_settings.graphics_preset) {
+    if (g_settings.graphics_preset == kGraphicsPreset_Custom) return help;
+    const char *note = Ui(Settings_GraphicsPresetModified() ? "overlay.preset.restore" : "overlay.preset.hint");
+    snprintf(annotated, sizeof(annotated), "%s %s", help, note);
+    return annotated;
+  }
+  if (desc->apply == kApply_Restart && Settings_IsAvailable(desc) && touch_help) {
+    const char *notice = Ui(desc->field == &g_settings.gpu_backend
+        ? "overlay.restart.app" : "overlay.apply.2");
+    snprintf(annotated, sizeof(annotated), "%s · %s", notice, help);
+    return annotated;
+  }
+  long expected;
+  if (Settings_OverridesGraphicsPreset(desc) && Settings_GraphicsPresetDefault(desc, &expected)) {
+    /* A copy lets the normal localized formatter render a default without
+     * changing live settings, even briefly. */
+    SettingDesc sample = *desc;
+    bool flag = expected != 0;
+    int number = (int)expected;
+    uint16 mask = (uint16)expected;
+    sample.field = desc->type == kSettingType_Bool ? (void *)&flag :
+                   desc->type == kSettingType_Mask ? (void *)&mask : (void *)&number;
+    char preset[128], value[192];
+    SettingsOverlay_LocalizedValue(locale, Settings_Find("graphics_preset"), preset, sizeof(preset));
+    SettingsOverlay_LocalizedValue(locale, &sample, value, sizeof(value));
+    const ArUiTextArgument args[] = {{"preset", preset}, {"value", value}, {"help", help}};
+    if (ArUiCatalog_Format(annotated, sizeof(annotated), Ui("overlay.preset.default"), args, 3))
+      return annotated;
+  }
   return help;
 }
 
@@ -2412,8 +2447,14 @@ static void DrawMenuRows(const MenuLayout *layout, const MenuChrome *c,
      * dim/unavailable row's style must win so it stays visibly greyed. */
     DrawTextRight(layout, value_right, y, value, value_chars,
                   style == kText_Normal ? kText_Value : style);
-    if (desc->apply == kApply_Restart)
-      DrawGlyph(layout, restart_x, y, '*', kText_Warning);
+    if (desc->apply == kApply_Restart) {
+      /* Pixel-art return arrow. The ROM font has no circular-arrow glyph. */
+      static const uint8_t arrow[] = {0x01,0x3d,0x43,0x87,0x81,0x81,0x42,0x3c};
+      for (int py = 0; py < 8; ++py)
+        for (int px = 0; px < 8; ++px)
+          if (arrow[py] & (0x80 >> px))
+            FillLogicalRect(layout, restart_x + px, y + py, 1, 1, kGameGold);
+    }
   }
 
   /* Synthetic section action: it is deliberately outside the descriptor
@@ -2527,13 +2568,12 @@ static void DrawMenuFooter(const MenuLayout *layout, const MenuChrome *c,
     DrawSmallText(layout, description_x, header_y,
                   SettingsOverlay_LocalizedLabel(SettingsOverlay_InterfaceLocale(), selected),
                   structure);
-    /* Naming HOW a change takes effect next to the row removes the usual
-     * "did that do anything?" question; the '*' row marker only says that a
-     * restart is involved, not what the other kinds do. */
+    /* Distinguish a full application relaunch from a game restart. */
     char apply_key[32];
     snprintf(apply_key, sizeof(apply_key), "overlay.apply.%d", selected->apply);
     const char *apply = ArUiCatalog_Text(SettingsOverlay_InterfaceLocale(), apply_key,
                                          Settings_ApplyKindName(selected->apply));
+    if (selected->field == &g_settings.gpu_backend) apply = Ui("overlay.restart.app");
     uint32_t apply_color = selected->apply == kApply_Restart
         ? kGameGold : kMutedText;
     if (!Settings_IsAvailable(selected)) {
@@ -2545,7 +2585,7 @@ static void DrawMenuFooter(const MenuLayout *layout, const MenuChrome *c,
                    apply, description_chars, apply_color);
     FillLogicalRect(layout, description_x, header_y + 10,
                     bottom_width - 24, 1, structure_dim);
-    const char *help = RowHelp(selected);
+    const char *help = RowHelp(selected, NULL);
     DrawWrappedSmallText(layout, description_x, header_y + 14,
                          help, description_chars, 4,
                          ARGB(255, 208, 220, 232));
@@ -2606,7 +2646,10 @@ static void DrawMenuFooter(const MenuLayout *layout, const MenuChrome *c,
       HINT(change, numeric ? "overlay.hint.adjust" : "overlay.hint.change");
       if (VisibleTabCount(s_section) > 1) HINT(tabs, "overlay.hint.tab");
       if (textual) HINT(confirm, "overlay.hint.type");
-      HINT(reset, "overlay.hint.reset");
+      if (row && row->field == &g_settings.graphics_preset && Settings_GraphicsPresetModified())
+        HINT(confirm, "overlay.hint.reset");
+      else
+        HINT(reset, "overlay.hint.reset");
     }
     HINT(back, back_available ? "overlay.hint.back" : "overlay.hint.close");
   } else {
@@ -2618,8 +2661,15 @@ static void DrawMenuFooter(const MenuLayout *layout, const MenuChrome *c,
     HINT(back, "overlay.hint.close");
   }
 #undef HINT
-  DrawMenuHints(layout, description_x, bottom_y + bottom_height - 13 - kSmallLineHeight,
-                bottom_width - 24, &hints, kKeyColor, kHintColor);
+  const int hint_y = bottom_y + bottom_height - 13 - kSmallLineHeight;
+  int hint_width = bottom_width - 24;
+  if (Settings_RestartPending()) {
+    const char *notice = Ui(Settings_RelaunchPending() ? "overlay.restart.app" : "overlay.apply.2");
+    const int width = SmallTextWidth(notice);
+    DrawSmallText(layout, description_x + hint_width - width, hint_y, notice, kGameGold);
+    hint_width -= width + 12;
+  }
+  DrawMenuHints(layout, description_x, hint_y, hint_width, &hints, kKeyColor, kHintColor);
 }
 
 static void DrawMenu(const MenuLayout *layout, bool preparing_voxel) {

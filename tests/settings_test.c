@@ -2353,6 +2353,43 @@ static void TestGraphicsPresets(void) {
   CHECK(g_settings.graphics_preset == kGraphicsPreset_Custom && !Settings_GraphicsPresetModified());
   CHECK(!g_settings.action_effect_particles && g_settings.action_effect_lighting);
   CHECK(!Settings_MatchesGraphicsPreset(environment));
+  /* A legacy setup survives cycling stock presets and rebooting. */
+  CHECK(Settings_SetLong(preset, kGraphicsPreset_Classic) == kSettingChange_Applied);
+  CHECK(Settings_SetLong(preset, kGraphicsPreset_Ultra) == kSettingChange_Applied);
+  CHECK(Settings_SetLong(Settings_Find("reduced_motion"), 1) == kSettingChange_Applied);
+  CHECK(!Settings_GraphicsPresetModified());
+  CHECK(Settings_Save(path));
+  CHECK(!FileContains(path, "custom_graphics.reduced_motion"));
+  Settings_InitWithFile(path);
+  CHECK(g_settings.reduced_motion && g_settings.action_effect_particles);
+  CHECK(Settings_SetLong(preset, kGraphicsPreset_Custom) == kSettingChange_Applied);
+  CHECK(!g_settings.action_effect_particles && g_settings.action_effect_lighting);
+  CHECK(!Settings_GraphicsPresetModified() && g_settings.reduced_motion);
+
+  /* Reapplying a modified preset keeps its overrides in the single Custom slot. */
+  CHECK(Settings_SetLong(preset, kGraphicsPreset_Enhanced) == kSettingChange_Applied);
+  CHECK(Settings_SetLong(Settings_Find("hd_mode7"), 0) == kSettingChange_Applied);
+  CHECK(Settings_SetLong(preset, kGraphicsPreset_Enhanced) == kSettingChange_Applied);
+  CHECK(g_settings.hd_mode7 && !Settings_GraphicsPresetModified());
+  CHECK(Settings_SetLong(preset, kGraphicsPreset_Custom) == kSettingChange_Applied);
+  CHECK(!g_settings.hd_mode7 && g_settings.action_effect_particles);
+  CHECK(Settings_Save(path));
+  Settings_InitWithFile(path);
+  CHECK(!g_settings.hd_mode7 && g_settings.graphics_preset == kGraphicsPreset_Custom);
+  CHECK(!Settings_RestartPending());
+  const int samples = g_settings.audio_samples;
+  const SettingDesc *buffer = Settings_Find("audio_samples");
+  CHECK(Settings_SetLong(buffer, samples / 2) == kSettingChange_RestartPending);
+  CHECK(Settings_RestartPending() && !Settings_RelaunchPending());
+  CHECK(Settings_SetLong(buffer, samples) == kSettingChange_RestartPending);
+  CHECK(!Settings_RestartPending());
+  CHECK(Settings_SetLong(buffer, samples / 2) == kSettingChange_RestartPending);
+  const int api = g_settings.gpu_backend;
+  g_settings.gpu_backend = api == 0 ? 1 : 0;
+  Settings_BeginRuntimeSession();
+  CHECK(Settings_RestartPending() && Settings_RelaunchPending());
+  g_settings.gpu_backend = api;
+  CHECK(!Settings_RestartPending());
   remove(path);
   Settings_Init();
 }
@@ -2580,6 +2617,14 @@ static void TestVideoSettingAudit(void) {
   CHECK(!Settings_IsAvailable(Settings_Find("sim3d_landscape_height_pct")));
 #endif
   CHECK(Settings_IsAvailable(Settings_Find("sim3d_reactive_strength")));
+  g_settings.reduced_motion = true;
+  CHECK(!Settings_IsAvailable(Settings_Find("diorama_reactive_strength")));
+  CHECK(!Settings_IsAvailable(Settings_Find("sim3d_reactive_strength")));
+  CHECK(!strcmp(Settings_UnavailableHelpKey(Settings_Find("sim3d_reactive_strength")),
+                "overlay.needs.motion"));
+  CHECK(Settings_CameraReactivity(80) == 0);
+  g_settings.reduced_motion = false;
+  CHECK(Settings_CameraReactivity(80) == 80);
   CHECK(!Settings_IsAvailable(Settings_Find("sim3d_tilt_x_mrad")));
   CHECK(Settings_IsAvailable(Settings_Find("sim3d_soft_shadows")));
   CHECK(Settings_IsAvailable(Settings_Find("sim3d_cloud_falloff_px")));

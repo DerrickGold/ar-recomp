@@ -575,7 +575,16 @@ static int DrawAppBar(const char *title, bool back, SettingsOverlayIcon icon, bo
     DrawIcon(x, s_safe.y + (height - Dp(32)) / 2, Dp(32), icon);
     x += Dp(32) + Dp(12);
   }
-  DrawFitted((ArRenderRectI){x, s_safe.y, column.x + column.w - Dp(16) - x, height}, Sp(21),
+  int right = column.x + column.w - Dp(16);
+  if (Settings_RestartPending()) {
+    const char *notice = OverlayTouch_Text(Settings_RelaunchPending() ?
+        "overlay.restart.app" : "overlay.touch.restart");
+    const int width = (right - x) / 2;
+    DrawFitted((ArRenderRectI){right - width, s_safe.y, width, height}, Sp(13),
+               kAccent, kArUiTextAlignment_Right, notice);
+    right -= width + Dp(6);
+  }
+  DrawFitted((ArRenderRectI){x, s_safe.y, right - x, height}, Sp(21),
              kText, kArUiTextAlignment_Left, title);
   return s_safe.y + height;
 }
@@ -861,7 +870,10 @@ static void DrawSheet(void) {
   const int inner = column.w - 2 * padding;
   Option options[kMaxOptions];
   const int option_count = SheetOptions(options, kMaxOptions);
-  const int option_height = Dp(52);
+  const bool presets = s_sheet.kind == kSheet_Choice && s_sheet.desc &&
+      s_sheet.desc->field == &g_settings.graphics_preset;
+  const int option_height = presets ? Dp(18) + LineHeight(Sp(16)) + 3 * LineHeight(Sp(13))
+                                    : Dp(52);
   const int title_height = WrappedHeight(s_sheet.title, Sp(18), inner, 2);
   int body = 0;
   switch (s_sheet.kind) {
@@ -916,9 +928,14 @@ static void DrawSheet(void) {
       Circle(cx, cy, (float)Dp(10), options[i].selected ? kAccent : kTextDim);
       Circle(cx, cy, (float)Dp(8), kSurface);
       if (options[i].selected) Circle(cx, cy, (float)Dp(5), kAccent);
-      DrawFitted((ArRenderRectI){rect.x + padding + Dp(36), rect.y,
-                                 rect.w - 2 * padding - Dp(36), rect.h},
+      int label_x = rect.x + padding + Dp(36), label_w = rect.w - 2 * padding - Dp(36);
+      DrawFitted((ArRenderRectI){label_x, rect.y + (presets ? Dp(6) : 0),
+                                 label_w, presets ? LineHeight(Sp(16)) : rect.h},
                  Sp(16), kText, kArUiTextAlignment_Left, options[i].label);
+      if (presets)
+        DrawWrapped(label_x, rect.y + Dp(10) + LineHeight(Sp(16)), label_w,
+                    Sp(13), kTextDim, kArUiTextAlignment_Left,
+                    OverlayTouch_PresetDescription((int)options[i].value), 3);
     }
     Clip(NULL);
   } else if (s_sheet.kind == kSheet_Number && s_sheet.desc) {

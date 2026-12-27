@@ -110,7 +110,7 @@ DioramaCameraView DioramaCamera_Present(
     if (dt < 0.0f) dt = 0.0f;
     if (dt > 1.0f) dt = 1.0f;   /* sanity clamp (e.g. resuming after a pause) */
   }
-  if (!dynamic || mode_changed || presenter->last_present_ns == 0) {
+  if (!dynamic || !frame->reactive_strength || mode_changed || presenter->last_present_ns == 0) {
     presenter->pose = target;
   } else {
     float damping_alpha = 1.0f - expf(-dt / kDioramaDampTau);
@@ -138,7 +138,7 @@ DioramaCameraView DioramaCamera_Present(
     /* Boost remains diagnostic only: its native byte cycles during ordinary
      * movement, so treating it as an ability edge causes constant jolts. */
   }
-  if (!dynamic) {
+  if (!dynamic || !frame->reactive_strength) {
     presenter->kick_pitch = 0.0f;
     presenter->kick_zoom = 0.0f;
   } else if (dt > 0.0f) {

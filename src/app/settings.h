@@ -355,7 +355,7 @@ typedef enum GraphicsPreset {
   kGraphicsPreset_Medium,
   kGraphicsPreset_High,
   kGraphicsPreset_Ultra,
-  kGraphicsPreset_Custom,  /* Legacy settings with no chosen baseline. */
+  kGraphicsPreset_Custom,  /* Personal settings without a built-in baseline. */
   kGraphicsPreset_Count,
 } GraphicsPreset;
 
@@ -372,6 +372,7 @@ typedef struct Settings {
   /* Independent of game packs/fonts. Serialized as a stable locale code. */
   int interface_language;
   int graphics_preset;
+  bool reduced_motion;
   int display_mode;
   /* Absolute host-output HUD scale percent. 0 follows the game's current
    * presentation scale; 100 means one output pixel per SNES pixel vertically. */
@@ -760,6 +761,11 @@ enum { kSettingsMaxDescriptors = 352 };
 
 extern Settings g_settings;
 
+/* Keep the user's two strength preferences and manual orbit intact. */
+static inline int Settings_CameraReactivity(int strength) {
+  return g_settings.reduced_motion ? 0 : strength;
+}
+
 /* Transparent BG2 tiles reveal the native backdrop wherever the scrolling
  * plane is drawn. Skybox-only scenes must not draw that finite rectangle. */
 static inline bool Settings_DioramaUsesBackdrop(void) {
@@ -888,6 +894,11 @@ bool Settings_IsDebugOnly(const SettingDesc *desc);
 bool Settings_GetLong(const SettingDesc *desc, long *value);
 /* A matching row is still editable. Unmanaged preferences never match. */
 bool Settings_MatchesGraphicsPreset(const SettingDesc *desc);
+bool Settings_GraphicsPresetDefault(const SettingDesc *desc, long *value);
+const char *Settings_UnavailableHelpKey(const SettingDesc *desc);
+bool Settings_RestartPending(void);
+bool Settings_RelaunchPending(void);
+void Settings_BeginRuntimeSession(void);
 bool Settings_OverridesGraphicsPreset(const SettingDesc *desc);
 bool Settings_GraphicsPresetModified(void);
 SettingChangeResult Settings_SetLong(const SettingDesc *desc, long value);

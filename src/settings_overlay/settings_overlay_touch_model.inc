@@ -208,8 +208,7 @@ bool OverlayTouch_RowAt(int index, OverlayTouchRow *out) {
       snprintf(touch_key, sizeof(touch_key), "setting.%s.help.touch", desc->key);
   const char *touch_help = touch_bytes > 0 && (size_t)touch_bytes < sizeof(touch_key)
       ? ArUiCatalog_Text(SettingsOverlay_InterfaceLocale(), touch_key, NULL) : NULL;
-  snprintf(out->help, sizeof(out->help), "%s",
-           touch_help && touch_help[0] ? touch_help : RowHelp(desc));
+  snprintf(out->help, sizeof(out->help), "%s", RowHelp(desc, touch_help ? touch_help : ""));
   out->available = Settings_IsAvailable(desc);
   out->preset_match = Settings_MatchesGraphicsPreset(desc);
   out->divider_before = entry.divider_before;
@@ -262,7 +261,8 @@ void OverlayTouch_ResetSection(void) {
 
 void OverlayTouch_SetValue(const SettingDesc *desc, long value) {
   if (!desc || !Settings_IsAvailable(desc)) {
-    SetStatus(Ui("overlay.status.unavailable"));
+    const char *reason = Settings_UnavailableHelpKey(desc);
+    SetStatus(Ui(reason ? reason : "overlay.status.unavailable"));
     return;
   }
   if (desc->type == kSettingType_Enum && !Settings_ValueAvailable(desc, value)) return;
@@ -454,6 +454,9 @@ bool OverlayTouch_CaptureIsGamepad(void) {
 void OverlayTouch_CancelCapture(void) { CancelCapture(); }
 
 const char *OverlayTouch_Text(const char *key) { return Ui(key); }
+const char *OverlayTouch_PresetDescription(int preset) {
+  return SettingsOverlay_PresetDescription(SettingsOverlay_InterfaceLocale(), preset);
+}
 
 void OverlayTouch_ManualRender(ArRenderRectI viewport) {
   if (ManualIsOpen() && s_manual_hooks.render) s_manual_hooks.render(viewport);
