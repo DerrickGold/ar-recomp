@@ -89,25 +89,25 @@ func TestInterfacePreferenceIsIndependentAndDurable(t *testing.T) {
 func TestCloseOnLaunchPreferenceMergesWithLanguageAndSurvivesRestart(t *testing.T) {
 	root := t.TempDir()
 	app := newApplication(context.Background(), Options{ProjectRoot: root}, "first")
-	for _, body := range []string{`{"closeOnLaunch":true}`, `{"language":"fr"}`} {
+	for _, body := range []string{`{"closeOnLaunch":true}`, `{"setupSkipped":true}`, `{"language":"fr"}`} {
 		if w := interfacePOST(app, "/first/interface/preferences", body); w.Code != 200 {
 			t.Fatal(w.Code, w.Body.String())
 		}
 	}
 	app = newApplication(context.Background(), Options{ProjectRoot: root}, "second")
 	prefs, err := app.readInterfacePreferences()
-	if err != nil || prefs.Language != "fr" || !prefs.CloseOnLaunch {
+	if err != nil || prefs.Language != "fr" || !prefs.CloseOnLaunch || !prefs.SetupSkipped {
 		t.Fatalf("reopen: %+v %v", prefs, err)
 	}
 	bootstrap, err := app.interfaceBootstrap()
-	if err != nil || !strings.Contains(bootstrap, `"closeOnLaunch":true`) {
+	if err != nil || !strings.Contains(bootstrap, `"closeOnLaunch":true`) || !strings.Contains(bootstrap, `"setupSkipped":true`) {
 		t.Fatal("close-on-launch preference missing from bootstrap", err)
 	}
 	if w := interfacePOST(app, "/second/interface/preferences", `{"closeOnLaunch":false}`); w.Code != 200 {
 		t.Fatal(w.Code, w.Body.String())
 	}
 	prefs, err = app.readInterfacePreferences()
-	if err != nil || prefs.Language != "fr" || prefs.CloseOnLaunch {
+	if err != nil || prefs.Language != "fr" || prefs.CloseOnLaunch || !prefs.SetupSkipped {
 		t.Fatalf("turn off: %+v %v", prefs, err)
 	}
 }
@@ -117,7 +117,7 @@ func TestInterfacePreferenceRejectsInvalidRequestsWithoutMutation(t *testing.T) 
 	if w := interfacePOST(app, "/tok/interface/preferences", `{"language":"fr"}`); w.Code != 200 {
 		t.Fatal(w.Body.String())
 	}
-	for _, body := range []string{`{"language":"de-DE"}`, `{"closeOnLaunch":"true"}`, `{"language":"ja","path":"../settings.ini"}`, `{"language":"ja"} {}`, `null`, strings.Repeat("x", 1025)} {
+	for _, body := range []string{`{"language":"de-DE"}`, `{"closeOnLaunch":"true"}`, `{"setupSkipped":"yes"}`, `{"language":"ja","path":"../settings.ini"}`, `{"language":"ja"} {}`, `null`, strings.Repeat("x", 1025)} {
 		w := interfacePOST(app, "/tok/interface/preferences", body)
 		if w.Code != 400 || !strings.Contains(w.Body.String(), `"errorCode":"builder.interface.invalid"`) {
 			t.Fatal(w.Code, w.Body.String())

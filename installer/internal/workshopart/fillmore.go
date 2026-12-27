@@ -1,6 +1,7 @@
 package workshopart
 
 import (
+	"bytes"
 	"encoding/binary"
 	"fmt"
 	"image"
@@ -32,6 +33,9 @@ func extractFillmore(dst *image.NRGBA, data []byte, assets *Assets) error {
 	}
 	characters = append(characters, second...)
 	palette := append(append([]byte{}, data[0xaff80:0xb0000]...), data[0x2ff80:0x30000]...)
+	// The shared room renderer also needs the complete maps, not just the
+	// single atlas pages. Keep only Fillmore's two banks and video profile.
+	assets.Room = [][]byte{characters, palette, bytes.Clone(data[0x10992 : 0x10992+28])}
 	for _, layer := range []struct {
 		mapAt, metaAt, pageY, x int
 		attributes              uint16
@@ -51,11 +55,14 @@ func extractFillmore(dst *image.NRGBA, data []byte, assets *Assets) error {
 		if err != nil {
 			return err
 		}
+		assets.Room = append(assets.Room, meta, cells)
 		page := cells[layer.pageY*width*256 : (layer.pageY*width+1)*256]
 		if err := drawBackground(dst, page, meta, characters, palette, layer.attributes, layer.x, backgroundRow); err != nil {
 			return err
 		}
 	}
+	// Required by the portable scene decoder even with no active raster effect.
+	assets.Room = append(assets.Room, bytes.Clone(data[0x116d4:0x117d4]))
 	if err := extractEncounterActors(dst, data, assets); err != nil {
 		return err
 	}

@@ -481,7 +481,7 @@ func (app *application) ServeHTTP(response http.ResponseWriter, request *http.Re
 			return
 		}
 		response.Header().Set("Content-Type", "text/html; charset=utf-8")
-		// The sky, clouds and columns are CSS; the cover art and the manual
+		// The sky, local renderer, cover art and manual
 		// are served from this same origin, so 'self' covers everything and
 		// no remote origin is reachable. `frame-src 'self'` admits the
 		// manual's <iframe> (the browser's own PDF viewer) without opening
@@ -522,6 +522,16 @@ func (app *application) ServeHTTP(response http.ResponseWriter, request *http.Re
 		app.saveManual(response, request)
 	case endpoint == "manual" && request.Method == http.MethodDelete:
 		app.removeManual(response)
+	case endpoint == "scene-room" && request.Method == http.MethodGet:
+		a, _ := app.loadScenery()
+		if a == nil || a.Room == nil {
+			http.NotFound(response, request)
+			return
+		}
+		response.Header().Set("Cache-Control", "no-store")
+		writeJSON(response, 200, a.Room)
+	case endpoint == "scene-frame.png" && (request.Method == http.MethodGet || request.Method == http.MethodPost):
+		app.sceneFrame(response, request)
 	case endpoint == "scene-assets" && request.Method == http.MethodGet:
 		app.serveScenery(response, request, false)
 	case endpoint == "scene-atlas.png" && request.Method == http.MethodGet:

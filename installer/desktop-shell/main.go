@@ -42,6 +42,22 @@ func main() {
 	}
 }
 
+func openGameFolder(path string) error {
+	program := "xdg-open"
+	switch runtime.GOOS {
+	case "darwin":
+		program = "/usr/bin/open"
+	case "windows":
+		program = "explorer.exe"
+	}
+	cmd := exec.Command(program, path)
+	if err := cmd.Start(); err != nil {
+		return err
+	}
+	go cmd.Wait()
+	return nil
+}
+
 func defaultBigScreen(platform string, getenv func(string) string) bool {
 	if getenv("RECOMPLAUNCHER_MODE") == "bigpicture" {
 		return true
@@ -215,6 +231,7 @@ func runDesktop() error {
 				mu.Unlock()
 				selection := host.NewOutputSelection(artifact, work, *payload, container)
 				selection.SetBigScreen(*bigScreen)
+				selection.SetReveal(openGameFolder)
 				selection.SetChooser(func() (string, error) {
 					return wruntime.OpenDirectoryDialog(appctx, wruntime.OpenDialogOptions{
 						Title: "Choose the exact ActRaiserRecomp game output folder", CanCreateDirectories: true})

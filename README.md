@@ -106,13 +106,15 @@ few minutes to check and prepare its tools.
 
 ### 2. Choose a game folder and build
 
-The desktop Builder asks where to put the game. It suggests an
-`ActRaiserRecomp` folder next to the Builder. Open **Setup**, select
-your USA ROM, and click **Build game**. You can explore the Workshop while
-the build runs.
+On first launch, use the suggested `ActRaiserRecomp` folder next to the
+desktop Builder or choose a different folder. If the folder already contains
+a playable installation, the Builder opens **Play**.
+For a new installation, select **Choose US ROM…**, choose your original
+ActRaiser (USA) ROM, then select **Build game**. You can explore Workshop
+while the build runs.
 
-The sidebar separates **Play**, **Workshop**, **Setup**, **Manage Mods**, and
-**Builder Settings**. Use Workshop to create content and Manage Mods to choose
+The top bar includes **Play**, **Setup**, **Workshop**, **Manage Mods**, and
+**Builder Settings** (the gear icon). Use Workshop to create content and Manage Mods to choose
 what your game uses. Press **F8** or your controller's **Menu / Options** button
 to switch to **Big Screen** for controller navigation. You can also build and
 launch through [RecompLauncher](docs/desktop-packaging.md#recomplauncher).
@@ -121,8 +123,8 @@ launch through [RecompLauncher](docs/desktop-packaging.md#recomplauncher).
 
 ### 3. Play
 
-Select **Run game** when the build finishes. After that, you can launch the
-game directly: open `ActRaiserRecomp.app` on macOS, `ActRaiserRecomp.exe` on
+Select **Play ActRaiser** when the build finishes. You can also use the
+button at the top of Workshop. To start the game directly, open `ActRaiserRecomp.app` on macOS, `ActRaiserRecomp.exe` on
 Windows, or `ActRaiserRecomp.AppImage` on Linux and Steam Deck. On Windows,
 keep the executable and the rest of the game folder together.
 

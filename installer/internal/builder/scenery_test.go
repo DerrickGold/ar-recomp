@@ -151,6 +151,7 @@ func TestRetailSceneryCacheSurvivesWithoutROM(t *testing.T) {
 	}
 	app.scenery = scenerySession{}
 	second := sceneryGet(app, "scene-assets")
+	checkRoomPacket(t, app)
 	if !strings.Contains(second.Body.String(), `"available":true`) || !strings.Contains(second.Body.String(), "Original game art") {
 		t.Fatal(second.Body.String())
 	}

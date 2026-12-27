@@ -282,7 +282,7 @@ function setupAssetApp(tracks=[["song-09","Track 09"],["song-01","Sky Palace"]],
   node("asset-track-options").hidden=true;
   node("build-view").hidden=true;
   node("home-projects").replaceChildren=()=>{};
-  const tabs=[node("tab-home"),node("tab-build"),node("tab-progress")];
+  const tabs=[node("tab-home"),node("tab-build"),node("tab-progress"),node("tab-workshop")];
   tabs.forEach(tab=>tab.setAttribute("aria-controls",tab.id.replace("tab-","panel-")));
   node("tab-progress").setAttribute("aria-controls","build-view");
   node("tab-progress").hidden=true;
@@ -323,6 +323,7 @@ function setupAssetApp(tracks=[["song-09","Track 09"],["song-01","Sky Palace"]],
     }
     close(){this.closed=true;}
   };
+  s.doc.documentElement.dataset={};
   s.doc.documentElement.style={setProperty(){}};
   s.context.window.addEventListener=()=>{};
   s.context.window.scrollTo=()=>{};
@@ -338,10 +339,10 @@ function setupAssetApp(tracks=[["song-09","Track 09"],["song-01","Sky Palace"]],
   s.context.window.workshopBigScreenNavigation=()=>{};
   s.context.window.workshopFileBrowser=()=>({rom(){},mod(){}});
   let selecting=false, reportROMUpload;
-  const droppedROMs=[];
+  const droppedROMs=[],pickerCalls=[];
   s.context.window.workshopROMChecklist=(_request,_browse,{onSelecting})=>{
     reportROMUpload=value=>{selecting=value;onSelecting();};
-    return {load(){},availability(){},isSelecting:()=>selecting,async upload(files){droppedROMs.push(...files);}};
+    return {load(){},availability(){},chooseCore(){pickerCalls.push("us");},isSelecting:()=>selecting,async upload(files){droppedROMs.push(...files);}};
   };
   const requests=[], urls=[];
   Object.assign(s.context,{location:{hash:"#unknown"},matchMedia:()=>({matches:false,addEventListener(){}}),
@@ -362,7 +363,7 @@ function setupAssetApp(tracks=[["song-09","Track 09"],["song-01","Sky Palace"]],
   const source=readFileSync(new URL("../web/app.js",import.meta.url),"utf8");
   assert.match(source,/\}\)\(\);\s*$/);
   runInNewContext(source.replace(/\}\)\(\);\s*$/,"window.testApplyMode=applyMode;\nwindow.testRefresh=refresh;\n})();"),s.context);
-  return {...s,node,rows,list,pickerHost,requests,urls,reportROMUpload,droppedROMs,closeRequests,setOpenDialog(dialog){openDialog=dialog;},applyMode:s.context.window.testApplyMode,refresh:s.context.window.testRefresh};
+  return {...s,node,rows,list,pickerHost,requests,urls,reportROMUpload,droppedROMs,pickerCalls,closeRequests,setOpenDialog(dialog){openDialog=dialog;},applyMode:s.context.window.testApplyMode,refresh:s.context.window.testRefresh};
 }
 
 test("discard all music edits names changes on hidden tracks and honors cancellation",async()=>{
@@ -682,7 +683,8 @@ test("desktop Setup keeps the checklist and accepts preselected ROMs",async()=>{
   s.applyMode({state:"idle",install:{canRebuild:true},selectedROM:"ActRaiser (USA).sfc",hasSelectedROMs:true});
   assert.equal(s.node("build").disabled,false);
   assert.equal(s.node("home-game-note").textContent,s.ui.text("builder.home.rom_ready"));
-  await s.node("home-primary").fire("click");
+  assert.equal(s.node("home-primary").textContent,s.ui.text("builder.nav.build_game"));
+  await s.node("tab-build").fire("click");
   assert.equal(checklist.parentNode,s.node("build-rom-checklist"));
   assert.equal(s.node("saved-rom-note").textContent,s.ui.text("builder.build.browser_rom",{path:"ActRaiser (USA).sfc"}));
   await s.node("tab-home").fire("click");
@@ -1001,4 +1003,98 @@ test("asset errors use stable actionable codes and retain raw details and pendin
   s.context.fetch=fetch;s.picker.value="de";await s.picker.fire("change");
   assert.equal(s.node("asset-state").textContent,s.ui.text("builder.assets.save_failed",{detail:"disk full: /tmp/<file>{detail}"}));
   assert.equal(s.rows[0].file.files,files);assert.equal(s.node("asset-bar").dataset.dirty,"true");
+});
+
+test("first run, skip, and guided review share the same ROM and destination",async()=>{
+  const s=setupAssetApp(),n=s.node;
+  const state={state:"idle",install:{canRebuild:true}};
+  const current="/Games/ActRaiser <local> {path}";
+  await s.doc.fire("workshop:folder",{detail:{current,canReveal:true}});
+  s.applyMode(state);
+  assert.equal(n("guide-header").hidden,false);
+  assert.equal(n("guide-step").textContent,"Step 2 of 4");
+  assert.equal(n("home-folder-name").textContent,current);
+  await n("home-primary").fire("click");
+  assert.deepEqual(s.pickerCalls,["us"]);
+  await n("guide-skip").fire("click");
+  assert.equal(n("guide-header").hidden,true);
+  assert.equal(s.doc.body.dataset.setupSkipped,"true");
+  assert.equal(s.requests.filter(url=>url==="interface/preferences").length,1);
+  s.applyMode({...state,selectedROM:"verified.sfc"});
+  assert.equal(n("home-primary").textContent,"Build game");
+  await n("guide-open").fire("click");
+  assert.equal(n("guide-step").textContent,"Step 1 of 4");
+  await n("home-primary").fire("click");
+  assert.equal(n("guide-step").textContent,"Step 2 of 4");
+  await n("home-primary").fire("click");
+  assert.equal(n("guide-step").textContent,"Step 3 of 4");
+  await n("guide-back").fire("click");
+  assert.equal(n("home-rom-name").textContent,"verified.sfc");
+  await n("home-primary").fire("click");
+  assert.equal(n("home-primary").textContent,"Build game");
+  assert.equal(s.pickerCalls.length,1);
+});
+
+test("Play builds in place and a completed build also offers launch in Workshop",async()=>{
+  const s=setupAssetApp(),n=s.node,builds=[];
+  s.context.FormData=Map;
+  s.applyMode({state:"idle",install:{canRebuild:true},selectedROM:"valid.sfc"});
+  s.context.fetch=async(path,options)=>{
+    if(path==="status")return new Promise(()=>{});
+    assert.equal(path,"build");
+    builds.push(options.body);
+    return {ok:true,json:async()=>({state:"building"})};
+  };
+  await n("home-primary").fire("click");
+  assert.equal(builds.length,1);
+  assert.equal(builds[0].get("useSelectedROMs"),"true");
+  assert.equal(n("home-progress").hidden,false);
+  assert.equal(n("build-view").hidden,true);
+  assert.equal(n("home-primary").textContent,"Build status");
+  await n("tab-workshop").fire("click");
+  assert.equal(n("dock-launch").hidden,true);
+  const path="/Games/<Player>/ActRaiserRecomp.app";
+  const install={canLaunch:true,canRebuild:true,result:{outputPath:path},build:{state:"current"}};
+  s.applyMode({state:"succeeded",install});
+  assert.equal(s.context.location.hash,"#workshop");
+  assert.equal(n("dock-launch").hidden,false);
+  assert.equal(n("dock-launch").disabled,false);
+  await n("tab-home").fire("click");
+  assert.equal(n("home-progress").hidden,true);
+  assert.equal(n("guide-step").textContent,"Step 3 of 3");
+  assert.equal(n("home-primary").textContent,s.ui.text("builder.home.play"));
+  assert.equal(n("home-path").textContent,path);
+  await n("guide-finish").fire("click");
+  assert.equal(n("guide-header").hidden,true);
+  assert.equal(n("home-mods").hidden,false);
+});
+
+test("a returning player can launch from Workshop without building in this session",async()=>{
+  const s=setupAssetApp(),n=s.node;
+  s.applyMode({state:"idle",install:{canLaunch:true,canRebuild:false,build:{state:"current"}}});
+  assert.equal(n("guide-header").hidden,true);
+  assert.equal(n("guide-open").hidden,true);
+  assert.equal(n("home-primary").textContent,s.ui.text("builder.home.play"));
+  await n("tab-workshop").fire("click");
+  assert.equal(n("dock-launch").hidden,false);
+  s.applyMode({state:"idle",playing:true,install:{canLaunch:true}});
+  assert.equal(n("dock-launch").disabled,true);
+  s.applyMode({state:"idle",install:{canRebuild:true}});
+  assert.equal(n("dock-launch").hidden,true);
+});
+
+test("a failed inline build keeps the ROM, report and retry accessible",async()=>{
+  const s=setupAssetApp(),n=s.node;
+  const state={state:"building",install:{canRebuild:true},selectedROM:"ActRaiser (USA).sfc"};
+  s.applyMode(state);
+  s.context.fetch=async()=>({ok:true,json:async()=>({...state,state:"failed",log:"Compiler stopped",error:"Build failed"})});
+  await s.refresh();
+  assert.equal(n("home-title").textContent,"Build failed");
+  assert.equal(n("home-primary").textContent,"Build game");
+  assert.equal(n("home-primary").disabled,false);
+  assert.equal(n("home-rom-name").textContent,state.selectedROM);
+  assert.equal(n("home-log").hidden,false);
+  await n("home-log").fire("click");
+  assert.equal(n("build-report").hidden,false);
+  assert.equal(n("log").textContent,"Compiler stopped");
 });

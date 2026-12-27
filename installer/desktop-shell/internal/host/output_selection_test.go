@@ -326,3 +326,35 @@ func TestOutputChooserShipsTranslationsBeforeSelectingGame(t *testing.T) {
 		t.Fatal("missing translated destination error", w.Body.String())
 	}
 }
+
+func TestRevealOnlyOpensCurrentGameFolder(t *testing.T) {
+	s, current := outputFixture(t)
+	var opened []string
+	s.SetReveal(func(path string) error {
+		opened = append(opened, path)
+		return nil
+	})
+	if w := outputCall(t, s, "reveal", struct{}{}); w.Code != 400 {
+		t.Fatal(w.Code)
+	}
+	if err := os.Mkdir(current, 0700); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Initial(context.Background(), current); err != nil {
+		t.Fatal(err)
+	}
+	other := current + "-next"
+	next := reviewOutput(t, s, other)
+	if w := outputCall(t, s, "apply", map[string]string{"revision": next.Revision}); w.Code != 200 {
+		t.Fatal(w.Body.String())
+	}
+	if w := outputCall(t, s, "reveal", map[string]string{"directory": other}); w.Code != 400 {
+		t.Fatal(w.Code)
+	}
+	if w := outputCall(t, s, "reveal", struct{}{}); w.Code != 200 {
+		t.Fatal(w.Body.String())
+	}
+	if len(opened) != 1 || opened[0] != current {
+		t.Fatal(opened)
+	}
+}

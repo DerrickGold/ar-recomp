@@ -1573,3 +1573,51 @@ pre {
 .mod-archive-issues { list-style:none; margin:0; padding:0; }
 .mod-archive-issues li { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:8px 16px; padding:12px 14px; border:1px solid var(--line); border-radius:8px; margin-bottom:8px; overflow-wrap:anywhere; }
 .mod-archive-issues p { margin:4px 0 0; color:var(--muted); }
+
+/* The first-run guide and the normal Play panel share one set of controls.
+   Leave the Big Screen layout and its relocated action buttons untouched. */
+body:not([data-big-screen=true]) .home-hero {
+  background:var(--panel);
+  border:1px solid var(--line);
+  border-radius:14px;
+  padding:clamp(20px,3vw,44px);
+  grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);
+  margin-top:0;
+}
+body:not([data-big-screen=true]) .hero-copy {padding:0;min-width:0}
+#workshop-home-copy {overflow-wrap:anywhere}
+#workshop-home-copy h1 {font:650 32px/1.18 var(--font-ui);letter-spacing:-.035em;color:var(--ink)}
+#workshop-home-copy #home-game-note {font-size:14px;margin:0 0 16px}
+#guide-header {display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;
+  padding-bottom:14px;border-bottom:1px solid var(--line);margin-bottom:22px;font-weight:600;color:var(--gold)}
+#guide-header #guide-step {font-size:13px;white-space:nowrap}
+#home-files,#home-direct {border-block-start:1px solid var(--line);padding-top:14px;color:var(--muted);font-size:13px}
+#home-files>div {margin-bottom:10px}
+#home-files strong,#home-path {display:block;color:var(--ink);font-size:14px}
+#home-files span,#home-path {user-select:text}
+#workshop-home-copy #home-primary {min-height:54px;font-size:16px;padding-inline:24px}
+#home-direct {margin:22px 0 0}
+#home-progress progress {display:block;width:100%;accent-color:var(--gold);margin:14px 0 6px}
+#home-phase {font-size:13px;font-variant-numeric:tabular-nums}
+.home-links {display:flex;flex-wrap:wrap;gap:0 6px;margin:12px -8px 0}
+.home-links .quiet {font-size:13px;padding-inline:8px;border-color:transparent}
+#workshop-home-copy .blurb {margin-top:14px;padding-top:14px}
+body[data-guide=true] #workshop-home-copy .blurb {display:none}
+body[data-guide=true]:not([data-big-screen=true]) #home-primary {flex:1 0 100%}
+body:not([data-big-screen=true]) #dock-launch {font-size:14px}
+@media(min-width:1101px) {
+  body[data-guide=true]:not([data-big-screen=true]) .home-hero {grid-template-columns:minmax(0,1fr) minmax(0,1.15fr)}
+  body[data-guide=true]:not([data-big-screen=true]) .home-companion {order:-1}
+}
+@media(max-width:1000px) {
+  body:not([data-big-screen=true]) .home-hero {grid-template-columns:minmax(0,1fr)}
+  body:not([data-big-screen=true]) .home-companion {width:min(100%,360px);justify-self:center}
+}
+@media(max-width:580px) {
+  #workshop-home-copy h1 {font-size:26px}
+  #workshop-home-copy .actions button {width:100%}
+}
+body:not([data-big-screen=true]) .home-hero:has(.scene-stage[data-motion=off]) {
+  grid-template-columns:minmax(0,1fr);min-height:0
+}
+body:not([data-big-screen=true]) .home-companion:has(.scene-stage[data-motion=off]) {display:none}

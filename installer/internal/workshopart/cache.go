@@ -15,7 +15,7 @@ import (
 const cacheFile = "us-scene-v3.json"
 const maxCacheBytes = 1 << 20
 
-// One atomic JSON file contains metadata and a base64 PNG. These small assets
+// One atomic JSON file holds the catalog, sprite atlas and room layers. They
 // are loaded once per builder session, never per frame. No browser ROM decoder,
 // arbitrary asset paths, partially published pairs, or player dependencies.
 func ReadCache(root *os.Root) (*Assets, error) {
@@ -56,6 +56,16 @@ func ReadCache(root *os.Root) (*Assets, error) {
 func validate(a *Assets) error {
 	if a == nil {
 		return fmt.Errorf("missing scenery assets")
+	}
+	if a.Room != nil {
+		if len(a.Room) != 8 {
+			return fmt.Errorf("invalid Fillmore room")
+		}
+		for i, size := range []int{16384, 256, 28, 2048, 4608, 2048, 12288, 256} {
+			if len(a.Room[i]) != size {
+				return fmt.Errorf("invalid Fillmore layer")
+			}
+		}
 	}
 	if a.Catalog.Version != Version || a.Catalog.ROM != SourceSHA256 || len(a.PNG) > maxCacheBytes/2 || fmt.Sprintf("%x", sha256.Sum256(a.PNG)) != a.Catalog.ImageSHA256 {
 		return fmt.Errorf("stale or invalid scenery cache")

@@ -18,6 +18,7 @@ import (
 type interfacePreferences struct {
 	Language      string `json:"language"`
 	CloseOnLaunch bool   `json:"closeOnLaunch,omitempty"`
+	SetupSkipped  bool   `json:"setupSkipped,omitempty"`
 }
 
 // Interface catalogs are trusted executable resources, never imported game
@@ -112,7 +113,8 @@ func (app *application) interfaceBootstrap() (string, error) {
 		Messages        json.RawMessage `json:"messages"`
 		PreferenceError bool            `json:"preferenceError"`
 		CloseOnLaunch   bool            `json:"closeOnLaunch"`
-	}{prefs.Language, interfacecatalog.Locales(), messages, preferenceErr != nil, prefs.CloseOnLaunch}
+		SetupSkipped    bool            `json:"setupSkipped"`
+	}{prefs.Language, interfacecatalog.Locales(), messages, preferenceErr != nil, prefs.CloseOnLaunch, prefs.SetupSkipped}
 	encoded, err := json.Marshal(value)
 	return string(encoded), err
 }
@@ -128,11 +130,12 @@ func (app *application) serveInterfacePreferences(w http.ResponseWriter, r *http
 	var patch struct {
 		Language      *string `json:"language"`
 		CloseOnLaunch *bool   `json:"closeOnLaunch"`
+		SetupSkipped  *bool   `json:"setupSkipped"`
 	}
 	decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1024))
 	decoder.DisallowUnknownFields()
 	if err := decoder.Decode(&patch); err != nil ||
-		(patch.Language == nil && patch.CloseOnLaunch == nil) ||
+		(patch.Language == nil && patch.CloseOnLaunch == nil && patch.SetupSkipped == nil) ||
 		(patch.Language != nil && !slices.Contains(interfacecatalog.Locales(), *patch.Language)) {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "Invalid Builder preferences.", "errorCode": "builder.interface.invalid"})
 		return
@@ -144,7 +147,7 @@ func (app *application) serveInterfacePreferences(w http.ResponseWriter, r *http
 	}
 	// Merge individual changes under the same lock so a language change and
 	// a launch preference change cannot overwrite one another.
-	prefs, err := app.saveInterfacePreferences(patch.Language, patch.CloseOnLaunch)
+	prefs, err := app.saveInterfacePreferences(patch.Language, patch.CloseOnLaunch, patch.SetupSkipped)
 	if err != nil {
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "Could not save Builder preferences.", "errorCode": "builder.interface.save_failed", "detail": fmt.Sprint(err)})
 		return
@@ -152,7 +155,7 @@ func (app *application) serveInterfacePreferences(w http.ResponseWriter, r *http
 	writeJSON(w, http.StatusOK, prefs)
 }
 
-func (app *application) saveInterfacePreferences(language *string, closeOnLaunch *bool) (interfacePreferences, error) {
+func (app *application) saveInterfacePreferences(language *string, closeOnLaunch, setupSkipped *bool) (interfacePreferences, error) {
 	app.interfaceMu.Lock()
 	defer app.interfaceMu.Unlock()
 	prefs, _ := app.readInterfacePreferencesLocked()
@@ -161,6 +164,9 @@ func (app *application) saveInterfacePreferences(language *string, closeOnLaunch
 	}
 	if closeOnLaunch != nil {
 		prefs.CloseOnLaunch = *closeOnLaunch
+	}
+	if setupSkipped != nil {
+		prefs.SetupSkipped = *setupSkipped
 	}
 	encoded, err := json.Marshal(prefs)
 	if err == nil {

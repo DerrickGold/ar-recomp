@@ -13,6 +13,7 @@
   const languageChoices=new Map();
   const closeOnLaunch=document.getElementById("close-on-launch");
   if(closeOnLaunch) closeOnLaunch.checked=bootstrap.closeOnLaunch===true;
+  if(bootstrap.setupSkipped) document.body.dataset.setupSkipped="true";
   if(bootstrap.preferenceError){ status.hidden=false; set(status,"builder.interface.read_failed"); }
   let saving=false,closed=false,statusTimer=0;
 

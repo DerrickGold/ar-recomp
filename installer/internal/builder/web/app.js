@@ -90,7 +90,7 @@ function updateBuildView(){
   const building=isBuilding();
   const newBuild=building&&progressTab.hidden;
   progressTab.hidden=!building&&!log.textContent&&activeTab!==progressTab;
-  if(newBuild) openBuildView();
+  if(newBuild&&activeTab===buildTab) openBuildView();
   closeButton.disabled=building||closed||launching||closing;
   buildViewActions.hidden=building;
   buildViewPlay.hidden=state.dataset.kind!=="succeeded"||latestModeData?.state!=="succeeded"||!canLaunch;
@@ -139,6 +139,7 @@ function selectTab(tab,{history=true,focus=true,activate=true}={}){
   if(history&&location.hash!=="#"+tab.id.slice(4)) window.history.pushState(null,"","#"+tab.id.slice(4));
   if(activeTab!==tab) window.scrollTo(0,scrollPositions.get(tab.id)||0);
   activeTab=tab;
+  updateDockLaunch();
   if(focus) tab.focus({preventScroll:true});
   document.dispatchEvent(new Event("workshop:navigate"));
   return true;
@@ -179,9 +180,14 @@ function navigateTabs(event, controls) {
 /* Each tab list has its own arrow-key order. */
 document.querySelector(".tabs").addEventListener("keydown",event=>navigateTabs(event,tabs.filter(t=>!authorTabs.includes(t))));
 workshopNavigation.addEventListener("keydown",event=>navigateTabs(event,authorTabs));
-const compactNav=matchMedia("(max-width: 800px)");
-function navOrientation(){ document.querySelector(".tabs").setAttribute("aria-orientation",compactNav.matches?"horizontal":"vertical"); }
-compactNav.addEventListener("change",navOrientation); navOrientation();
+// Desktop and portrait touch layouts both use horizontal navigation.
+const sideRail=matchMedia("(orientation:landscape) and (max-height:540px)");
+function tabOrientation(){
+  const rail=document.documentElement.dataset.mobile==="true"&&sideRail.matches;
+  document.querySelector(".tabs").setAttribute("aria-orientation",rail?"vertical":"horizontal");
+}
+sideRail.addEventListener("change",tabOrientation);
+tabOrientation();
 
 function show(kind,text){
   ui.unbind(state); ui.unbind(workspaceStatus);
@@ -998,14 +1004,11 @@ packageMusic.addEventListener("click",async ()=>{
  * reason the phase model lives server-side. Applied on every poll because a
  * cleanup or a finished build changes capability mid-session. */
 const playBox=document.querySelector("#play-box"), playButton=document.querySelector("#play");
-const playLabels=new Map([
-  [playButton,"builder.build.play"], [launch,"builder.build.launch"],
-  [dockLaunch,"builder.run"], [buildViewPlay,"builder.run"], [bigBuildPlay,"builder.home.play"],
-]);
+const playButtons=[playButton,launch,dockLaunch,buildViewPlay,bigBuildPlay];
 function setLaunching(value){
   launching=value;
   document.body.dataset.launching=String(value);
-  for(const [button,label] of playLabels) ui.set(button,value?"builder.launch.starting":label);
+  for(const button of playButtons) ui.set(button,value?"builder.launch.starting":"builder.home.play");
   if(value) ui.set(homePrimary,"builder.launch.starting");
   updateBuildView();
 }
@@ -1142,9 +1145,165 @@ document.querySelector("#game-version-dismiss").addEventListener("click",()=>{
   versionNotice.hidden=true;
   activeTab?.focus();
 });
-versionReview.addEventListener("click",()=>savedROM?startGameBuild(true):selectTab(buildTab));
+versionReview.addEventListener("click",()=>savedROM?startGameBuild({reuseSaved:true}):selectTab(buildTab));
+
+// The shell owns the first folder decision. Browser sessions with a fixed
+// destination start at the ROM step. Never persist a file path or a wizard
+// step here: only a validated selection or saved ROM permits a build.
+const home=id=>document.querySelector("#"+id);
+const homeMeter=home("home-meter"), homePhase=home("home-phase");
+let guided=null, guidePage="", homeAction="", currentFolder="", canReveal=false;
+let savingSkip=false;
+function updateDockLaunch(){
+  // The Play page already has a launch action. Keep it in the header elsewhere,
+  // including Workshop on subsequent visits and after a failed rebuild.
+  const hasPlay=activeTab===tabs[0]&&homeAction==="play"||
+    activeTab===progressTab&&!buildViewPlay.hidden;
+  dockLaunch.hidden=!canLaunch||isBuilding()||hasPlay;
+}
+function updateHome(){
+  if(bigScreen||!latestModeData) return;
+  const data=latestModeData, install=data.install||{};
+  const building=isBuilding(), selecting=romChecklist.isSelecting();
+  const busy=closed||closing||launching||building||!!data.playing||selecting;
+  const selected=coreROM(), result=install.result||{};
+  if(guided===null){
+    guided=!!install.canRebuild&&!install.canLaunch&&!data.buildOnFirstRun&&
+      !playSession&&!androidHost&&document.body.dataset.setupSkipped!=="true";
+  }
+  if(!install.canRebuild&&!building) guided=false;
+  if(building) guidePage="building";
+  else if(guidePage==="building"||!guidePage){
+    guidePage=canLaunch?"done":selected?"review":"rom";
+  }
+  if(guidePage==="done"&&!canLaunch) guidePage=selected?"review":"rom";
+  if(guidePage==="review"&&!selected) guidePage="rom";
+  const folder=guided&&guidePage==="folder"&&!!currentFolder;
+  const play=canLaunch&&(!guided||guidePage==="done"||!install.canRebuild);
+  const review=!building&&!folder&&!play&&!!selected&&(!guided||guidePage==="review");
+  const failed=!building&&!folder&&!play&&bigBuildError==="build";
+  // Bind the step, action and copy together. A selected ROM remains available
+  // when going Back, so Continue must never open a second file picker.
+  let step, title, note, label;
+  if(building){
+    step=3;
+    homeAction="status";
+    title="builder.home.building";
+    note="builder.guide.building";
+    label="builder.build.status";
+  }else if(play){
+    step=4;
+    homeAction="play";
+    title=guided||data.state==="succeeded"?"builder.build.ready":"builder.home.title";
+    note=install.build?.state==="current"?"builder.version.current":"builder.home.ready";
+    label="builder.home.play";
+  }else if(folder){
+    step=1;
+    homeAction="folder";
+    title="builder.output.path";
+    note="builder.output.next_launch";
+    label="builder.guide.continue";
+  }else if(review){
+    step=3;
+    homeAction="build";
+    title="builder.guide.review";
+    note="builder.home.rom_ready";
+    label=canLaunch?"builder.build.rebuild_game":"builder.nav.build_game";
+  }else{
+    step=2;
+    homeAction=selected?"continue":"choose";
+    title=guided?"builder.guide.rom":"builder.output.guide";
+    note="builder.guide.source";
+    label=selected?"builder.guide.continue":"builder.big_screen.choose_rom";
+  }
+  if(failed){
+    title="builder.guide.failed";
+    note="builder.guide.failure_help";
+  }
+  if(!install.canRebuild&&!building&&!play){
+    title="builder.home.title";
+    note="builder.home.unusable";
+  }
+  document.body.dataset.guide=String(guided);
+  document.body.dataset.playReady=String(play&&!building);
+  home("guide-header").hidden=!guided;
+  const offset=currentFolder?0:1;
+  ui.set(home("guide-step"),"builder.output.step",{step:step-offset,total:4-offset});
+  ui.set(home("home-title"),title);
+  ui.set(home("home-game-note"),selecting&&!play?"builder.roms.checking_files":note);
+  ui.set(homePrimary,launching?"builder.launch.starting":label);
+  home("home-files").hidden=play||building||!install.canRebuild;
+  home("home-folder").hidden=!currentFolder;
+  home("home-folder-name").textContent=currentFolder;
+  home("home-rom").hidden=folder||!selected;
+  home("home-rom-name").textContent=selected;
+  home("home-progress").hidden=!building;
+  homePrimary.disabled=building?closed:busy||(!play&&!install.canRebuild);
+  home("home-change-rom").hidden=!selected||folder||play||building||!install.canRebuild;
+  home("home-change-rom").disabled=busy;
+  home("home-mods").hidden=!play||guided;
+  home("home-reveal").hidden=!play||!canReveal;
+  home("home-find").hidden=!currentFolder||building||play;
+  home("home-find").disabled=busy;
+  ui.set(home("home-find"),folder||review?"builder.output.change":"builder.output.find");
+  const path=result.outputPath||result.binaryPath||data.outputPath;
+  home("home-direct").hidden=!play||!path||androidHost;
+  home("home-path").textContent=path||"";
+  home("guide-back").hidden=!guided||building||play||folder||(!review&&!currentFolder);
+  home("guide-back").disabled=busy;
+  home("guide-skip").hidden=!guided||building||play;
+  home("guide-skip").disabled=busy||savingSkip;
+  home("guide-finish").hidden=!guided||!play;
+  home("guide-open").hidden=guided||building||!install.canRebuild||androidHost;
+  home("setup-guide").hidden=building||!install.canRebuild||androidHost;
+  home("home-log").hidden=building||!log.textContent||guided&&play;
+  home("home-checklist").hidden=building||folder||play||!install.canRebuild;
+  updateDockLaunch();
+}
+function guideNavigate(page){
+  guidePage=page;
+  updateHome();
+  homePrimary.focus();
+}
+function startGuide(){
+  if(isBuilding()||!latestModeData?.install?.canRebuild) return;
+  guided=true;
+  selectTab(tabs[0],{focus:false});
+  guideNavigate(currentFolder?"folder":coreROM()?"review":"rom");
+}
+home("guide-open").addEventListener("click",startGuide);
+home("setup-guide").addEventListener("click",startGuide);
+home("guide-finish").addEventListener("click",()=>{
+  guided=false;
+  guideNavigate("done");
+});
+home("guide-back").addEventListener("click",()=>guideNavigate(guidePage==="review"?"rom":"folder"));
+home("guide-skip").addEventListener("click",async()=>{
+  if(savingSkip) return;
+  guided=false;
+  savingSkip=true;
+  guideNavigate(canLaunch?"done":"");
+  try {
+    await responseJSON(await fetchResponse("interface/preferences",{
+      method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({setupSkipped:true}),
+    }));
+    document.body.dataset.setupSkipped="true";
+  }catch(error){
+    window.workshopFeedback?.show(home("guide-open"),error,{operation:ui.text("builder.guide.skip")});
+  }finally{savingSkip=false;updateHome();}
+});
+home("home-log").addEventListener("click",openBuildView);
+home("home-change-rom").addEventListener("click",()=>romChecklist.chooseCore());
+home("home-find").addEventListener("click",()=>home("game-folder-open").click());
+document.addEventListener("workshop:folder",event=>{
+  currentFolder=event.detail.current||"";
+  canReveal=!!event.detail.canReveal;
+  updateHome();
+});
 
 function applyMode(data){
+  // A game can also appear through import, another window or the CLI.
+  if(!latestModeData?.install?.canLaunch&&data.install?.canLaunch) guidePage="done";
   latestModeData=data;
   if(data.state!==lastSceneBuildState) {
     lastSceneBuildState=data.state;
@@ -1163,7 +1322,6 @@ function applyMode(data){
   applyBuildFreshness(install,building);
   playBox.hidden=!install.canLaunch||building;
   playButton.disabled=building||playing||launching;
-  dockLaunch.hidden=!install.canLaunch||building||data.state!=="succeeded";
   dockLaunch.disabled=building||playing||launching||!install.canLaunch;
   track.hidden=!["building","succeeded","failed"].includes(data.state);
   buildBox.hidden=!install.canRebuild;
@@ -1186,16 +1344,12 @@ function applyMode(data){
   if(mode==="unusable" && lastMode!==mode)
     showKey("failed","builder.home.unusable");
   canLaunch=!!install.canLaunch&&!building;
-  homePrimary.disabled=closed||building||playing||launching||(!canLaunch&&!install.canRebuild);
-  ui.set(homePrimary,launching?"builder.launch.starting":building?"builder.home.building":canLaunch?"builder.home.play":"builder.home.setup");
-  ui.set(document.querySelector("#home-game-note"),building?"builder.home.while_building":
-    canLaunch?(install.build?.state==="current"?"builder.version.current":"builder.home.ready"):
-    install.canRebuild?romSetupKey():"builder.home.unusable");
   if(bigScreen&&data.state==="idle"&&!canLaunch&&install.canRebuild&&state.dataset.kind==="idle"){
     showKey("idle",romSetupKey());
   }
   lastMode=mode;
   updateBuildView();
+  updateHome();
   updateBigScreen();
 }
 
@@ -1216,8 +1370,8 @@ function paint(progress,kind){
   dock.title=[ui.text("builder.phase."+progress.phaseId,{},progress.phaseLabel),progress.unitsTotal?ui.text("builder.build.units",{done:ui.number(progress.units),total:ui.number(progress.unitsTotal)}):""].filter(Boolean).join(" · ");
   dockPct.textContent=ui.number(percent)+"%";
   track.setAttribute("aria-valuenow",percent);
-  for(const meter of [buildProgress,bigProgress]) meter.value=percent;
-  for(const phase of [buildPhase,bigBuildPhase]){
+  for(const meter of [buildProgress,bigProgress,homeMeter]) meter.value=percent;
+  for(const phase of [buildPhase,bigBuildPhase,homePhase]){
     phase.hidden=kind!=="building"&&kind!=="failed";
     ui.set(phase,"builder.build.phase_progress",{phase:dock.title,percent});
   }
@@ -1275,6 +1429,7 @@ async function refresh(){
       }
       updateBigScreen();
       showKey("succeeded","builder.build.complete");
+      updateDockLaunch();
       launch.disabled=false; polling=false;
       dockPct.textContent="100%";
       announce("succeeded");
@@ -1283,6 +1438,7 @@ async function refresh(){
       if(polling) romChecklist.load();
       const error=data.errorCode&&window.workshopFeedback?.responseError(data);
       showKey("failed",error?.uiKey||"builder.build.failed",error?.uiArgs||{detail:data.error||""},error,"Build game");
+      updateHome();
       launch.disabled=true; polling=false;
       announce("failed");
     }
@@ -1300,7 +1456,7 @@ async function refresh(){
       else if(install.canRebuild) showKey("idle",romSetupKey());
       if(!firstBuildAttempted&&data.buildOnFirstRun&&selectedROM&&!savedROM&&
           !romChecklist.isSelecting()&&install.canRebuild&&!install.canLaunch&&!data.playing){
-        void startGameBuild(false,true);
+        void startGameBuild({firstRun:true});
       }
     }
   } catch(error) {
@@ -1311,7 +1467,7 @@ async function refresh(){
   if(polling&&requestID===statusRequestID) statusTimer=setTimeout(refresh,500);
 }
 
-async function startGameBuild(reuseSaved=false, firstRun=false){
+async function startGameBuild({reuseSaved=false, firstRun=false, inline=false}={}){
   if(closed||closing||launching||switchingView||latestModeData?.playing||isBuilding()||romChecklist.isSelecting())return false;
   if(!coreROM()){
     if(bigScreen) openBigROM();
@@ -1336,15 +1492,16 @@ async function startGameBuild(reuseSaved=false, firstRun=false){
   log.scrollTop=0;
   lastPaint=null;
   showKey("building","builder.build.starting");
-  openBuildView();
+  if(!inline) openBuildView();
+  updateHome();
   steps.forEach(step=>step.removeAttribute("data-state"));
   stepsBox.hidden=false;   /* only worth showing once there is progress to show */
   progressTab.removeAttribute("data-badge");
   dock.dataset.kind="building"; dock.dataset.open="true";
   ui.set(dockPhase,"builder.build.preparing_rom"); dockPct.textContent="…"; track.hidden=false; dockLaunch.hidden=true;
   track.removeAttribute("aria-valuenow");
-  for(const meter of [buildProgress,bigProgress]) meter.removeAttribute("value");
-  for(const phase of [buildPhase,bigBuildPhase]) phase.hidden=true;
+  for(const meter of [buildProgress,bigProgress,homeMeter]) meter.removeAttribute("value");
+  for(const phase of [buildPhase,bigBuildPhase,homePhase]) phase.hidden=true;
   updateBigScreen();
   try {
     await responseJSON(await fetchResponse("build",{method:"POST",body:payload}));
@@ -1359,7 +1516,7 @@ async function startGameBuild(reuseSaved=false, firstRun=false){
     if(error.code==="builder.build.launch_rom_invalid") romChecklist.load();
     return false; // Never silently retry a build after a network failure.
   }
-  finally {buildSubmitting=false;syncROMSelection();updateBuildView();updateBigScreen();}
+  finally {buildSubmitting=false;syncROMSelection();updateBuildView();updateHome();updateBigScreen();}
 }
 form.addEventListener("submit",async event=>{
   event.preventDefault();
@@ -1432,7 +1589,7 @@ async function doLaunch(){
   bigBuildError="";
   reportStatus.hidden=true;
   setLaunching(true);
-  const buttons=[homePrimary,...playLabels.keys()];
+  const buttons=[homePrimary,...playButtons];
   const previous=buttons.map(button=>button.disabled);
   buttons.forEach(button=>button.disabled=true);
   updateBigScreen();
@@ -1457,7 +1614,7 @@ async function doLaunch(){
       if(action==="rebuild"){
         setLaunching(false);
         if(savedROM){
-          await startGameBuild(true);
+          await startGameBuild({reuseSaved:true});
         }else if(bigScreen) openBigROM();
         else selectTab(buildTab);
         return;
@@ -1467,6 +1624,7 @@ async function doLaunch(){
     if(closed)return;
     showKey("idle","builder.build.launching");
     if(!await launchWithModRecovery())return;
+    if(guided&&guidePage==="done") guided=false;
     if(bigScreen&&playSession) applyMode({...latestModeData,playing:true});
     showKey("succeeded","builder.build.launched");
     if(closeOnLaunch&&!playSession){
@@ -1483,7 +1641,8 @@ async function doLaunch(){
       if(launchStatus){const current=latestModeData||launchStatus;applyMode(current);launch.disabled=!current.install?.canLaunch||current.state==="building"||!!current.playing;}
       else {
         buttons.forEach((button,i)=>button.disabled=previous[i]);
-        ui.set(homePrimary,canLaunch?"builder.home.play":"builder.home.setup");
+        if(bigScreen) ui.set(homePrimary,canLaunch?"builder.home.play":"builder.home.setup");
+        else updateHome();
       }
       if(bigScreen&&bigROMOpen&&!bigROM.hidden&&!document.querySelector("dialog[open]")) preferredROMRow()?.focus();
       updateBigScreen();
@@ -1496,10 +1655,20 @@ playButton.addEventListener("click",doLaunch);
 buildViewPlay.addEventListener("click",doLaunch);
 bigBuildPlay.addEventListener("click",doLaunch);
 homePrimary.addEventListener("click",()=>{
-  if(canLaunch) doLaunch();
-  else if(!bigScreen) selectTab(buildTab);
-  else if(coreROM()) startGameBuild();
-  else openBigROM();
+  if(bigScreen){
+    if(canLaunch) doLaunch();
+    else if(coreROM()) startGameBuild();
+    else openBigROM();
+    return;
+  }
+  switch(homeAction){
+    case "play": return doLaunch();
+    case "folder": return guideNavigate("rom");
+    case "continue": return guideNavigate("review");
+    case "choose": return romChecklist.chooseCore();
+    case "build": return startGameBuild({inline:true});
+    case "status": return openBuildView();
+  }
 });
 
 slimDismiss.addEventListener("click",()=>{ slimDismissed=true; slimBox.hidden=true; });
@@ -1809,7 +1978,12 @@ document.addEventListener("drop",event=>{
       customize.close();
       bigROMOpen=true;
       updateBigScreen();
-    }else if(activeTab!==buildTab||!buildView.hidden) selectTab(buildTab,{focus:false});
+    }else{
+      // Keep a single core selection in Play. Multiple files and installed
+      // games need the full checklist to show optional import results.
+      const inline=activeTab===tabs[0]&&latestModeData&&!canLaunch&&roms.length===1;
+      if(!inline&&activeTab!==buildTab) selectTab(buildTab,{focus:false});
+    }
     const selection=romChecklist.upload(roms);
     if(!hasMods&&otherFiles.length) void selection.then(()=>reportDrop("builder.drop.skipped"));
   }
@@ -1842,10 +2016,20 @@ const romChecklist=window.workshopROMChecklist(
   fileBrowser.rom,
   {
     onImported: async()=>{document.dispatchEvent(new Event("workshop:content-imported"));await refresh();},
-    onSelectionChanged: refresh,
+    onSelectionChanged: async()=>{
+      await refresh();
+      if(bigScreen||isBuilding()||canLaunch) return;
+      if(guided&&coreROM()) guidePage="review";
+      if(activeTab===tabs[0]&&!coreROM()&&latestModeData?.hasSelectedROMs){
+        selectTab(buildTab,{focus:false});
+      }
+    },
     onSelecting: ()=>{
       if(latestModeData) applyMode(latestModeData);
       else syncROMSelection();
+      if(!bigScreen&&latestModeData?.state==="idle"&&!canLaunch&&state.dataset.kind==="idle"){
+        showKey("idle",romSetupKey());
+      }
     },
   },
 );
@@ -1867,7 +2051,7 @@ if(androidHost){
   ui.set(document.querySelector("#big-screen-desktop [data-i18n]"),"builder.big_screen.mobile_view");
   ui.set(document.querySelector("#big-customize-desktop"),"builder.big_screen.mobile_view");
 }
-bigRebuild.addEventListener("click",()=>savedROM?startGameBuild(true):openBigROM());
+bigRebuild.addEventListener("click",()=>savedROM?startGameBuild({reuseSaved:true}):openBigROM());
 bigBuildOpen.addEventListener("click",()=>{
   bigBuildDismissed=false;
   updateBigScreen();

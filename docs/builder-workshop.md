@@ -33,6 +33,14 @@ changes it for the next launch only: finish or save your work, then close and
 reopen the Builder. Changing folders does not move or copy the previous game.
 The generic Linux browser launcher keeps its existing output/command-line flow.
 
+For a new game, the setup guide continues on **Play**. Select **Choose US ROM…**,
+choose an unmodified ActRaiser (USA) revision 0 file (`.sfc` or `.smc`), then
+select **Build game**. **Skip setup** dismisses the guide for this installation.
+You can still select the ROM and build directly on **Play**. To revisit the
+steps, choose **Setup → Setup guide**. If you reopen the Builder before a build
+finishes, it checks for a saved ROM. If the ROM was only selected in the file
+picker, you may need to select it again.
+
 After opening a game folder, the Builder checks whether the game matches the
 release **bundled with this Builder**. This is an offline comparison, not an
 online check for newer releases. Play confirms a matching build. **Rebuild
@@ -62,10 +70,12 @@ controller-friendly file browser at your last successful ROM folder, or
 at Downloads on first use when it is available. The mod picker remembers a
 separate folder. Use **Computer** to switch drives and **Up one folder** to
 move to the parent. **Cancel** or controller Back closes the picker from any
-folder. When a build starts, the Builder opens a
-dedicated view with its status, current phase and live log.
-You can visit other sections while the build runs. Return to **Build status**
-to check the current stage or review the log. After a failed build, **Save build report**
+folder. Builds started from **Play** show progress on that page.
+Choose **Build status** for the current phase and live log. Builds started
+from **Setup** open that view directly. You can visit other sections while
+the build runs. Once it finishes, select **Play ActRaiser** on Play or in
+the Workshop header. **Open game folder** in the desktop Builder shows the
+installation in your file manager. After a failed build, **Save build report**
 writes the diagnostic and log to the game folder’s `logs/` directory in either view. After a successful build,
 **Play ActRaiser** launches the game directly from Big Screen’s build status.
 
@@ -159,7 +169,7 @@ also has the original ActRaiser scenery, extracted from your US build ROM.
 These scenes use your imported character graphics and animations. They appear
 without reopening the Workshop and remain available without the AR2 source ROM.
 Choose a scene yourself; importing preserves your current selection. The existing
-**A little atmosphere** controls and reduced-motion preference apply to both.
+**Scenery** controls and reduced-motion preference apply to both.
 
 ### Adding content importers
 
@@ -170,8 +180,8 @@ under `game-assets/imports/`, which game packaging carries automatically.
 
 ## Find the right task
 
-- **Play** opens an existing game, shows release freshness and offers a rebuild
-  when the bundled release changes.
+- **Play** lets you choose a ROM, build, and launch ActRaiser. It also shows
+  whether the game matches the bundled release and offers a rebuild when needed.
   If the mod scan fails at launch, retry it or use the last working mod setup.
   A game with no prepared setup can use its legacy replacements.
 - **Manage Mods** opens with all installed packs grouped by type, with
@@ -246,7 +256,7 @@ under `game-assets/imports/`, which game packaging carries automatically.
   edits and pending mod writes keep the Builder open. Recomp Launcher’s tracked
   sessions wait for the game to exit.
 
-The sidebar supports arrow-key navigation, Home and End. Browser Back and
+The tab bar supports arrow-key navigation, Home and End. Browser Back and
 Forward return to sections without unloading the editor. Unsaved message text
 and file selections stay in place when changing sections, but are not durable
 browser drafts. Save before closing.
@@ -439,35 +449,31 @@ install your saved project, or import and install the original shared archive.
 See [Language packs](language-pack-format.md) for editing, references,
 import/export, credits and installation details.
 
-## A little atmosphere
+## Play page scenery
 
-The workshop can play a quiet background scene behind every menu, with a
-brighter preview on Play. Choose **Fillmore · the Master’s patrol** for the
-Master jump-slashing birds and dispatching approaching ground enemies, or
-**Sky Palace · angel patrol** for a flight through the clouds. With a clean,
-headerless US ROM supplied to the builder, sprites, palettes, animation poses,
-and Fillmore's forest/ground artwork are extracted locally. Movement paths,
-scenery repetition and encounters are decorative, not live gameplay. Ordinary
-enemies take one hit; a centaur occasionally enters for a short three-hit
-mini-boss battle, then the patrol resumes. There is no sound, screen shake,
-flashing background, or input to manage; this is a little show behind the tools.
-The atmosphere never captures clicks or changes a game, save, or translation.
+Setup and the Workshop overview open above the clouds. When your game is ready,
+Play shows **Fillmore · the Master’s patrol** by default. In **Builder Settings**
+under **Scenery**, choose **Fillmore · forest entrance** for a second view,
+**Open sky** to keep the clouds, or **Sky Palace · angel patrol**.
 
-The tiny local cache lives in `game-assets/workshop/` (inside `utils/` in a
-packaged installation). It is reused on later launches, even without the ROM.
-Scenery is prepared independently of build completion, including when opening
-directly into another menu. Before extraction, or if the ROM/cache cannot be
-used, an illustrated placeholder remains available. An updated artwork
-collection may need the US ROM once to refresh its cache. A cache-write failure
-still allows artwork for the current session.
-These ROM-derived images are never included in distributed builder packages.
+The Builder extracts Fillmore’s maps, tiles, palettes and character poses from
+your clean US ROM. The action editor’s shared renderer draws a single HD-2D
+background for each view the first time you use it. The Builder displays that
+frame with the original sprites animated separately. The encounters are a
+silent decorative loop. They never take input or change the game or your saves.
 
-Choose **Follow system**, **Animated scene**, **Still scene**, or **Scene off**
-in **Builder Settings**. A system reduced-motion preference always keeps the scene
-still, including when Animated is selected. Switching menus continues the same
-scene; hiding the browser tab pauses it until you return. **Scene off** hides
-both the background and Play preview. Scenery and motion choices are remembered
-for this browser session only; they do not alter game settings.
+The local cache lives in `game-assets/workshop/` (inside `utils/` in a packaged
+installation). The Builder can reuse these frames without the ROM or a running
+3D renderer. An older cache may need the US ROM once to add the Fillmore maps.
+If the installation is read-only, the Builder keeps the artwork for the current
+session. If a frame is missing and the device cannot render it, Play keeps the
+open sky. Distributed packages contain no ROM-derived scenery.
+
+Under **Play scene motion**, choose **Follow system**, **Animated scene**,
+**Still scene**, or **Scene off**. A system reduced-motion preference always
+keeps the scene still. Leaving Play or hiding the window pauses the animation.
+Scenery and motion choices last for the browser session and leave game settings
+unchanged.
 
 ## Application icons
 

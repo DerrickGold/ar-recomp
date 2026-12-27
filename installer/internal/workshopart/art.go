@@ -47,6 +47,7 @@ type Catalog struct {
 type Assets struct {
 	Catalog Catalog
 	PNG     []byte
+	Room    [][]byte `json:"room,omitempty"`
 }
 
 type composition struct {

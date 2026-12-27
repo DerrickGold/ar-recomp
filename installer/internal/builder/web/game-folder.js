@@ -20,8 +20,22 @@
     observer?.disconnect();
     frame.style.removeProperty("height");
   });
-  fetch("__shell/output/state",{cache:"no-store"}).then(response=>{
-    if(response.ok&&!closed)open.hidden=false;
+  const reveal=document.getElementById("home-reveal");
+  reveal.addEventListener("click",async()=>{
+    if(closed||reveal.disabled)return;
+    reveal.disabled=true;
+    try {
+      const response=await fetch("__shell/output/reveal",{method:"POST",headers:{"Content-Type":"application/json"},body:"{}"});
+      await window.workshopFeedback.readJSON(response);
+    } catch(error){
+      window.workshopFeedback.show(reveal,error,{operation:window.workshopI18n.text("builder.output.open")});
+    } finally {reveal.disabled=closed;}
+  });
+  fetch("__shell/output/state",{cache:"no-store"}).then(async response=>{
+    if(!response.ok||closed)return;
+    const detail=await response.json();
+    open.hidden=false;
+    document.dispatchEvent(new CustomEvent("workshop:folder",{detail}));
   }).catch(()=>{}); // Generic browser/CLI builds have no desktop selector.
   open.addEventListener("click",()=>{
     if(closed)return;

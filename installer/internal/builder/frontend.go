@@ -18,7 +18,17 @@ var pageHTML string
 var frontendFiles embed.FS
 
 func serveFrontend(w http.ResponseWriter, r *http.Request, endpoint string) {
+	if r.Method == http.MethodGet && endpoint == "builder/room-renderer.js" {
+		serveRoomRenderer(w, r)
+		return
+	}
+	if r.Method == http.MethodGet && endpoint == "builder/open-sky.webp" {
+		serveEmbeddedAsset(w, r, endpoint, "image/webp", openSky)
+		return
+	}
 	files := map[string]string{
+		"builder/launcher.css":            "web/launcher.css",
+		"builder/scene-worker.js":         "web/scene-worker.js",
 		"builder/controls.css":            "controls.css",
 		"builder/confirm.js":              "web/confirm.js",
 		"builder/theme.css":               "web/theme.css",
@@ -67,6 +77,9 @@ func serveFrontend(w http.ResponseWriter, r *http.Request, endpoint string) {
 	typeName := "text/javascript; charset=utf-8"
 	if strings.HasSuffix(endpoint, ".css") {
 		typeName = "text/css; charset=utf-8"
+	}
+	if endpoint == "builder/scene-worker.js" {
+		w.Header().Set("Content-Security-Policy", "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'")
 	}
 	serveEmbeddedAsset(w, r, endpoint, typeName, data)
 }

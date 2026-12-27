@@ -53,7 +53,7 @@ func (app *application) loadScenery() (*workshopart.Assets, string) {
 	s := &app.scenery
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.assets != nil || time.Since(s.checked) < time.Second {
+	if (s.assets != nil && s.assets.Room != nil) || time.Since(s.checked) < time.Second {
 		return s.assets, s.message
 	}
 	s.checked = time.Now()
@@ -61,7 +61,7 @@ func (app *application) loadScenery() (*workshopart.Assets, string) {
 	cache, cacheErr := workshopart.OpenCacheRoot(app.options.ProjectRoot)
 	if cacheErr == nil {
 		defer cache.Close()
-		if saved, err := workshopart.ReadCache(cache); err == nil {
+		if saved, err := workshopart.ReadCache(cache); err == nil && (saved.Room != nil || findWorkshopROM(app.options.ProjectRoot) == "") {
 			s.assets = saved
 			s.message = "Original game art · extracted locally from your US ROM."
 			return saved, s.message
@@ -121,6 +121,9 @@ func (app *application) serveScenery(w http.ResponseWriter, r *http.Request, atl
 		result := map[string]any{"available": a != nil, "message": message}
 		if a != nil {
 			result["catalog"] = a.Catalog
+			if a.Room != nil {
+				result["renderer"] = sceneRevision
+			}
 			result["atlasURL"] = "scene-atlas.png?v=" + sceneryVersion(a)
 		}
 		if master := app.loadMasterScenery(); master != nil {

@@ -89,3 +89,19 @@ test("German review keeps a non-empty folder gated by its checkbox without a rea
   assert.equal(n.status.textContent,"");
   assert.equal(n["confirm-label"].hidden,false);
 });
+
+test("desktop guide uses the suggested folder only after review",async()=>{
+  const s=await setup(),n=s.nodes;
+  assert.equal(n["folder-step"].textContent,"Step 1 of 4");
+  assert.equal(n["suggested-folder"].hidden,false);
+  assert.equal(n["folder-form"].hidden,true);
+  await n["other-folder"].fire("click");
+  assert.equal(n["folder-form"].hidden,false);
+  assert.equal(n.browse.focused,true);
+  s.respond(()=>({directory:"/portable/Game",revision:"old",existing:true,game:true,entries:[]}));
+  await n["use-suggested"].fire("click");
+  assert.equal(n.apply.disabled,true);
+  assert.deepEqual(s.requests.map(r=>r.endpoint),["state","review"]);
+  const embedded=await setup("/current/Game");
+  assert.equal(embedded.nodes["folder-step"].textContent,"");
+});

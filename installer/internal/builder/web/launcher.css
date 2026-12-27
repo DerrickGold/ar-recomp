@@ -1,0 +1,213 @@
+/* Launcher surfaces. The editing workspace retains its full width and the
+   controller and touch shells keep their own navigation and input targets. */
+body:not([data-big-screen=true]) {
+  --page:#0c1830;
+  --ink:#fff9ee;
+  --muted:#bfcee3;
+  --gold:#f3cf85;
+  --panel:#101f38;
+  --field:#0b1930;
+  --secondary:#1a2d4a;
+  --line:#364966;
+  --sidebar-w:0px;
+  --display:Georgia,"Times New Roman","Workshop Japanese",serif;
+}
+:root:not([data-mobile=true]) body:not([data-big-screen=true]):has(#panel-home:not([hidden]), #panel-workshop:not([hidden]) #workshop-overview:not([hidden])) {padding-bottom:0}
+:root:not([data-mobile=true]) body:not([data-big-screen=true]) .workspace-bar {
+  display:flex; flex-wrap:wrap; align-items:center;
+  gap:4px clamp(8px,1vw,18px); min-height:78px;
+  background:#0a152b; border-bottom:1px solid #cea86980;
+  padding:8px clamp(16px,3.6vw,74px);
+}
+:root:not([data-mobile=true]) .sidebar {display:contents}
+:root:not([data-mobile=true]) .brand {
+  flex-basis:auto; gap:10px; margin:0 18px 0 0; font:600 21px/1.1 var(--display);
+  letter-spacing:.025em; color:var(--ink);
+}
+.brand small {display:block;margin-left:0;font:600 10px/1.6 var(--font-ui); letter-spacing:.26em; color:var(--gold); text-transform:uppercase}
+:root:not([data-mobile=true]) .tabs {
+  display:flex; flex:0 1 auto; flex-flow:row wrap; gap:2px;
+  align-self:stretch; align-items:stretch; overflow:visible; min-width:0;
+}
+:root:not([data-mobile=true]) .tabs .tab {
+  justify-content:center; padding:8px clamp(7px,.9vw,16px);
+  color:var(--muted); font-size:15px; border-radius:0;
+  min-height:46px; background:transparent; white-space:normal;
+}
+:root:not([data-mobile=true]) .tabs .tab:is(:hover,[aria-selected=true]) {color:var(--gold)}
+:root:not([data-mobile=true]) .tabs .tab[aria-selected=true] {
+  box-shadow:inset 0 -2px var(--gold);
+}
+:root:not([data-mobile=true]) .tabs .tab[aria-selected=true]::after {
+  content:""; position:absolute; bottom:-3px; left:calc(50% - 4px);
+  width:8px; height:8px; background:#ffe4a5; transform:rotate(45deg);
+}
+:root:not([data-mobile=true]) .sidebar-bottom {
+  display:flex; flex:none; gap:2px; order:3; padding:0; margin:0;
+}
+:root:not([data-mobile=true]) .workspace-bar :is(.sidebar-bottom button,#tab-settings) {
+  display:flex; justify-content:center; align-items:center; width:46px;
+  font-size:0; padding:0; min-width:46px; gap:0; color:var(--muted);
+}
+.sidebar-bottom button::before, :root:not([data-mobile=true]) #tab-settings::before {
+  font:22px/1 var(--font-ui); color:inherit;
+}
+#open-big-screen::before {content:"⛶"}
+#close::before {content:"×"}
+:root:not([data-mobile=true]) #tab-settings::before {content:"⚙"}
+:root:not([data-mobile=true]) #dock {flex:1 1 0; gap:6px; min-width:0}
+:root:not([data-mobile=true]) #dock[data-open=true] {order:4; flex:1 1 100%; justify-content:flex-start}
+:root:not([data-mobile=true]) #dock .status-badge {max-width:100%;font-size:12px}
+:root:not([data-mobile=true]) .bar-language select {background-color:transparent;border-color:transparent}
+:root:not([data-mobile=true]) .bar-language option {background:var(--page)}
+@media(max-width:1160px) {
+  :root:not([data-mobile=true]) .brand {margin-right:auto}
+  :root:not([data-mobile=true]) .tabs {order:5; flex:1 0 100%;justify-content:center}
+  :root:not([data-mobile=true]) body:not([data-big-screen=true]) .workspace-bar {padding:4px 14px 6px}
+}
+@media(max-width:720px) {
+  :root:not([data-mobile=true]) .tabs .tab {font-size:13px; padding-inline:6px}
+  :root:not([data-mobile=true]) #dock {order:4; flex-basis:100%;justify-content:center}
+  :root:not([data-mobile=true]) .brand {font-size:17px;margin-right:auto;gap:5px}
+  :root:not([data-mobile=true]) .workspace-bar .sidebar-bottom button {min-width:38px;width:38px}
+  :root:not([data-mobile=true]) .bar-language select {max-width:117px;font-size:12px;padding-right:12px}
+  :root:not([data-mobile=true]) .brand svg {width:28px}
+}
+/* An empty, unprocessed installation uses only packaged project artwork. */
+body:not([data-big-screen=true]) :is(#panel-home,#workshop-overview) {
+  padding:0; max-width:none; border-radius:0;
+}
+body:not([data-big-screen=true]) :is(.home-hero,:where(#workshop-overview)) {
+  --gutter:clamp(30px,6.5vw,125px);
+  position:relative; isolation:isolate; display:flex; flex-direction:column;
+  justify-content:center; align-items:stretch; gap:0; margin:0;
+  min-height:calc(100svh - var(--workspace-header-h) - 110px);
+  background:linear-gradient(90deg,#09152ef5,#09152edb 24%,#0a1730c4 35%,#0a193251 49%,transparent 68%),
+    linear-gradient(0deg,#08152dc7,transparent 22%),url(open-sky.webp) 65% 49%/cover;
+  border:0; border-radius:0; padding:40px var(--gutter);
+}
+body:not([data-big-screen=true]) #workshop-overview {
+  min-height:calc(100svh - var(--workspace-header-h));padding:40px var(--gutter);
+}
+body:not([data-big-screen=true]) #workshop-overview > :not(#home-translations) {width:min(70%,770px)}
+#workshop-overview .workshop-tools {grid-template-columns:repeat(2,minmax(0,1fr))}
+#workshop-overview .workshop-tools button,#home-mods,#home-find {
+  border-radius:4px; background:#0b1b36ed; border:1px solid #a6bddb77;
+}
+#workshop-overview .workshop-tools button:hover,#home-mods:hover,#home-find:hover {background:#1c3354}
+#workshop-overview .notice {background:#0b1b36ed}
+#home-translations {background:var(--page);padding:0 22px 22px; margin-top:24px}
+body:not([data-big-screen=true]) #panel-home .hero-copy {width:min(45%,460px);padding:0;z-index:auto}
+body:not([data-big-screen=true]) #home-title, #workshop-overview h1 {
+  font:500 clamp(35px,3.5vw,54px)/1.12 var(--display);color:var(--ink);letter-spacing:-.035em;
+}
+#guide-header {justify-content:start;border:0;padding:0;margin-bottom:17px;font-size:12px;text-transform:uppercase;letter-spacing:.14em}
+#guide-header::before {content:"◆";font-size:14px}
+#workshop-home-copy #home-game-note {font-size:15px}
+#workshop-home-copy #home-primary {
+  border-radius:4px; color:#201b21; padding-inline:24px;
+  background:linear-gradient(#ffe5a6,#e4b568);font-weight:680;
+  box-shadow:inset 0 0 0 3px #efcb81,inset 0 0 0 4px #73541f85,0 5px 16px #0611263b;
+}
+#home-primary:enabled:hover {filter:brightness(1.09)}
+body[data-guide=true]:not([data-big-screen=true]) #workshop-home-copy #home-primary {flex:0 1 auto}
+.play-logo,.play-status {display:none}
+body[data-play-ready=true]:not([data-guide=true]) #workshop-home-copy :is(#home-title,#home-game-note) {
+  position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);margin:0;
+}
+body[data-play-ready=true]:not([data-guide=true]) .play-logo {
+  display:block;width:100%;height:auto;mix-blend-mode:screen;margin:0 0 26px;
+}
+body[data-play-ready=true]:not([data-guide=true]) .play-status {
+  display:flex;align-items:center;gap:12px;letter-spacing:.18em;
+  font:650 12px/1.5 var(--font-ui);color:#fff1cd;text-transform:uppercase;
+}
+.play-status::before,.play-status::after {
+  content:"";flex:1;height:1px;background:linear-gradient(90deg,transparent,#e3ba6dcc);
+}
+.play-status::after {transform:rotate(180deg)}
+body[data-play-ready=true] #home-primary {flex:1.26;min-height:58px;font-size:18px}
+#home-mods {flex:1;min-height:58px;font-size:16px}
+#play-footer {
+  display:flex;flex-wrap:wrap;align-items:center;gap:6px 18px;justify-content:flex-end;
+  min-height:110px;padding:20px 6.5%;border-top:1px solid #b29a6485;
+}
+#play-footer #home-direct {margin:0 auto 0 0;border:0;padding:0;overflow-wrap:anywhere;min-width:0;flex:1 1 300px}
+#home-path {font:13px/1.7 ui-monospace,monospace}
+#play-footer .blurb {margin:0;border:0;padding:0;color:var(--muted)}
+#play-footer .blurb[open] {flex-basis:100%}
+#play-footer summary {padding:13px 0}
+body[data-guide=true] #play-footer:not(:has(#home-direct:not([hidden]),#home-reveal:not([hidden]))) {display:none}
+body[data-guide=true]:not([data-play-ready=true]):not([data-big-screen=true]) .home-hero {min-height:calc(100svh - var(--workspace-header-h))}
+body:not([data-big-screen=true]) .home-hero .home-companion {
+  position:absolute; inset:0 0 0 auto; width:67%;z-index:-1;pointer-events:none;
+  mask-image:linear-gradient(90deg,transparent,#000 32%);
+}
+body:not([data-big-screen=true]) .scene-stage {
+  height:100%;background:none;border:0;border-radius:0;
+}
+.scene-stage:not([data-visible=true]),body[data-play-ready=false]:not([data-big-screen=true]) .home-companion {visibility:hidden}
+body:not([data-big-screen=true]) .scene-stage :is(canvas,img) {
+  position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:center bottom;
+}
+#palace-scene {image-rendering:pixelated}
+body:not([data-big-screen=true]) .scene-caption {position:absolute;clip-path:inset(50%)}
+body[data-play-ready=true]:not([data-big-screen=true]) #panel-home .home-hero:has([data-room]:not([data-room=""])[data-visible=true]) {
+  background:#08142b;
+}
+body[data-play-ready=false]:not([data-big-screen=true]) .home-hero .scene-stage {display:none}
+body[data-big-screen=true] .scene-stage {
+  display:grid; grid-template-columns:minmax(0,1fr);
+}
+body[data-big-screen=true] .scene-stage :is(#scene-background,#palace-scene) {
+  position:relative; grid-area:1/1; width:100%; min-width:0;
+}
+body[data-big-screen=true] #scene-background {position:absolute; height:100%; object-fit:contain}
+body[data-big-screen=true]:not([data-scene-motion=off]) #panel-home:has(.scene-stage:not([data-visible=true])) {
+  background:linear-gradient(90deg,#101b2bf0 32%,transparent 90%),url(open-sky.webp) center/cover;
+}
+@media(max-width:1000px) {
+  body:not([data-big-screen=true]) #panel-home .hero-copy {width:48%}
+  body:not([data-big-screen=true]) #workshop-overview > :not(#home-translations) {width:85%}
+  body:not([data-big-screen=true]) .home-hero {--gutter:4vw}
+  body[data-play-ready=true] #home-primary,#home-mods {font-size:15px;padding-inline:12px}
+  #play-footer {gap:4px; padding:14px 4%}
+}
+@media(max-width:700px) {
+  body:not([data-big-screen=true]) :is(#panel-home .home-hero,#workshop-overview) {
+    --sky-height:clamp(214px,64vw,300px);
+    padding:calc(var(--sky-height) * .8) 22px 24px;
+    background:linear-gradient(transparent 40%,var(--page) 99%) top/100% var(--sky-height) no-repeat,
+      url(open-sky.webp) 76% top/auto var(--sky-height) no-repeat var(--page);
+    justify-content:flex-start;
+  }
+  body:not([data-big-screen=true]) #panel-home .hero-copy,
+  body:not([data-big-screen=true]) #workshop-overview > :not(#home-translations) {width:100%}
+  #workshop-overview .workshop-tools {grid-template-columns:1fr}
+  body:not([data-big-screen=true]) .home-hero .home-companion {
+    width:100%;height:var(--sky-height);mask-image:linear-gradient(#000 91%,transparent);
+  }
+  body[data-play-ready=true] #panel-home .home-hero:has([data-visible=true]:not([data-motion=off])) {
+    --sky-height:65.625vw;padding-top:calc(var(--sky-height) + 10px);
+  }
+  #play-footer {justify-content:start;padding:14px 22px;gap:4px}
+  #play-footer #home-direct {flex-basis:100%}
+  body[data-play-ready=true] #home-primary,#home-mods {flex-basis:100%}
+}
+
+:root:not([data-mobile=true]) #dock[data-open=true] ~ .bar-language {margin-left:auto}
+:root:not([data-mobile=true]) body[data-play-ready=true]:has(#panel-home:not([hidden])) #dock[data-kind=succeeded]:not(:has(button:not([hidden]))) {
+  position:absolute; width:1px; height:1px; clip-path:inset(50%); overflow:hidden;
+}
+body:not([data-big-screen=true]) #panel-home .home-hero:has([data-motion=off]),
+body[data-scene-motion=off] #workshop-overview {
+  background:var(--page);
+}
+@media(max-width:860px) {
+  body[data-play-ready=true] #workshop-home-copy :is(#home-primary,#home-mods) {flex-basis:100%;min-height:50px}
+}
+@media(max-width:480px){
+  :root:not([data-mobile=true]) .tabs {flex-wrap:nowrap;overflow:auto;justify-content:flex-start}
+  :root:not([data-mobile=true]) .tabs .tab {flex:none}
+  :root:not([data-mobile=true]) body:not([data-big-screen=true]) .workspace-bar {padding-inline:9px;gap:2px}
+}

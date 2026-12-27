@@ -76,6 +76,7 @@ type OutputSelection struct {
 	bigScreen                bool
 	selected                 chan string
 	chooser                  func() (string, error)
+	reveal                   func(string) error
 	choosing                 bool
 	explicit                 bool
 	pending                  *OutputReview
@@ -85,6 +86,7 @@ func NewOutputSelection(artifact, workspace string, protected ...string) *Output
 	return &OutputSelection{artifact: artifact, workspace: workspace, protected: protected, selected: make(chan string, 1)}
 }
 
+func (s *OutputSelection) SetReveal(reveal func(string) error)      { s.reveal = reveal }
 func (s *OutputSelection) SetChooser(choose func() (string, error)) { s.chooser = choose }
 func (s *OutputSelection) SetBigScreen(bigScreen bool)              { s.bigScreen = bigScreen }
 
@@ -383,7 +385,7 @@ func (s *OutputSelection) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		s.mu.Lock()
 		defer s.mu.Unlock()
 		outputJSON(w, 200, map[string]any{"candidate": s.candidate, "current": s.current, "next": s.next, "warning": s.warning, "warningDetail": s.warningDetail,
-			"suggested": s.suggested, "bigScreen": s.bigScreen})
+			"suggested": s.suggested, "bigScreen": s.bigScreen, "canReveal": s.current != "" && s.reveal != nil})
 		return
 	}
 	if r.Method != "POST" {
@@ -443,6 +445,23 @@ func (s *OutputSelection) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	switch r.URL.Path {
+	case "/__shell/output/reveal":
+		// Only open this session's confirmed folder. Never accept a renderer path
+		// or follow a pending selection for the next session.
+		if s.reveal == nil || s.current == "" || q.Directory != "" {
+			fail(400, errors.New("no active game folder"))
+			return
+		}
+		info, err := os.Stat(s.current)
+		if err != nil || !info.IsDir() {
+			fail(400, errors.New("game folder is unavailable"))
+			return
+		}
+		if err := s.reveal(s.current); err != nil {
+			fail(500, err)
+			return
+		}
+		outputJSON(w, 200, map[string]bool{"opened": true})
 	case "/__shell/output/review":
 		s.pending = nil
 		review, err := s.review(q.Directory)

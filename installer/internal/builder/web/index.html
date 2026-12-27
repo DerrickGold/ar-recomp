@@ -10,6 +10,7 @@
 <link rel="stylesheet" href="builder/theme.css">
 <link rel="stylesheet" href="builder/big-screen.css">
 <link rel="stylesheet" href="builder/feedback.css">
+<link rel="stylesheet" href="builder/launcher.css">
 <link rel="stylesheet" href="builder/mobile.css">
 <script type="application/json" id="interface-catalog">{{UI_CATALOG}}</script>
 <script src="builder/interface-text.js" defer></script>
@@ -22,29 +23,33 @@
 </head>
 <body data-big-screen="{{BIG_SCREEN}}" data-desktop-shell="{{DESKTOP_SHELL}}" data-play-session="{{PLAY_SESSION}}" data-controller-hint="{{CONTROLLER_HINT}}">
 <a class="skip-link" href="#workspace" data-i18n="builder.nav.skip">Skip to workspace</a>
-<aside class="sidebar">
-  <a class="brand" href="#home"><span class="brand-sigil" aria-hidden="true">✦</span><span>ACTRAISER<small data-i18n="builder.brand.workshop">THE WORKSHOP</small></span></a>
-  <div class="tabs" role="tablist" aria-orientation="vertical" aria-label="Builder sections" data-i18n-aria="builder.nav.sections">
-    <button class="tab" id="tab-home" role="tab" aria-selected="true" aria-controls="panel-home"><span data-i18n="builder.nav.play">Play</span></button>
-    <button class="tab" id="tab-workshop" role="tab" aria-selected="false" aria-controls="panel-workshop" tabindex="-1"><span data-i18n="builder.nav.workshop">Workshop</span></button>
-    <button class="tab" id="tab-build" role="tab" aria-selected="false" aria-controls="panel-build" tabindex="-1"><span data-i18n="builder.nav.setup">Setup</span></button>
-    <button class="tab" id="tab-mods" role="tab" aria-selected="false" aria-controls="panel-mods" tabindex="-1"><span data-i18n="builder.nav.mods">Manage Mods</span></button>
-    <button class="tab" id="tab-progress" role="tab" aria-selected="false" aria-controls="build-view" tabindex="-1" hidden><span data-i18n="builder.build.status">Build status</span><span class="badge" aria-hidden="true"></span></button>
-    <button class="tab" id="tab-settings" role="tab" aria-selected="false" aria-controls="panel-settings" tabindex="-1"><span data-i18n="builder.nav.settings">Builder Settings</span></button>
-  </div>
-  <div class="sidebar-bottom">
-    <button id="open-big-screen" class="quiet" type="button" aria-keyshortcuts="F8" data-i18n="builder.big_screen.open">Big Screen · F8</button>
-    <button id="close" class="quiet" type="button" data-i18n="builder.close">Quit Builder</button>
-  </div>
-</aside>
+
 
 <main id="workspace" tabindex="-1">
   <header class="workspace-bar">
+    <aside class="sidebar">
+      <a class="brand" href="#home"><svg aria-hidden="true" width="38" height="38" viewBox="0 0 40 40">
+        <g fill="none" stroke="#dfbe81"><circle cx="20" cy="20" r="15" stroke-opacity=".6"/><path d="M20 0v5m0 30v5M0 20h5m30 0h5"/></g>
+        <g transform="rotate(38 20 20)"><path fill="#e5edff" d="M20 0l3 6v19h-6V6z"/><path fill="#718cc8" d="M20 0v25h3V6z"/><path fill="#ffdc93" d="M11 24h18l2 4-6-1h-4v8l2 2-3 3-3-3 2-2v-8h-4l-6 1z"/><path fill="#a87942" d="M17 25l3-3 3 3-3 4z"/></g>
+      </svg><span>ActRaiser<small data-i18n="builder.brand.builder">Builder</small></span></a>
+      <div class="tabs" role="tablist" aria-orientation="horizontal" aria-label="Builder sections" data-i18n-aria="builder.nav.sections">
+        <button class="tab" id="tab-home" role="tab" aria-selected="true" aria-controls="panel-home"><span data-i18n="builder.nav.play">Play</span></button>
+        <button class="tab" id="tab-build" role="tab" aria-selected="false" aria-controls="panel-build" tabindex="-1"><span data-i18n="builder.nav.setup">Setup</span></button>
+        <button class="tab" id="tab-workshop" role="tab" aria-selected="false" aria-controls="panel-workshop" tabindex="-1"><span data-i18n="builder.nav.workshop">Workshop</span></button>
+        <button class="tab" id="tab-mods" role="tab" aria-selected="false" aria-controls="panel-mods" tabindex="-1"><span data-i18n="builder.nav.mods">Manage Mods</span></button>
+        <button class="tab" id="tab-progress" role="tab" aria-selected="false" aria-controls="build-view" tabindex="-1" hidden><span data-i18n="builder.build.status">Build status</span><span class="badge" aria-hidden="true"></span></button>
+        <button class="tab" id="tab-settings" data-i18n-title="builder.nav.settings" data-i18n-aria="builder.nav.settings" role="tab" aria-selected="false" aria-controls="panel-settings" tabindex="-1"><span data-i18n="builder.nav.settings">Builder Settings</span></button>
+      </div>
+      <div class="sidebar-bottom">
+        <button id="open-big-screen" data-i18n-title="builder.big_screen.open" data-i18n-aria="builder.big_screen.open" class="quiet" type="button" aria-keyshortcuts="F8" data-i18n="builder.big_screen.open">Big Screen · F8</button>
+        <button id="close" data-i18n-title="builder.close" data-i18n-aria="builder.close" class="quiet" type="button" data-i18n="builder.close">Quit Builder</button>
+      </div>
+    </aside>
     <div id="dock" data-open="false" data-kind="idle">
       <span id="workspace-status" class="status-badge" role="status" data-i18n="builder.checking">Checking installation…</span>
       <span id="track" role="progressbar" aria-label="Build progress" data-i18n-aria="builder.progress" aria-valuemin="0" aria-valuemax="100" hidden><span id="dock-pct" aria-hidden="true">0%</span></span>
       <button id="dock-error" class="secondary" type="button" hidden data-i18n="builder.feedback.view">View error details</button>
-      <button id="dock-launch" type="button" hidden disabled data-i18n="builder.run">▶ Run game</button>
+      <button id="dock-launch" type="button" hidden disabled data-i18n="builder.home.play">▶ Play ActRaiser</button>
     </div>
     <label class="bar-language" for="interface-language">
       <span class="sr-only" data-i18n="interface.language">Interface language</span>
@@ -66,23 +71,36 @@
     <div class="home-hero">
       <div class="hero-copy">
         <div id="workshop-home-copy">
-          <h1>ActRaiser</h1>
+          <div id="guide-header" hidden>
+            <span data-i18n="builder.output.guide">ActRaiser setup</span>
+            <span id="guide-step"></span>
+          </div>
+          <img class="play-logo" alt="" src="title-logo.png" width="2212" height="760">
+          <h1 id="home-title" tabindex="-1" data-i18n="builder.home.title">ActRaiser Recompiled</h1>
           <p id="home-game-note" class="muted" data-i18n="builder.home.checking">Checking your game…</p>
+          <div id="home-files" hidden>
+            <div id="home-rom" hidden><strong data-i18n="builder.roms.name_us">ActRaiser (USA)</strong><span id="home-rom-name"></span></div>
+            <div id="home-folder" hidden><strong data-i18n="builder.output.path">Game folder</strong><span id="home-folder-name"></span></div>
+          </div>
+          <div id="home-progress" hidden>
+            <progress id="home-meter" max="100" aria-label="Build progress" data-i18n-aria="builder.progress"></progress>
+            <p id="home-phase" class="muted"></p>
+          </div>
+          <div class="play-status" data-i18n="builder.build.ready">Ready to play</div>
           <div class="actions">
             <button id="home-primary" type="button" disabled data-i18n="builder.home.checking">Checking your game…</button>
-            <button class="secondary" data-nav="mods" type="button" data-i18n="builder.nav.mods">Manage Mods</button>
+            <button id="home-change-rom" type="button" class="secondary" hidden data-i18n="builder.guide.change">Change ROM…</button>
+            <button id="home-find" class="secondary" type="button" hidden data-i18n="builder.output.find">Find existing game…</button>
+            <button id="home-mods" class="secondary" data-nav="mods" type="button" hidden data-i18n="builder.nav.mods">Manage Mods</button>
           </div>
-          <details class="blurb"><summary data-i18n="builder.help.about">About ActRaiser</summary><img class="manual-cover" src="boxart.webp" width="760" height="555" loading="lazy" alt="Original ActRaiser box artwork" data-i18n-alt="builder.help.box_art">
-            <h2 data-i18n="builder.help.genre">Action &amp; Simulation</h2>
-            <p data-i18n="builder.help.story">Pulse-stopping action sequences combined with a Simulation Mode that lets you
-            forge a new civilization &mdash; a game built to use the Super NES to the full.
-            Long ago you and your people built a peaceful land; since then the evil Tanzra
-            and his Guardians have made it a breeding ground for monsters. Punish Tanzra and
-            give your people back the world they knew.</p>
-            <p class="colophon" data-i18n="builder.help.attribution">Box artwork and text &copy; 1990&ndash;1992 Quintet / Enix,
-            shown for identification. This project ships no game code, game data or instruction
-            manual &mdash; the game is generated on this machine from your own ROM.</p>
-          </details>
+          <div class="home-links">
+            <button class="quiet" type="button" id="guide-back" hidden data-i18n="common.back">Back</button>
+            <button class="quiet" type="button" id="home-log" hidden data-i18n="builder.build.view_log">View build log</button>
+            <button class="quiet" type="button" id="home-checklist" data-nav="build" hidden data-i18n="builder.roms.title">ROM checklist</button>
+            <button class="quiet" type="button" id="guide-skip" hidden data-i18n="builder.guide.skip">Skip setup</button>
+            <button class="quiet" type="button" id="guide-finish" hidden data-i18n="builder.guide.finish">Finish setup</button>
+          </div>
+
         </div>
         <div id="big-screen-panel" hidden>
           <p class="big-screen-brand"><span class="brand-sigil" aria-hidden="true">✦</span><span data-i18n="builder.brand.workshop">THE WORKSHOP</span></p>
@@ -176,14 +194,31 @@
         </div>
       </div>
       <div class="home-companion">
-        <div class="scene-stage"><canvas id="palace-scene" width="640" height="420" aria-label="A small illustrated palace floating above the clouds" data-i18n-aria="builder.scene.placeholder_aria"></canvas><span class="scene-caption" id="scene-caption" data-i18n="builder.scene.placeholder">A quiet moment above the clouds</span></div>
+        <div class="scene-stage"><img id="scene-background" alt="" hidden><canvas id="palace-scene" width="640" height="420" aria-label="A view above the clouds" data-i18n-aria="builder.scene.placeholder_aria"></canvas><span class="scene-caption" id="scene-caption" data-i18n="builder.scene.placeholder">Open sky</span></div>
       </div>
     </div>
+    <footer id="play-footer">
+          <p id="home-direct" hidden><span data-i18n="builder.guide.direct">You can also start ActRaiser directly from this file</span><strong id="home-path"></strong></p>
+            <button id="home-reveal" class="quiet" type="button" hidden data-i18n="builder.output.open">Open game folder</button>
+            <button class="quiet" type="button" id="guide-open" hidden data-i18n="builder.guide.open">Setup guide</button>
+          <details class="blurb"><summary data-i18n="builder.help.about">About ActRaiser</summary><img class="manual-cover" src="boxart.webp" width="760" height="555" loading="lazy" alt="Original ActRaiser box artwork" data-i18n-alt="builder.help.box_art">
+            <h2 data-i18n="builder.help.genre">Action &amp; Simulation</h2>
+            <p data-i18n="builder.help.story">Pulse-stopping action sequences combined with a Simulation Mode that lets you
+            forge a new civilization &mdash; a game built to use the Super NES to the full.
+            Long ago you and your people built a peaceful land; since then the evil Tanzra
+            and his Guardians have made it a breeding ground for monsters. Punish Tanzra and
+            give your people back the world they knew.</p>
+            <p class="colophon" data-i18n="builder.help.attribution">Box artwork and text &copy; 1990&ndash;1992 Quintet / Enix,
+            shown for identification. This project ships no game code, game data or instruction
+            manual &mdash; the game is generated on this machine from your own ROM.</p>
+          </details>
+    </footer>
   </section>
 
   <section class="panel" id="panel-build" role="tabpanel" aria-labelledby="tab-build" hidden>
     <div class="page-heading"><div><h1 data-i18n="builder.nav.setup">Setup</h1><p data-i18n="builder.build.intro">ActRaiser (USA) supplies the core game. Review your ROMs before building.</p></div></div>
     <div class="sidebar-tools">
+      <button class="secondary" type="button" id="setup-guide" hidden data-i18n="builder.guide.open">Setup guide</button>
       <button class="quiet" type="button" id="game-folder-open" hidden data-i18n="builder.output.change">Change game folder…</button>
       <button class="quiet" type="button" id="import-install-open" hidden data-i18n="builder.import.open">Import previous installation…</button>
     </div>
@@ -220,7 +255,7 @@
         <p id="saved-rom-note" class="muted" role="status" hidden></p>
         <div class="actions">
           <button id="build" type="submit" data-i18n="builder.nav.build_game">Build game</button>
-          <button id="launch" class="secondary" type="button" disabled data-i18n="builder.build.launch">Launch game</button>
+          <button id="launch" class="secondary" type="button" disabled data-i18n="builder.home.play">▶ Play ActRaiser</button>
         </div>
       </form>
     </div>
@@ -241,7 +276,7 @@
           <div class="play-title" id="play-title" data-i18n="builder.build.built">Your game is built and ready</div>
           <div class="play-sub" id="play-sub"></div>
         </div>
-        <button id="play" type="button" class="play-btn" data-i18n="builder.build.play">&#9654;&nbsp; Play</button>
+        <button id="play" type="button" class="play-btn" data-i18n="builder.home.play">▶ Play ActRaiser</button>
       </div>
     </div>
 
@@ -273,7 +308,7 @@
     <progress id="build-progress" max="100" aria-label="Build progress" data-i18n-aria="builder.progress" hidden></progress>
     <p id="build-phase" class="muted" hidden></p>
     <div id="build-view-actions" class="actions" hidden>
-      <button id="build-view-play" type="button" hidden data-i18n="builder.run">▶ Run game</button>
+      <button id="build-view-play" type="button" hidden data-i18n="builder.home.play">▶ Play ActRaiser</button>
       <button id="build-report" class="secondary" type="button" data-i18n="builder.big_screen.save_report" hidden>Save build report</button>
       <button id="build-view-back" class="quiet" type="button" data-i18n="common.back">Back</button>
     </div>
@@ -424,7 +459,7 @@
       </div>
       <div class="preference-row">
         <label for="scene-setting" data-i18n="builder.scenery">Scenery</label>
-        <select id="scene-setting"><option value="fillmore" data-i18n="builder.scenery.fillmore">Fillmore · the Master’s patrol</option><option value="palace" data-i18n="builder.scenery.palace">Sky Palace · angel patrol</option></select>
+        <select id="scene-setting"><option value="fillmore" data-i18n="builder.scenery.fillmore">Fillmore · the Master’s patrol</option><option value="forest" data-i18n="builder.scenery.forest">Fillmore · forest entrance</option><option value="sky" data-i18n="builder.scene.placeholder">Open sky</option><option value="palace" data-i18n="builder.scenery.palace">Sky Palace · angel patrol</option></select>
       </div>
       <div class="preference-row" id="close-on-launch-setting">
         <label for="close-on-launch" data-i18n="builder.launch.close_setting">Close Builder when the game launches</label>

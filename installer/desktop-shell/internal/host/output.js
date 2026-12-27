@@ -26,6 +26,12 @@
     try{await action();}catch(error){invalidate();status(error.message);window.workshopFeedback?.show($("status"),error,{operation:ui.text("builder.output.choose")});}
     finally{busy=false;controls();if(focusAfter&&!saved)focusAfter.focus();focusAfter=null;}
   }
+  $("other-folder").addEventListener("click",()=>{
+    invalidate();
+    $("other-folder").hidden=true;
+    $("folder-form").hidden=false;
+    $("browse").focus();
+  });
   $("directory").addEventListener("input",invalidate);
   $("confirm").addEventListener("change",controls);
   $("browse").addEventListener("click",()=>run(async()=>{
@@ -42,7 +48,7 @@
     set("apply", current ? "save_next" : plan.game ? "open_existing" : "use_folder");
     if (current && !document.body.dataset.embedded) set("status","next_launch");
     else status();
-    if(bigScreen)focusAfter=plan.existing?$("confirm"):$("apply");
+    if(bigScreen||document.body.dataset.guide)focusAfter=plan.existing?$("confirm"):$("apply");
   }
   async function apply(){
     const result=await request("apply",{revision:plan.revision,confirm:$("confirm").checked});saved=true;
@@ -68,11 +74,24 @@
     if (state.warning) set("status",state.warning,{detail:state.warningDetail});
     else status();
     bigScreen=!!state.bigScreen&&!current;
-    if(bigScreen){
-      document.body.dataset.bigScreen="true";
+    if(!current && !document.body.dataset.embedded){
+      if(!bigScreen){
+        document.body.dataset.guide="true";
+        $("guide-header").hidden=false;
+        $("guide-requirement").hidden=false;
+        set("folder-step","step",{step:1,total:4});
+      }
       suggested=state.suggested;
       $("suggested-folder").hidden=!suggested;
       $("suggested-path").textContent=suggested;
+      // Keep recovery paths and saved destinations visible on a retry.
+      if(!bigScreen&&suggested&&!state.warning&&state.candidate===suggested){
+        $("other-folder").hidden=false;
+        $("folder-form").hidden=true;
+      }
+    }
+    if(bigScreen){
+      document.body.dataset.bigScreen="true";
       focusAfter=suggested?$("use-suggested"):$("preview");
       window.workshopBigScreenNavigation(document.body,()=>{
         if(!plan||busy||saved)return;

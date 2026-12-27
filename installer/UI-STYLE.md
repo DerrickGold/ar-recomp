@@ -6,11 +6,11 @@ Use this guide when adding a Builder page, control, dialog, or first-run screen.
 
 | Destination | What belongs here |
 | --- | --- |
-| Play | Launch the game or take the next step toward a playable build. Put the dismissible rebuild notice above the page and About ActRaiser below the actions. Use the existing game scenery and respect the motion setting. |
+| Play | Use the same controls for the first-run guide and regular Play page. Keep the primary action on Play as it changes from choosing a ROM to building and then **Play ActRaiser**. Put the dismissible rebuild notice above the page and About ActRaiser below the actions. Keep the logo with the Play controls. Use open sky during setup and the locally rendered Fillmore view once the game is ready. Respect the motion setting. |
 | Setup and Build status | Use the ROM checklist for both file selection and drop results. Keep a row’s clear action inside its card. During a build, show status, actions, and stages above the expanding log. Keep navigation available. Offer the build report after failure. |
 | Manage Mods | Install, list, filter, preview, enable, disable, resolve conflicts, and uninstall eligible packs. Show the active filter and how to clear it. Identify bundled, required, or externally managed content where that affects an action. |
 | Workshop | Create and edit on desktop. **Save** keeps work in the project. **Export .o2r…** produces a shareable file. **Install in game** installs the pack and opens its type in Manage Mods. Other entry points should lead to these same flows. |
-| Top bar | Keep the interface language selector beside build status on every desktop page. Pair a globe with the current language’s own name. Use the same cue on Big Screen’s Play menu. |
+| Top bar | Use horizontal desktop tabs. Keep the interface language selector beside build status on every desktop page. Offer **Play ActRaiser** in the header when a playable game is available away from Play. Leave the active editor in place when a build finishes. Pair a globe with the current language’s own name. Use the same cue on Big Screen’s Play menu. |
 | Builder Settings | Scenery, launch preferences, help, and project links. |
 
 Desktop and Big Screen read the same installation, availability, and conflict choices, including packs discovered through RecompLauncher. Big Screen supports playing, building, browsing files, and managing installed mods. Entering Workshop switches to the desktop authoring interface. [Builder workflows](../docs/builder-workshop.md#find-the-right-task) · [Launcher integration](../docs/desktop-packaging.md#recomplauncher)
@@ -22,6 +22,12 @@ Flag every eligible pack when a shared asset needs a decision. The **Conflicting
 In a preview, keep the asset, its inclusion control, and its source choices inside one card. Show source names only when eligible packs compete for that asset. Pair the conflict or priority color with a visible state label.
 
 Use a native source dropdown and an **Apply** button on desktop. A controller opens a scrollable source picker with shoulder-button paging. Browsing sources keeps the current override until the player confirms a choice.
+
+## Play artwork
+
+Keep the Workshop overview and setup usable with the bundled sky alone. The Play page uses a cached frame from the shared action renderer with extracted sprites above it. Preserve the renderer output without additional shadows, lighting or color effects. Keep ROM-derived files in the local workshop cache.
+
+After changing the shared renderer, shaders, or Fillmore layer and effect settings, run `go -C installer generate ./internal/builder` from the repository root with Emscripten installed. The generator builds the offline worker dependency without a ROM. Compare both views against the same frames in the action editor.
 
 ## Size and align by purpose
 
