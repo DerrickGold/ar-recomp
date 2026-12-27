@@ -21,7 +21,8 @@ class CompositorBuildTest(unittest.TestCase):
                        cwd=ROOT, check=True)
 
     def test_supported_compilers_and_workspace_cache(self):
-        for version in ('5.0.7', '6.0.12', '6.0.12-git', '6.0.13', '6.0.13-git'):
+        for version in ('5.0.7', '6.0.12', '6.0.12-git', '6.0.13', '6.0.13-git',
+                        '7.0.1', '7.0.1-git'):
             with self.subTest(version=version), patch.dict('os.environ', {}, clear=True), \
                     patch('build_preview.subprocess.check_output', return_value=
                           f'emcc (Emscripten gcc/clang-like replacement + linker emulating GNU ld) {version}\n') as probe:
@@ -35,10 +36,10 @@ class CompositorBuildTest(unittest.TestCase):
 
     def test_unvalidated_compilers_report_how_to_select_supported_sdk(self):
         for banner in ('emcc (Emscripten) 6.0.14\n', 'emcc (Emscripten) 6.0.12.1\n',
-                       'clang version 6.0.12\n', ''):
+                       'emcc (Emscripten) 7.0.2-git\n', 'clang version 6.0.12\n', ''):
             with self.subTest(banner=banner), \
                     patch('build_preview.subprocess.check_output', return_value=banner):
-                with self.assertRaisesRegex(RuntimeError, r'5\.0\.7 or 6\.0\.12 or 6\.0\.13.*Set EMCC'):
+                with self.assertRaisesRegex(RuntimeError, r'5\.0\.7 or 6\.0\.12 or 6\.0\.13 or 7\.0\.1.*Set EMCC'):
                     compiler_environment('emcc')
 
     def test_unvalidated_compiler_stops_before_room_export(self):

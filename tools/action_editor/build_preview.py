@@ -7,7 +7,7 @@ import re
 import subprocess
 
 ROOT = Path(__file__).resolve().parents[2]
-EMSCRIPTEN_VERSIONS = ("5.0.7", "6.0.12", "6.0.13")
+EMSCRIPTEN_VERSIONS = ("5.0.7", "6.0.12", "6.0.13", "7.0.1")
 EXPORTS = ["ActionPreview_" + name for name in
            ("Version", "Input", "Capacity", "Hash", "Reset", "Load", "Render")]
 

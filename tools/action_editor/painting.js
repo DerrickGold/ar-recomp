@@ -271,6 +271,10 @@ const toCell = ev => {
 };
 
 let drag = null;
+function cancelMapPan() {
+  if(mode==='2d'&&(drag?.shiftSelect||drag?.pan))drag=null;
+}
+window.addEventListener('blur',cancelMapPan);
 cvs.addEventListener('mousedown', ev => {
   if (mode !== '2d') return;
   if(ev.button===2||macControlClick(ev))return;
@@ -324,6 +328,7 @@ window.addEventListener('mousemove', ev => {
   const [cx, cy] = toCell(ev);
   hud(cx, cy);
   if(brush==='stamp'){stampHover=[cx,cy];draw();}
+  if(ev.buttons===0)cancelMapPan();
   if (!drag) return;
   if(drag.framing){moveFramingDrag(ev);return;}
   if(drag.effects){EmitterMapTools.move(ev);return;}
@@ -373,16 +378,12 @@ window.addEventListener('mouseup', () => {
     EffectEditor.paintFloorRect(drag.x0,drag.y0,drag.x1,drag.y1,drag.erase);drag=null;draw();return;
   }
   if(drag?.shiftSelect) {
-    const [x,y]=drag.anchor||[drag.cx,drag.cy];
-    selectRectangle(x,y,drag.cx,drag.cy);
-    const picked=displayedCell(room,bgIndex,L,drag.cx,drag.cy);
-    if(picked) {
-      lastEntry=picked.words[0];
-      pixelStamp=stampBucket(room,bgIndex).cells[`${drag.cx},${drag.cy}`]
-        ?`${drag.cx},${drag.cy}`:null;
-      pixelCell=pixelStamp?null:drag.cy*L.cellsW+drag.cx;
-    } else {pixelStamp=null;pixelCell=null;}
-    refreshSelectionControls();
+    const {anchor,cx,cy}=drag;
+    drag=null;
+    // selectRectangle already focuses the clipped endpoint, including blank edge cells.
+    const [x,y]=anchor||[cx,cy];
+    selectRectangle(x,y,cx,cy);
+    return;
   }
   if(drag?.selectRect)selectRectangle(drag.x0,drag.y0,drag.x1,drag.y1);
   if (drag && drag.rect) {

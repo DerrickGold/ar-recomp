@@ -119,7 +119,8 @@ function openPixelInspector() {
   setMode('2d');returnToEditedTiles();$('#bSelect').onclick();
   closeTilePalette(false);
   const point=activeSelectionPosition();if(point)focusTileAt(...point);
-  pixelInspector.hidden=false;refreshPixelEditor();$('#pixelBlack').focus({preventScroll:true});
+  pixelInspector.hidden=false;refreshPixelEditor();
+  $(`#${pixelBrushes[pixelTool].id}`).focus({preventScroll:true});
   tileActionStatus('Pixel edits apply immediately to the preview. Undo reverses a stroke.');
 }
 function previewSelection() {

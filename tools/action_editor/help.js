@@ -189,30 +189,28 @@ including both corners. Further Shift-clicks resize the range from the same
 start tile. <b>Copy</b> and <b>Apply band</b> work on this selection. Deselect
 clears the start point; changing room or BG starts a fresh selection.
 <b>Shift-drag</b> still pans the map.</p>
-<p>For a partially transparent tile in Kassandora Act 2, Room 4, choose
-<b>Pixels…</b> after selecting that placed tile. Keep <b>This map cell
-only</b> selected, then paint the desired pixels black on the magnified grid.
-Checkerboard pixels remain transparent until painted. <b>Restore pixel</b>
-returns a pixel to its original ROM art. <b>Fill transparent pixels black</b>
-fills all transparent pixels of that tile; <b>Make whole tile black</b> also
-covers its existing art. You can instead choose all instances of the metatile.</p>
-<p><b>Paint transparent</b> replaces an opaque or black pixel with transparency.
-Drag across the grid to cut a continuous stroke; checkerboard shows the result.
-<b>Paint black</b> makes it opaque again, and <b>Restore pixel</b> clears either
-edit to reveal the source artwork. Copies and mirroring preserve these cutouts.
-Fill transparent pixels black also fills holes you have painted.</p>
+<p>Choose <b>Pixels…</b> to edit the focused tile. Pick a <b>Brush</b>, then
+click or drag on the magnified grid. <b>Black</b> paints opaque black,
+<b>Transparent</b> cuts holes, and <b>Restore</b> reveals the original pixel.
+The checkerboard shows transparency. On a blank tile, restoring a pixel
+makes it transparent again. Copies and mirroring preserve cutouts.</p>
+<p>The buttons below the grid act immediately. <b>Fill transparent pixels black</b>
+keeps opaque artwork and fills holes, including ones you painted.
+<b>Make whole tile black</b> also covers the artwork. The scope above the
+brushes applies to both brush strokes and tile actions.</p>
 <p>Pixel edits affect <b>Diorama 3D only</b>, appear in the authoring map, and
 share Undo/Redo and INI export. Native frame keeps the original game pixels.
 A cell mask overrides a metatile mask. Reset removes the selected scope's
 mask, inheriting the remaining metatile edit when applicable.</p>
-<p>For several tiles, select a range or individual cells, then click
-<b>Fill transparency black</b> in the toolbar or <b>Fill selected transparency
-black</b> in the sidebar. It fills only the highlighted placed tiles, including
+<p>For several tiles, choose <b>Fill transparency black across selection</b>
+above the grid or <b>More actions → Fill transparency black</b> on the map.
+This fills only the highlighted placed tiles, including
 pasted scenery, and preserves their artwork and existing black edits.
 The single-tile scope dropdown does not expand this operation to unselected
 metatile instances. One Undo restores the whole fill. Export level INI saves it.
-If it would exceed 256 pixel records per BG, no pixels change and the status
-asks you to select a smaller range.</p>
+The inspector shows usage out of 256 pixel records per background in the
+room, shared across terrains. A record stores all pixel edits for one cell
+or metatile. A fill that exceeds the limit leaves the selection unchanged.</p>
 
 <h4>Copy and extend backgrounds</h4>
 <p><b>Tiles…</b> opens the loaded artwork palette beside the map. The

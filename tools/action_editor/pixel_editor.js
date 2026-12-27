@@ -2,6 +2,12 @@
  * authentic compositor stay unchanged; only the map authoring/Diorama views
  * apply these presentation edits. */
 const ZERO_PIXEL_MASK = '0'.repeat(64);
+const PIXEL_RECORD_LIMIT = 256;
+const pixelBrushes = {
+  black:{id:'pixelBlack',hint:'Click or drag to paint opaque black.'},
+  transparent:{id:'pixelClear',hint:'Click or drag to make pixels transparent.'},
+  restore:{id:'pixelRestore',hint:'Click or drag to restore the original pixels.'}
+};
 let pixelCell = null, pixelTool = 'black', pixelDrag = false, lastPixel = null;
 function pixelBucket(r,bg) {
   const key=keyOf(r,bg);
@@ -73,7 +79,7 @@ function pixelIniLines(r) {
     if(!r.bg[bg])continue;
     const records=regionalRecords(r,bg,variant=>pixelRecords(variant,bg)
       .map(record=>`bg${bg+1}-pixels = ${record}`));
-    if(records.length>256)throw new Error('Maximum 256 pixel edits per background');
+    if(records.length>PIXEL_RECORD_LIMIT)throw new Error(`Maximum ${PIXEL_RECORD_LIMIT} pixel edits per background`);
     lines.push(...records);
   }
   return lines;
@@ -105,25 +111,41 @@ function pixelOriginal(layer,cell,x,y) {
   return value?layer.pal[((entry>>10)&7)*16+value]:null;
 }
 function refreshPixelEditor() {
+  if(L&&!pixelInspector.hidden) {
+    const used=regionalPixelCount(room,bgIndex);
+    $('#pixelUsage').textContent=`BG${bgIndex+1} pixel edits · ${used} / ${PIXEL_RECORD_LIMIT} records`;
+    $('#pixelUsage').classList.toggle('full',used>=PIXEL_RECORD_LIMIT);
+  }
   const pasted=focusedStamp();
-  const active=!!L&&(!!pasted||(pixelCell!==null&&pixelCell<L.cellId.length));
+  const active=!!L&&(!!pasted||(pixelCell!==null&&pixelCell>=0&&pixelCell<L.cellId.length));
+  const count=selectedCells.size+selectedStampKeys.size;
+  $('#pixelRange').hidden=count<2;
+  $('#pixelRangeCount').textContent=`${count} selected tiles`;
   $('#pixelControls').style.display=active?'':'none';
   const canvas=$('#pixelCanvas');canvas.style.display=active?'':'none';
   if(!active){$('#pixelInfo').textContent='Click a map cell with Select cells.';return;}
   const cell=pixelCell,[cx,cy]=pasted?pixelStamp.split(',').map(Number)
     :[cell%L.cellsW,Math.floor(cell/L.cellsW)];
-  $('#pixelScope').disabled=!!pasted;
+  const scope=$('#pixelScope');
+  if(pasted)scope.value='cell';
+  scope.disabled=!!pasted;
   $('#pixelInfo').textContent=`BG${bgIndex+1} cell ${cx},${cy} · `+(pasted?.blank?'blank tile'
     :`metatile ${(pasted?pasted.id:L.cellId[cell]).toString(16).padStart(2,'0').toUpperCase()}`);
-  $('#pixelReset').textContent=!pasted&&$('#pixelScope').value==='id'
-    ?'Reset pixel edits for this metatile':'Reset pixel edits for this cell';
-  const mask=pasted?pasted.black:pixelMaskAt(room,bgIndex,L,cell);
-  const clear=pasted?pasted.transparent:pixelTransparencyAt(room,bgIndex,L,cell),image=new ImageData(224,224);
+  const byId=scope.value==='id',target=pixelBucket(room,bgIndex);
+  $('#pixelOverride').hidden=!byId||target.byCell[cell]===undefined;
+  const mask=focusedMask(),clear=focusedTransparency(),image=new ImageData(224,224);
+  $('#pixelActionLabel').textContent=byId?'Metatile actions':'Single tile actions';
+  $('#pixelReset').disabled=pasted?mask===ZERO_PIXEL_MASK&&clear===ZERO_PIXEL_MASK
+    :(byId?target.byId[L.cellId[cell]]:target.byCell[cell])===undefined;
   const colors=new Uint32Array(256);
+  let hasTransparency=false;
   for(let py=0;py<16;py++)for(let px=0;px<16;px++) {
     const color=pixelIsBlack(clear,px,py)?null:pixelIsBlack(mask,px,py)?0xff000000:focusedOriginal(px,py);
+    if(color===null)hasTransparency=true;
     colors[py*16+px]=color??(((px+py)&1)?0xff536078:0xff303a4d);
   }
+  $('#pixelTransparent').disabled=!hasTransparency;
+  $('#pixelFill').disabled=mask==='F'.repeat(64);
   for(let y=0;y<224;y++)for(let x=0;x<224;x++) {
     let color=colors[Math.floor(y/14)*16+Math.floor(x/14)];
     if(x%14===0||y%14===0)color=0xff242b37;
@@ -133,6 +155,11 @@ function refreshPixelEditor() {
   }
   canvas.getContext('2d').putImageData(image,0,0);
 }
+function pixelEditFits(records) {
+  if(records<=PIXEL_RECORD_LIMIT)return true;
+  tileActionStatus(`BG${bgIndex+1} would need ${records} pixel records. The limit is ${PIXEL_RECORD_LIMIT}. Reset other edits to free space.`);
+  return false;
+}
 function writePixelMask(mask,reset=false,transparent=focusedTransparency()) {
   const pasted=focusedStamp();
   if(pasted) {
@@ -140,9 +167,7 @@ function writePixelMask(mask,reset=false,transparent=focusedTransparency()) {
       transparent:reset?ZERO_PIXEL_MASK:transparent};
     if(next.black===pasted.black&&next.transparent===(pasted.transparent??ZERO_PIXEL_MASK))return;
     const cells={...stampBucket(room,bgIndex).cells,[pixelStamp]:next};
-    if(regionalPixelCount(room,bgIndex,cells)>256) {
-      $('#pixelInfo').textContent='Maximum 256 pixel edits per background';return;
-    }
+    if(!pixelEditFits(regionalPixelCount(room,bgIndex,cells)))return;
     recordStamp(key,pixelStamp);stampBucket(room,bgIndex).cells[pixelStamp]=next;
     sceneryChanged();return;
   }
@@ -164,9 +189,7 @@ function writePixelMask(mask,reset=false,transparent=focusedTransparency()) {
     transparent:{...target.transparent,byCell:{...target.transparent.byCell},byId:{...target.transparent.byId}}};
   setKey(byId?proposed.byId:proposed.byCell,id,value);
   setKey(byId?proposed.transparent.byId:proposed.transparent.byCell,id,clearValue);
-  if(regionalPixelCount(room,bgIndex,stampBucket(room,bgIndex).cells,proposed)>256) {
-    $('#pixelInfo').textContent='Maximum 256 pixel edits per background';return;
-  }
+  if(!pixelEditFits(regionalPixelCount(room,bgIndex,stampBucket(room,bgIndex).cells,proposed)))return;
   const part=partFor(key);
   if(part&&!(id in part.before[kind]))part.before[kind][id]=dict[id];
   if(part&&!(id in part.before[clearKind]))part.before[clearKind][id]=clearDict[id];
@@ -235,9 +258,10 @@ function fillSelectedTransparency() {
   }
   if(!changes.length){info.textContent='Selected transparency is already filled.';return false;}
   const records=regionalPixelCount(room,bgIndex,proposedStamps,proposedPixels);
-  if(records>256) {
-    info.textContent=`This selection needs ${records} pixel edits; the limit is 256 per BG. `
-      +'Select a smaller range. No pixels were changed.';
+  if(records>PIXEL_RECORD_LIMIT) {
+    const used=regionalPixelCount(room,bgIndex);
+    info.textContent=`BG${bgIndex+1} uses ${used} pixel records. This fill would bring it to ${records}. The limit is ${PIXEL_RECORD_LIMIT}. `
+      +(used>=PIXEL_RECORD_LIMIT?'Reset other edits to free space. ':'Select a smaller range. ')+'No pixels were changed.';
     return false;
   }
   beginOp('fill selected transparency black');
@@ -258,10 +282,11 @@ function fillSelectedTransparency() {
 }
 $('#pixelPick').onclick=()=>openPixelInspector();
 $('#pixelScope').onchange=refreshPixelEditor;
-for(const [id,tool] of [['pixelBlack','black'],['pixelClear','transparent'],['pixelRestore','restore']])
+for(const [tool,{id,hint}] of Object.entries(pixelBrushes))
   $(`#${id}`).onclick=()=>{
     pixelTool=tool;
-    for(const name of ['pixelBlack','pixelClear','pixelRestore']) {
+    $('#pixelBrushHint').textContent=hint;
+    for(const {id:name} of Object.values(pixelBrushes)) {
       $(`#${name}`).classList.toggle('on',name===id);
       $(`#${name}`).setAttribute('aria-pressed',name===id?'true':'false');
     }
@@ -269,8 +294,10 @@ for(const [id,tool] of [['pixelBlack','black'],['pixelClear','transparent'],['pi
 $('#pixelTransparent').onclick=()=>pixelBulk('transparent');
 $('#pixelFill').onclick=()=>pixelBulk('whole');
 $('#pixelReset').onclick=()=>pixelBulk('reset');
-$('#pixelSelectionBlack').onclick=$('#pixelSelectionBlackQuick').onclick=()=>{
-  const changed=fillSelectedTransparency();tileActionStatus($('#selectionPixelInfo').textContent);return changed;
+$('#pixelRangeFill').onclick=$('#pixelSelectionBlack').onclick=$('#pixelSelectionBlackQuick').onclick=()=>{
+  const changed=fillSelectedTransparency();
+  tileActionStatus($('#selectionPixelInfo').textContent);
+  return changed;
 };
 const pixelPosition=ev=>{const rect=$('#pixelCanvas').getBoundingClientRect();
   return [Math.floor((ev.clientX-rect.left)*16/rect.width),

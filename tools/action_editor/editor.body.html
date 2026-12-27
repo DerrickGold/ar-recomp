@@ -721,27 +721,34 @@
     <section id="pixelInspector" class="pixel-inspector" aria-label="Tile pixel editor" hidden>
     <div class="inspector-header"><b>Tile pixels</b>
       <button id="pixelInspectorClose" aria-label="Close pixel editor">Close</button></div>
+  <div class="hint" id="pixelUsage" title="One record stores all edited pixels on a cell or metatile. Terrain variants share this limit."></div>
+  <div id="pixelRange" hidden>
+    <b id="pixelRangeCount"></b>
+    <button id="pixelRangeFill">Fill transparency black across selection</button>
+  </div>
   <p class="hint" id="pixelInfo">Click a map cell with Select cells.</p>
-  <canvas id="pixelCanvas" width="224" height="224" aria-label="Magnified tile pixel editor"></canvas>
   <div id="pixelControls">
-    <select id="pixelScope" style="width:100%">
+    <select id="pixelScope" aria-label="Brush and tile action scope">
       <option value="cell">This map cell only</option>
       <option value="id">All instances of this metatile</option>
     </select>
-    <div style="display:flex;gap:5px;margin-top:5px">
-      <button id="pixelBlack" class="on" style="flex:1" aria-pressed="true">Paint black</button>
-      <button id="pixelClear" style="flex:1" aria-pressed="false" title="Replace pixels with transparency in Diorama">Paint transparent</button>
-      <button id="pixelRestore" style="flex:1" aria-pressed="false" title="Remove black and transparent edits to reveal the source pixel">Restore pixel</button>
+    <p class="hint" id="pixelOverride" hidden>This cell has its own edits. Reset them under “This map cell only” to see the metatile edits here.</p>
+    <div class="pixel-label">Brush</div>
+    <div class="pixel-brushes" role="group" aria-label="Pixel brush">
+      <button id="pixelBlack" class="on" aria-pressed="true">Black</button>
+      <button id="pixelClear" aria-pressed="false">Transparent</button>
+      <button id="pixelRestore" aria-pressed="false">Restore</button>
     </div>
-    <div class="stack" style="margin-top:5px">
+    <p class="hint" id="pixelBrushHint">Click or drag to paint opaque black.</p>
+    <canvas id="pixelCanvas" width="224" height="224" aria-label="Magnified tile pixel editor" aria-describedby="pixelBrushHint"></canvas>
+    <div class="pixel-label" id="pixelActionLabel">Tile actions</div>
+    <div class="stack" role="group" aria-labelledby="pixelActionLabel">
       <button id="pixelTransparent">Fill transparent pixels black</button>
       <button id="pixelFill">Make whole tile black</button>
-      <button id="pixelReset">Reset pixel edits for this cell</button>
+      <button id="pixelReset">Reset pixel edits</button>
     </div>
+    <p class="hint">Checkerboard means transparent. Tile actions apply immediately. Undo reverses one action or brush stroke.</p>
   </div>
-  <p class="hint">Changes apply immediately to the Diorama preview. Checkerboard means transparency. Paint black makes pixels opaque;
-    Paint transparent cuts holes; Restore pixel reveals the original artwork. Cell edits take precedence over metatile edits. Undo works for
-    pixel strokes. Export level INI, then paste the section into your game INI to keep it.</p>
 
     </section>
     <div class="tile-action-status" id="tileActionStatus" role="status" aria-live="polite"></div>

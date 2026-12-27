@@ -1912,7 +1912,7 @@ sh tools/action_editor/build.sh
 sh tools/action_editor/build.sh ar.sfc out.html path/to/diorama-layers.ini
 ```
 
-The default build needs a C compiler, Python 3 and Emscripten **5.0.7, 6.0.12 or 6.0.13**. Its
+The default build needs a C compiler, Python 3 and Emscripten **5.0.7, 6.0.12, 6.0.13 or 7.0.1**. Its
 output is a self-contained HTML file that can open from `file://`. The default output is
 `build/action-editor/ar-action-layer-editor.html`, keeping the generated editor
 out of the source tree and Git. By default it embeds the repository ROM and
@@ -1928,14 +1928,15 @@ does not write game settings.
 
 ### Shared original-background comparison
 
-The build defaults to `ACTION_EDITOR_WASM=on`, requiring Emscripten **5.0.7, 6.0.12 or 6.0.13**
-and embedding both the original-background comparison and shared renderer WASM
+The build defaults to `ACTION_EDITOR_WASM=on`, requiring a supported Emscripten
+version and embedding both the original-background comparison and shared renderer WASM
 modules directly in the HTML. Opening the editor requires no compiler, server,
 adjacent files, or network access. `ACTION_EDITOR_WASM=off` builds the existing
 JavaScript-only editor with just a C compiler and Python 3.
 `ACTION_EDITOR_WASM=auto` builds shared previews when `emcc` is available;
-a different compiler version reports an error before room export. Homebrew's
-`6.0.12-git` and `6.0.13-git` release banners are supported. `EMCC` selects the compiler and
+an unsupported version reports an error before room export. Homebrew's
+`-git` suffix is accepted for supported releases, including `7.0.1-git`.
+`EMCC` selects the compiler and
 `EM_CACHE` can override the workspace-local build cache.
 
 **Original game frame** uses shared C for original BG1/BG2 decoding, regional
@@ -2284,7 +2285,7 @@ a flat HUD or CRT processing. It cannot apply unsaved map edits. See the
 [compositor snapshot contract](compositor-snapshot.md) for supported inputs.
 
 ```sh
-# Build the browser compositor alone (Emscripten 5.0.7, 6.0.12 or 6.0.13).
+# Build the browser compositor alone with a supported Emscripten version.
 python3 tools/action_editor/build_compositor.py build/action-editor/ar-renderer-preview.html
 
 # Capture a real scene with isolated copies of the seed/settings/input replay.
@@ -2506,32 +2507,36 @@ For a partial transparency fix in **Kassandora · Act 2 · Room 4 (3:4)**:
 
 1. Double-click the placed tile, or select it and choose **Pixels…**.
 2. Keep **This map cell only** selected in the pixel inspector beside the map.
-3. Paint the desired subsection black on the magnified 16×16 grid. Unpainted
-   checkerboard pixels retain transparency. **Restore pixel** restores ROM art.
+3. Choose the **Black** brush, then click or drag on the magnified 16×16 grid.
+   Unpainted checkerboard pixels retain transparency. **Restore** reveals the
+   source art, which is transparent on blank edge tiles.
 4. Check **Diorama 3D**, then **Export level INI → Copy section** and replace
    this room's section in `diorama-layers.ini`. Save and restart the game.
 
-**Paint transparent** cuts holes in opaque artwork or black pixel edits. Drag
+The **Transparent** brush cuts holes in opaque artwork or black pixel edits. Drag
 across the grid for a continuous stroke; checkerboard shows the transparent
-result. **Paint black** makes a pixel opaque again. **Restore pixel** clears
+result. **Black** makes a pixel opaque again. **Restore** clears
 either edit and reveals the source artwork. Copies, flips and range mirroring
 preserve the transparent mask.
 
-**Fill transparent pixels black** fills colour-zero pixels and painted holes of the selected
+The buttons below the grid act immediately.
+**Fill transparent pixels black** fills colour-zero pixels and painted holes of the focused
 cell. **Make whole tile black** also covers its original art. Both can instead
 apply to all instances of the selected metatile. Pixel strokes and bulk edits
 are undoable. Cell masks take precedence over metatile masks; reset removes the
 selected scope's mask. Regional layouts share these rules just like bands.
 
 To fill several placed tiles at once, select them with Shift-click, a dragged
-rectangle, Select cells, or Select by, then choose **Fill transparency black**
-in the toolbar or **Fill selected transparency black** in the sidebar. Only
+rectangle, Select cells, or Select by, then choose **Pixels… → Fill transparency
+black across selection** or **More actions → Fill transparency black**. Only
 their transparent pixels become opaque black; original artwork, existing
 black pixel edits, depth bands, and unselected tiles stay as they were. The
 operation includes pasted tiles and always targets the selected placed cells,
 regardless of the single-tile metatile scope. It creates one Undo step and is
 saved by Export level INI. If the whole operation would exceed the 256 pixel-record
-limit per BG, the editor reports it and changes no pixels.
+limit per BG, the editor reports it and changes no pixels. The inspector shows
+the current count across terrain variants. Each record holds the edits for one
+cell or metatile, regardless of how many pixels you paint on it.
 
 Pixel edits are black/transparent presentation masks, not changes to ROM CHR or
 palette data. The normal game and **Native frame** remain authentic. Map editor
