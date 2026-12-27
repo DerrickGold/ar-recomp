@@ -990,17 +990,17 @@ applying when their action or simulation engine becomes active.
 
 | Key | Effect |
 |---|---|
-| `AR_INF_HP=1` | Restore full HP even when enabled after a hit. Values from 2 to 255 maintain a fixed amount. At stage clear, excess HP drops to the normal maximum and the game handles recovery. Refills resume in the next action stage. |
+| `AR_INF_HP=1` | Restore full HP even when enabled after a hit. Values from 2 to 255 maintain a fixed amount. Switching off or clearing a stage removes excess HP. The game handles recovery during stage clear. Refills resume in the next action stage. |
 | `AR_FREEZE_TIMER=1` | freezes the action-stage timer during play. After a boss defeat, the game converts remaining time into points and advances to the next scene |
-| `AR_MOONJUMP=1` | enable moonjump; hold the normal jump button to fly upward (`AR_MOONJUMP_SPEED`, default 6 px/frame) |
+| `AR_MOONJUMP=1` | Hold Jump to fly upward while you control the Master. Flight pauses during scripted sequences, including stage clear. Set `AR_MOONJUMP_SPEED` to change the default of 6 pixels per frame. |
 | `AR_NO_KNOCKBACK` | **Off** (`0`) uses normal hits. **On** (`1`) allows damage and brief invulnerability after hits without recoil or hitstun. Fatal hits still kill. **Retro** (`2`) keeps the former constant invulnerability and flashing, briefly lifting protection to let spells start. |
-| `AR_ALL_MAGIC=1` | unlocks all four spells in the equip menu |
-| `AR_MAGIC_CYCLE=1` | legacy seed for the **Cheats > Cycle magic spell** toggle. Arms the rebindable *Cycle magic spell* control (Settings > Controls; default keyboard `M`, no pad default) which steps through the spells the save has UNLOCKED during an action stage and reloads each one's resident OBJ tiles. No longer reserves a SNES button, so `AR_MAGIC_CYCLE_BTN` is gone. A cheat badge is drawn while it is armed. |
-| `AR_RANGED_SWORD=1` | sword fires a projectile |
-| `AR_INF_MP=1` (or `=<n>`) | infinite magic scrolls (pins the working count; never written to the save file) |
+| `AR_ALL_MAGIC=1` | Unlock all four spells in the equip menu and keep the current selection. The unlocks stay after disabling the cheat and can be saved. |
+| `AR_MAGIC_CYCLE=1` | Press `M` while controlling the Master to cycle through learned spells, including the equipped one. Rebind it under **Settings > Controls**. A badge appears when armed. The European spell stack controls its own selection. |
+| `AR_RANGED_SWORD=1` | Fire a sword beam and raise melee damage from 1 to 2. Disabling the cheat keeps any sword power-up earned in the stage. |
+| `AR_INF_MP=1` (or `=<n>`) | Use temporary scrolls without spending your own. A value of 1 supplies 10 scrolls. Values from 2 to 255 set the temporary count. With the European Action spell stack, you still need to collect a spell, but casting keeps it on the stack. |
 | `AR_INF_SP=1` | sim mode: infinite SP (miracle points), self-calibrating to your max |
 | `AR_ANGEL_HP=1` | sim mode: infinite angel health, self-calibrating to your max |
-| `AR_PIN=<8-hex-PAR>[,...]` | generic Pro Action Replay code pinner (e.g. `7E00210A`); catalogue in `codes.txt` / [`ram-map.md`](https://github.com/DerrickGold/ar-recomp/blob/main/docs/actraiser-1/ram-map.md) |
+| `AR_PIN=<8-hex-PAR>[,...]` | Apply raw Pro Action Replay codes every frame, including during stage clear. Pinning HP, lives or time can block progression. See `codes.txt` and [`ram-map.md`](https://github.com/DerrickGold/ar-recomp/blob/main/docs/actraiser-1/ram-map.md). |
 | `AR_WARP=<region_hex><map_hex>` | sets the raw `$18:$19` target used by `F6` (default `0101`); use the verified table below |
 | `AR_WARP_AT=<gameframe>` | fires the `AR_WARP` target automatically once the initialized game-frame counter reaches the value (the power-on `$5555` sentinel is ignored; headless runs can't press F6); same state caveats as F6 |
 | `AR_TURBO_MULT=<n>` | game frames per rendered frame while `T` turbo is on (default 8) |

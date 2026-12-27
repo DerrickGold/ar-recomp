@@ -1482,8 +1482,6 @@ void RunOneFrameOfGame(void) {
   if (g_settings.fix_aitos_event_queue)
     (void)ActRaiser_RepairAitosEventQueueCollision(g_ram, kSnesWramSize);
 
-  ActRaiser_ApplyCheats();   /* host-side cheats (live settings, default off) */
-
   if (s_action_load_hold_frames) {
     bool one_shot_completed = false;
     uint64_t one_shot_token = 0;
@@ -1517,6 +1515,7 @@ void RunOneFrameOfGame(void) {
   if (!ActRaiser_ControlGameTiming(
           true, 0u, NULL))
     return;
+  const ActRaiserCheatFrame cheats = ActRaiser_ApplyCheats();
   s_game_coroutine_executing = true;
 #ifdef _WIN32
   SwitchToFiber(s_game_fiber);
@@ -1525,6 +1524,7 @@ void RunOneFrameOfGame(void) {
 #else
   if (swapcontext(&s_host_ctx, &s_game_ctx) != 0) {
     s_game_coroutine_executing = false;
+    ActRaiser_FinishCheats(cheats);
     (void)ActRaiser_ControlGameTiming(
         false, 0u, NULL);
     SessionFatal_Request(
@@ -1536,6 +1536,7 @@ void RunOneFrameOfGame(void) {
   }
 #endif
   s_game_coroutine_executing = false;
+  ActRaiser_FinishCheats(cheats);
   if (SessionFatal_Requested()) {
     (void)ActRaiser_ControlGameTiming(
         false, 0u, NULL);

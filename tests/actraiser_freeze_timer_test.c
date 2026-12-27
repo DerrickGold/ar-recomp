@@ -1,4 +1,5 @@
 #include "actraiser/actraiser_rtl.h"
+#include "actraiser/regional/actraiser_regional_runtime.h"
 #include "actraiser_game.h"
 #include "app/settings.h"
 #include "support/test_assert.h"
@@ -10,7 +11,13 @@ Settings g_settings;
 static unsigned hit_events;
 void ActRaiser_RequestPlayerHit(void) { ++hit_events; }
 
-/* No input, magic cycling or level warp in this fixture. */
+static bool spell_stack;
+static uint16 buttons;
+ActRaiserInventoryView ActRaiserRegional_InventoryView(void) {
+  return (ActRaiserInventoryView){.enabled = spell_stack};
+}
+
+/* The fixture has no video output or level warp. */
 SrRunnerHandle *ActRaiser_Runner(void) {
   assert(!"unexpected runner query");
   return NULL;
@@ -20,13 +27,11 @@ const SnesRunnerApi *ActRaiser_RunnerApi(void) {
   return NULL;
 }
 bool ActRaiser_QueryInputState(SrInputStateSnapshot *state) {
-  (void)state;
-  assert(!"unexpected input query");
-  return false;
+  state->auto_joypad[0] = buttons;
+  return true;
 }
 bool ActRaiser_QueryPpuState(SrPpuStateSnapshot *state) {
   (void)state;
-  assert(!"unexpected PPU query");
   return false;
 }
 uint16 cpu_read16(CpuState *cpu, uint8 bank, uint16 address) {
@@ -147,6 +152,123 @@ static void TestHealthAcrossClear(int mode) {
   assert(g_settings.cheat_inf_hp == mode);
 }
 
+static void TestDisableFixedHealth(void) {
+  const uint16 hp = kActRaiserWram_PlayerHp;
+  g_ram[kActRaiserWram_PlayerMaximumHp] = 8;
+  g_settings.cheat_inf_hp = 20;
+  ActRaiser_ApplyCheats();
+  assert(g_ram[hp] == 20);
+  --g_ram[hp];
+  g_settings.cheat_inf_hp = 0;
+  ActRaiser_ApplyCheats();
+  assert(g_ram[hp] == 8);
+  g_settings.cheat_inf_hp = 5;
+  ActRaiser_ApplyCheats();
+  g_settings.cheat_inf_hp = 0;
+  ActRaiser_ApplyCheats();
+  assert(g_ram[hp] == 5);
+}
+
+static void TestControlAndMagic(void) {
+  const uint16 handler = kActRaiserWram_PlayerHandler;
+  const uint16 y = kActRaiserWram_PlayerPositionY;
+  uint8 *slots = &g_ram[kActRaiserWram_MagicInventory];
+  uint8 *selected = &g_ram[kActRaiserWram_SelectedMagic];
+  slots[0] = 0x82;
+  slots[1] = 1;
+  *selected = 2;
+  g_settings.cheat_magic_cycle = true;
+  g_settings.cheat_moonjump = true;
+  g_settings.cheat_moonjump_speed = 6;
+  buttons = 0x8000;
+  ActRaiser_WriteWram16(kActRaiserWram_InputEnableMask, 0xffff);
+  ActRaiser_WriteWram16(y, 100);
+  const uint16 blocked[] = {kActRaiserPlayerHandler_ArrivalTransformFinal,
+                            0x9c64, 0xa1fc, 0};
+  for (unsigned i = 0; i < sizeof(blocked) / sizeof(blocked[0]); ++i) {
+    ActRaiser_WriteWram16(handler, blocked[i]);
+    ActRaiser_RequestMagicCycle();
+    ActRaiser_ApplyCheats();
+    assert(ActRaiser_ReadWram16(y) == 100 && *selected == 2);
+  }
+  ActRaiser_WriteWram16(handler, kActRaiserPlayerHandler_GroundControl);
+  g_ram[kActRaiserWram_ActionTimerStop] = 1;
+  ActRaiser_ApplyCheats();
+  g_ram[kActRaiserWram_ActionTimerStop] = 0;
+  g_ram[kActRaiserWram_TransitionRequest] = kActRaiserTransitionRequestBit;
+  ActRaiser_ApplyCheats();
+  g_ram[kActRaiserWram_TransitionRequest] = 0;
+  g_ram[kActRaiserWram_MagicCastState] = 1;
+  ActRaiser_RequestMagicCycle();
+  ActRaiser_ApplyCheats();
+  g_ram[kActRaiserWram_MagicCastState] = 0;
+  ActRaiser_WriteWram16(kActRaiserWram_InputEnableMask, 0);
+  ActRaiser_RequestMagicCycle();
+  ActRaiser_ApplyCheats();
+  assert(ActRaiser_ReadWram16(y) == 100 && *selected == 2);
+  ActRaiser_WriteWram16(kActRaiserWram_InputEnableMask, 0xffff);
+  ActRaiser_RequestMagicCycle();
+  ActRaiser_ApplyCheats();
+  assert(ActRaiser_ReadWram16(y) == 94);
+  assert(*selected == 1 && slots[0] == 2 && slots[1] == 0x81);
+  buttons = 0;
+  g_settings.cheat_moonjump = false;
+  ActRaiser_RequestMagicCycle();
+  ActRaiser_ApplyCheats();
+  assert(*selected == 2 && slots[0] == 0x82 && slots[1] == 1);
+  g_settings.cheat_all_magic = true;
+  slots[2] = 1; /* Fill duplicates and empty slots without reordering. */
+  ActRaiser_ApplyCheats();
+  assert(slots[0] == 0x82 && slots[1] == 1 && slots[2] == 3 && slots[3] == 4);
+  g_settings.cheat_all_magic = false;
+}
+
+static void TestTemporaryEquipment(void) {
+  uint8 *sword = &g_ram[kActRaiserWram_RangedSwordFlag];
+  uint8 *mp = &g_ram[kActRaiserWram_WorkingMagicPoints];
+  *mp = 3;
+  g_settings.cheat_inf_mp = 1;
+  g_settings.cheat_ranged_sword = true;
+  ActRaiser_WriteWram16(kActRaiserWram_PlayerHandler, kActRaiserPlayerHandler_ArrivalApproach);
+  ActRaiserCheatFrame frame = ActRaiser_ApplyCheats();
+  assert(!*sword && *mp == 3);
+  ActRaiser_FinishCheats(frame);
+  ActRaiser_WriteWram16(kActRaiserWram_PlayerHandler, kActRaiserPlayerHandler_GroundControl);
+  frame = ActRaiser_ApplyCheats();
+  assert(*sword && *mp == 10);
+  *mp -= 2;
+  ActRaiser_FinishCheats(frame);
+  assert(!*sword && *mp == 3);
+  g_settings.cheat_inf_mp = 7;
+  frame = ActRaiser_ApplyCheats();
+  assert(*mp == 7);
+  *sword = 0x80;
+  ++*mp;
+  ActRaiser_FinishCheats(frame);
+  assert(*sword == 0x80 && *mp == 4);
+  ActRaiser_FinishCheats(ActRaiser_ApplyCheats());
+  assert(*sword == 0x80 && *mp == 4);
+  *sword = 0;
+  g_ram[kActRaiserWram_ActionTimerStop] = 1;
+  frame = ActRaiser_ApplyCheats();
+  assert(!*sword && *mp == 4);
+  ActRaiser_FinishCheats(frame);
+  g_ram[kActRaiserWram_ActionTimerStop] = 0;
+  spell_stack = true;
+  g_ram[kActRaiserWram_ProfessionalMode] = 1;
+  ActRaiser_RequestMagicCycle();
+  frame = ActRaiser_ApplyCheats();
+  assert(*mp == 4 && g_ram[kActRaiserWram_SelectedMagic] == 2);
+  ActRaiser_FinishCheats(frame);
+  spell_stack = false;
+  g_ram[kActRaiserWram_ProfessionalMode] = 0;
+  g_settings.cheat_inf_mp = 0;
+  g_settings.cheat_ranged_sword = false;
+  g_settings.cheat_magic_cycle = false;
+  ActRaiser_ApplyCheats();
+  assert(!*sword && *mp == 4);
+}
+
 int main(void) {
   g_settings.cheat_freeze_timer = true;
   g_ram[kActRaiserWram_MapGroup] = kActRaiserMapGroup_NonAction;
@@ -178,7 +300,9 @@ int main(void) {
   assert(g_ram[kActRaiserWram_ActionTimerDivider] == 0);
   TestHealthAcrossClear(1);
   TestHealthAcrossClear(20);
-  g_settings.cheat_inf_hp = 0;
+  TestDisableFixedHealth();
+  TestControlAndMagic();
+  TestTemporaryEquipment();
   TestKnockback();
   return 0;
 }

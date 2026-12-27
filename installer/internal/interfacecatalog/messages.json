@@ -4665,19 +4665,19 @@
   {
     "key": "setting.cheat_ranged_sword.help",
     "text": [
-      "Give the Master's sword a ranged projectile attack.",
-      "Force le drapeau de projectile d'épée tant que ce réglage est actif.",
-      "Schwertprojektil-Merker bei Aktivierung festhalten.",
-      "有効中、剣の飛び道具フラグを固定します。"
+      "Fire sword beams and double melee damage. Earned power-ups stay when disabled.",
+      "L’épée lance des projectiles et inflige le double de dégâts au corps à corps. Les bonus obtenus restent acquis après désactivation.",
+      "Das Schwert verschießt Strahlen und verursacht doppelten Nahkampfschaden. Gesammelte Verstärkungen bleiben nach dem Ausschalten erhalten.",
+      "剣から光弾を放ち、近接攻撃のダメージが2倍になります。オフにしても入手した強化アイテムの効果は残ります。"
     ]
   },
   {
     "key": "setting.cheat_inf_mp.help",
     "text": [
-      "Keep the Master's magic scrolls at the selected count. A value of 1 refills them to 10.",
-      "Fixe les parchemins de magie actifs ; 1 correspond à 10 pour la compatibilité des variables d'environnement.",
-      "Aktive Magierollen festhalten; 1 entspricht aus Umgebungsvariablen-Kompatibilität 10.",
-      "動作中の魔法の巻物数を固定します。環境変数との互換性のため、1は10を意味します。"
+      "Use temporary scrolls (1 gives 10). In Action mode with a spell stack, casting keeps the top spell.",
+      "Utilisez des parchemins temporaires (1 en donne 10). En mode Action avec une pile de sorts, lancer un sort conserve celui du dessus.",
+      "Temporäre Schriftrollen nutzen (1 ergibt 10). Im Actionmodus mit Zauberstapel bleibt der oberste Zauber nach dem Wirken erhalten.",
+      "一時的に巻物を使えます（1で10個）。魔法を積み重ねるアクションモードでは、使用後も一番上の魔法が残ります。"
     ]
   },
   {

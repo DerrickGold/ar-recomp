@@ -465,14 +465,14 @@ debug settings** enabled. Full randomized campaigns still need playtesting.
 | Feature | What you can do |
 |---|---|
 | **Infinite action health** | Restore full HP even if you enable it after taking damage. Refills pause during stage clear and resume in the next action stage. |
-| **Infinite magic scrolls** | Keep magic scrolls available during action stages. |
+| **Infinite magic scrolls** | Cast from a temporary supply. With the European spell stack, casting leaves the top spell in place. |
 | **Infinite miracle points** | Keep SP full in towns. |
 | **Infinite angel health** | Keep the angel's health full in towns. |
 | **No knockback** | **On** keeps damage and brief protection after hits while removing recoil and stun. **Retro** keeps the original constant invulnerability and flashing. |
 | **Freeze timer** | Freeze the timer during play. After a boss defeat, the remaining time still counts toward your score. |
-| **Moonjump** | Hold jump to fly upward and adjust the climb speed. |
-| **Ranged sword** | Fire a projectile with a sword swing. |
-| **All magic** | Unlock all four spells. |
+| **Moonjump** | Hold jump to fly while you control the Master. Scripted sequences pause flight. |
+| **Ranged sword** | Fire sword beams and double melee damage. Turning it off keeps any sword power-up you collected. |
+| **All magic** | Unlock all four spells permanently and keep your equipped spell. |
 | **Cycle magic spell** | Use a rebindable control to cycle through unlocked spells during a stage. |
 | **Custom Pro Action Replay codes** | Apply your own supported codes. |
 | **Level warp** | Jump to a known room for testing from the debug tools. |

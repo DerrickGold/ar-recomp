@@ -170,6 +170,7 @@ enum {
    * value owns the world-map label and destination. */
   kActRaiserWram_WorldLocation = 0x0341,
   kActRaiserWram_DeathHeimProgress = 0x0347,
+  kActRaiserWram_ProfessionalMode = 0x0349,
   kActRaiserWram_CopRequest = 0x035A,
   kActRaiserWram_BrkSoundRequest = 0x035B,
 
@@ -320,7 +321,13 @@ enum {
   kActRaiserPlayerHandler_ArrivalTransformFirst = 0x97C9,
   kActRaiserPlayerHandler_ArrivalTransformFinal = 0x97E4,
   kActRaiserPlayerHandler_GroundControl = 0x9832,
+  kActRaiserPlayerHandler_LastControl = 0x9BEE,
 };
+
+static inline int ActRaiser_PlayerControlHandler(uint16 handler) {
+  return handler >= kActRaiserPlayerHandler_GroundControl &&
+         handler <= kActRaiserPlayerHandler_LastControl;
+}
 
 static inline int ActRaiser_PlayerArrivalAnimationActive(uint16 handler) {
   return handler == kActRaiserPlayerHandler_ArrivalApproach ||

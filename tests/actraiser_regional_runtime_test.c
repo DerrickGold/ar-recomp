@@ -1874,6 +1874,13 @@ int main(void) {
   assert(ActRaiserRegional_StartInventory() && ActRaiserRegional_InventoryView().enabled);
   assert(ActRaiserRegional_PushSpell(1) && ActRaiserRegional_PushSpell(4));
   uint8_t selected_spell;
+  g_settings.cheat_inf_mp = 1;
+  assert(ActRaiserRegional_BeginSpell(&selected_spell) && selected_spell == 4);
+  assert(ActRaiserRegional_FinishSpell());
+  assert(!ActRaiserRegional_InventoryView().casting &&
+         ActRaiserRegional_InventoryView().count == 2 &&
+         ActRaiserRegional_InventoryView().icon == 4);
+  g_settings.cheat_inf_mp = 0;
   assert(ActRaiserRegional_BeginSpell(&selected_spell) && selected_spell == 4);
   assert(ActRaiserRegional_CopyRulesView(&view));
   assert(ActRaiserRegional_RequestRules(&view, kActRaiserRegionalSetting_Inventory, 0) ==

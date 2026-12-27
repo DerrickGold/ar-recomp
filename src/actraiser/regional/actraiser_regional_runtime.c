@@ -349,6 +349,12 @@ bool ActRaiserRegional_BeginSpell(uint8_t *spell) {
   return ArRegionalSpellInventory_BeginCast(&s_inventory,spell);
 }
 bool ActRaiserRegional_FinishSpell(void) {
+  /* The Action-only inventory is a stack of specific spells. Preserve
+   * the actual stack and its icon instead of fabricating a scroll count. */
+  if (g_settings.cheat_inf_mp && s_inventory.enabled && s_inventory.casting) {
+    ArRegionalSpellInventory_Interrupt(&s_inventory);
+    return true;
+  }
   if(!ArRegionalSpellInventory_FinishCast(&s_inventory))return false;
   s_inventory_icon_pending = true;
   return true;

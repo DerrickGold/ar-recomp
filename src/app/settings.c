@@ -3002,12 +3002,12 @@ const SettingDesc g_setting_descs[] = {
                "Unlock all four spells. The spells stay unlocked after you turn this off.",
                kSettingCat_Cheats, 0, true, NULL, NULL),
   BOOL_SETTING(cheat_ranged_sword, "AR_RANGED_SWORD", "Ranged sword",
-               "Give the Master's sword a ranged projectile attack.",
+               "Fire sword beams and double melee damage. Earned power-ups stay when disabled.",
                kSettingCat_Cheats, 0, false, NULL, NULL),
   INT_SETTING(cheat_inf_mp, "AR_INF_MP", "Infinite MP",
-              "Keep the Master's magic scrolls at the selected count. A value of 1 refills "
-              "them to 10.",
-              kSettingCat_Cheats, 0, 0, 255, ParseInfMp, NULL),
+              "Use temporary scrolls (1 gives 10). In Action mode with a spell stack, "
+              "casting keeps the top spell.",
+              kSettingCat_Cheats, 0, 0, 255, NULL, NULL),
   BOOL_SETTING(cheat_inf_sp, "AR_INF_SP", "Infinite SP",
                "Keep the angel's miracle points (SP) at their current maximum.",
                kSettingCat_Cheats, 0, false, NULL, NULL),
@@ -3668,6 +3668,8 @@ static void SetSettingDefault(const SettingDesc *desc) {
 static bool ApplyLegacyEnvironmentValue(const SettingDesc *desc,
                                         const char *text) {
   if (!text) return false;
+  if (desc->field == &g_settings.cheat_inf_mp)
+    return ParseInfMp(text, desc->field);
   if (desc->parse) {
     return desc->parse(text, desc->field);
   } else if (desc->type == kSettingType_Bool) {

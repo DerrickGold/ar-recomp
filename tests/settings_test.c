@@ -1222,6 +1222,10 @@ static void TestMutationApi(void) {
   CHECK(g_settings.window_scale == 4);
 
   const SettingDesc *mp = Settings_Find("cheat_inf_mp");
+  CHECK(Settings_SetLong(mp, 1) == kSettingChange_Applied);
+  Settings_FormatValue(mp, value, sizeof(value));
+  CHECK(!strcmp(value, "1"));
+  CHECK(Settings_SetText(mp, value) == kSettingChange_Unchanged);
   CHECK(Settings_SetLong(mp, 999) == kSettingChange_Applied);
   CHECK(g_settings.cheat_inf_mp == 255);
   Settings_FormatValue(mp, value, sizeof(value));

@@ -240,7 +240,7 @@ static void UpdateControllerSelection(const CpuState *cpu) {
     s_latched_map = map;
   }
   const uint16_t handler = Read16(cpu, kActRaiserWram_PlayerHandler);
-  if (handler < kControlHandler || handler > 0x9BEE) s_master.active = false;
+  if (!ActRaiser_PlayerControlHandler(handler)) s_master.active = false;
   if (!s_master.active) s_stage_enabled = SettingEnabled();
 }
 

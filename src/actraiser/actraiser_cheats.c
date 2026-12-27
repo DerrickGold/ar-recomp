@@ -61,22 +61,54 @@ static bool s_magic_cycle_requested;
 
 void ActRaiser_RequestMagicCycle(void) { s_magic_cycle_requested = true; }
 
-/* Which spells the save actually owns. The four inventory bytes $0299-$029C
- * hold spell ids (1..4) or 0 for an empty slot, and they are NOT sorted or
- * positional — All magic writes 1/2/3/4 in order, but a real save fills them
- * in pickup order. Collect the distinct ids so the cycle visits each unlocked
- * spell exactly once, in canonical Fire/Stardust/Aura/Light order rather than
- * in whatever order the player happened to find them. */
-static unsigned ActRaiser_UnlockedMagic(uint8 out[4]) {
-  bool present[5] = { false, false, false, false, false };
-  for (unsigned slot = 0; slot < 4; slot++) {
-    uint8 id = g_ram[kActRaiserWram_MagicInventory + slot];
-    if (id >= 1 && id <= 4) present[id] = true;
+/* $01:915D stores the equipped spell twice: its ID in $02AC and a
+ * marker in bit 7 of the corresponding inventory slot. */
+enum { kSpellEquipped = 0x80, kSpellIdMask = 0x7F };
+
+static void MarkEquippedSpell(uint8 selected) {
+  for (unsigned slot = 0; slot < 4; ++slot) {
+    uint8 *entry = &g_ram[kActRaiserWram_MagicInventory + slot];
+    *entry &= kSpellIdMask;
+    if (selected && *entry == selected) {
+      *entry |= kSpellEquipped;
+      selected = 0;
+    }
   }
-  unsigned count = 0;
-  for (uint8 id = 1; id <= 4; id++)
-    if (present[id]) out[count++] = id;
-  return count;
+}
+
+/* Preserve earned slots in pickup order, filling holes or duplicates only.
+ * The cycle itself follows canonical spell order regardless of slot order. */
+static unsigned UnlockedSpells(bool unlock_all) {
+  unsigned owned = 0, spare[4], count = 0;
+  for (unsigned slot = 0; slot < 4; ++slot) {
+    const uint8 id = g_ram[kActRaiserWram_MagicInventory + slot] & kSpellIdMask;
+    if (id >= 1 && id <= 4 && !(owned & (1u << id)))
+      owned |= 1u << id;
+    else
+      spare[count++] = slot;
+  }
+  if (unlock_all) {
+    unsigned slot = 0;
+    for (unsigned id = 1; id <= 4 && slot < count; ++id) {
+      if (owned & (1u << id)) continue;
+      g_ram[kActRaiserWram_MagicInventory + spare[slot++]] = (uint8)id;
+      owned |= 1u << id;
+    }
+    MarkEquippedSpell(ActRaiser_SelectedMagic());
+  }
+  return owned;
+}
+
+static bool ActionGameplayActive(void) {
+  return ActRaiser_IsActionMapGroup(g_ram[kActRaiserWram_MapGroup]) &&
+         !g_ram[kActRaiserWram_ActionTimerStop] &&
+         !(g_ram[kActRaiserWram_TransitionRequest] & kActRaiserTransitionRequestBit) &&
+         g_ram[kActRaiserWram_PlayerHp] &&
+         ActRaiser_PlayerControlHandler(ActRaiser_ReadWram16(kActRaiserWram_PlayerHandler));
+}
+
+static bool UsesSpellStack(void) {
+  return g_ram[kActRaiserWram_ProfessionalMode] && ActRaiserRegional_InventoryView().enabled;
 }
 
 /* Debug aid: step the action-stage spell selection to the next spell the save
@@ -89,56 +121,43 @@ static void ActRaiser_ApplyMagicCycle(void) {
 
   if (!requested || !g_settings.cheat_magic_cycle) return;
 
-  /* Action stages only: $02AC and the $2D40 tile window are act-mode state,
-   * and the sim-mode equip menu owns the selection there. Gated here rather
-   * than at the call site so a press made in town is dropped outright instead
-   * of firing the moment the next act loads. */
-  if (!ActRaiser_IsActionMapGroup(g_ram[kActRaiserWram_MapGroup])) {
-    RuntimeLog_Printf("[magic-cycle] not in an action stage; ignored\n");
+  if (!ActionGameplayActive() || !ActRaiser_ReadWram16(kActRaiserWram_InputEnableMask) ||
+      g_ram[kActRaiserWram_MagicCastState] || UsesSpellStack())
     return;
-  }
+  const unsigned owned = UnlockedSpells(false);
+  if (!owned) return;
 
-  /* $00F8 is the act-mode cast state. Rewriting $02AC mid-cast would leave
-   * the in-flight spell's actors running against the new spell's tiles. */
-  if (g_ram[kActRaiserWram_MagicCastState] != 0) {
-    RuntimeLog_Printf("[magic-cycle] cast still active; selection unchanged\n");
-    return;
-  }
-
-  uint8 unlocked[4];
-  unsigned count = ActRaiser_UnlockedMagic(unlocked);
-  if (!count) {
-    RuntimeLog_Printf("[magic-cycle] no spells unlocked; selection unchanged "
-            "(enable the All magic cheat to test every spell)\n");
-    return;
-  }
-
-  /* Advance past the current selection, wrapping. An unknown or unowned
-   * current value (including 0 / "none") starts the cycle at the first
-   * unlocked spell rather than being treated as an error. */
-  uint8 current = g_ram[kActRaiserWram_SelectedMagic];
-  unsigned index = 0;
-  for (unsigned i = 0; i < count; i++) {
-    if (unlocked[i] == current) { index = (i + 1) % count; break; }
-  }
-  uint8 next = unlocked[index];
+  uint8 next = ActRaiser_SelectedMagic();
+  do {
+    next = (uint8)(next % 4 + 1);
+  } while (!(owned & (1u << next)));
 
   g_ram[kActRaiserWram_SelectedMagic] = next;
+  MarkEquippedSpell(next);
   ActRaiser_ReloadSelectedMagicTiles(next);
-  RuntimeLog_Printf("[magic-cycle] selected %s (%u of %u unlocked, $02AC=$%02X, "
-          "VRAM $2D40 refreshed)\n", kActRaiserMagicNames[next],
-          index + 1, count, next);
+  RuntimeLog_Printf("[magic-cycle] selected %s\n", kActRaiserMagicNames[next]);
 }
 
-/* Host-side cheat hooks (debug-menu scaffold). All settings-gated and seeded
- * OFF from their legacy env names, so they never affect a normal run. Applied
- * once per frame at the START of RunOneFrameOfGame (before the game's frame
- * logic), so a value pinned here is what the frame sees -> effective for death
- * prevention (HP) and physics override (moonjump). RAM is g_ram (WRAM): low
- * direct-page addrs map 1:1 ($1D player HP, $E6/$E7 timer, player object $08A0).
- * This is the framework the planned debug menu plugs into — see
- * docs/SEAMS.md "Gameplay / Tunable seams" + memory debug-menu-warp-roadmap. */
-void ActRaiser_ApplyCheats(void) {
+/* The native sword checks ($88C9, $9DD4) accept any nonzero value. Use
+ * a distinct value so a real pickup ($80) or endgame grant ($FF) survives. */
+enum { kTemporarySword = 1 };
+
+void ActRaiser_FinishCheats(ActRaiserCheatFrame frame) {
+  if (frame.granted_sword && g_ram[kActRaiserWram_RangedSwordFlag] == kTemporarySword)
+    g_ram[kActRaiserWram_RangedSwordFlag] = 0;
+  if (frame.granted_mp) {
+    /* Ordinary scroll pickups increase the working count. Keep those gains,
+     * but charge casts only to the temporary supply. */
+    const int gain = g_ram[kActRaiserWram_WorkingMagicPoints] - frame.granted_mp;
+    const int restored = frame.original_mp + (gain > 0 ? gain : 0);
+    g_ram[kActRaiserWram_WorkingMagicPoints] = (uint8)(restored > 255 ? 255 : restored);
+  }
+}
+
+/* Apply immediately before native logic runs. Release temporary equipment
+ * at the matching yield, before the host can save or change settings. */
+ActRaiserCheatFrame ActRaiser_ApplyCheats(void) {
+  ActRaiserCheatFrame frame = {0};
 
   /* AR_PIN=<parcode>[,<parcode>...] — generic PAR/ZSNES cheat-code pinner
    * (2026-07-06). Each code is the standard 8-hex-digit PAR form BBAAAAVV
@@ -152,44 +171,10 @@ void ActRaiser_ApplyCheats(void) {
   for (int i = 0; i < g_settings.pin_count; i++)
     g_ram[g_settings.pins[i].off] = g_settings.pins[i].val;
 
-  /* Action-stage gameplay tweaks only. MapGroup $01-$06 selects an ordinary
-   * action region, $07 is Death Heim, $00 is the non-action town/world/UI
-   * engine, and $08 is the ending presenter. Gate on the whole action range so
-   * cheats persist across every region, not just Fillmore ($18==$01) — that
-   * bug disabled them after warping to region 2+. The player object/HP/timer
-   * fields are shared by the action engine across every region, so the same
-   * writes apply everywhere. */
-  /* ── ALL-MODE cheats (above the action-stage gate: they feed the sim-mode
-   * equip menu / angel, so they must pin in every mode) ─────────────────── */
-
-  /* AR_ALL_MAGIC=1: unlock all four spells. HAVE flags $0299-$029C = 01/02/03/04
-   * (cheat-map values, docs/actraiser-1/ram-map.md). Pinned in ALL modes so the sim-mode
-   * equip menu lists them; SELECTING one still goes through the menu (the equip
-   * routine $01:915D derives $02AC from these). docs/SEAMS.md has the full
-   * magic wiring map and cast-gate interaction. */
-  {
-    if (g_settings.cheat_all_magic) {
-      g_ram[kActRaiserWram_MagicInventory + 0] = 0x01; /* Magical Fire */
-      g_ram[kActRaiserWram_MagicInventory + 1] = 0x02; /* Magical Stardust */
-      g_ram[kActRaiserWram_MagicInventory + 2] = 0x03; /* Magical Aura */
-      g_ram[kActRaiserWram_MagicInventory + 3] = 0x04; /* Magical Light */
-    }
-  }
-
-  /* AR_RANGED_SWORD=1: retain the native sword power-up ($E4 = $80,
-   * PAR 7E00E480). This also makes the melee sword deal 2 instead of 1
-   * through $9DC8. The native beam deals 2 per accepted hit; it survives
-   * contact and can hit again after the victim's hit timer expires. */
-  if (g_settings.cheat_ranged_sword)
-    g_ram[kActRaiserWram_RangedSwordFlag] = 0x80;
-
-  /* AR_INF_MP: infinite magic scrolls. =1 -> pin the WORKING count $21 to 10
-   * (PAR 7E00210A); =<n> -> pin to n. Deliberately does NOT touch the
-   * PERSISTENT count $0295; $21 is the act-mode working copy loaded from
-   * $0295 at $02:84E0, so the cheat never bakes into save.srm. */
-  if (g_settings.cheat_inf_mp)
-    g_ram[kActRaiserWram_WorkingMagicPoints] =
-        (uint8)g_settings.cheat_inf_mp;
+  /* All magic deliberately unlocks spells in the save-backed inventory.
+   * The regional Action-only spell stack owns its own selection. */
+  if (g_settings.cheat_all_magic && !UsesSpellStack())
+    UnlockedSpells(true);
 
   /* AR_INF_SP=1: infinite sim-mode SP (miracle points). Self-calibrating: pins
    * current SP $0282/16 to max SP $0284/16 once max is known (vs the PAR code's
@@ -217,11 +202,12 @@ void ActRaiser_ApplyCheats(void) {
    * applies the gate itself. */
   ActRaiser_ApplyMagicCycle();
 
-  static bool retro_pinned;
+  static bool retro_pinned, granted_excess_hp;
   if (!ActRaiser_IsActionMapGroup(g_ram[kActRaiserWram_MapGroup])) {
     /* The simulation reuses the player slot. Never release a pin into it. */
     retro_pinned = false;
-    return;
+    granted_excess_hp = false;
+    return frame;
   }
 
   /* $1E is the native maximum even if the cheat is enabled after a hit.
@@ -229,16 +215,27 @@ void ActRaiser_ApplyCheats(void) {
    * routines. The next stage clears $E8 without changing the user's setting. */
   const bool stage_clear = g_ram[kActRaiserWram_ActionTimerStop] != 0;
   const int hp = g_settings.cheat_inf_hp;
-  if (hp > 0) {
-    const uint8 max_hp = g_ram[kActRaiserWram_PlayerMaximumHp];
-    if (!stage_clear) {
-      const uint8 target = hp == 1 ? max_hp : (uint8)hp;
-      if (target) g_ram[kActRaiserWram_PlayerHp] = target;
-    } else if (max_hp && g_ram[kActRaiserWram_PlayerHp] > max_hp) {
-      /* Fixed HP can exceed the real cap. $A2B5 waits for exact equality,
-       * and the native heal queue can only raise HP. Discard excess once. */
-      g_ram[kActRaiserWram_PlayerHp] = max_hp;
-    }
+  const uint8 max_hp = g_ram[kActRaiserWram_PlayerMaximumHp];
+  if (hp > 0 && !stage_clear) {
+    const uint8 target = hp == 1 ? max_hp : (uint8)hp;
+    if (target) g_ram[kActRaiserWram_PlayerHp] = target;
+  } else if ((granted_excess_hp || hp > 0) && max_hp &&
+             g_ram[kActRaiserWram_PlayerHp] > max_hp) {
+    /* $A2B5 waits for equality. Drop only excess HP on disable or clear,
+     * even when a hit has reduced the previous fixed value. */
+    g_ram[kActRaiserWram_PlayerHp] = max_hp;
+  }
+  granted_excess_hp = !stage_clear && hp > 1 && hp > max_hp;
+
+  const bool playing = ActionGameplayActive();
+  if (playing && g_settings.cheat_ranged_sword && !g_ram[kActRaiserWram_RangedSwordFlag]) {
+    frame.granted_sword = true;
+    g_ram[kActRaiserWram_RangedSwordFlag] = kTemporarySword;
+  }
+  if (playing && g_settings.cheat_inf_mp && !UsesSpellStack()) {
+    frame.original_mp = g_ram[kActRaiserWram_WorkingMagicPoints];
+    frame.granted_mp = g_settings.cheat_inf_mp == 1 ? 10 : (uint8)g_settings.cheat_inf_mp;
+    g_ram[kActRaiserWram_WorkingMagicPoints] = frame.granted_mp;
   }
 
   /* The ordinary clock ($02:BC82) ticks when its frame divider underflows.
@@ -258,7 +255,8 @@ void ActRaiser_ApplyCheats(void) {
    * exposing a second, potentially contradictory cheat binding. */
   {
     enum { kActRaiserJoypadJump = 0x8000 };  /* auto-joypad SNES B bit */
-    if (g_settings.cheat_moonjump) {
+    if (g_settings.cheat_moonjump && playing && !g_ram[kActRaiserWram_MagicCastState] &&
+        (ActRaiser_ReadWram16(kActRaiserWram_InputEnableMask) & kActRaiserJoypadJump)) {
       SrInputStateSnapshot input;
       uint16 buttons = ActRaiser_QueryInputState(&input)
           ? input.auto_joypad[0] : 0u;
@@ -278,7 +276,7 @@ void ActRaiser_ApplyCheats(void) {
     const bool cast_imminent =
         (g_ram[kActRaiserWram_InputHeldHigh] & 0xC0) != 0 &&
         g_ram[kActRaiserWram_MagicCastState] == 0 &&
-        g_ram[kActRaiserWram_SelectedMagic] != 0 &&
+        (g_ram[kActRaiserWram_SelectedMagic] != 0 || UsesSpellStack()) &&
         g_ram[kActRaiserWram_WorkingMagicPoints] != 0;
     ActRaiser_WriteWram16(kActRaiserWram_PlayerInvulnerabilityTimer, 0xFF);
     if (cast_imminent)
@@ -286,7 +284,7 @@ void ActRaiser_ApplyCheats(void) {
     else
       g_ram[kActRaiserWram_PlayerFlags + 1] |= kActRaiserPlayerFlag_InvulnerableHighByte;
     retro_pinned = true;
-    return;
+    return frame;
   }
   if (retro_pinned) {
     retro_pinned = false;
@@ -307,6 +305,7 @@ void ActRaiser_ApplyCheats(void) {
                          kActRaiserPlayerHitProtectionTicks);
     ActRaiser_RequestPlayerHit();
   }
+  return frame;
 }
 
 /* Level-warp: stage the game's OWN sim->act transition to a chosen region/map,
