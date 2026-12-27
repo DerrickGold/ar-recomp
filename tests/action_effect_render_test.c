@@ -3238,7 +3238,7 @@ static void TestForegroundCloudDepth(void) {
       .particle_lifetime = 2400,
       .pulse_ticks = 320,
       .projection_plane = kActionEffectProjectionPlane_Bg1High,
-      .render_layer = kActionEffectRenderLayer_Bg1Mist,
+      .render_layer = kActionEffectRenderLayer_Bg1RearMist,
       .tuning = {.active = 1, .color = 0xe3d0c4, .intensity = 1.15f, .reach = 1},
       .geometry = {.kind = kActionEffectGeometry_Rect, .data.rect = {-240, -64, 240, 64}},
       .particle_style = {.size_min = .35f, .size_max = .85f, .seed = 279, .color_end = 0xb49a8e},
@@ -3246,6 +3246,9 @@ static void TestForegroundCloudDepth(void) {
           .textured = 1, .rolling = .8f, .volume = 1, .strands = 24, .amplitude = 3, .drift = -34}};
   before=frame;
   static ActionSceneEffectRenderBatch batch,volume,planar;
+  CHECK(ActionEffectProjection_RequiredBgPlaneMask(NULL, &frame) ==
+        ((1u << SR_PPU_OVERLAY_BG1) | (1u << kDioramaPlane_Bg1Far) |
+         (1u << kDioramaPlane_Bg1Hi)));
   static ActionEffectSourcePrimitive primitives[512],retained[512];
   ActionEffectSourceBatch source={.context=context,.primitives=primitives,.capacity=512};
 #define BUILD_CLOUD() CHECK(ActionSceneDecorationRender_Build(&frame,e->render_layer,false,true, \

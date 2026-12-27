@@ -153,6 +153,7 @@ typedef struct Recorder {
   unsigned perspective_count;
   ArRenderTexture cloud_textures[2];
   unsigned cloud_vertices[2], cloud_depth_vertices[2];
+  unsigned rear_mist_calls, playfield_calls;
   AuthoredCapProbe *authored_caps;
   NativeAffineProbe *native_affine;
   VoxelCullProbe *voxel_cull;
@@ -3072,6 +3073,19 @@ static unsigned PerspectiveVoxelDeck(unsigned scenario) {
   assert(!r.live);
   return s_count;
 }
+static void CheckCloudOrder(void *data, int plane, const DioramaProjection *projection) {
+  Recorder *r = data;
+  if (plane == kDioramaPlane_Bg1Far) {
+    assert(projection->voxel_scenery && projection->bg1_high_plane.valid);
+    assert(!r->cloud_vertices[0] && !r->cloud_vertices[1] && !r->actor_seen);
+    ++r->rear_mist_calls;
+  } else if (plane == SR_PPU_OVERLAY_BG1) {
+    assert(r->rear_mist_calls == 1 && r->cloud_vertices[0]);
+    assert(!r->cloud_vertices[1] && !r->actor_seen);
+    ++r->playfield_calls;
+  }
+}
+
 /* Native semantic tests establish which Aitos cloud pixels enter each
  * texture. This fixture checks the real compositor contract they depend on:
  * equal projected planes at both yaws, with separate native priority slots. */
@@ -3109,7 +3123,10 @@ static unsigned VoxelCloudPriorityFixture(unsigned scenario) {
   const DioramaRenderOptions options={.visible_planes=(1u<<kDioramaPlane_Count)-1};
   const DioramaDepthSink depth_sink={.submit=DepthGeometry,.userdata=&r};
   const DioramaScene scene={.render=&options,.depth_sink=s_depth_fixture?&depth_sink:NULL,
-      .map_group=4,.map_number=1,.voxel_geometry=voxel};
+      .map_group=4,.map_number=1,.voxel_geometry=voxel,
+      .effect_bg_plane_mask=(1u<<kDioramaPlane_Bg1Far) | (1u<<SR_PPU_OVERLAY_BG1) |
+                            (1u<<kDioramaPlane_Bg1Hi),
+      .plane_effect=CheckCloudOrder,.plane_effect_userdata=&r};
   r.cloud_textures[0]=textures[kDioramaPlane_Bg1Far];
   r.cloud_textures[1]=textures[kDioramaPlane_Bg1Hi];
   r.actor_texture = textures[kDioramaPlane_Obj2];
@@ -3120,6 +3137,7 @@ static unsigned VoxelCloudPriorityFixture(unsigned scenario) {
       Diorama_Composite(&device, &capture, &view, &scene, &projection)));
   assert(projection.valid && projection.voxel_scenery && r.actor_seen);
   assert(r.cloud_vertices[0] && r.cloud_vertices[1]);
+  assert(r.rear_mist_calls == 1 && r.playfield_calls == 1);
   assert(projection.bg1_far_plane.valid && projection.bg1_high_plane.valid);
   assert(fabsf(projection.bg1_far_plane.z_world)<.000001f);
   assert(fabsf(projection.bg1_high_plane.z_world)<.000001f);

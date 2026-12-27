@@ -3171,8 +3171,10 @@ projection stay in their adapters.
 
 Free background cloud banks can set `voxel-bg1-bounds=x0,y0,x1,y1` in
 `action-effects.ini`. These BG1 world-pixel bounds put the bank on the
-foreground terrain plane in Voxel mode. The native high-priority artwork
-still defines the cloud silhouette. The original anchor and bounds apply
+foreground terrain plane in Voxel mode. The renderer draws the bank after
+the recessed terrain and before both the low-priority tile crests and the
+high-priority cloud body. Ground mist stays above walking surfaces.
+The original anchor and bounds apply
 in ordinary Diorama and flat mode. With cloud `volume` enabled, three soft
 interior layers extend behind this front face, reaching up to 60% of the
 rear-to-front BG1 depth at `volume=1`. They reuse the existing lit billows,

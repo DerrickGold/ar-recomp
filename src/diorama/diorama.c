@@ -4855,9 +4855,15 @@ static PresentationOutcome DrawResolvedDioramaLayer(
   const bool forest=ActionVoxel_Profile(scene->voxel_geometry)==kActionVoxelProfile_FillmoreForest;
   const bool front_effects =
       ActionVoxel_Active(scene->voxel_geometry, scene->map_group, scene->map_number);
-  const int effect_plane=front_effects && description->plane==SR_PPU_OVERLAY_BG1 ? -1
-      : front_effects && description->plane==kDioramaPlane_Bg1Far ? SR_PPU_OVERLAY_BG1
-      : description->plane;
+  /* Voxel swaps the BG1 textures. Keep logical effect attachments in
+   * painter order too: far mist after the rear sheet, playfield effects
+   * after the low front face. Only open the rear pass when requested. */
+  int effect_plane = description->plane;
+  if (front_effects && description->plane == SR_PPU_OVERLAY_BG1)
+    effect_plane = (scene->effect_bg_plane_mask & (1u << kDioramaPlane_Bg1Far))
+        ? kDioramaPlane_Bg1Far : -1;
+  else if (front_effects && description->plane == kDioramaPlane_Bg1Far)
+    effect_plane = SR_PPU_OVERLAY_BG1;
   DioramaPerformance_SetPlane(description->plane);
   if (!DioramaLayerIsDrawable(description, textures, capture->pixels, scene)) {
     if(voxel_phase==kVoxelDrawRearWater)return kPresentationOutcome_Complete;

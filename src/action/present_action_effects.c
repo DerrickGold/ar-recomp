@@ -1152,6 +1152,7 @@ static EffectBatch SceneBatchView(ArRenderDevice *device,ActionSceneEffectRender
 
 static bool DecorationAttachmentVisible(int plane, const DioramaProjection *projection) {
   switch (plane) {
+    case kDioramaPlane_Bg1Far: return projection->voxel_scenery && projection->bg1_plane.valid;
     case SR_PPU_OVERLAY_BG1: return projection->bg1_plane.valid;
     case SR_PPU_OVERLAY_BG2:
       return projection->bg2_plane.valid || projection->bg2_skybox.count;

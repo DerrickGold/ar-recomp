@@ -38,6 +38,8 @@ static const ActionDecorationPass kDecorationPasses[] = {
    kArRenderBlendMode_Alpha, false, false, "BG2-high lake mist"},
   {kActionEffectRenderLayer_Bg1Mist, SR_PPU_OVERLAY_BG1, SR_PPU_OVERLAY_BG1,
    kArRenderBlendMode_Alpha, false, false, "temple ground mist"},
+  {kActionEffectRenderLayer_Bg1RearMist, kDioramaPlane_Bg1Far, -1,
+   kArRenderBlendMode_Alpha, false, false, "recessed cloud bank"},
   {kActionEffectRenderLayer_Atmosphere, SR_PPU_OVERLAY_BG2, -1,
    kArRenderBlendMode_Alpha, true, true, "waterfall bottom atmosphere"},
 };

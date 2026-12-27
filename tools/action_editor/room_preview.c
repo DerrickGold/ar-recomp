@@ -119,7 +119,8 @@ static EditorObjectPreview s_objects;
 static ArRenderTexture s_textures[kDioramaPlane_Count];
 static const uint8_t *s_pixels[kDioramaPlane_Count];
 static uint32_t s_storage[7][640 * 352];
-static bool s_extended_terrain;
+/* Match the game's visible Voxel footprint when zooming out or orbiting. */
+static bool s_extended_terrain = true;
 static bool s_reuse_terrain_across_scroll = true;
 static bool s_free_camera_fit;
 static ArRenderPointF s_camera_pan;
@@ -235,8 +236,10 @@ static bool CaptureExtendedTerrain(void *userdata, const DioramaProjection *proj
   s_terrain.source = source;
   s_terrain.source_valid = source_valid;
   *out = s_terrain.capture;
+#ifndef __EMSCRIPTEN__
   fprintf(stderr, "[voxel-terrain] source=%d,%d %dx%d primary=%d,%d %dx%d\n",
       bounds.x, bounds.y, bounds.w, bounds.h, available.x, available.y, available.w, available.h);
+#endif
   return true;
 }
 static uint32_t s_next[640 * 352];

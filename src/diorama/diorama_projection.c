@@ -577,6 +577,7 @@ uint32_t Diorama_FilterBgEffectProjectionMask(
     uint32_t content_planes, uint32_t uploaded_planes) {
   const uint32_t valid_planes =
       (1u << SR_PPU_OVERLAY_BG1) |
+      (1u << kDioramaPlane_Bg1Far) |
       (1u << SR_PPU_OVERLAY_BG2) |
       (1u << kDioramaPlane_Bg1Hi) | (1u << kDioramaPlane_Bg2Hi);
   const uint32_t failed_content = content_planes & ~uploaded_planes;

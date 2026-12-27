@@ -1750,7 +1750,7 @@ bool ActionEffectRecipes_ParseWithError(ActionEffectRecipes *table, const char *
        * the ordinary-mode bank remains budgeted at its original placement. */
       if (other->kind == kActionEffect_AuthoredCloud &&
           other->voxel_bg1_bounds.x1 > other->voxel_bg1_bounds.x0)
-        pass_vertices[kActionEffectRenderLayer_Bg1Mist]+=copies*VoxelCloudCost(other);
+        pass_vertices[kActionEffectRenderLayer_Bg1RearMist]+=copies*VoxelCloudCost(other);
       /* Glow cores/tails are visible particles, not material-light geometry.
        * Receiver passes emit only one clipped spill quad per glow point. */
       const unsigned light_cost =
@@ -2140,10 +2140,10 @@ void ActionEffectRecipes_Apply(const ActionEffectRecipes *table, unsigned group,
     RecipePlacement(r,e);
     const ActionEffectLocalRect *voxel_bounds = &r->voxel_bg1_bounds;
     if (scene && scene->voxel && voxel_bounds->x1 > voxel_bounds->x0) {
-      /* Augment the front terrain face underneath the native high clouds
-       * and their actor priorities. Keep the native cutout as the silhouette. */
+      /* Register to the front face, but paint behind both the low crests
+       * and the high body. Their priority boundary is not a silhouette. */
       e->projection_plane = kActionEffectProjectionPlane_Bg1High;
-      e->render_layer = kActionEffectRenderLayer_Bg1Mist;
+      e->render_layer = kActionEffectRenderLayer_Bg1RearMist;
       e->flags &= (uint8_t)~kActionEffectFlag_StaticAnchor;
       e->world_x = (int16_t)((voxel_bounds->x0 + voxel_bounds->x1) * .5f);
       e->world_y = (int16_t)((voxel_bounds->y0 + voxel_bounds->y1) * .5f);

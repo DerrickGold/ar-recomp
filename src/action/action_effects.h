@@ -231,6 +231,8 @@ typedef enum ActionEffectRenderLayer {
   kActionEffectRenderLayer_Bg2Weather,
   /* Wall-attached alpha particles share the background source's filtering. */
   kActionEffectRenderLayer_Bg2SourceAlpha,
+  /* Voxel banks between the recessed terrain and both native cloud bands. */
+  kActionEffectRenderLayer_Bg1RearMist,
   kActionEffectRenderLayer_Count,
 } ActionEffectRenderLayer;
 

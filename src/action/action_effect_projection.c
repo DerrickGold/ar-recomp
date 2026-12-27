@@ -121,6 +121,8 @@ static void AddRequiredBgPlanes(
     if (effect->render_layer == kActionEffectRenderLayer_Bg2Alpha ||
         effect->render_layer == kActionEffectRenderLayer_Bg2Plane)
       *mask |= 1u << SR_PPU_OVERLAY_BG2;
+    if (effect->render_layer == kActionEffectRenderLayer_Bg1RearMist)
+      *mask |= (1u << SR_PPU_OVERLAY_BG1) | (1u << kDioramaPlane_Bg1Far);
     if (effect->render_layer == kActionEffectRenderLayer_Bg1Mist ||
         effect->render_layer == kActionEffectRenderLayer_Bg1Plane ||
         effect->render_layer == kActionEffectRenderLayer_Bg1Light)

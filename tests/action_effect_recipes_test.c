@@ -37,7 +37,7 @@ static void TestVoxelCloudBounds(void) {
   assert(frame.authored_count == 1);
   assert(effect->world_x == 2048 && effect->world_y == 974);
   assert(effect->projection_plane == kActionEffectProjectionPlane_Bg1High);
-  assert(effect->render_layer == kActionEffectRenderLayer_Bg1Mist);
+  assert(effect->render_layer == kActionEffectRenderLayer_Bg1RearMist);
   assert(!(effect->flags & kActionEffectFlag_StaticAnchor));
   assert(effect->geometry.data.rect.x1 == 2048 && effect->geometry.data.rect.y0 == -64);
 

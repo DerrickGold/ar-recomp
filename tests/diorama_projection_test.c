@@ -946,6 +946,8 @@ static void TestBgEffectMaskDistinguishesEmptyFromFailedUpload(void) {
   CHECK(Diorama_FilterBgEffectProjectionMask(required, 0, 0, 0) == 0);
   CHECK(Diorama_FilterBgEffectProjectionMask(bg2hi, bg2hi, bg2hi, 0) == 0);
   CHECK(Diorama_FilterBgEffectProjectionMask(bg2hi, bg2hi, bg2hi, bg2hi) == bg2hi);
+  const uint32_t rear_mist = 1u << kDioramaPlane_Bg1Far;
+  CHECK(Diorama_FilterBgEffectProjectionMask(rear_mist, rear_mist, 0, 0) == rear_mist);
 }
 
 static void TestGeneratedPlaneOffset(void) {
