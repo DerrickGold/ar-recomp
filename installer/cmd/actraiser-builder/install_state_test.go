@@ -518,7 +518,7 @@ func TestLaunchRunsTheBinaryFromTheProjectDirectory(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if err := launchBuiltGame(builder.Result{
+	if _, err := launchBuiltGame(builder.Result{
 		BinaryPath: binary, WorkingDir: utils,
 	}); err != nil {
 		t.Fatalf("launchBuiltGame: %v", err)
@@ -565,7 +565,7 @@ func TestLaunchRunsTheBinaryFromTheProjectDirectory(t *testing.T) {
 func TestLaunchReportsAMissingOrUnrunnableGame(t *testing.T) {
 	root := t.TempDir()
 
-	if err := launchBuiltGame(builder.Result{
+	if _, err := launchBuiltGame(builder.Result{
 		BinaryPath: filepath.Join(root, "does-not-exist"), WorkingDir: root,
 	}); err == nil {
 		t.Fatal("launching a missing game reported success")
@@ -575,7 +575,7 @@ func TestLaunchReportsAMissingOrUnrunnableGame(t *testing.T) {
 	if err := os.Mkdir(directory, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if err := launchBuiltGame(builder.Result{
+	if _, err := launchBuiltGame(builder.Result{
 		BinaryPath: directory, WorkingDir: root,
 	}); err == nil {
 		t.Fatal("launching a directory reported success")

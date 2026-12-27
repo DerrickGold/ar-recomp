@@ -74,9 +74,11 @@ type Options struct {
 	// Ready publishes the private session URL after the server starts listening.
 	// Desktop hosts use this instead of scraping human-readable log output.
 	// Returning an error aborts startup. It must return promptly.
-	Ready  func(string) error
-	Build  func(context.Context, string, io.Writer) (Result, error)
-	Launch func(Result) error
+	Ready func(string) error
+	Build func(context.Context, string, io.Writer) (Result, error)
+	// Launch starts a detached game. Its exit channel is nil for indirect
+	// launches where the host cannot track the game process.
+	Launch func(Result) (<-chan error, error)
 	// LaunchSession starts a game owned by this Builder session. Its result
 	// is delivered after the game exits and ends the Builder session.
 	LaunchSession func(Result) (<-chan error, error)
@@ -534,6 +536,8 @@ func (app *application) ServeHTTP(response http.ResponseWriter, request *http.Re
 		writeJSON(response, 200, a.Room)
 	case endpoint == "scene-frame.png" && (request.Method == http.MethodGet || request.Method == http.MethodPost):
 		app.sceneFrame(response, request)
+	case endpoint == "scene-world.png" && request.Method == http.MethodGet:
+		app.serveWorld(response, request)
 	case endpoint == "scene-assets" && request.Method == http.MethodGet:
 		app.serveScenery(response, request, false)
 	case endpoint == "scene-atlas.png" && request.Method == http.MethodGet:
@@ -976,36 +980,57 @@ func (app *application) launch(response http.ResponseWriter, request *http.Reque
 			defer os.Remove(result.WindowReadyPath)
 		}
 	}
-	if err := app.options.Launch(result); err != nil {
+	started := time.Now()
+	done, err := app.options.Launch(result)
+	if err != nil {
 		writeJSONError(response, http.StatusInternalServerError, err.Error())
 		return
 	}
 	if launchOptions.WaitForWindow {
-		ctx, cancel := context.WithTimeout(request.Context(), 30*time.Second)
-		defer cancel()
-		ready := waitForGameWindow(ctx, app.closed, result.WindowReadyPath)
-		writeJSON(response, http.StatusOK, map[string]any{"state": "launched", "windowReady": ready})
+		// Include the host's startup checks in the ten-second grace period.
+		remaining := 10*time.Second - time.Since(started)
+		ready, timedOut := waitForGameWindow(request.Context(), app.closed, done, result.WindowReadyPath, remaining)
+		writeJSON(response, http.StatusOK, map[string]any{
+			"state": "launched", "windowReady": ready, "windowTimedOut": timedOut,
+		})
 		return
 	}
 	writeJSON(response, http.StatusOK, map[string]string{"state": "launched"})
 }
 
-// A timeout (including older games without a signal) never authorizes closing.
-func waitForGameWindow(ctx context.Context, closed <-chan struct{}, path string) bool {
-	if path == "" {
-		return false
+// Older games never signal. Only a still-running game can use the timeout
+// fallback. A canceled request or an early process exit is not a timeout.
+func waitForGameWindow(ctx context.Context, closed <-chan struct{}, done <-chan error, path string, remaining time.Duration) (ready, timedOut bool) {
+	if path == "" && done == nil {
+		return false, false
 	}
+	timer := time.NewTimer(remaining)
+	defer timer.Stop()
 	tick := time.NewTicker(100 * time.Millisecond)
 	defer tick.Stop()
 	for {
-		if info, err := os.Lstat(path); err == nil && info.Mode().IsRegular() && info.Size() == 1 {
-			return true
+		if path != "" {
+			if info, err := os.Lstat(path); err == nil && info.Mode().IsRegular() && info.Size() == 1 {
+				return true, false
+			}
 		}
 		select {
 		case <-ctx.Done():
-			return false
+			return false, false
 		case <-closed:
-			return false
+			return false, false
+		case <-done:
+			return false, false
+		case <-timer.C:
+			// Prefer a simultaneous exit or cancellation over auto-close.
+			select {
+			case <-ctx.Done():
+			case <-closed:
+			case <-done:
+			default:
+				return false, done != nil
+			}
+			return false, false
 		case <-tick.C:
 		}
 	}

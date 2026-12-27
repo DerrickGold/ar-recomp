@@ -44,7 +44,7 @@ func TestLaunchedGameGetsItsOwnProcessGroup(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if err := launchBuiltGame(builder.Result{
+	if _, err := launchBuiltGame(builder.Result{
 		BinaryPath: binary, WorkingDir: utils,
 	}); err != nil {
 		t.Fatalf("launchBuiltGame: %v", err)

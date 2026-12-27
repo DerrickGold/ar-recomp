@@ -54,6 +54,33 @@ func TestPixelPlanesAndCompositionFlips(t *testing.T) {
 	}
 }
 
+func TestWorldStartsUndeveloped(t *testing.T) {
+	rom := make([]byte, 1<<20)
+	for i := range 64 {
+		rom[0x70000+i] = 0x10 // open ocean
+		rom[0x70040+i] = 1    // land
+	}
+	rom[0xe3f93+2] = 31
+	grid := rom[0x33341:0x37341]
+	grid[0x65f], grid[0x660], grid[0x660+128*7+7] = 1, 1, 1
+	world, err := extractWorld(rom)
+	if err != nil {
+		t.Fatal(err)
+	}
+	img, err := png.Decode(bytes.NewReader(world.PNG))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, cell := range []int{0, 0x660, 0x660 + 128*7 + 7} {
+		if _, _, _, alpha := img.At(cell%128*8, cell/128*8).RGBA(); alpha != 0 {
+			t.Fatalf("unexpected land at %#x", cell)
+		}
+	}
+	if r, g, b, a := img.At(0x65f%128*8, 0x65f/128*8).RGBA(); r != 65535 || g != 0 || b != 0 || a != 65535 || grid[0x660] != 1 {
+		t.Fatal("original terrain or source map was changed")
+	}
+}
+
 func TestWrongROMAndCacheValidation(t *testing.T) {
 	for _, data := range [][]byte{nil, make([]byte, 1<<20), make([]byte, (1<<20)+512)} {
 		if _, err := Extract(data); err == nil {

@@ -1,6 +1,7 @@
-/* Decorative workshop scene, independent of game state and editor models.
-   The Go service extracts/validates the original sprites. This canvas only
-   composes cached images; illustrated fallback works without a ROM or cache. */
+/* Decorative workshop scene, independent of saves and editor models.
+   The local service extracts the original maps and sprites. The cloudscape
+   works without a ROM, cache or accelerated renderer. */
+import {loadGlobe} from "./globe.mjs";
 import {createEncounterState,sampleEncounter} from "./encounters.mjs";
 import {loadSceneAtlas,samplePose} from "./scene-assets.mjs";
 import {MASTER_ACTIONS,sampleMasterPatrol,sampleMasterGlide} from "./ar2-scenes.mjs";
@@ -15,23 +16,23 @@ import {MASTER_ACTIONS,sampleMasterPatrol,sampleMasterGlide} from "./ar2-scenes.
   const panel = document.querySelector("#panel-home");
   const stage = canvas.parentElement;
   const reduced = matchMedia("(prefers-reduced-motion: reduce)");
-  const caption = document.querySelector("#scene-caption");
   const sceneMessages={
-    fillmore:{caption:"builder.scene.fillmore",aria:"builder.scene.fillmore_aria"},
-    forest:{caption:"builder.scenery.forest",aria:"builder.scene.fillmore_aria"},
-    sky:{caption:"builder.scene.placeholder",aria:"builder.scene.placeholder_aria"},
-    palace:{caption:"builder.scene.palace",aria:"builder.scene.palace_aria"},
-    placeholder:{caption:"builder.scene.placeholder",aria:"builder.scene.placeholder_aria"},
-    "ar2-fillmore":{label:"builder.scenery.ar2_fillmore",caption:"builder.scene.ar2_fillmore",aria:"builder.scene.ar2_fillmore_aria"},
-    "ar2-clouds":{label:"builder.scenery.ar2_clouds",caption:"builder.scene.ar2_clouds",aria:"builder.scene.ar2_clouds_aria"},
+    globe:{label:"builder.scenery.globe",aria:"builder.scene.globe_aria"},
+    fillmore:{aria:"builder.scene.fillmore_aria"},
+    forest:{aria:"builder.scene.fillmore_aria"},
+    sky:{aria:"builder.scene.placeholder_aria"},
+    palace:{aria:"builder.scene.palace_aria"},
+    placeholder:{aria:"builder.scene.placeholder_aria"},
+    "ar2-fillmore":{label:"builder.scenery.ar2_fillmore",aria:"builder.scene.ar2_fillmore_aria"},
+    "ar2-clouds":{label:"builder.scenery.ar2_clouds",aria:"builder.scene.ar2_clouds_aria"},
   };
   let nativeArt=null, clips=null, masterArt=null, masterDigest="", loading=false, refreshRequested=false, closed=false, onScreen=true, retryAfter=0;
-  let preferredScenery="fillmore";
+  let globe=null, globeTime=0, preferredScenery="globe";
   const pending = new AbortController();
   // This is only a browser-session preference. No game settings are mutated.
   try { const saved = sessionStorage.getItem("workshop-scene"); if (["auto", "animated", "still", "off"].includes(saved)) choice.value = saved; } catch (_) { /* Storage can be disabled. */ }
-  try { const saved=sessionStorage.getItem("workshop-scenery");if(["fillmore","forest","sky","palace","ar2-fillmore","ar2-clouds"].includes(saved)) preferredScenery=saved; } catch (_) {}
-  if (["fillmore","forest","sky","palace"].includes(preferredScenery)) setting.value=preferredScenery;
+  try { const saved=sessionStorage.getItem("workshop-scenery");if(["globe","fillmore","forest","sky","palace","ar2-fillmore","ar2-clouds"].includes(saved)) preferredScenery=saved; } catch (_) {}
+  setting.value=["fillmore","forest","palace"].includes(preferredScenery)?preferredScenery:"sky";
   // Keep the high-resolution terrain separate from the native sprite canvas.
   // The short-lived worker owns the renderer and releases it after one frame.
   let revision="", rendering=false;
@@ -167,6 +168,10 @@ import {MASTER_ACTIONS,sampleMasterPatrol,sampleMasterGlide} from "./ar2-scenes.
     cloud(335+drift*.3,390,.6,.08);
   }
   function draw(t) {
+    if(globe && setting.value==="globe"){
+      globe.draw(context,globeTime);
+      return;
+    }
     context.clearRect(0,0,640,420);
     if(masterArt&&setting.value==="ar2-clouds") drawMasterClouds(t);
     else if(nativeArt&&setting.value==="palace") drawPalace(t);
@@ -177,22 +182,31 @@ import {MASTER_ACTIONS,sampleMasterPatrol,sampleMasterGlide} from "./ar2-scenes.
   }
   function describe() {
     const scene=stage.dataset.visible==="true"?setting.value:"placeholder";
-    canvas.dataset.scene=scene;
-    canvas.dataset.art=scene.startsWith("ar2-")?"ar2-master":nativeArt?"native-us":"illustration";
+    if(canvas.dataset.scene!==scene){
+      const sphere=scene==="globe";
+      if(sphere || canvas.dataset.scene==="globe"){
+        canvas.width=sphere?globe.diameter:640;
+        canvas.height=sphere?globe.diameter:420;
+      }
+      canvas.dataset.scene=scene;
+      stage.dataset.scene=scene;
+    }
+    canvas.dataset.art=scene.startsWith("ar2-")?"ar2-master":scene==="placeholder"?"illustration":"native-us";
     canvas.setAttribute("data-i18n-aria",sceneMessages[scene].aria);
     window.workshopI18n.apply(canvas);
-    window.workshopI18n.set(caption,sceneMessages[scene].caption);
   }
   function updateSceneryChoices() {
-    for(const id of ["ar2-fillmore","ar2-clouds"]) {
-      const available=masterArt&&(id!=="ar2-fillmore"||nativeArt);
+    for(const id of ["globe","ar2-fillmore","ar2-clouds"]) {
+      const available=id==="globe"?globe:masterArt&&(id!=="ar2-fillmore"||nativeArt);
       let option=setting.querySelector('[value="'+id+'"]');
       if(available&&!option) {
         option=document.createElement("option");option.value=id;
-        window.workshopI18n.set(option,sceneMessages[id].label);setting.append(option);
+        window.workshopI18n.set(option,sceneMessages[id].label);
+        if(id==="globe") setting.prepend(option);
+        else setting.append(option);
       } else if(!available&&option) option.remove();
     }
-    setting.value=Array.from(setting.options).some(option=>option.value===preferredScenery)?preferredScenery:"fillmore";
+    setting.value=Array.from(setting.options).some(option=>option.value===preferredScenery)?preferredScenery:globe?"globe":nativeArt?"fillmore":"sky";
   }
   async function loadArt(force=false) {
     if(force) refreshRequested=true;
@@ -204,7 +218,6 @@ import {MASTER_ACTIONS,sampleMasterPatrol,sampleMasterGlide} from "./ar2-scenes.
       if(!response.ok) throw new Error("Scenery unavailable");
       const data=await response.json();
       if(closed) return;
-      caption.title=data.message||"Illustrated scenery";
       // Each source fails independently: a damaged character pack must not
       // disable AR1 scenery, and an AR1 ROM is not needed for the cloud theme.
       if(data.available) revision=data.renderer||"";
@@ -226,6 +239,13 @@ import {MASTER_ACTIONS,sampleMasterPatrol,sampleMasterGlide} from "./ar2-scenes.
           clips=animations;nativeArt=sprites;
         } catch (_) { /* Keep the illustrated fallback and other imports. */ }
       }
+      if(!data.world) globe=null;
+      else if(globe?.world!==data.world || globe?.backWorld!==data.backWorld) {
+        try {
+          globe=await loadGlobe(data.world,data.backWorld);
+          globeTime=0;
+        } catch (_) { globe=null; }
+      }
       const imported=data.imports?.["ar2-master"];
       if(!imported) { masterArt=null;masterDigest=""; }
       else if(!masterArt||masterDigest!==imported.catalog?.imageSHA256) {
@@ -241,7 +261,7 @@ import {MASTER_ACTIONS,sampleMasterPatrol,sampleMasterGlide} from "./ar2-scenes.
       updateSceneryChoices();
       sync();
     } catch(error) {
-      if(!closed) window.workshopI18n.set(caption,"builder.scene.unavailable");
+      if(!closed) console.warn("Scenery unavailable:",error.message);
     } finally {
       loading=false;
       if(refreshRequested&&!closed) loadArt();
@@ -252,7 +272,13 @@ import {MASTER_ACTIONS,sampleMasterPatrol,sampleMasterGlide} from "./ar2-scenes.
     raf=0;
     if(last===0) last=now;
     const delta=now-last;
-    if(delta>=1000/30) { elapsed+=Math.min(delta,100); last=now; draw(elapsed); }
+    if(delta>=1000/30) {
+      const step=Math.min(delta,100);
+      elapsed+=step;
+      if(setting.value==="globe") globeTime+=step;
+      last=now;
+      draw(elapsed);
+    }
     raf=requestAnimationFrame(frame);
   }
   function sync() {
@@ -261,11 +287,12 @@ import {MASTER_ACTIONS,sampleMasterPatrol,sampleMasterGlide} from "./ar2-scenes.
     stage.dataset.motion=mode;
     document.body.dataset.sceneMotion=mode;
     showRoom();
-    const visible=!!stage.dataset.room || !!(nativeArt&&setting.value==="palace") ||
+    const visible=!!(globe&&setting.value==="globe") || !!stage.dataset.room || !!(nativeArt&&setting.value==="palace") ||
       !!(masterArt&&setting.value==="ar2-clouds");
     stage.dataset.visible=String(visible);
     describe();
     const animate=visible&&(mode==="auto"||mode==="animated")&&!reduced.matches;
+    if(!animate) globeTime=0;
     canvas.dataset.running=String(animate&&!closed&&onScreen&&!document.hidden);
     if(closed || mode==="off" || document.hidden || panel.hidden || !onScreen) { canvas.dataset.running="false"; return; }
     draw(elapsed);
@@ -273,7 +300,7 @@ import {MASTER_ACTIONS,sampleMasterPatrol,sampleMasterGlide} from "./ar2-scenes.
     loadArt();
   }
   choice.addEventListener("change",() => { try { sessionStorage.setItem("workshop-scene",choice.value); } catch (_) {} sync(); });
-  setting.addEventListener("change",()=>{preferredScenery=setting.value;try{sessionStorage.setItem("workshop-scenery",setting.value);}catch(_){}sync();});
+  setting.addEventListener("change",()=>{globeTime=0;preferredScenery=setting.value;try{sessionStorage.setItem("workshop-scenery",setting.value);}catch(_){}sync();});
   reduced.addEventListener("change",sync);
   document.addEventListener("visibilitychange",sync);
   document.addEventListener("workshop:navigate",sync);

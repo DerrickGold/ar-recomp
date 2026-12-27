@@ -172,16 +172,15 @@ body:not([data-big-screen=true]) .home-hero .home-companion {
 body:not([data-big-screen=true]) .scene-stage {
   height:100%;background:none;border:0;border-radius:0;
 }
-.scene-stage:not([data-visible=true]),body[data-play-ready=false]:not([data-big-screen=true]) .home-companion {visibility:hidden}
+.scene-stage:not([data-visible=true]),body[data-show-scenery=false]:not([data-big-screen=true]) .home-companion {visibility:hidden}
 body:not([data-big-screen=true]) .scene-stage :is(canvas,img) {
   position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:center bottom;
 }
 #palace-scene {image-rendering:pixelated}
-body:not([data-big-screen=true]) .scene-caption {position:absolute;clip-path:inset(50%)}
-body[data-play-ready=true]:not([data-big-screen=true]) #panel-home .home-hero:has([data-room]:not([data-room=""])[data-visible=true]) {
+body[data-show-scenery=true]:not([data-big-screen=true]) #panel-home .home-hero:has([data-room]:not([data-room=""])[data-visible=true]) {
   background:#08142b;
 }
-body[data-play-ready=false]:not([data-big-screen=true]) .home-hero .scene-stage {display:none}
+body[data-show-scenery=false]:not([data-big-screen=true]) .home-hero .scene-stage {display:none}
 body[data-big-screen=true] .scene-stage {
   display:grid; grid-template-columns:minmax(0,1fr);
 }
@@ -191,8 +190,37 @@ body[data-big-screen=true] .scene-stage :is(#scene-background,#palace-scene) {
   position:relative; grid-area:1/1; width:100%; min-width:0; object-fit:contain;
 }
 body[data-big-screen=true] #scene-background {position:absolute; height:100%}
-body[data-big-screen=true]:not([data-scene-motion=off]) #panel-home:has(.scene-stage:not([data-visible=true])) {
-  background:linear-gradient(90deg,#101b2bf0 32%,transparent 90%),url(open-sky.webp) center/cover;
+/* Continue the sky through the entire Play screen. The globe floats over
+   it, while room art keeps the same crop as its moving foreground. */
+body[data-big-screen=true]:not([data-scene-motion=off],[data-big-build=true],[data-big-mod-library=true]):has(#big-screen-menu:not([hidden]) #big-screen-rom[hidden]) {
+  background:linear-gradient(90deg,#09152ef7,#0a1730df 35%,#0a193261 56%,transparent 80%),
+    linear-gradient(0deg,#08152d9c,transparent 30%),url(open-sky.webp) center/cover;
+}
+body[data-big-screen=true] .scene-stage:not([data-room="clearing"],[data-room="forest"]) {
+  border:0; background:none; box-shadow:none;
+}
+.scene-stage[data-scene=globe] #palace-scene {
+  image-rendering:auto;
+  aspect-ratio:1;
+  filter:drop-shadow(0 0 7px #caeeffbd) drop-shadow(0 0 26px #81c0ff99);
+}
+body:not([data-big-screen=true]) .scene-stage[data-scene=globe] #palace-scene {
+  inset:8% 5% 8% auto; width:74%; height:84%;
+  object-fit:contain; object-position:center;
+}
+body[data-big-screen=true] .scene-stage[data-scene=globe] {
+  overflow:visible;
+  width:min(94%,78vh); margin:auto;
+}
+@media(max-width:700px) {
+  body:not([data-big-screen=true]) .scene-stage[data-scene=globe] #palace-scene {
+    inset:6% 5% auto; width:90%; height:83%;
+  }
+}
+/* Leave the compact rebuild notice its own strip without reflowing Play. */
+body:not([data-big-screen=true]):has(#play-notices #game-version-notice:not([hidden])) .scene-stage[data-scene=globe] #palace-scene {
+  top:max(8%,76px);
+  height:calc(94% - max(8%,76px));
 }
 @media(max-width:1000px) {
   body:not([data-big-screen=true]) #panel-home .hero-copy {width:48%}
@@ -215,7 +243,7 @@ body[data-big-screen=true]:not([data-scene-motion=off]) #panel-home:has(.scene-s
   body:not([data-big-screen=true]) .home-hero .home-companion {
     width:100%;height:var(--sky-height);mask-image:linear-gradient(#000 91%,transparent);
   }
-  body[data-play-ready=true] #panel-home .home-hero:has([data-visible=true]:not([data-motion=off])) {
+  body[data-show-scenery=true] #panel-home .home-hero:has([data-visible=true]:not([data-motion=off])) {
     --sky-height:65.625vw;padding-top:calc(var(--sky-height) + 10px);
   }
   #play-footer {justify-content:start;padding:14px 22px;gap:4px}

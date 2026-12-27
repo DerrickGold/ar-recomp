@@ -1269,6 +1269,8 @@ test("Play builds in place and a completed build also offers launch in Workshop"
   assert.equal(builds.length,1);
   assert.equal(builds[0].get("useSelectedROMs"),"true");
   assert.equal(n("home-progress").hidden,false);
+  assert.equal(s.context.document.body.dataset.playReady,"false");
+  assert.equal(s.context.document.body.dataset.showScenery,"true");
   assert.equal(n("build-view").hidden,true);
   assert.equal(n("home-primary").textContent,"Build status");
   await n("tab-workshop").fire("click");
@@ -1339,8 +1341,16 @@ test("progress includes the first zero count and completion removes the shared m
   assert.equal(n("dock-launch").hidden,true);
 });
 
-test("auto-close requires a visible game window and keeps unsaved edits",async()=>{
-  for(const [windowReady,dirty] of [[true,false],[false,false],[undefined,false],[true,true]]){
+test("auto-close accepts a window signal or timeout only while enabled and safe",async()=>{
+  for(const {windowReady,windowTimedOut,dirty,disabled,close=false} of [
+    {windowReady:true,close:true},
+    {windowReady:false,windowTimedOut:true,close:true},
+    {windowReady:false,windowTimedOut:false},
+    {},
+    {windowReady:true,dirty:"before"},
+    {windowTimedOut:true,dirty:"during"},
+    {windowTimedOut:true,disabled:true},
+  ]){
     const s=stalePlayFixture("current"), calls=[];
     s.node("scene-motion").dispatchEvent=()=>{};
     s.context.fetch=async(path,options)=>{
@@ -1348,18 +1358,19 @@ test("auto-close requires a visible game window and keeps unsaved edits",async()
       let result=s.status;
       if(path==="interface/preferences") result=JSON.parse(options.body);
       if(path==="launch"){
-        assert.equal(!!(options.body&&JSON.parse(options.body).waitForWindow),!dirty);
-        result={state:"launched",windowReady};
+        assert.equal(!!(options.body&&JSON.parse(options.body).waitForWindow),!disabled&&dirty!=="before");
+        if(dirty==="during")s.node("asset-bar").dataset.dirty="true";
+        result={state:"launched",windowReady,windowTimedOut};
       }
       return {ok:true,json:async()=>result};
     };
-    await s.node("big-close-on-launch").fire("click");
-    assert.equal(s.node("close-on-launch").checked,true);
-    if(dirty)s.node("asset-bar").dataset.dirty="true";
+    if(!disabled)await s.node("big-close-on-launch").fire("click");
+    assert.equal(!!s.node("close-on-launch").checked,!disabled);
+    if(dirty==="before")s.node("asset-bar").dataset.dirty="true";
     await s.node("play").fire("click");
     assert.equal(calls.includes("launch"),true);
-    assert.equal(calls.includes("close"),windowReady===true&&!dirty);
-    if(!windowReady)assert.equal(s.node("launch-hint").textContent,s.ui.text("builder.launch.unconfirmed"));
+    assert.equal(calls.includes("close"),close);
+    if(!windowReady&&!windowTimedOut)assert.equal(s.node("launch-hint").textContent,s.ui.text("builder.launch.unconfirmed"));
   }
 });
 

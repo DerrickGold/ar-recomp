@@ -47,6 +47,7 @@ type Catalog struct {
 type Assets struct {
 	Catalog Catalog
 	PNG     []byte
+	World   *World   `json:"world,omitempty"`
 	Room    [][]byte `json:"room,omitempty"`
 }
 
@@ -109,6 +110,8 @@ func extract(data []byte) (*Assets, error) {
 		return nil, err
 	}
 	result.PNG = encoded.Bytes()
+	// Optional decoration must never prevent the existing scenes from loading.
+	result.World, _ = extractWorld(data)
 	result.Catalog.ImageSHA256 = fmt.Sprintf("%x", sha256.Sum256(result.PNG))
 	return result, nil
 }

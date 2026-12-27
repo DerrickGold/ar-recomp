@@ -3,6 +3,7 @@ package builder
 import (
 	"bytes"
 	"encoding/json"
+	"image/png"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
@@ -10,7 +11,9 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/DerrickGold/ar-recomp/installer/internal/ar2game"
 	"github.com/DerrickGold/ar-recomp/installer/internal/ar2master"
+	"github.com/DerrickGold/ar-recomp/installer/internal/romset"
 )
 
 func sceneryGet(app *application, path string) *httptest.ResponseRecorder {
@@ -95,7 +98,7 @@ func TestSceneryFallbackAndRouteConfinement(t *testing.T) {
 	if w.Code != 200 || !strings.Contains(w.Body.String(), `"available":false`) {
 		t.Fatal(w.Code, w.Body.String())
 	}
-	for _, path := range []string{"scene-atlas.png", "scene-atlas.png?v=wrong", "scene-atlas.png/../../user-rom.sfc"} {
+	for _, path := range []string{"scene-world.png?side=front", "scene-world.png?side=back", "scene-world.png?side=invalid", "scene-atlas.png", "scene-atlas.png?v=wrong", "scene-atlas.png/../../user-rom.sfc"} {
 		if w := sceneryGet(app, path); w.Code != 404 {
 			t.Fatal(path, w.Code)
 		}
@@ -176,5 +179,81 @@ func TestRetailSceneryCacheSurvivesWithoutROM(t *testing.T) {
 	app.scenery = scenerySession{}
 	if got := sceneryGet(app, "scene-assets"); !strings.Contains(got.Body.String(), `"available":true`) {
 		t.Fatal("cache not repaired", got.Body.String())
+	}
+}
+
+// Exercise the same bonus-ROM install used by the desktop and Big Screen
+// checklists, including refreshes while the launcher is still open.
+func TestWorldSceneryFromLocalROMs(t *testing.T) {
+	first, second := os.Getenv("AR_WORKSHOP_TEST_ROM"), os.Getenv("AR2_MASTER_ROM")
+	if first == "" || second == "" {
+		t.Skip("optional local ActRaiser ROMs")
+	}
+	app := localizationTestApp(t)
+	root := app.options.ProjectRoot
+	if err := os.MkdirAll(root, 0755); err != nil {
+		t.Fatal(err)
+	}
+	read := func(path string) []byte {
+		t.Helper()
+		data, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return data
+	}
+	type charts struct{ World, BackWorld string }
+	current := func() charts {
+		t.Helper()
+		var data charts
+		if err := json.Unmarshal(sceneryGet(app, "scene-assets").Body.Bytes(), &data); err != nil {
+			t.Fatal(err)
+		}
+		return data
+	}
+	if current() != (charts{}) {
+		t.Fatal("no game art before extraction")
+	}
+	if err := os.WriteFile(filepath.Join(root, "user-rom.sfc"), read(first), 0600); err != nil {
+		t.Fatal(err)
+	}
+	before := current()
+	if before.World == "" || before.BackWorld != "" {
+		t.Fatal("expected only original world", before)
+	}
+	plan, err := romset.Prepare([]romset.Input{{Name: "optional.sfc", Data: read(second)}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := plan.Install(root); err != nil {
+		t.Fatal(err)
+	}
+	after := current()
+	if after.World != before.World || after.BackWorld == "" || after.World == after.BackWorld {
+		t.Fatal("missing second chart", after)
+	}
+	for side, digest := range map[string]string{"front": after.World, "back": after.BackWorld} {
+		url := "scene-world.png?side=" + side + "&v=" + digest
+		w := sceneryGet(app, url)
+		cfg, err := png.DecodeConfig(w.Body)
+		if err != nil || w.Code != 200 || cfg.Width != 1024 || cfg.Height != 1024 {
+			t.Fatal(side, w.Code, err)
+		}
+		if sceneryGet(app, url+"x").Code != 404 {
+			t.Fatal("stale chart accepted")
+		}
+	}
+	if err := os.Remove(filepath.Join(root, "user-rom.sfc")); err != nil {
+		t.Fatal(err)
+	}
+	app.scenery = scenerySession{}
+	if current() != after {
+		t.Fatal("cached world changed after removing source ROM")
+	}
+	if err := os.WriteFile(filepath.Join(root, "game-assets", "imports", ar2game.Filename), []byte("invalid"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if current() != before || sceneryGet(app, "scene-world.png?side=back&v="+after.BackWorld).Code != 404 {
+		t.Fatal("invalid bonus pack still exposed")
 	}
 }

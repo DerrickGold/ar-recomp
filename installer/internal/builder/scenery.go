@@ -10,6 +10,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/DerrickGold/ar-recomp/installer/internal/ar2game"
 	"github.com/DerrickGold/ar-recomp/installer/internal/ar2master"
 	"github.com/DerrickGold/ar-recomp/installer/internal/workshopart"
 )
@@ -18,9 +19,11 @@ type scenerySession struct {
 	mu           sync.Mutex
 	assets       *workshopart.Assets
 	checked      time.Time
+	checkedPath  string
 	message      string
 	master       *workshopart.Assets
 	masterDigest [32]byte
+	back         *workshopart.World
 }
 
 // Read the bounded installed pack on metadata requests, not animation frames.
@@ -43,6 +46,42 @@ func (app *application) loadMasterScenery() *workshopart.Assets {
 	return s.master
 }
 
+// The ROM checklist installs a validated world pack. Its sole supported
+// revision has fixed geography. Check ownership again on refresh so removing
+// the pack also removes the second continent without modifying the AR1 cache.
+func (app *application) loadBackWorld() *workshopart.World {
+	s := &app.scenery
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	rom, err := ar2game.ReadROM(app.options.ProjectRoot)
+	if err != nil {
+		s.back = nil
+	} else if s.back == nil {
+		s.back, _ = workshopart.ExtractAR2World(rom)
+	}
+	return s.back
+}
+
+func (app *application) serveWorld(w http.ResponseWriter, r *http.Request) {
+	var world *workshopart.World
+	switch r.URL.Query().Get("side") {
+	case "front":
+		if a, _ := app.loadScenery(); a != nil {
+			world = a.World
+		}
+	case "back":
+		world = app.loadBackWorld()
+	}
+	if world == nil || r.URL.Query().Get("v") != world.Digest {
+		http.NotFound(w, r)
+		return
+	}
+	w.Header().Set("Content-Type", "image/png")
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	w.Header().Set("Cache-Control", "private, no-store")
+	http.ServeContent(w, r, "scene-world.png", time.Time{}, bytes.NewReader(world.PNG))
+}
+
 func sceneryVersion(a *workshopart.Assets) string {
 	return fmt.Sprintf("%d-%s", a.Catalog.Version, a.Catalog.ImageSHA256)
 }
@@ -53,15 +92,22 @@ func (app *application) loadScenery() (*workshopart.Assets, string) {
 	s := &app.scenery
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if (s.assets != nil && s.assets.Room != nil) || time.Since(s.checked) < time.Second {
+	if s.assets != nil && s.assets.Room != nil && s.assets.World != nil {
 		return s.assets, s.message
 	}
-	s.checked = time.Now()
+	// A build may have installed the ROM since the last empty response.
+	path := findWorkshopROM(app.options.ProjectRoot)
+	if (s.assets != nil && path == "") || (time.Since(s.checked) < time.Second && path == s.checkedPath) {
+		return s.assets, s.message
+	}
+	s.checked, s.checkedPath = time.Now(), path
 	s.message = "Illustrated scenery · build with your US ROM to add original game art."
 	cache, cacheErr := workshopart.OpenCacheRoot(app.options.ProjectRoot)
 	if cacheErr == nil {
 		defer cache.Close()
-		if saved, err := workshopart.ReadCache(cache); err == nil && (saved.Room != nil || findWorkshopROM(app.options.ProjectRoot) == "") {
+		// Upgrade older v3 caches when the ROM is still available. Otherwise
+		// their original Fillmore and Sky Palace scenes remain usable.
+		if saved, err := workshopart.ReadCache(cache); err == nil && ((saved.Room != nil && saved.World != nil) || path == "") {
 			s.assets = saved
 			s.message = "Original game art · extracted locally from your US ROM."
 			return saved, s.message
@@ -69,7 +115,6 @@ func (app *application) loadScenery() (*workshopart.Assets, string) {
 	}
 	// The same installed-ROM discovery used by audio previews understands both
 	// source roots and packaged <bundle>/utils roots. Never guess a regional ROM.
-	path := findWorkshopROM(app.options.ProjectRoot)
 	if path == "" {
 		return nil, s.message
 	}
@@ -121,6 +166,12 @@ func (app *application) serveScenery(w http.ResponseWriter, r *http.Request, atl
 		result := map[string]any{"available": a != nil, "message": message}
 		if a != nil {
 			result["catalog"] = a.Catalog
+			if a.World != nil {
+				result["world"] = a.World.Digest
+				if back := app.loadBackWorld(); back != nil {
+					result["backWorld"] = back.Digest
+				}
+			}
 			if a.Room != nil {
 				result["renderer"] = sceneRevision
 			}

@@ -134,7 +134,9 @@ func runGUI(args []string) error {
 	var launchSession func(builder.Result) (<-chan error, error)
 	launch := launchBuiltGame
 	if hostOS == "android" {
-		launch = launchAndroidGame
+		launch = func(result builder.Result) (<-chan error, error) {
+			return nil, launchAndroidGame(result)
+		}
 	} else if *playSession {
 		launchSession = func(result builder.Result) (<-chan error, error) {
 			return startGameSession(result, sessionWindowMode)
@@ -230,13 +232,13 @@ func writeGUIReadyFile(path, address string) error {
 //
 // The argument list mirrors project.launcher(): the ROM path, then
 // `--config config.ini` resolved against the working directory.
-func launchBuiltGame(result builder.Result) error {
+func launchBuiltGame(result builder.Result) (<-chan error, error) {
 	command, err := builtGameCommand(result)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	if command == nil {
-		return launchViaScript(result)
+		return nil, launchViaScript(result)
 	}
 	// Closing the standalone Workshop must let the game keep running.
 	if result.WindowReadyPath != "" {

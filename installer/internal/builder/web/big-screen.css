@@ -163,8 +163,7 @@ body[data-pad-family]:not([data-pad-family=keyboard]) .big-keyboard-glyph { disp
   margin:10px 0;
   accent-color:var(--gold);
 }
-#big-screen-panel,
-[data-big-screen=true] .scene-caption {
+#big-screen-panel {
   font-size:clamp(13px,1.25vw,20px);
 }
 .big-screen-controls {
@@ -503,11 +502,6 @@ body[data-big-screen=true] dialog .big-back-label + span { display:none; }
   box-shadow:0 16px 56px #080f1d80;
   overflow:hidden;
 }
-[data-big-screen=true] .scene-caption {
-  color:var(--muted);
-  margin:0;
-  padding:12px 16px;
-}
 [data-big-screen=true] dialog {
   font-size:clamp(1rem,.75rem + .45vw,1.25rem);
 }
@@ -568,7 +562,7 @@ body[data-big-screen=true] dialog .big-back-label + span { display:none; }
 }
 @media (min-aspect-ratio:2/1) and (max-height:720px) {
   /* On short ultrawide displays, keep the menu on screen by sizing the
-     entire preview, including its caption, as a unit. */
+     entire preview as a unit. */
   [data-big-screen=true] .home-companion { max-width:calc((100dvh - 112px) * 640 / 420); }
 }
 @media (max-height:540px) and (min-width:651px) {

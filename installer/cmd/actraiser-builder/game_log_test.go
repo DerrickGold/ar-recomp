@@ -23,7 +23,7 @@ func TestGameStartupFailureHasShareableLog(t *testing.T) {
 	command.Dir = root
 	command.Env = append(os.Environ(), "AR_TEST_GAME_LOG=1")
 	detachFromBuilder(command)
-	err := startLoggedGame(command, root)
+	_, err := startLoggedGame(command, root)
 	if err == nil || !strings.Contains(err.Error(), "stopped during startup") {
 		t.Fatalf("startup failure = %v", err)
 	}

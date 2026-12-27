@@ -57,6 +57,15 @@ func validate(a *Assets) error {
 	if a == nil {
 		return fmt.Errorf("missing scenery assets")
 	}
+	if world := a.World; world != nil {
+		if len(world.PNG) > maxCacheBytes/4 || fmt.Sprintf("%x", sha256.Sum256(world.PNG)) != world.Digest {
+			return fmt.Errorf("invalid world map")
+		}
+		config, err := png.DecodeConfig(bytes.NewReader(world.PNG))
+		if err != nil || config.Width != 1024 || config.Height != 1024 {
+			return fmt.Errorf("invalid world dimensions")
+		}
+	}
 	if a.Room != nil {
 		if len(a.Room) != 8 {
 			return fmt.Errorf("invalid Fillmore room")

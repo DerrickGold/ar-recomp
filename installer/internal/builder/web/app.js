@@ -1283,6 +1283,9 @@ function updateHome(){
   }
   document.body.dataset.guide=String(guided);
   document.body.dataset.playReady=String(play&&!building);
+  // Extracted scenery can be ready before the executable. Keep the progress
+  // controls in place while the scene loads or a rebuild is running.
+  document.body.dataset.showScenery=String(play||building);
   home("guide-header").hidden=!guided;
   const offset=currentFolder?0:1;
   ui.set(home("guide-step"),"builder.output.step",{step:step-offset,total:4-offset});
@@ -1776,7 +1779,7 @@ async function doLaunch(event){
     if(closeOnLaunch&&canCloseOnLaunch){
       if(!waitForWindow||hasUnsavedWorkshopEdits()||modRequests.isWriting()){
         showKey("succeeded","builder.launch.kept_open");
-      }else if(result.windowReady!==true){
+      }else if(result.windowReady!==true&&result.windowTimedOut!==true){
         showKey("idle","builder.launch.unconfirmed");
         if(launchSplash.open) ui.set(launchHint,"builder.launch.unconfirmed");
       }else await closeWorkshop();

@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 // The load-bearing property: launch and rebuild are INDEPENDENT capabilities,
@@ -81,9 +82,9 @@ func TestLaunchWorksOnDetectedBuildWithoutBuilding(t *testing.T) {
 		Build: func(context.Context, string, io.Writer) (Result, error) {
 			return Result{}, nil
 		},
-		Launch: func(result Result) error {
+		Launch: func(result Result) (<-chan error, error) {
 			launched <- result.OutputPath
-			return nil
+			return nil, nil
 		},
 		Detect: func() InstallState {
 			return InstallState{
@@ -138,9 +139,9 @@ func TestLaunchRecoversFromAnOverfullModDirectory(t *testing.T) {
 			app := newApplication(context.Background(), Options{
 				ProjectRoot: root, ModDirectories: []string{external},
 				Detect: func() InstallState { return InstallState{CanLaunch: true, Result: Result{BinaryPath: "game"}} },
-				Launch: func(result Result) error {
+				Launch: func(result Result) (<-chan error, error) {
 					launched = append(launched, result.ModRecovery)
-					return nil
+					return nil, nil
 				},
 			}, "token")
 			launch := func(body string) *httptest.ResponseRecorder {
@@ -187,7 +188,7 @@ func TestBuildFreshnessRefreshesWithoutBlockingLaunch(t *testing.T) {
 	launches := 0
 	app := newApplication(context.Background(), Options{
 		ProjectRoot: t.TempDir(),
-		Launch:      func(Result) error { launches++; return nil },
+		Launch:      func(Result) (<-chan error, error) { launches++; return nil, nil },
 		Detect: func() InstallState {
 			return InstallState{CanLaunch: true, CanRebuild: true, Build: freshness,
 				Result: Result{OutputPath: "game", BinaryPath: "game"}}
@@ -221,7 +222,7 @@ func TestLaunchStillRefusedWithNothingBuilt(t *testing.T) {
 	app := newApplication(context.Background(), Options{
 		ProjectRoot: t.TempDir(),
 		Build:       func(context.Context, string, io.Writer) (Result, error) { return Result{}, nil },
-		Launch:      func(Result) error { t.Fatal("launch must not run"); return nil },
+		Launch:      func(Result) (<-chan error, error) { t.Fatal("launch must not run"); return nil, nil },
 		Detect:      func() InstallState { return InstallState{CanRebuild: true} },
 	}, "token")
 	recorder := httptest.NewRecorder()
@@ -394,7 +395,7 @@ func TestStatusReprobesSoAVanishedGameStopsBeingOffered(t *testing.T) {
 	app := newApplication(context.Background(), Options{
 		ProjectRoot: t.TempDir(),
 		Build:       func(context.Context, string, io.Writer) (Result, error) { return Result{}, nil },
-		Launch:      func(Result) error { return nil },
+		Launch:      func(Result) (<-chan error, error) { return nil, nil },
 		Detect: func() InstallState {
 			if !present {
 				return InstallState{CanRebuild: true}
@@ -470,7 +471,7 @@ func TestLaunchWorksWithoutARunGameScript(t *testing.T) {
 	app := newApplication(context.Background(), Options{
 		ProjectRoot: t.TempDir(),
 		Build:       func(context.Context, string, io.Writer) (Result, error) { return Result{}, nil },
-		Launch:      func(result Result) error { launched <- result; return nil },
+		Launch:      func(result Result) (<-chan error, error) { launched <- result; return nil, nil },
 		Detect: func() InstallState {
 			return InstallState{CanLaunch: true, CanRebuild: true,
 				Result: Result{BinaryPath: "/games/ActRaiserRecomp",
@@ -512,7 +513,7 @@ func TestLaunchRefusedWhileBuilding(t *testing.T) {
 		// Counted rather than fatal: the second half of this test deliberately
 		// launches successfully once the build has finished, so a fatal here would
 		// fire on the legitimate call.
-		Launch: func(Result) error { launchesDuringBuild++; return nil },
+		Launch: func(Result) (<-chan error, error) { launchesDuringBuild++; return nil, nil },
 		Detect: func() InstallState {
 			return InstallState{CanLaunch: true, CanRebuild: true,
 				Result: Result{BinaryPath: "/old/game", WorkingDir: "/old"}}
@@ -643,7 +644,7 @@ func TestLaunchWaitsForItsOwnPresentedWindow(t *testing.T) {
 		Detect: func() InstallState {
 			return InstallState{CanLaunch: true, Result: Result{BinaryPath: "game", WorkingDir: parent}}
 		},
-		Launch: func(result Result) error {
+		Launch: func(result Result) (<-chan error, error) {
 			path = result.WindowReadyPath
 			if path == "" {
 				t.Fatal("missing signal path")
@@ -651,7 +652,7 @@ func TestLaunchWaitsForItsOwnPresentedWindow(t *testing.T) {
 			if _, err := os.Stat(path); !os.IsNotExist(err) {
 				t.Fatal("stale signal", err)
 			}
-			return os.WriteFile(path, []byte("1"), 0600)
+			return nil, os.WriteFile(path, []byte("1"), 0600)
 		},
 	}, "token")
 	recorder := httptest.NewRecorder()
@@ -664,10 +665,35 @@ func TestLaunchWaitsForItsOwnPresentedWindow(t *testing.T) {
 	}
 }
 
-func TestMissingWindowDoesNotAuthorizeAutoClose(t *testing.T) {
-	ctx, cancel := context.WithCancel(context.Background())
-	cancel()
-	if waitForGameWindow(ctx, nil, filepath.Join(t.TempDir(), "missing")) || waitForGameWindow(ctx, nil, "") {
-		t.Fatal("a missing signal must leave the Builder open")
+func TestWindowTimeoutRequiresRunningGame(t *testing.T) {
+	missing := filepath.Join(t.TempDir(), "missing")
+	exited := make(chan error)
+	close(exited)
+	running := make(chan error)
+	closed := make(chan struct{})
+	close(closed)
+	for _, tc := range []struct {
+		name                string
+		done                <-chan error
+		closed              <-chan struct{}
+		cancel, wantTimeout bool
+	}{
+		{"older game", running, nil, false, true},
+		{"game exited", exited, nil, false, false},
+		{"request canceled", running, nil, true, false},
+		{"Builder closed", running, closed, false, false},
+		{"untracked handoff", nil, nil, false, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx, cancel := context.WithCancel(context.Background())
+			defer cancel()
+			if tc.cancel {
+				cancel()
+			}
+			ready, timedOut := waitForGameWindow(ctx, tc.closed, tc.done, missing, time.Millisecond)
+			if ready || timedOut != tc.wantTimeout {
+				t.Fatalf("ready=%v timedOut=%v", ready, timedOut)
+			}
+		})
 	}
 }
