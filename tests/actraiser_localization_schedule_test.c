@@ -594,6 +594,14 @@ static void TestTitleTransformHandoff(void) {
   memset(g_ram, 0, sizeof(g_ram));
   g_settings.localization_content = 0;
   g_settings.localization_presentation = 1;
+  CHECK(!ActRaiserLocalizationText_HasTitlePrompt());
+  CpuState start = {.S = 0x1e0, .DB = 2, .Y = 0xa9d6, .A = 0x120c, .ram = g_ram};
+  CHECK(!ActRaiser_LocalizationObserveTextCompose(&start));
+  CHECK(ActRaiserLocalizationText_HasTitlePrompt());
+  start.Y = 0x9871;
+  CHECK(!ActRaiser_LocalizationObserveTextCompose(&start));
+  CHECK(!ActRaiserLocalizationText_HasTitlePrompt());
+  ActRaiserLocalizationText_ResetObservation();
   CpuState title = {.S = 0x1e0, .DB = 2, .Y = 0xa9a7, .A = 0x1100, .ram = g_ram};
   CHECK(!ActRaiser_LocalizationObserveTextCompose(&title));
   Capture();
@@ -616,6 +624,7 @@ static void TestTitleTransformHandoff(void) {
   professional.Y = 0xaa60;
   professional.A = 0x110c;
   CHECK(!ActRaiser_LocalizationObserveTextCompose(&professional));
+  CHECK(ActRaiserLocalizationText_HasTitlePrompt());
   Capture();
   CHECK(ArTextCellRecordSet_Find(&s_frame.cells, kActRaiserLocalizationTitleSelectorSurface));
   CaptureWithTransform(true);

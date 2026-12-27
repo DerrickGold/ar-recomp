@@ -18,6 +18,8 @@
 
 /* Main-thread session lifetime, around InputMap's lifetime. */
 void TouchControls_Init(void);
+/* On-screen controls register a virtual pad, but expose a dedicated MENU key. */
+bool TouchControls_HasMenuButton(void);
 void TouchControls_Shutdown(void);
 
 /* Consumes finger events (returns true for them), publishing gamepad events

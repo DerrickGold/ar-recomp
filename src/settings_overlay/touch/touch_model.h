@@ -58,6 +58,7 @@ typedef struct OverlayTouchRow {
   bool primary;             /* Slot rows: the page's main button */
 } OverlayTouchRow;
 
+bool OverlayTouch_SaveSetupRequired(void);
 OverlayTouchScreen OverlayTouch_Screen(void);
 
 int OverlayTouch_SectionCount(void);

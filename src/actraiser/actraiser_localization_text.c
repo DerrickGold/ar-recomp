@@ -451,6 +451,25 @@ bool ActRaiserLocalizationText_CopyComposeObservations(
   return true;
 }
 
+bool ActRaiserLocalizationText_HasTitlePrompt(void) {
+  /* The retail composer writes the prompt or slot choices, then the
+   * copyright and optionally the Professional label. Other text (including
+   * name entry) supersedes that prompt even on the same map. */
+  for (size_t i = 0; i < s_compose_count && i < 3; ++i) {
+    const ActRaiserLocalizationComposeObservation *event =
+        &s_compose[(s_compose_serial - 1 - i) % kComposeObservationCapacity];
+    if (event->map_group || event->map_number != kActRaiserNonActionMap_Title)
+      return false;
+    switch (event->source_pc24) {
+      case 0x02a9d6: return event->destination == 0x120c;
+      case 0x02a9a7: return event->destination == 0x1100;
+      case 0x02a9de: case 0x02aa60: break;
+      default: return false;
+    }
+  }
+  return false;
+}
+
 void ActRaiserLocalizationText_ResetObservation(void) {
   const uint64_t text_serial = s_text.serial;
   memset(&s_text, 0, sizeof(s_text));

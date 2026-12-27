@@ -6,12 +6,12 @@ Use this guide when adding a Builder page, control, dialog, or first-run screen.
 
 | Destination | What belongs here |
 | --- | --- |
-| Play | Use the same controls for the first-run guide and regular Play page. Keep the primary action on Play as it changes from choosing a ROM to building and then **Play ActRaiser**. Put the dismissible rebuild notice above the page and About ActRaiser below the actions. Keep the logo with the Play controls. Use open sky during setup and the locally rendered Fillmore view once the game is ready. Respect the motion setting. |
+| Play | Use the same controls for the first-run guide and regular Play page. Keep the primary action on Play as it changes from choosing a ROM to building and then **Play ActRaiser**. Float the dismissible rebuild notice over the artwork and About ActRaiser below the actions. Keep **Rebuild** beside **Play ActRaiser** while a rebuild is recommended and available, even after dismissal. Keep the logo with the Play controls. Use open sky during setup and the locally rendered Fillmore view once the game is ready. Respect the motion setting. |
 | Setup and Build status | Use the ROM checklist for both file selection and drop results. Keep a row’s clear action inside its card. During a build, show status, actions, and stages above the expanding log. Keep navigation available. Offer the build report after failure. |
 | Manage Mods | Install, list, filter, preview, enable, disable, resolve conflicts, and uninstall eligible packs. Show the active filter and how to clear it. Identify bundled, required, or externally managed content where that affects an action. |
 | Workshop | Create and edit on desktop. **Save** keeps work in the project. **Export .o2r…** produces a shareable file. **Install in game** installs the pack and opens its type in Manage Mods. Other entry points should lead to these same flows. |
-| Top bar | Use horizontal desktop tabs. Keep the interface language selector beside build status on every desktop page. Offer **Play ActRaiser** in the header when a playable game is available away from Play. Leave the active editor in place when a build finishes. Pair a globe with the current language’s own name. Use the same cue on Big Screen’s Play menu. |
-| Builder Settings | Scenery, launch preferences, help, and project links. |
+| Top bar | Use horizontal desktop tabs. Keep progress in the header during a build. Put the completed result on Build status and offer a compact **Play ActRaiser** action in Workshop and Manage Mods. Leave the active editor in place when a build finishes. Pair a globe with the current language’s own name. Use the same cue on Big Screen’s Play menu. |
+| Builder Settings | Scenery, launch preferences, installed game and Builder versions, help, and project links. Expose the same preferences through the gear beside Big Screen’s language selector. Use focusable choices and return to the originating control on Back. |
 
 Desktop and Big Screen read the same installation, availability, and conflict choices, including packs discovered through RecompLauncher. Big Screen supports playing, building, browsing files, and managing installed mods. Entering Workshop switches to the desktop authoring interface. [Builder workflows](../docs/builder-workshop.md#find-the-right-task) · [Launcher integration](../docs/desktop-packaging.md#recomplauncher)
 
@@ -27,6 +27,8 @@ Use a native source dropdown and an **Apply** button on desktop. A controller op
 
 Keep the Workshop overview and setup usable with the bundled sky alone. The Play page uses a cached frame from the shared action renderer with extracted sprites above it. Preserve the renderer output without additional shadows, lighting or color effects. Keep ROM-derived files in the local workshop cache.
 
+Scale the sprite canvas and room image together. In Big Screen, check both Fillmore views with motion paused at 854 × 480 and in a wide window. The Master's feet and the centaur's hooves should meet the ground.
+
 After changing the shared renderer, shaders, or Fillmore layer and effect settings, run `go -C installer generate ./internal/builder` from the repository root with Emscripten installed. The generator builds the offline worker dependency without a ROM. Compare both views against the same frames in the action editor.
 
 ## Size and align by purpose
@@ -36,6 +38,7 @@ After changing the shared renderer, shaders, or Fillmore layer and effect settin
 | Page | Use `.panel`, `--workspace-width`, and `--workspace-gutter` for desktop content. The page title, toolbar, cards, and banner share an outside edge. A card supplies its own inside padding. |
 | Text and color | Use `--font-ui` for controls and working text. Desktop page, section, and subsection headings start at 32, 19, and 16 CSS pixels. Keep display typography for the game identity. Use `--ink` for content, `--muted` for supporting text, and `--gold` for the primary action and focus. Pair state colors with words or symbols. |
 | Buttons and fields | The desktop defaults are a 48 px minimum control height and 14 px control text. Use the shared primary, `.secondary`, `.quiet`, and `.danger` button styles. Line up the **visible control boxes** of selects, text fields, file pickers, and adjacent actions. Put help or pending-file text on its own line underneath. |
+| Big Screen buttons | Use the shared `--big-button-*` values for text size, minimum height, inset and spacing. Align the menu labels in each column and put shortcut glyphs on the trailing edge. Let longer translations wrap. Use the gold fill to distinguish Play. |
 | Compact controls | Density belongs to the group. Mod table actions use a 38 px minimum, Workshop tabs use 42 px, and translation tool icons use 32 px squares. Keep compact tools together. Use Big Screen’s scaled buttons and focus rings for controller actions. |
 
 The shared tokens also style the standalone game-folder chooser. Change a common control there when both surfaces need the change. Desktop layout, controller layout, and desktop authoring each have a stylesheet for their own needs. [Shared controls](internal/workshopui/controls.css) · [Desktop theme](internal/builder/web/theme.css) · [Big Screen](internal/builder/web/big-screen.css) · [Translation editor](internal/builder/localization.css)
@@ -45,6 +48,8 @@ The shared tokens also style the standalone game-folder chooser. Change a common
 - Let the **available panel width** decide when editor columns collapse. Keep the message tree beside the editor while both are usable. For repeated cards, share title and description rows so a two-line title keeps neighboring descriptions aligned.
 - Give paths and filenames room to wrap. In the controller file browser the current folder has its own full-width line below the title. Keep status and actions reachable as lists, previews, and logs grow. Sticky controls use the measured header height.
 - Show controls when they have a job. Hide empty scenario groups, replace keyboard hints with the active controller glyphs, and keep short success messages local to the action.
+- Use `data-pad-button` on Big Screen prompts and the shared binding lookup for in-game menu hints. Keep an accessible name on every icon and the translated instruction beside L3 and R3. Keep keyboard keycaps and use text for unsupported bindings.
+- The [game renderer](../src/render/button_glyph_pixels.h) supplies the transparent controller sheet. CMake and Android builds refresh it automatically. For a direct Go build after artwork changes, run `go -C installer generate -run cmd/glyphs ./internal/builder` and include the generated PNG and CSS with the change. Regeneration uses the host C compiler (`HOST_CC` or `cc`).
 - Use visible labels for fields. Give compact icon actions a localized accessible name and a tooltip available on focus and hover. Keep required instructions visible. Localize interface text, including errors and glyph descriptions, while preserving names supplied by the user. [Translation toolbar](internal/builder/localization.html) · [Interface catalog](internal/interfacecatalog/messages.json)
 
 ## Match the input and the state

@@ -2322,7 +2322,7 @@ static bool FakeSlotStart(unsigned slot, uint64_t fingerprint, const ArRegionalS
     snprintf(error->message, sizeof(error->message), "Fixture write failed; source retained.");
     return false;
   }
-  SettingsOverlay_Close();
+  SettingsOverlay_CloseForLifecycle();
   return true;
 }
 static void SlotReviewFrame(SDL_Renderer *renderer, SDL_Surface *surface, const char *name) {
@@ -2336,6 +2336,86 @@ static void SlotReviewFrame(SDL_Renderer *renderer, SDL_Surface *surface, const 
   snprintf(path, sizeof(path), "%s/%s.bmp", directory, name);
   CHECK(SDL_SaveBMP(surface, path));
 }
+static bool TitleHintDraws(SDL_Renderer *renderer, SDL_Surface *surface, bool prompt) {
+  CHECK(SDL_SetRenderLogicalPresentation(renderer, 0, 0, SDL_LOGICAL_PRESENTATION_DISABLED));
+  CHECK(SDL_SetRenderViewport(renderer, NULL));
+  CHECK(SDL_SetRenderClipRect(renderer, NULL));
+  CHECK(SDL_SetRenderDrawColor(renderer, 0, 0, 0, 255));
+  CHECK(SDL_RenderClear(renderer));
+  SettingsOverlay_RenderTitleHint(prompt, (ArRenderExtentI){surface->w, surface->h}, NULL);
+  CHECK(SDL_RenderPresent(renderer));
+  for (int y = 0; y < surface->h / 8; ++y) {
+    for (int x = 0; x < surface->w; ++x) {
+      Uint8 r, g, b, a;
+      CHECK(SDL_ReadSurfacePixel(surface, x, y, &r, &g, &b, &a));
+      if (r || g || b) return true;
+    }
+  }
+  return false;
+}
+
+static void TestFirstSaveSetup(const char *settings_path, SDL_Renderer *renderer,
+                               SDL_Surface *surface) {
+  SettingsOverlay_Close();
+  Settings_Init();
+  const SettingsOverlaySaveSlotHooks hooks = {
+      .scan = FakeSlotsScan, .draft = FakeSlotDraft, .view = FakeSlotView, .start = FakeSlotStart};
+  SettingsOverlay_SetSaveSlotHooks(&hooks);
+  CHECK(SettingsOverlay_BeginSaveSetup());
+  CHECK(OverlayTouch_SaveSetupRequired());
+  g_settings.reduced_motion = true;  /* Deterministic first frame, no fade. */
+  SettingsOverlay_ArmTitleHint();
+  if (renderer) CHECK(!TitleHintDraws(renderer, surface, true));
+  CHECK(!g_settings.settings_shortcut_used);
+  CHECK(!strcmp(SettingsOverlay_SelectedKey(), "slot_list"));
+  CHECK(SettingsOverlay_HandleKey(SDLK_DOWN, true, false));
+  CHECK(SettingsOverlay_HandleKey(SDLK_RETURN, true, false));
+  CHECK(strcmp(SettingsOverlay_SelectedKey(), "slot_list"));
+  CHECK(SettingsOverlay_HandleKey(SDLK_ESCAPE, true, false));
+  CHECK(!strcmp(SettingsOverlay_SelectedKey(), "slot_list"));
+  CHECK(SettingsOverlay_HandleKey(SDLK_F1, true, false));
+  CHECK(SettingsOverlay_IsOpen());
+  NavToSection(kSection_Video);
+  CHECK(SettingsOverlay_HandleKey(SDLK_RETURN, true, false));
+  SettingsOverlay_Close(); /* direct host shortcut, from inside a submenu */
+  CHECK(SettingsOverlay_IsOpen());
+  NavToSection(kSection_System);
+  NavToTab(0);
+  CHECK(SettingsOverlay_HandleKey(SDLK_RETURN, true, false));
+  RowToKey("exit_desktop");
+  CHECK(SettingsOverlay_HandleKey(SDLK_X, true, false));
+  OverlayTouch_Close();
+  CHECK(!strcmp(SettingsOverlay_SelectedKey(), "slot_list"));
+  OverlayTouch_Close();
+  CHECK(SettingsOverlay_IsOpen());
+  CHECK(SettingsOverlay_HandleKey(SDLK_X, true, false));
+  CHECK(!strcmp(SettingsOverlay_SelectedKey(), "slot_list"));
+  CHECK(SettingsOverlay_HandleKey(SDLK_A, true, false));
+  RowToKey("save_import");
+  CHECK(SettingsOverlay_HandleKey(SDLK_X, true, false));
+  CHECK(!strcmp(SettingsOverlay_SelectedKey(), "slot_list"));
+  CHECK(!g_settings.settings_shortcut_used);
+  SettingsOverlay_CloseForLifecycle();
+  CHECK(!SettingsOverlay_IsOpen());
+  SettingsOverlay_SetSaveSlotHooks(NULL);
+  if (renderer) {
+    CHECK(!TitleHintDraws(renderer, surface, false));
+    CHECK(TitleHintDraws(renderer, surface, true));
+    CHECK(!TitleHintDraws(renderer, surface, false));
+    CHECK(!TitleHintDraws(renderer, surface, true));  /* Once per session. */
+  }
+  SettingsOverlay_OpenFromInput();
+  CHECK(g_settings.settings_shortcut_used);
+  SettingsOverlay_Close();
+  CHECK(!SettingsOverlay_IsOpen());
+  Settings_InitWithFile(settings_path);
+  CHECK(g_settings.settings_shortcut_used);
+  SettingsOverlay_ArmTitleHint();
+  if (renderer) CHECK(!TitleHintDraws(renderer, surface, true));
+  Settings_ResetCategory(kSettingCat_Display);
+  CHECK(g_settings.settings_shortcut_used);
+}
+
 static void TestSaveSlotMenu(SDL_Renderer *renderer, SDL_Surface *surface) {
   SettingsOverlay_Close();
   Settings_Init();
@@ -2705,6 +2785,72 @@ static void TestSaveSlotRandomizerGate(SDL_Renderer *renderer, SDL_Surface *surf
 
 /* Exercise localized layout through the same input path as the release tour.
  * Native-renderer snapshots are optional; navigation assertions always run. */
+static int s_hint_icons, s_hint_labels;
+static char s_hint_label[192];
+
+static bool MissingHintButton(ArRenderDevice *device, ArButtonGlyph glyph, ArRenderTexture *out) {
+  (void)device;
+  (void)out;
+  ++s_hint_icons;
+  CHECK(glyph.symbol == kArButtonGlyphSymbol_RightStick);
+  return false;
+}
+
+static bool RecordHintLabel(ArRenderDevice *device, const struct ArLocalizationFrame *frame,
+                            const ArUiTextRun *run, ArTextSurface *out) {
+  (void)device;
+  (void)frame;
+  (void)out;
+  if (!s_hint_labels++) CHECK(!strcmp(run->utf8, "Settings"));
+  CHECK(run->tint.a > 0.55f && run->tint.a < 0.58f);
+  snprintf(s_hint_label, sizeof(s_hint_label), "%s", run->utf8);
+  return false;
+}
+
+static void TestTitleControllerHint(SDL_Surface *surface) {
+  const Settings saved = g_settings;
+  g_settings.settings_shortcut_used = false;
+  g_settings.reduced_motion = true;
+  g_settings.input_device = kInputDevice_Gamepad;
+  uint32 *binding = &g_settings.input_bind[kInputClass_Gamepad][kInputAction_Menu];
+  *binding = INPUT_BIND_MAKE(kInputBind_PadButton, SDL_GAMEPAD_BUTTON_RIGHT_STICK, false);
+  ArButtonPrompt prompt;
+  CHECK(InputMap_GamepadActionPrompt(kInputAction_Menu, &prompt));
+  char expected[192];
+  snprintf(expected, sizeof(expected), "%s  Settings", prompt.label);
+  SettingsOverlayHintAssets assets = {.label = RecordHintLabel, .button = MissingHintButton};
+  const ArRenderExtentI output = {surface->w, surface->h};
+  SettingsOverlay_ArmTitleHint();
+  g_settings.localization_button_prompts = 1;
+  g_settings.localization_presentation = 0;
+  SettingsOverlay_RenderTitleHint(true, output, &assets);
+  CHECK(s_hint_icons == 1 && !s_hint_labels);
+
+  /* Both text modes try the icon. A failed texture falls back to the binding. */
+  g_settings.localization_presentation = 1;
+  SettingsOverlay_RenderTitleHint(true, output, &assets);
+  CHECK(s_hint_icons == 2 && s_hint_labels == 2 && !strcmp(s_hint_label, expected));
+  g_settings.localization_button_prompts = 0;
+  SettingsOverlay_RenderTitleHint(true, output, &assets);
+  CHECK(s_hint_icons == 2 && s_hint_labels == 3 && !strcmp(s_hint_label, expected));
+
+  g_settings.localization_button_prompts = 1;
+  *binding = INPUT_BIND_MAKE(kInputBind_PadAxis, SDL_GAMEPAD_AXIS_LEFTX, true);
+  CHECK(InputMap_GamepadActionPrompt(kInputAction_Menu, &prompt));
+  snprintf(expected, sizeof(expected), "%s  Settings", prompt.label);
+  SettingsOverlay_RenderTitleHint(true, output, &assets);
+  CHECK(s_hint_icons == 2 && !strcmp(s_hint_label, expected));
+  assets.touch_menu = true;
+  SettingsOverlay_RenderTitleHint(true, output, &assets);
+  CHECK(!strcmp(s_hint_label, "MENU  Settings"));
+  assets.touch_menu = false;
+  g_settings.input_device = kInputDevice_Keyboard;
+  SettingsOverlay_RenderTitleHint(true, output, &assets);
+  CHECK(s_hint_icons == 2 && !strcmp(s_hint_label, "Esc  Settings"));
+  SettingsOverlay_RenderTitleHint(false, output, &assets);
+  g_settings = saved;
+}
+
 static void TestSaveAdvancedShortcut(SDL_Renderer *renderer, SDL_Surface *surface) {
   SettingsOverlay_Close();
   Settings_Init();
@@ -2796,6 +2942,21 @@ static void TestSaveAdvancedShortcut(SDL_Renderer *renderer, SDL_Surface *surfac
   CHECK(SettingsOverlay_HandleKey(SDLK_X, true, false));
   CHECK(!strcmp(SettingsOverlay_SelectedKey(), "slot_use"));
   CHECK(s_action_calls == actions && slot_start_calls == starts);
+  SettingsOverlay_Close();
+  CHECK(SettingsOverlay_BeginSaveSetup());
+  for (int i = 0; i < 4; ++i) {
+    event.type = SDL_EVENT_GAMEPAD_BUTTON_DOWN;
+    event.gbutton.button = INPUT_BIND_CODE(g_settings.input_bind[kInputClass_Gamepad]
+        [i < 2 ? kInputAction_Menu : kInputAction_Start]);
+    CHECK(SettingsOverlay_HandleGamepadEvent(&event));
+    event.type = SDL_EVENT_GAMEPAD_BUTTON_UP;
+    CHECK(SettingsOverlay_HandleGamepadEvent(&event));
+    CHECK(SettingsOverlay_IsOpen());
+    CHECK(!strcmp(SettingsOverlay_SelectedKey(), "slot_list") == (i % 2 == 1));
+  }
+  SettingsOverlay_CloseForLifecycle();
+  CHECK(!OverlayTouch_SaveSetupRequired());
+  if (renderer) TestTitleControllerHint(surface);
   event.type = SDL_EVENT_GAMEPAD_REMOVED;
   event.gdevice.which = id;
   InputMap_HandleEvent(&event);
@@ -4302,6 +4463,7 @@ int main(int argc, char **argv) {
     CHECK(!SettingsOverlay_BeginDebugPanelDrag(0, 0));
   }
 
+  TestFirstSaveSetup(settings_path, renderer, surface);
   TestSaveSlotMenu(renderer, surface);
   TestSaveSlotParentNavigation();
   TestSaveSlotRandomizerGate(renderer, surface);

@@ -143,6 +143,12 @@ bool ArLocalizedTextPresenter_PrepareScreenText(
     uint32_t surface_id, ArRenderRectI bounds,
     ArLocalizedPreparedFrame *prepared);
 
+/* A single host label in the active game font. Does not rotate frame pins,
+ * claim native tiles, or advance dialogue. The texture is borrowed. */
+struct ArUiTextRun;
+bool ArLocalizedTextPresenter_PrepareLabel(ArRenderDevice *device,
+    const ArLocalizationFrame *frame, const struct ArUiTextRun *run, ArTextSurface *surface);
+
 /* Called while the HUD composite target is active. */
 bool ArLocalizedTextPresenter_Draw(
     ArRenderDevice *device, const ArLocalizedPreparedFrame *prepared);

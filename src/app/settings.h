@@ -378,6 +378,7 @@ typedef struct Settings {
    * presentation scale; 100 means one output pixel per SNES pixel vertically. */
   int hud_scale_percent;
   int settings_menu_layout;
+  bool settings_shortcut_used;  /* Only an explicit menu open retires the title hint. */
   /* Independent host settings-menu content scale. 0 auto-fits the complete
    * output window in 0.25x steps; 100 is one source pixel per output pixel. */
   int menu_scale_percent;

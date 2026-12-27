@@ -71,6 +71,16 @@ void InputMap_FormatButtonPrompt(ArButtonPrompt *prompt,uint32 binding,SDL_Gamep
   if (symbol) snprintf(prompt->icon,sizeof(prompt->icon),"button.glyph.%s.%s",family,symbol);
   else snprintf(prompt->icon,sizeof(prompt->icon),"text:%s",prompt->label);
 }
+bool InputMap_GamepadActionPrompt(InputAction action, ArButtonPrompt *prompt) {
+  GamepadSlot *pad = SelectedGamepad();
+  if (!prompt || !pad || InputMap_DeviceMode() == kInputDevice_Keyboard ||
+      action < 0 || action >= kInputAction_Count) return false;
+  const uint32 binding = g_settings.input_bind[kInputClass_Gamepad][action];
+  if (!binding) return false;
+  InputMap_FormatButtonPrompt(prompt, binding, SDL_GetGamepadType(pad->pad));
+  return true;
+}
+
 void InputMap_CaptureButtonPrompts(void *context, ArButtonPrompts *prompts) {
   (void)context;
   char hint[kArButtonPromptLabelCapacity];

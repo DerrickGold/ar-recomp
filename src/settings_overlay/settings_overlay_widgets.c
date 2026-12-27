@@ -379,6 +379,22 @@ int SettingsOverlay_GameTextWidth(const char *text, int scale) {
   return OverlayCellCount(text, INT32_MAX) * kGlyphSize * scale;
 }
 
+static ArUiTextRun LabelRun(ArRenderRectI bounds, uint8_t alpha, const char *text) {
+  return (ArUiTextRun){
+      .struct_size = sizeof(ArUiTextRun),
+      .abi_version = AR_UI_TEXT_RUN_ABI_VERSION,
+      .utf8 = text, .utf8_bytes = strlen(text),
+      .bounds = bounds, .alignment = kArUiTextAlignment_Center,
+      .tint = RenderColor(ARGB(alpha, 255, 255, 255)),
+      .style_id = kArTextStyle_RetailPaletteBands,
+      .band_rgb = kTextPalettes[kText_Normal][2] & UINT32_C(0xffffff),
+      .body_rgb = kTextPalettes[kText_Normal][3] & UINT32_C(0xffffff),
+      .shadow_rgb = kTextPalettes[kText_Normal][1] & UINT32_C(0xffffff),
+      .shadow_enabled = true,
+      .language_bcp47 = ArUiCatalog_LocaleTag(InterfaceLocale()),
+  };
+}
+
 bool SettingsOverlay_DrawEnhancedLabel(ArRenderRectI bounds, uint8_t alpha,
                                         const char *text) {
   return SettingsOverlay_DrawEnhancedLabelAligned(bounds, alpha, text,
@@ -389,19 +405,8 @@ bool SettingsOverlay_DrawEnhancedLabelAligned(ArRenderRectI bounds, uint8_t alph
                                                const char *text,
                                                ArUiTextAlignment alignment) {
   if (!text || !text[0] || !alpha) return true;
-  const ArUiTextRun run = {
-      .struct_size = sizeof(run),
-      .abi_version = AR_UI_TEXT_RUN_ABI_VERSION,
-      .utf8 = text, .utf8_bytes = strlen(text),
-      .bounds = bounds, .alignment = alignment,
-      .tint = RenderColor(ARGB(alpha, 255, 255, 255)),
-      .style_id = kArTextStyle_RetailPaletteBands,
-      .band_rgb = kTextPalettes[kText_Normal][2] & UINT32_C(0xffffff),
-      .body_rgb = kTextPalettes[kText_Normal][3] & UINT32_C(0xffffff),
-      .shadow_rgb = kTextPalettes[kText_Normal][1] & UINT32_C(0xffffff),
-      .shadow_enabled = true,
-      .language_bcp47 = ArUiCatalog_LocaleTag(InterfaceLocale()),
-  };
+  ArUiTextRun run = LabelRun(bounds, alpha, text);
+  run.alignment = alignment;
   return ArUiTextRenderer_Draw(&s_ui_text, &run);
 }
 
@@ -520,21 +525,13 @@ void SettingsOverlay_FormatStickPosition(char *out, size_t capacity,
   snprintf(out, capacity, "X %+d%%  Y %+d%%", x, y);
 }
 
-void SettingsOverlay_DrawGameText(int x, int y, int scale, uint8_t alpha, const char *text) {
+static void DrawNativeText(int x, int y, int scale, uint8_t alpha, const char *text) {
   enum {
     kFontAtlasCellsPerAxis = 16,
     kGameTextGlyphBatchCapacity = 64,
     kVerticesPerGlyph = 4,
     kIndicesPerGlyph = 6,
   };
-  if (!text || scale <= 0 || alpha == 0) return;
-  if (scale <= kMaximumScalePercent / kPercentScale) {
-    const MenuLayout layout = {
-        .scale_percent = scale * kPercentScale, .origin_x = x, .origin_y = y};
-    if (DrawUnicodeText(&layout, 0, 0, text, INT32_MAX, kGlyphSize, kArUiTextAlignment_Left,
-                        kText_Normal, ARGB(alpha, 255, 255, 255)))
-      return;
-  }
   const ArRenderTexture texture = SettingsOverlayArtwork_Get()->fonts[kText_Normal];
   if (!s_render_device || !ArRenderTexture_IsValid(texture)) return;
 
@@ -606,6 +603,78 @@ void SettingsOverlay_DrawGameText(int x, int y, int scale, uint8_t alpha, const 
     (void)ArRenderDevice_DrawGeometryWithState(s_render_device, texture, vertices,
                                                glyph_count * kVerticesPerGlyph, indices,
                                                glyph_count * kIndicesPerGlyph, &draw_state);
+}
+
+void SettingsOverlay_DrawGameText(int x, int y, int scale, uint8_t alpha, const char *text) {
+  if (!text || scale <= 0 || alpha == 0) return;
+  if (scale <= kMaximumScalePercent / kPercentScale) {
+    const MenuLayout layout = {
+        .scale_percent = scale * kPercentScale, .origin_x = x, .origin_y = y};
+    if (DrawUnicodeText(&layout, 0, 0, text, INT32_MAX, kGlyphSize, kArUiTextAlignment_Left,
+                        kText_Normal, ARGB(alpha, 255, 255, 255)))
+      return;
+  }
+  DrawNativeText(x, y, scale, alpha, text);
+}
+
+/* The title is black behind the hint. Omitting the invisible drop shadow
+ * keeps it out of the text bounds used to center the icon and letters. */
+bool SettingsOverlay_DrawTitleLine(const SettingsOverlayHintAssets *assets, ArRenderExtentI output,
+                                   uint8_t alpha, const char *text, const ArButtonGlyph *button) {
+  const int line = output.height / 32;
+  const int center = output.height / 30 + line / 2;
+  const int prefix = button ? line + line / 5 : 0;
+  const int room = output.width - prefix;
+  if (!s_render_device || room <= 0 || line <= 0) return false;
+  ArUiTextRun run = LabelRun((ArRenderRectI){0, 0, room, line}, alpha, text);
+  run.shadow_enabled = false;
+  run.font_pixels = output.height / 52;
+  ArTextSurface surface;
+  /* A font change can invalidate button textures. Acquire the label first. */
+  const bool enhanced = g_settings.localization_presentation && assets && assets->label &&
+      assets->label(s_render_device, assets->frame, &run, &surface);
+  bool unicode = false;
+  int width, height, scale = 1;
+  if (enhanced) {
+    width = surface.width;
+    height = surface.height;
+  } else {
+    /* The interface language is independent of the installed game pack.
+     * Use one Unicode run if the ROM cannot spell the whole line. */
+    for (const unsigned char *c = (const unsigned char *)text; *c; ++c) {
+      if (*c == ' ' || (*c < 128 && SettingsOverlayArtwork_Get()->glyph_defined[*c])) continue;
+      run.font_pixels = 0;
+      run.bounds.h = output.height / 42;
+      run.bounds.y = center - run.bounds.h / 2;
+      run.bounds.x = prefix;
+      unicode = ArUiTextRenderer_Measure(&s_ui_text, &run, &width, &height);
+      break;
+    }
+    if (!unicode) {
+      scale = (output.height + 200) / 400;
+      if (scale < 1) scale = 1;
+      const int cells = OverlayCellCount(text, INT32_MAX);
+      while (scale > 1 && cells * kGlyphSize * scale > room) --scale;
+      height = kGlyphSize * scale;
+      width = cells * height;
+    }
+  }
+  const int x = (room - width) / 2;
+  if (button) {
+    ArRenderTexture icon;
+    const ArRenderRectF rect = {x, center - line / 2, line, line};
+    if (!assets || !assets->button || !assets->button(s_render_device, *button, &icon) ||
+        !ArRenderDevice_DrawTextureTinted(s_render_device, icon, NULL, &rect, run.tint)) return false;
+  }
+  if (enhanced) {
+    const ArRenderRectI ink = surface.ink_bounds;
+    const ArRenderRectF rect = {x + prefix, center - ink.y - ink.h / 2, width, height};
+    return ArRenderDevice_DrawTextureTinted(s_render_device, surface.texture, NULL, &rect, run.tint);
+  }
+  if (unicode) return ArUiTextRenderer_Draw(&s_ui_text, &run);
+  /* The ROM letters begin one row into each 8x8 cell. */
+  DrawNativeText(x + prefix, center - (height + scale) / 2, scale, alpha, text);
+  return true;
 }
 
 int CappedTextLength(const char *text, int max_chars) { return OverlayCellCount(text, max_chars); }

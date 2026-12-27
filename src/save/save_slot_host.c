@@ -190,6 +190,13 @@ static bool SlotSaveRegionalSettings(void *context,const ArRegionalSession *befo
     return ArRegionalCampaign_SaveSettings(before, after, format, SaveSystem_ActivePath(), image,
                                            error);
   }
+  /* Before first setup, editing the global Regions page must not silently
+   * prepare the default slot and bypass selection on the next restart. */
+  if (SaveSlots_NeedsSetup(slots)) {
+    snprintf(error->message, sizeof(error->message),
+             "Choose a save slot before saving regional options.");
+    return false;
+  }
   ArRegionalSession draft;
   const RandomizerConfig recipe=Randomizer_CurrentConfig();
   uint8_t bytes[kSaveSlotDraftCapacity];
@@ -381,6 +388,7 @@ void SaveSlotHost_InstallHooks(void) {
                                        SlotValidateActive };
     SaveSystem_SetStorageHooks(&storage);
     ActRaiserRegional_SetSettingsWriter(SlotSaveRegionalSettings,&s_save_slots);
+    SettingsOverlay_ArmTitleHint();
   }
   const SettingsOverlaySaveSlotHooks slots = {
       .scan = SlotScan, .draft = SlotDraft, .edit = SaveSlotManager_Edit,
@@ -389,8 +397,7 @@ void SaveSlotHost_InstallHooks(void) {
       .file_action = SlotFileAction, .apply_edits = SlotApplyEdits};
   SettingsOverlay_SetSaveSlotHooks(&slots);
   if (s_managed_slots && SaveSlots_NeedsSetup(&s_save_slots)) {
-    SettingsOverlay_Open();
-    if (!SettingsOverlay_OpenSaveSlots(false))
+    if (!SettingsOverlay_BeginSaveSetup())
       Die("The new-game save menu could not be opened.");
     RuntimeLog_Printf("[saves] no campaigns: opened save setup before the first game tick\n");
   }

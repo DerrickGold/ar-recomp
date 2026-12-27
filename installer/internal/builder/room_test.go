@@ -14,6 +14,37 @@ import (
 	"github.com/DerrickGold/ar-recomp/installer/internal/workshopart"
 )
 
+func TestControllerArtworkWithoutROM(t *testing.T) {
+	app := localizationTestApp(t)
+	css := sceneryGet(app, "builder/button-glyphs.css")
+	if css.Code != 200 || !strings.Contains(css.Body.String(), "url(button-glyphs.png)") {
+		t.Fatal("missing controller glyph stylesheet")
+	}
+	atlas := sceneryGet(app, "builder/button-glyphs.png")
+	if atlas.Code != 200 || atlas.Header().Get("Content-Type") != "image/png" {
+		t.Fatal("missing controller artwork")
+	}
+	img, err := png.Decode(atlas.Body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	columns := strings.Count(css.Body.String(), "background-position-x:")
+	rows := strings.Count(css.Body.String(), "background-position-y:")
+	if columns < 29 || rows < 4 || img.Bounds().Dx() < columns || img.Bounds().Dx()*rows != img.Bounds().Dy()*columns {
+		t.Fatalf("unexpected controller atlas %v for %d symbols and %d families", img.Bounds(), columns, rows)
+	}
+	cell := img.Bounds().Dx() / columns
+	for y := 0; y < img.Bounds().Dy(); y += cell {
+		for x := 0; x < img.Bounds().Dx(); x += cell {
+			_, _, _, edge := img.At(x, y).RGBA()
+			_, _, _, center := img.At(x+cell/2, y+cell/2).RGBA()
+			if edge != 0 || center == 0 {
+				t.Fatalf("missing or opaque button tile at %d, %d", x, y)
+			}
+		}
+	}
+}
+
 func TestLauncherSceneryWithoutROM(t *testing.T) {
 	app := localizationTestApp(t)
 	sky := sceneryGet(app, "builder/open-sky.webp")

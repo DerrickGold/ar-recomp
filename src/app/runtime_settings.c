@@ -27,7 +27,7 @@
 static RuntimeLifecycleRequest s_lifecycle_request;
 void RuntimeSettings_RequestPreparedRestart(void) {
   s_lifecycle_request=kRuntimeLifecycle_Restart;
-  SettingsOverlay_Close();
+  SettingsOverlay_CloseForLifecycle();
 }
 
 static int RuntimeSettings_QuickStateSlot(void) {
@@ -122,7 +122,7 @@ bool RuntimeSettings_HandleAction(const SettingDesc *desc) {
     s_lifecycle_request = desc->action == kSettingAction_Restart
         ? kRuntimeLifecycle_Restart
         : kRuntimeLifecycle_Exit;
-    SettingsOverlay_Close();
+    SettingsOverlay_CloseForLifecycle();
     RuntimeLog_Printf("[lifecycle] %s requested\n",
             s_lifecycle_request == kRuntimeLifecycle_Restart
                 ? "restart" : "exit");

@@ -1107,7 +1107,8 @@ static void DrawDialog(const char *title, const char *body, const char *accept,
 /* ── Pages ──────────────────────────────────────────────────────────────── */
 
 static void DrawHome(void) {
-  const int top = DrawAppBar(OverlayTouch_Text("overlay.touch.title"), false, 0, false);
+  const int top = DrawAppBar(OverlayTouch_Text("overlay.touch.title"),
+                             OverlayTouch_SaveSetupRequired(), 0, false);
   const ArRenderRectI column = Column(720);
   const ArRenderRectI list = {s_safe.x, top, s_safe.w, s_safe.y + s_safe.h - top};
   const int item = Dp(76);

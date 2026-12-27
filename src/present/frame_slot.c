@@ -25,6 +25,7 @@
 #include "action/action_bg_tuner.h"
 #include "actraiser_game.h"
 #include "actraiser/actraiser_localization_runtime.h"
+#include "actraiser/actraiser_localization_text.h"
 #include "sim/menu/sim_menu_localization.h"
 #include "constants.h"
 #include "actraiser/actraiser_action_bg.h"
@@ -317,6 +318,14 @@ void FrameSlot_Capture(FrameSlot *dst, const SimFrameData *annotated_sim) {
     dst->diorama_voxel_cgwsel = ppu_view.live_state.color_math_control;
     dst->diorama_voxel_cgadsub = ppu_view.live_state.color_math_designation;
     dst->bg_mode = ppu_frame->bg_mode;
+    /* The native title spins into place and back out again. Never overlay
+     * the hint on the transition, a forced blank, or the earlier intro. */
+    const int16_t *m7 = ppu_view.live_state.mode7_matrix;
+    dst->title_prompt_visible = g_ram[kActRaiserWram_MapGroup] == 0 &&
+        g_ram[kActRaiserWram_CurrentMap] == kActRaiserNonActionMap_Title &&
+        (dst->inidisp & 0x8f) == 15 && dst->bg_mode == 7 &&
+        m7[0] == 256 && !m7[1] && !m7[2] && m7[3] == 256 &&
+        ActRaiserLocalizationText_HasTitlePrompt();
     const SrPpuBackgroundState *bg3 = &ppu_view.live_state.backgrounds[2];
     dst->bg3_state_valid = bg3->tilemap_width_tiles != 0u &&
         bg3->tilemap_height_tiles != 0u;

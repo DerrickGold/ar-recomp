@@ -3,17 +3,17 @@
   const glyphs = {
     keyboard: {confirm: ["Enter"], back: ["Esc"], west: ["X"], north: ["Y"], left: ["PgUp", "page_up"], right: ["PgDn", "page_down"]},
     generic: {
-      confirm: ["↓", "bottom_button"], back: ["→", "right_button"],
-      west: ["←", "left_button"], north: ["↑", "top_button"],
-      left: ["L", "left_shoulder"], right: ["R", "right_shoulder"], menu: ["☰", "menu_button"],
+      confirm: ["A", "bottom_button"], back: ["B", "right_button"],
+      west: ["X", "left_button"], north: ["Y", "top_button"],
+      left: ["LB", "left_shoulder"], right: ["RB", "right_shoulder"], menu: ["start", "menu_button"],
     },
-    xbox: {confirm: ["A"], back: ["B"], west: ["X"], north: ["Y"], left: ["LB"], right: ["RB"], menu: ["☰", "menu_button"]},
+    xbox: {confirm: ["A"], back: ["B"], west: ["X"], north: ["Y"], left: ["LB"], right: ["RB"], menu: ["start", "menu_button"]},
     playstation: {
-      confirm: ["✕", "cross_button"], back: ["○", "circle_button"],
-      west: ["□", "square_button"], north: ["△", "triangle_button"],
-      left: ["L1"], right: ["R1"], menu: ["☰", "options_button"],
+      confirm: ["cross", "cross_button"], back: ["circle", "circle_button"],
+      west: ["square", "square_button"], north: ["triangle", "triangle_button"],
+      left: ["L1"], right: ["R1"], menu: ["start", "options_button"],
     },
-    nintendo: {confirm: ["B"], back: ["A"], west: ["Y"], north: ["X"], left: ["L"], right: ["R"], menu: ["+", "plus_button"]},
+    nintendo: {confirm: ["B"], back: ["A"], west: ["Y"], north: ["X"], left: ["L"], right: ["R"], menu: ["start", "plus_button"]},
   };
 
   function controllerFamily(id = "") {
@@ -23,7 +23,41 @@
     return "";
   }
 
-  window.workshopBigScreenNavigation = (panel, goBack, {isActive=()=>true, toggleView, navigationRoot=panel, android=false}={}) => {
+  // Match SDL's physical positions, including Nintendo's reversed face labels.
+  // Only known symbols are ever used to select an embedded atlas cell.
+  function prompt(family, button) {
+    const entry = glyphs[family]?.[button];
+    if (!entry) return null;
+    const [text, key] = entry;
+    const label = key ? window.workshopI18n.text("builder.big_screen." + key) : text;
+    const icon = family === "keyboard" ? "" : family + "-" + text.toLowerCase();
+    return {text, label, icon};
+  }
+
+  const actions = new Map([
+    ["A / south","confirm"], ["B / east","back"], ["X / west","west"], ["Y / north","north"],
+    ["L Bumper","left"], ["R Bumper","right"], ["Menu","menu"],
+  ]);
+  const symbols = new Map([
+    ["L Stick In","left_stick"], ["R Stick In","right_stick"], ["Guide","guide"], ["View","back"],
+    ["D-Pad Up","up"], ["D-Pad Down","down"], ["D-Pad Left","left"], ["D-Pad Right","right"],
+  ]);
+  window.workshopMenuPadPrompt = binding => {
+    const active = document.body.dataset.padFamily || document.body.dataset.controllerHint;
+    const family = ["xbox","playstation","nintendo"].includes(active) ? active : "generic";
+    if (actions.has(binding)) return prompt(family, actions.get(binding));
+    let symbol = symbols.get(binding);
+    let label = binding;
+    if (binding === "L Trigger" || binding === "R Trigger") {
+      const side = binding[0];
+      label = family === "playstation" ? side+"2" : family === "nintendo" ? "Z"+side : side+"T";
+      symbol = label.toLowerCase();
+    }
+    if (binding === "View" && family === "nintendo") label = "−";
+    return {icon: symbol ? family+"-"+symbol : "", label};
+  };
+
+  window.workshopBigScreenNavigation = (panel, goBack, {isActive=()=>true, toggleView, navigationRoot=panel, android=false, onPromptsChanged}={}) => {
     const pressed = new Map();
     const controls = "button, a[href]:not(.skip-link), input[type=file], input[type=checkbox], input[type=radio], input[type=range], " +
       (android ? "select" : "select[data-pad-picker]") + ", summary, [data-big-scroll][tabindex='0']";
@@ -42,13 +76,15 @@
       document.body.dataset.padFamily = family;
       ui.set(moveHint, family === "keyboard" ? "builder.big_screen.move_keyboard" : "builder.big_screen.move_gamepad");
       for (const node of hints) {
-        const glyph = glyphs[family][node.dataset.padButton];
+        const glyph = prompt(family, node.dataset.padButton);
         node.hidden = !glyph;
+        if (glyph?.icon) node.dataset.padIcon = glyph.icon;
+        else node.removeAttribute("data-pad-icon");
         if (!glyph) continue;
-        const [symbol, label] = glyph;
-        node.textContent = symbol;
-        node.setAttribute("aria-label", label ? ui.text("builder.big_screen." + label) : symbol);
+        node.textContent = glyph.icon ? "" : glyph.text;
+        node.setAttribute("aria-label", glyph.label);
       }
+      onPromptsChanged?.();
     }
 
     // The topmost dialog can be earlier in DOM order or have no focused button.

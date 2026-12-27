@@ -135,6 +135,10 @@ void TouchControls_Shutdown(void) {
   s_output = (ArRenderExtentI){0};
 }
 
+bool TouchControls_HasMenuButton(void) {
+  return s_gamepad != NULL;
+}
+
 bool TouchControls_IsButtonEvent(const SDL_Event *event) {
   return event && s_gamepad_id &&
       (event->type == SDL_EVENT_GAMEPAD_BUTTON_DOWN ||

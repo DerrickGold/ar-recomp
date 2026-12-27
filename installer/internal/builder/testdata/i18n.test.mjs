@@ -325,7 +325,13 @@ function setupAssetApp(tracks=[["song-09","Track 09"],["song-01","Sky Palace"]],
   };
   s.doc.documentElement.dataset={};
   s.doc.documentElement.style={setProperty(){}};
-  s.context.window.addEventListener=()=>{};
+  const windowEvents=new Node("window");
+  s.context.window.addEventListener=windowEvents.addEventListener.bind(windowEvents);
+  const splash=node("launch-splash");
+  splash.showModal=()=>{assert.ok(!splash.open);splash.open=true;};
+  splash.close=()=>{splash.open=false;};
+  // Keep long-lived UI timers from holding the Node process open.
+  s.context.setTimeout=(fn,ms)=>setTimeout(fn,ms).unref();
   s.context.window.scrollTo=()=>{};
   s.context.window.history={pushState:(_,__,hash)=>{s.context.location.hash=hash;}};
   const staleActions=new Node("div");
@@ -336,6 +342,7 @@ function setupAssetApp(tracks=[["song-09","Track 09"],["song-01","Sky Palace"]],
   // These tests exercise the desktop UI with its existing asset controls.
   // Big Screen input and requests are exercised separately.
   s.context.window.workshopBigScreenCustomize=()=>({});
+  runInNewContext(readFileSync(new URL("../../workshopui/big-screen.js",import.meta.url),"utf8"),s.context);
   s.context.window.workshopBigScreenNavigation=()=>{};
   s.context.window.workshopFileBrowser=()=>({rom(){},mod(){}});
   let selecting=false, reportROMUpload;
@@ -363,7 +370,7 @@ function setupAssetApp(tracks=[["song-09","Track 09"],["song-01","Sky Palace"]],
   const source=readFileSync(new URL("../web/app.js",import.meta.url),"utf8");
   assert.match(source,/\}\)\(\);\s*$/);
   runInNewContext(source.replace(/\}\)\(\);\s*$/,"window.testApplyMode=applyMode;\nwindow.testRefresh=refresh;\n})();"),s.context);
-  return {...s,node,rows,list,pickerHost,requests,urls,reportROMUpload,droppedROMs,pickerCalls,closeRequests,setOpenDialog(dialog){openDialog=dialog;},applyMode:s.context.window.testApplyMode,refresh:s.context.window.testRefresh};
+  return {...s,node,windowEvents,rows,list,pickerHost,requests,urls,reportROMUpload,droppedROMs,pickerCalls,closeRequests,setOpenDialog(dialog){openDialog=dialog;},applyMode:s.context.window.testApplyMode,refresh:s.context.window.testRefresh};
 }
 
 test("discard all music edits names changes on hidden tracks and honors cancellation",async()=>{
@@ -506,6 +513,7 @@ test("launch errors name the action and offer only a read-only status recheck",a
   }};
   s.context.fetch=async(path,options)=>{requests.push({path,method:options?.method||"GET"});return {};};
   await s.node("launch").fire("click");
+  assert.equal(s.node("launch-splash").open,false);
   assert.equal(reports[0].options.operation,"Launch game");
   assert.equal(reports[0].error,failure);
   assert.equal(reports[0].target,s.node("state"));
@@ -550,11 +558,109 @@ function stalePlayFixture(state){
   return {...s,requests,status,dialog,opened};
 }
 
+test("Play shows immediate feedback and lets the game take focus before or after launch returns",async()=>{
+  for(const id of ["home-primary","play","launch","dock-launch","build-view-play","big-build-play"]){
+    const s=stalePlayFixture("current"),splash=s.node("launch-splash");
+    const click=s.node(id).fire("click");
+    assert.equal(splash.open,true,id);
+    await s.node("play").fire("click");
+    if(id==="launch") await s.windowEvents.fire("blur");
+    await click;
+    assert.deepEqual(s.requests,[["status","GET"],["launch","POST"]]);
+    assert.equal(splash.open,id!=="launch");
+    if(id==="play")await s.node("launch-dismiss").fire("click");
+    else await s.windowEvents.fire("blur");
+    assert.equal(splash.open,false);
+  }
+});
+
+test("launch splash and Settings show the active menu shortcut without delaying Play",async()=>{
+  const s=stalePlayFixture("current");
+  s.status.menuPad="R Stick In";
+  s.doc.body.dataset.padFamily="playstation";
+  await s.node("play").fire("click");
+  for(const prefix of ["launch","settings","big-settings"]){
+    assert.equal(s.node(prefix+"-keyboard").textContent,"Esc / F1");
+    assert.equal(s.node(prefix+"-pad").textContent,s.ui.text("builder.launch.right_stick"));
+    assert.equal(s.node(prefix+"-pad").dataset.padIcon,"playstation-right_stick");
+    assert.equal(s.node(prefix+"-pad").getAttribute("aria-label"),"R3 · Press right stick");
+  }
+  assert.deepEqual(s.requests,[["status","GET"],["launch","POST"]]);
+  s.applyMode({...s.status,menuPad:"D-Pad Up"});
+  assert.equal(s.node("launch-pad").dataset.padIcon,"playstation-up");
+  assert.equal(s.node("launch-pad").getAttribute("aria-label"),"D-Pad Up");
+  s.applyMode({...s.status,menuPad:"L Paddle"});
+  assert.equal(s.node("launch-pad").textContent,"L Paddle");
+  assert.equal(s.node("launch-pad").dataset.padIcon,null);
+  assert.equal(s.node("launch-pad").getAttribute("aria-label"),null);
+  s.applyMode({...s.status,menuPad:""});
+  assert.equal(s.node("launch-pad").hidden,true);
+});
+
+test("a foreground Builder offers switching help then dismisses the splash",async()=>{
+  for(const [platform,shortcut] of [["MacIntel","⌘ + Tab"],["Win32","Alt + Tab"],["Linux x86_64","Alt + Tab"]]){
+    const s=stalePlayFixture("current");
+    s.context.window.navigator={platform};
+    let dismiss;
+    s.context.setTimeout=(fn,ms)=>{if(ms===8000)dismiss=fn;};
+    await s.node("play").fire("click");
+    assert.ok(s.node("launch-hint").textContent.includes(shortcut));
+    assert.equal(s.node("launch-splash").open,true);
+    dismiss();
+    assert.equal(s.node("launch-splash").open,false);
+  }
+});
+
+test("dismissing a pending splash does not cancel or duplicate launch",async()=>{
+  const s=stalePlayFixture("current");
+  const click=s.node("play").fire("click");
+  await s.node("launch-splash").fire("cancel",{preventDefault(){}});
+  await s.node("dock-launch").fire("click");
+  await click;
+  assert.equal(s.node("launch-splash").open,false);
+  assert.deepEqual(s.requests,[["status","GET"],["launch","POST"]]);
+});
+
+test("dismissing a build keeps Rebuild accessible and skips only that release's prompt",async()=>{
+  const s=stalePlayFixture("rebuild"), notice=s.node("game-version-notice"), rebuild=s.node("home-rebuild");
+  const build=s.status.install.build, noticeId="a".repeat(64);
+  Object.assign(build,{noticeId,builtVersion:"dev",builderVersion:"dev"});
+  s.applyMode(s.status);
+  assert.equal(notice.hidden,false);
+  await s.node("game-version-dismiss").fire("click");
+  assert.deepEqual(s.requests,[["interface/preferences","POST"]]);
+  s.applyMode(s.status);
+  assert.equal(notice.hidden,true);
+  assert.equal(rebuild.hidden,false);
+  for(const id of ["settings-versions","big-settings-versions"]){
+    assert.equal(s.node(id).textContent,s.ui.text("builder.version.both_labels",{built:"dev",builder:"dev"}));
+  }
+  await s.node("play").fire("click");
+  assert.deepEqual(s.requests.slice(1),[["status","GET"],["launch","POST"]]);
+  await s.node("launch-dismiss").fire("click");
+  build.noticeId="b".repeat(64);
+  const clicking=s.node("play").fire("click");await s.opened;
+  assert.equal(notice.hidden,false);
+  await s.node("stale-build-cancel").fire("click");await clicking;
+  await rebuild.fire("click");
+  assert.equal(s.node("panel-build").hidden,false);
+});
+
+test("Rebuild shortcut requires a playable stale game and build tools",()=>{
+  const s=stalePlayFixture("unknown");
+  for(const [state,canRebuild,visible] of [["unknown",true,true],["rebuild",false,false],["current",true,false],["unavailable",true,false]]){
+    s.applyMode({state:"idle",install:{canLaunch:true,canRebuild,build:{state,builderVersion:"1.2"}}});
+    assert.equal(s.node("home-rebuild").hidden,!visible);
+    assert.equal(s.node("settings-versions").textContent,s.ui.text("builder.version.unknown_label",{builder:"1.2"}));
+  }
+});
+
 test("all Play buttons warn on stale or legacy builds; cancel never launches",async()=>{
   for(const state of ["rebuild","unknown"]){
     for(const id of ["home-primary","play","launch","dock-launch"]){
       const s=stalePlayFixture(state);
       const clicking=s.node(id).fire("click");await s.opened;
+      assert.equal(s.node("launch-splash").open,false);
       assert.deepEqual(s.requests,[["status","GET"]]);
       assert.equal(s.dialog.open,true);
       await s.node("stale-build-cancel").fire("click");await clicking;
@@ -625,11 +731,13 @@ test("Play offers prepared mods, retry, and cancel after a scan failure",async()
     };
     const clicking=s.node("play").fire("click");
     await opened;
+    assert.equal(s.node("launch-splash").open,false);
     assert.equal(s.node("mod-recovery-play").textContent,s.ui.text("builder.mods.play_prepared"));
     assert.equal(s.node("mod-recovery-detail").textContent,"too many installed mods");
     await s.node("mod-recovery-"+action).fire("click");
     await clicking;
     assert.equal(dialog.open,false);
+    assert.equal(s.node("launch-splash").open,action!=="cancel");
     assert.deepEqual(launches, action==="cancel"?[""]:["",action==="play"?"prepared":""]);
   }
 });
@@ -705,7 +813,7 @@ test("desktop build requires a core ROM and waits for checklist selection",()=>{
 });
 
 test("Rebuild now and the build form reuse the saved ROM with one request",async()=>{
-  for(const id of ["game-version-rebuild","build-form"]){
+  for(const id of ["game-version-rebuild","home-rebuild","build-form"]){
     const s=readyRebuildFixture();
     const first=s.node(id).fire(id==="build-form"?"submit":"click",{preventDefault(){}});
     const duplicate=s.node(id).fire(id==="build-form"?"submit":"click",{preventDefault(){}});
@@ -1097,4 +1205,77 @@ test("a failed inline build keeps the ROM, report and retry accessible",async()=
   await n("home-log").fire("click");
   assert.equal(n("build-report").hidden,false);
   assert.equal(n("log").textContent,"Compiler stopped");
+});
+
+test("progress includes the first zero count and completion removes the shared meter",async()=>{
+  const s=setupAssetApp(), n=s.node;
+  const status={state:"building",install:{canRebuild:true},progress:{phaseId:"compile",unitsTotal:723,percent:40}};
+  s.context.fetch=async()=>({ok:true,json:async()=>status});
+  await s.refresh();
+  for(const id of ["home-phase","big-build-phase","build-phase"]){
+    assert.match(n(id).textContent,/0 of 723 translation units · 40%/);
+  }
+  status.progress.units=21;
+  await s.refresh();
+  assert.match(n("home-phase").textContent,/21 of 723/);
+  status.state="succeeded";status.install.canLaunch=true;
+  await s.refresh();
+  assert.equal(n("track").hidden,true);
+  assert.equal(n("dock").dataset.open,"false");
+  await n("tab-build").fire("click");
+  assert.equal(n("dock-launch").hidden,true);
+});
+
+test("auto-close requires a visible game window and keeps unsaved edits",async()=>{
+  for(const [windowReady,dirty] of [[true,false],[false,false],[undefined,false],[true,true]]){
+    const s=stalePlayFixture("current"), calls=[];
+    s.node("scene-motion").dispatchEvent=()=>{};
+    s.context.fetch=async(path,options)=>{
+      calls.push(path);
+      let result=s.status;
+      if(path==="interface/preferences") result=JSON.parse(options.body);
+      if(path==="launch"){
+        assert.equal(!!(options.body&&JSON.parse(options.body).waitForWindow),!dirty);
+        result={state:"launched",windowReady};
+      }
+      return {ok:true,json:async()=>result};
+    };
+    await s.node("big-close-on-launch").fire("click");
+    assert.equal(s.node("close-on-launch").checked,true);
+    if(dirty)s.node("asset-bar").dataset.dirty="true";
+    await s.node("play").fire("click");
+    assert.equal(calls.includes("launch"),true);
+    assert.equal(calls.includes("close"),windowReady===true&&!dirty);
+    if(!windowReady)assert.equal(s.node("launch-hint").textContent,s.ui.text("builder.launch.unconfirmed"));
+  }
+});
+
+test("Big Screen pickers share the live scenery and motion choices with desktop",async()=>{
+  const s=setupAssetApp(),n=s.node;
+  const dialog=n("big-settings"),picker=n("big-setting-picker"),choices=n("big-setting-choices");
+  dialog.showModal=()=>{dialog.open=true;};
+  picker.showModal=()=>{picker.open=true;};
+  picker.close=()=>{picker.open=false;};
+  choices.replaceChildren=()=>{choices.children=[];};
+  choices.append=button=>choices.children.push(button);
+  for(const [id,values] of [["scene-motion",["auto","still"]],["scene-setting",["fillmore","forest","ar2-clouds"]]]){
+    const select=n(id);
+    select.value=values[0];
+    select.options=values.map(value=>({value,textContent:value,get selected(){return select.value===value;}}));
+    Object.defineProperty(select,"selectedOptions",{get:()=>select.options.filter(o=>o.selected)});
+    select.dispatchEvent=event=>{assert.equal(event.type,"change");select.changed=true;};
+  }
+  const click=id=>n(id).fire("click",{currentTarget:n(id)});
+  await click("big-settings-open");
+  assert.ok(dialog.open);
+  for(const [button,id,value] of [["big-motion","scene-motion","still"],["big-scenery","scene-setting","ar2-clouds"]]){
+    await click(button);
+    assert.ok(picker.open);
+    assert.equal(s.doc.activeElement,choices.children[0]);
+    await choices.children.at(-1).click();
+    assert.ok(!picker.open&&dialog.open);
+    assert.equal(n(id).value,value);
+    assert.ok(n(id).changed);
+    assert.equal(n(button+"-value").textContent,value);
+  }
 });

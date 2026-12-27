@@ -25,6 +25,39 @@ func buildRecordFixture(t *testing.T) (string, string, string) {
 	return dir, binary, strings.Repeat("a", 64)
 }
 
+func TestRebuildNoticeIdentity(t *testing.T) {
+	dir, binary, id := buildRecordFixture(t)
+	check := func(input string) builder.BuildFreshness {
+		c := &gameBuildChecker{outputDir: dir, inputID: input, version: "dev"}
+		return c.Check(binary)
+	}
+	legacy := check(id)
+	if !buildworkspace.ValidID(legacy.NoticeID) || check(id).NoticeID != legacy.NoticeID {
+		t.Fatal("missing or unstable legacy notice", legacy)
+	}
+	if err := recordGameBuild(context.Background(), dir, binary, id, "dev"); err != nil {
+		t.Fatal(err)
+	}
+	b, c := strings.Repeat("b", 64), strings.Repeat("c", 64)
+	notice := check(b)
+	if !buildworkspace.ValidID(notice.NoticeID) || check(b).NoticeID != notice.NoticeID ||
+		check(c).NoticeID == notice.NoticeID || check(id).NoticeID != "" {
+		t.Fatal("dismissal must be specific to the Builder inputs", notice)
+	}
+	if err := os.WriteFile(binary, []byte("different game"), 0755); err != nil {
+		t.Fatal(err)
+	}
+	if got := check(b); got.BuiltVersion != "" || got.NoticeID == notice.NoticeID {
+		t.Fatal("replacement inherited the old version or dismissal", got)
+	}
+	if err := os.Remove(filepath.Join(dir, buildRecordName)); err != nil {
+		t.Fatal(err)
+	}
+	if check(id).NoticeID == legacy.NoticeID {
+		t.Fatal("legacy game replacement inherited the old dismissal")
+	}
+}
+
 func TestGameBuildFreshness(t *testing.T) {
 	dir, binary, id := buildRecordFixture(t)
 	c := &gameBuildChecker{outputDir: dir, inputID: id, version: "same-label-dirty"}

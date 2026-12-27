@@ -51,7 +51,8 @@ let bigScreen=false;
 const playSession=document.body.dataset.playSession==="true";
 const closeOnLaunchInput=document.querySelector("#close-on-launch");
 let closeOnLaunch=closeOnLaunchInput.checked===true;
-document.querySelector("#close-on-launch-setting").hidden=playSession;
+const canCloseOnLaunch=!playSession&&!androidHost;
+document.querySelector("#close-on-launch-setting").hidden=!canCloseOnLaunch;
 const bigActions=document.querySelector("#big-screen-actions"), bigRebuild=document.querySelector("#big-screen-rebuild");
 const bigROM=document.querySelector("#big-screen-rom"), bigExit=document.querySelector("#big-screen-exit");
 const bigExitLabel=document.querySelector("#big-screen-exit-label");
@@ -1008,7 +1009,10 @@ const playButtons=[playButton,launch,dockLaunch,buildViewPlay,bigBuildPlay];
 function setLaunching(value){
   launching=value;
   document.body.dataset.launching=String(value);
-  for(const button of playButtons) ui.set(button,value?"builder.launch.starting":"builder.home.play");
+  for(const button of playButtons){
+    const label=button===bigBuildPlay?"builder.big_screen.play":"builder.home.play";
+    ui.set(button,value?"builder.launch.starting":label);
+  }
   if(value) ui.set(homePrimary,"builder.launch.starting");
   updateBuildView();
 }
@@ -1071,7 +1075,7 @@ function updateBigScreen(){
   form.hidden=!install.canRebuild;
   homePrimary.hidden=!bigROM.hidden||data?.mode==="unusable";
   homePrimary.disabled=busy||(!canLaunch&&!install.canRebuild);
-  ui.set(homePrimary,launching?"builder.launch.starting":building?"builder.home.building":canLaunch?"builder.home.play":
+  ui.set(homePrimary,launching?"builder.launch.starting":building?"builder.home.building":canLaunch?"builder.big_screen.play":
     coreROM()?"builder.home.build":install.canRebuild?"builder.big_screen.choose_rom":"builder.home.checking");
   bigRebuild.hidden=!bigROM.hidden||!install.canRebuild||!install.canLaunch||!rebuild||building;
   bigRebuild.disabled=busy;
@@ -1123,29 +1127,49 @@ function syncROMSelection(){
   ui.attribute(savedROMNote,"title",romNoteKey,{path:selected});
 }
 
-let dismissedBuildVersion, displayedBuildVersion;
+const homeRebuild=document.querySelector("#home-rebuild");
+let dismissedBuildVersion=document.body.dataset.dismissedBuild, displayedBuildVersion;
 function applyBuildFreshness(install,building){
   const info=install.build||{}, state=info.state||"unknown";
   const recommended=state==="rebuild"||state==="unknown";
-  displayedBuildVersion=JSON.stringify([state,info.builtVersion,info.builderVersion]);
+  // Older or unreadable builds without an identity can only be dismissed for this session.
+  displayedBuildVersion=info.noticeId||JSON.stringify([state,info.builtVersion,info.builderVersion]);
   versionNotice.hidden=!install.canLaunch||building||state==="current"||
     displayedBuildVersion===dismissedBuildVersion;
   versionNotice.dataset.state=state;
   ui.set(document.querySelector("#game-version-title"),recommended?"builder.version.recommended":"builder.version.unavailable");
   ui.set(document.querySelector("#game-version-help"),state==="rebuild"?"builder.version.different":state==="unknown"?"builder.version.legacy":"builder.version.unavailable_help");
-  const labels=document.querySelector("#game-version-labels");
-  labels.hidden=!info.builderVersion;
-  ui.set(labels,info.builtVersion?"builder.version.both_labels":"builder.version.builder_label",{built:info.builtVersion||"",builder:info.builderVersion||""});
+  const versionKey=info.builtVersion?"builder.version.both_labels":
+    install.canLaunch?"builder.version.unknown_label":"builder.version.builder_label";
+  for(const id of ["game-version-labels","settings-versions","big-settings-versions"]){
+    const labels=document.querySelector("#"+id);
+    labels.hidden=!info.builderVersion;
+    ui.set(labels,versionKey,{built:info.builtVersion||"",builder:info.builderVersion||""});
+  }
   versionReview.hidden=!recommended||!install.canRebuild;
   versionReview.disabled=closed||building||romChecklist.isSelecting();
-  ui.set(versionReview,savedROM?"builder.version.rebuild_now":"builder.version.review");
+  const action=savedROM?"builder.version.rebuild_now":"builder.version.review";
+  ui.set(versionReview,action);
+  ui.attribute(homeRebuild,"title",action);
 }
-document.querySelector("#game-version-dismiss").addEventListener("click",()=>{
+document.querySelector("#game-version-dismiss").addEventListener("click",async()=>{
+  const dismissedBuild=latestModeData?.install?.build?.noticeId;
   dismissedBuildVersion=displayedBuildVersion;
   versionNotice.hidden=true;
-  activeTab?.focus();
+  if(activeTab===tabs[0]&&!homeRebuild.hidden&&!homeRebuild.disabled) homeRebuild.focus();
+  else activeTab?.focus();
+  if(!dismissedBuild)return;
+  try {
+    await responseJSON(await fetchResponse("interface/preferences",window.workshopModPacks.jsonOptions({dismissedBuild})));
+  } catch {
+    showKey("idle","builder.version.dismiss_session");
+  }
 });
-versionReview.addEventListener("click",()=>savedROM?startGameBuild({reuseSaved:true}):selectTab(buildTab));
+function reviewRebuild(){
+  return savedROM?startGameBuild({reuseSaved:true}):selectTab(buildTab);
+}
+versionReview.addEventListener("click",reviewRebuild);
+homeRebuild.addEventListener("click",reviewRebuild);
 
 // The shell owns the first folder decision. Browser sessions with a fixed
 // destination start at the ROM step. Never persist a file path or a wizard
@@ -1155,11 +1179,10 @@ const homeMeter=home("home-meter"), homePhase=home("home-phase");
 let guided=null, guidePage="", homeAction="", currentFolder="", canReveal=false;
 let savingSkip=false;
 function updateDockLaunch(){
-  // The Play page already has a launch action. Keep it in the header elsewhere,
-  // including Workshop on subsequent visits and after a failed rebuild.
-  const hasPlay=activeTab===tabs[0]&&homeAction==="play"||
-    activeTab===progressTab&&!buildViewPlay.hidden;
-  dockLaunch.hidden=!canLaunch||isBuilding()||hasPlay;
+  // Keep Play in reach while authoring or managing mods. Setup and Build
+  // status have their own actions and Settings needs no launch controls.
+  const editing=activeTab===workshopTab||activeTab===modsTab||authorTabs.includes(activeTab);
+  dockLaunch.hidden=!canLaunch||isBuilding()||!editing;
 }
 function updateHome(){
   if(bigScreen||!latestModeData) return;
@@ -1242,6 +1265,8 @@ function updateHome(){
   home("home-change-rom").hidden=!selected||folder||play||building||!install.canRebuild;
   home("home-change-rom").disabled=busy;
   home("home-mods").hidden=!play||guided;
+  homeRebuild.hidden=!play||guided||building||versionReview.hidden;
+  homeRebuild.disabled=busy;
   home("home-reveal").hidden=!play||!canReveal;
   home("home-find").hidden=!currentFolder||building||play;
   home("home-find").disabled=busy;
@@ -1320,10 +1345,11 @@ function applyMode(data){
   syncROMSelection();
   ui.set(build,install.canLaunch?"builder.build.rebuild_game":"builder.nav.build_game");
   applyBuildFreshness(install,building);
+  updateMenuShortcuts(data);
   playBox.hidden=!install.canLaunch||building;
   playButton.disabled=building||playing||launching;
   dockLaunch.disabled=building||playing||launching||!install.canLaunch;
-  track.hidden=!["building","succeeded","failed"].includes(data.state);
+  track.hidden=!["building","failed"].includes(data.state);
   buildBox.hidden=!install.canRebuild;
   noBuild.hidden=(mode!=="launcher");
   slimDone.hidden=!data.slimDone;
@@ -1367,7 +1393,8 @@ function paint(progress,kind){
     else step.removeAttribute("data-state");
   });
   const percent=Math.max(0,Math.min(100,progress.percent|0));
-  dock.title=[ui.text("builder.phase."+progress.phaseId,{},progress.phaseLabel),progress.unitsTotal?ui.text("builder.build.units",{done:ui.number(progress.units),total:ui.number(progress.unitsTotal)}):""].filter(Boolean).join(" · ");
+  // The server omits the zero count at the start of compilation.
+  dock.title=[ui.text("builder.phase."+progress.phaseId,{},progress.phaseLabel),progress.unitsTotal?ui.text("builder.build.units",{done:ui.number(progress.units??0),total:ui.number(progress.unitsTotal)}):""].filter(Boolean).join(" · ");
   dockPct.textContent=ui.number(percent)+"%";
   track.setAttribute("aria-valuenow",percent);
   for(const meter of [buildProgress,bigProgress,homeMeter]) meter.value=percent;
@@ -1381,7 +1408,8 @@ function paint(progress,kind){
  * dock announces it (and offers Launch inline), and the Build tab gets a dot. */
 function announce(kind,message){
   dock.dataset.kind=kind;
-  dock.dataset.open="true";
+  dock.dataset.open=String(kind!=="succeeded");
+  if(kind==="succeeded") dock.title="";
   if(message) { ui.unbind(dockPhase); dockPhase.textContent=message; }
   if(buildView.hidden)
     progressTab.dataset.badge=(kind==="failed"?"bad":"ok");
@@ -1523,6 +1551,69 @@ form.addEventListener("submit",async event=>{
   await startGameBuild();
 });
 
+const launchSplash=document.querySelector("#launch-splash");
+const launchHint=document.querySelector("#launch-hint");
+let launchSplashTimer;
+function updateMenuShortcuts(data){
+  const binding=data?.menuPad||"";
+  const glyph=window.workshopMenuPadPrompt?.(binding);
+  for(const prefix of ["launch","settings","big-settings"]){
+    const row=home(prefix+"-shortcut"), keyboard=home(prefix+"-keyboard"), pad=home(prefix+"-pad");
+    row.hidden=!data?.install?.canLaunch;
+    keyboard.textContent=androidHost?"MENU":"Esc / F1";
+    pad.hidden=!binding;
+    ui.unbind(pad);
+    pad.removeAttribute("data-pad-icon");
+    pad.removeAttribute("role");
+    pad.removeAttribute("aria-label");
+    const stick=binding==="L Stick In"||binding==="R Stick In";
+    const key=binding==="L Stick In"?"builder.launch.left_stick":"builder.launch.right_stick";
+    if(glyph?.icon){
+      pad.dataset.padIcon=glyph.icon;
+      pad.setAttribute("role","img");
+      const number=binding==="L Stick In"?"L3":"R3";
+      pad.setAttribute("aria-label",stick?number+" · "+ui.text(key):glyph.label);
+      pad.textContent=stick?ui.text(key):"";
+    }else if(stick){
+      ui.set(pad,key);
+    }else{
+      pad.textContent=binding;
+    }
+  }
+}
+function showLaunchSplash(){
+  updateMenuShortcuts(latestModeData);
+  ui.unbind(launchHint);
+  launchHint.textContent="";
+  launchSplash.showModal();
+  if(closeOnLaunch&&canCloseOnLaunch) launchSplashTimer=setTimeout(showSwitchHint,2000);
+}
+function hideLaunchSplash(){
+  clearTimeout(launchSplashTimer);
+  if(launchSplash.open) launchSplash.close();
+}
+function showSwitchHint(){
+  // Offer switching help while the Builder stays in front. Never refocus it.
+  if(!launchSplash.open) return;
+  const platform=window.navigator?.platform||"";
+  if(bigScreen||androidHost||document.documentElement.dataset.mobile==="true"){
+    ui.set(launchHint,"builder.launch.apps");
+  }else{
+    ui.set(launchHint,"builder.launch.switch",{shortcut:/Mac/i.test(platform)?"⌘ + Tab":"Alt + Tab"});
+  }
+}
+function launchAccepted(){
+  clearTimeout(launchSplashTimer);
+  if(!launchSplash.open)return;
+  showSwitchHint();
+  launchSplashTimer=setTimeout(hideLaunchSplash,8000);
+}
+document.querySelector("#launch-dismiss").addEventListener("click",hideLaunchSplash);
+launchSplash.addEventListener("cancel",event=>{event.preventDefault();hideLaunchSplash();});
+window.addEventListener("blur",hideLaunchSplash);
+document.addEventListener("visibilitychange",()=>{if(document.hidden) hideLaunchSplash();});
+document.addEventListener("workshop:closed",hideLaunchSplash);
+
 const staleBuildDialog=document.querySelector("#stale-build-dialog");
 let pendingStalePlay=null;
 function finishStalePlay(action){
@@ -1553,16 +1644,17 @@ modRecoveryPlay.addEventListener("click",()=>finishModRecovery("play"));
 modRecoveryDialog.addEventListener("cancel",event=>{event.preventDefault();finishModRecovery("cancel");});
 document.addEventListener("workshop:closed",()=>{if(pendingModRecovery)finishModRecovery("cancel");});
 
-async function launchWithModRecovery(){
+async function launchWithModRecovery(waitForWindow){
   let recovery="";
   while(!closed){
-    const options=recovery?window.workshopModPacks.jsonOptions({modRecovery:recovery}):{method:"POST"};
+    const options=recovery||waitForWindow?
+      window.workshopModPacks.jsonOptions({modRecovery:recovery,waitForWindow}):{method:"POST"};
     const response=await modRequests.run(()=>fetchResponse("launch",options));
     const issue=response.status===409?await response.clone().json().catch(()=>null):null;
     if(issue?.errorCode!=="builder.mods.scan_failed"){
-      await responseJSON(response);
-      return true;
+      return await responseJSON(response);
     }
+    hideLaunchSplash();
     document.querySelector("#mod-recovery-detail").textContent=issue.detail;
     recovery=issue.modRecovery;
     modRecoveryPlay.hidden=recovery!=="prepared"&&recovery!=="legacy";
@@ -1579,21 +1671,23 @@ async function launchWithModRecovery(){
       return false;
     }
     if(action==="retry") recovery="";
+    if(!closed) showLaunchSplash();
   }
   return false;
 }
 
 async function doLaunch(){
   if(closed||launching) return;
-  if(isBuilding()||romChecklist.isSelecting()) return;
+  if(launchSplash.open||isBuilding()||romChecklist.isSelecting()) return;
   bigBuildError="";
   reportStatus.hidden=true;
+  showLaunchSplash();
   setLaunching(true);
   const buttons=[homePrimary,...playButtons];
   const previous=buttons.map(button=>button.disabled);
   buttons.forEach(button=>button.disabled=true);
   updateBigScreen();
-  let launchStatus=null;
+  let launchStatus=null, launched=false;
   try {
     // Recheck on the click: the game or Builder may have changed since the
     // initial page load. All Play buttons share this path, including the dock.
@@ -1603,7 +1697,8 @@ async function doLaunch(){
     applyMode(data);
     if(data.state==="building"){void refresh();return;}
     const info=data.install||{}, state=info.build?.state||"unknown";
-    if(info.canLaunch&&state!=="current"&&state!=="unavailable"){
+    if(info.canLaunch&&state!=="current"&&state!=="unavailable"&&displayedBuildVersion!==dismissedBuildVersion){
+      hideLaunchSplash();
       document.querySelector("#stale-build-review").hidden=!info.canRebuild;
       ui.set(document.querySelector("#stale-build-review"),savedROM?"builder.version.rebuild_now":"builder.version.review");
       const action=await new Promise(resolve=>{
@@ -1620,28 +1715,40 @@ async function doLaunch(){
         return;
       }
       if(action!=="play"||closed)return;
+      showLaunchSplash();
     }
     if(closed)return;
     showKey("idle","builder.build.launching");
-    if(!await launchWithModRecovery())return;
+    const waitForWindow=closeOnLaunch&&canCloseOnLaunch&&!hasUnsavedWorkshopEdits()&&!modRequests.isWriting();
+    const result=await launchWithModRecovery(waitForWindow);
+    if(!result)return;
+    launched=true;
+    launchAccepted();
     if(guided&&guidePage==="done") guided=false;
     if(bigScreen&&playSession) applyMode({...latestModeData,playing:true});
     showKey("succeeded","builder.build.launched");
-    if(closeOnLaunch&&!playSession){
-      if(hasUnsavedWorkshopEdits()||modRequests.isWriting()){
+    if(closeOnLaunch&&canCloseOnLaunch){
+      if(!waitForWindow||hasUnsavedWorkshopEdits()||modRequests.isWriting()){
         showKey("succeeded","builder.launch.kept_open");
+      }else if(result.windowReady!==true){
+        showKey("idle","builder.launch.unconfirmed");
+        if(launchSplash.open) ui.set(launchHint,"builder.launch.unconfirmed");
       }else await closeWorkshop();
     }
   }
-  catch(error){ showKey("failed","builder.request_failed",{detail:error.message},error,"Launch game"); }
+  catch(error){
+    hideLaunchSplash();
+    showKey("failed","builder.request_failed",{detail:error.message},error,"Launch game");
+  }
   finally {
+    if(!launched) hideLaunchSplash();
     pendingStalePlay=null;
     setLaunching(false);
     if(!closed){
       if(launchStatus){const current=latestModeData||launchStatus;applyMode(current);launch.disabled=!current.install?.canLaunch||current.state==="building"||!!current.playing;}
       else {
         buttons.forEach((button,i)=>button.disabled=previous[i]);
-        if(bigScreen) ui.set(homePrimary,canLaunch?"builder.home.play":"builder.home.setup");
+        if(bigScreen) ui.set(homePrimary,canLaunch?"builder.big_screen.play":"builder.home.setup");
         else updateHome();
       }
       if(bigScreen&&bigROMOpen&&!bigROM.hidden&&!document.querySelector("dialog[open]")) preferredROMRow()?.focus();
@@ -1746,9 +1853,63 @@ if(desktopShell){
     }
   });
 }
-closeOnLaunchInput.addEventListener("change",async()=>{
-  const requested=closeOnLaunchInput.checked;
+const bigSettings=document.querySelector("#big-settings");
+const bigSettingPicker=document.querySelector("#big-setting-picker");
+const bigCloseOnLaunch=document.querySelector("#big-close-on-launch");
+bigCloseOnLaunch.hidden=!canCloseOnLaunch;
+document.querySelector("#big-close-help").hidden=!canCloseOnLaunch;
+function syncBigSettings(){
+  for(const [button,select] of [["big-motion","scene-motion"],["big-scenery","scene-setting"]]){
+    const option=document.querySelector("#"+select).selectedOptions[0];
+    document.querySelector("#"+button+"-value").textContent=option?.textContent||"";
+  }
+  bigCloseOnLaunch.setAttribute("aria-checked",String(closeOnLaunch));
+  bigCloseOnLaunch.setAttribute("aria-disabled",String(closeOnLaunchInput.disabled));
+  ui.set(document.querySelector("#big-close-value"),closeOnLaunch?"builder.settings.on":"builder.settings.off");
+}
+document.querySelector("#big-settings-open").addEventListener("click",event=>{
+  event.currentTarget.focus();
+  syncBigSettings();
+  updateMenuShortcuts(latestModeData);
+  bigSettings.showModal();
+});
+function chooseBigSetting(opener,select,label){
+  opener.focus();
+  ui.set(document.querySelector("#big-setting-name"),label);
+  const choices=document.querySelector("#big-setting-choices");
+  choices.replaceChildren();
+  let current;
+  // Read the live options, including any installed character packs. Use the
+  // same change handlers as desktop so selection, storage and preview agree.
+  for(const option of select.options){
+    if(option.disabled||option.hidden) continue;
+    const button=document.createElement("button");
+    button.type="button";
+    button.className="secondary";
+    button.textContent=option.textContent;
+    button.setAttribute("aria-pressed",String(option.selected));
+    if(option.selected) current=button;
+    button.addEventListener("click",()=>{
+      select.value=option.value;
+      select.dispatchEvent(new Event("change",{bubbles:true}));
+      syncBigSettings();
+      bigSettingPicker.close();
+    });
+    choices.append(button);
+  }
+  bigSettingPicker.showModal();
+  current?.focus();
+}
+document.querySelector("#big-motion").addEventListener("click",event=>
+  chooseBigSetting(event.currentTarget,document.querySelector("#scene-motion"),"builder.settings.scene_motion"));
+document.querySelector("#big-scenery").addEventListener("click",event=>
+  chooseBigSetting(event.currentTarget,document.querySelector("#scene-setting"),"builder.scenery"));
+bigCloseOnLaunch.addEventListener("click",()=>saveClosePreference(!closeOnLaunch,bigCloseOnLaunch));
+closeOnLaunchInput.addEventListener("change",()=>saveClosePreference(closeOnLaunchInput.checked,closeOnLaunchInput));
+async function saveClosePreference(requested,source){
+  if(closed||closeOnLaunchInput.disabled)return;
   closeOnLaunchInput.disabled=true;
+  bigCloseOnLaunch.setAttribute("aria-disabled","true");
   try{
     const response=await fetchResponse("interface/preferences",{
       method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({closeOnLaunch:requested}),
@@ -1756,14 +1917,15 @@ closeOnLaunchInput.addEventListener("change",async()=>{
     const result=await responseJSON(response);
     closeOnLaunch=result.closeOnLaunch===true;
   }catch(error){
-    window.workshopFeedback?.show(closeOnLaunchInput,error,{
+    window.workshopFeedback?.show(source,error,{
       operation:"Save launch setting",messageKey:"builder.launch.save_failed",
     });
   }finally{
     closeOnLaunchInput.checked=closeOnLaunch;
     closeOnLaunchInput.disabled=closed;
+    if(bigSettings.open) syncBigSettings();
   }
-});
+}
 const bigPanel=document.querySelector("#big-screen-panel"), homePanel=document.querySelector("#panel-home");
 const staleActions=staleBuildDialog.querySelector(".dialog-actions");
 const desktopSlots=[homePrimary,form,savedROMNote,importROMExtras,state,log,stepsBox,buildReport,reportStatus].map(node=>[node,node.parentNode,node.nextSibling]);
@@ -2095,6 +2257,7 @@ window.workshopBigScreenNavigation(bigPanel,()=>{
   else if(androidHost) requestWorkshopClose();
 },{
   navigationRoot:homePanel,
+  onPromptsChanged:()=>updateMenuShortcuts(latestModeData),
   isActive:()=>bigScreen,
   toggleView:()=>switchView(!bigScreen),
   android:androidHost,

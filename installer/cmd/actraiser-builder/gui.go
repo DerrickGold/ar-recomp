@@ -239,6 +239,9 @@ func launchBuiltGame(result builder.Result) error {
 		return launchViaScript(result)
 	}
 	// Closing the standalone Workshop must let the game keep running.
+	if result.WindowReadyPath != "" {
+		command.Env = append(command.Environ(), "AR_WINDOW_READY_PATH="+result.WindowReadyPath)
+	}
 	detachFromBuilder(command)
 	return startLoggedGame(command, result.WorkingDir)
 }
@@ -328,6 +331,9 @@ func launchViaScript(result builder.Result) error {
 		command = exec.Command(result.OutputPath)
 	}
 	command.Env = append(command.Environ(), builder.ModRecoveryEnv+"="+result.ModRecovery)
+	if result.WindowReadyPath != "" {
+		command.Env = append(command.Environ(), "AR_WINDOW_READY_PATH="+result.WindowReadyPath)
+	}
 	detachFromBuilder(command)
 	if err := command.Start(); err != nil {
 		return fmt.Errorf("launch game: %w", err)

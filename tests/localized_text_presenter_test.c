@@ -11,6 +11,8 @@
 #include "actraiser/actraiser_localization_routes.h"
 #include "actraiser/actraiser_localization_world_navigation.h"
 #include "render/localized_text_presenter.h"
+#include "render/localized_text_artwork.h"
+#include "render/ui_text_renderer.h"
 #include "render/text_cell_composite.h"
 
 static int failures, test_size, test_scale, test_treatment, test_example;
@@ -44,6 +46,7 @@ typedef struct TextureSink {
   ArRenderRectF glyph_destination[3], glyph_uv[3];
   ArRenderRectI glyph_viewport;
   bool fail_create, fail_upload;
+  bool check_stick_icon;
   bool alive[65536];
 } TextureSink;
 static void RecordGlyphDraw(TextureSink *sink, ArRenderTexture texture,
@@ -81,6 +84,27 @@ static bool Upload(void *context, ArRenderTexture texture, const ArRenderRectI *
   (void)texture;
   (void)rect;
   ++sink->uploads;
+  if (sink->check_stick_icon && pixels) {
+    /* Light-on-dark and dark-on-light stick clicks both need two separate
+     * characters and a clear gap all the way around the inside of the ring. */
+    const int n = sink->last_descriptor.width;
+    if (n <= 0 || n != sink->last_descriptor.height || pitch != n * (int)sizeof(uint32_t))
+      return false;
+    const uint32_t *argb = pixels;
+    const int background = argb[(n / 2) * n + n / 2] & 255;
+    unsigned letter = 0, digit = 0, ring = 0, gap = 0;
+    for (int y = 0; y < n; ++y) for (int x = 0; x < n; ++x) {
+      const uint32_t pixel = argb[y * n + x];
+      if (!(pixel >> 24) || abs((int)(pixel & 255) - background) < 80) continue;
+      const float dx = (x + .5f) / n - .5f, dy = (y + .5f) / n - .5f;
+      const float radius = sqrtf(dx * dx + dy * dy);
+      if (radius > .41f) ++ring;
+      else if (radius > .36f) ++gap;
+      else if (dx < -.05f) ++letter;
+      else if (dx > .05f) ++digit;
+    }
+    CHECK(letter && digit && ring && !gap);
+  }
   return !sink->fail_upload && sink->uploads != sink->fail_upload_at && pixels && pitch > 0;
 }
 static bool Target(void *context, ArRenderTexture texture) {
@@ -1000,6 +1024,53 @@ static int ExerciseReport(ArRenderDevice *device, ArEnhancedTextSettings setting
   CHECK(((TextureSink *)device->context)->uploads == uploads);
   CHECK(ArLocalizedTextPresenter_Draw(device, &prepared));
   return prepared.texts[1].surface.ascent;
+}
+
+static void ExerciseHintAssets(ArRenderDevice *device) {
+  ArLocalizationFrame frame;
+  ArLocalizationFrame_Reset(&frame);
+  CHECK(ArLocalizationFrame_SetFont(&frame, "en", "test", s_test_font, 1, &frame.settings));
+  ArUiTextRun run = {
+      .struct_size = sizeof(run), .abi_version = AR_UI_TEXT_RUN_ABI_VERSION,
+      .utf8 = "Échap  Réglages", .utf8_bytes = sizeof("Échap  Réglages") - 1,
+      .font_pixels = 18, .language_bcp47 = "fr", .bounds = {0, 0, 640, 36},
+      .style_id = kArTextStyle_RetailPaletteBands, .band_rgb = 0x9ccdff,
+      .body_rgb = 0xffffff, .shadow_enabled = true, .alignment = kArUiTextAlignment_Center,
+  };
+  ArTextSurface first = {0}, second = {0};
+  CHECK(ArLocalizedTextPresenter_PrepareLabel(device, &frame, &run, &first));
+  CHECK(ArRenderTexture_IsValid(first.texture) && first.height <= run.bounds.h);
+  run.tint.a = 0.5f;
+  CHECK(ArLocalizedTextPresenter_PrepareLabel(device, &frame, &run, &second));
+  CHECK(ArTextCacheKey_Equals(first.key, second.key));
+  CHECK(first.texture.value == second.texture.value);
+  frame.settings.pixelation = kArEnhancedTextPixelation_None;
+  frame.settings.pixelation_size = 0;
+  frame.settings.sampling = kArEnhancedTextSampling_Smooth;
+  frame.settings.size_percent = 100;
+  CHECK(ArLocalizedTextPresenter_PrepareLabel(device, &frame, &run, &second));
+  CHECK(!ArTextCacheKey_Equals(first.key, second.key));
+  /* The Latin-only test font should defer the entire label to the UI font. */
+  run.utf8 = "設定";
+  run.utf8_bytes = strlen(run.utf8);
+  CHECK(!ArLocalizedTextPresenter_PrepareLabel(device, &frame, &run, &second));
+
+  TextureSink *sink = device->context;
+  sink->check_stick_icon = true;
+  ArRenderTexture icon = {0}, cached = {0};
+  for (int family = 0; family < kArButtonGlyphFamily_Count; ++family) {
+    for (int symbol = kArButtonGlyphSymbol_LeftStick; symbol <= kArButtonGlyphSymbol_RightStick; ++symbol) {
+      const ArButtonGlyph stick = {(uint8_t)family, (uint8_t)symbol};
+      CHECK(ArLocalizedTextArtwork_PrepareButton(device, stick, &icon));
+      CHECK(ArRenderTexture_IsValid(icon));
+      CHECK(ArLocalizedTextArtwork_PrepareButton(device, stick, &cached));
+      CHECK(icon.value == cached.value);
+    }
+  }
+  sink->check_stick_icon = false;
+  const ArButtonGlyph invalid = {kArButtonGlyphFamily_Generic, kArButtonGlyphSymbol_Count};
+  CHECK(!ArLocalizedTextArtwork_PrepareButton(device, invalid, &icon));
+  ArLocalizedTextPresenter_Reset(device);
 }
 
 static void ExercisePreflight(ArRenderDevice *device, const ArTextBackend *backend) {
@@ -2230,6 +2301,7 @@ int main(void) {
   ExerciseSourceLanguage(&device);
   ExerciseFontRolePreflight(&device);
   ExercisePreflight(&device, &backend);
+  ExerciseHintAssets(&device);
   ExerciseDialogueFailure(&device);
   ExerciseChurchDialogueEdge(&device);
   ExerciseEmpty(&device, &backend);

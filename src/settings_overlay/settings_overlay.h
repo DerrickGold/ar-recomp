@@ -158,6 +158,11 @@ bool SettingsOverlay_TryDismissStickTester(void);
 void SettingsOverlay_ReportSaveFailure(void);
 void SettingsOverlay_ReportVoxelUnavailable(void);
 void SettingsOverlay_Open(void);
+/* Distinguish player input from automatic save setup and system dialogs. */
+void SettingsOverlay_OpenFromInput(void);
+bool SettingsOverlay_BeginSaveSetup(void);
+void SettingsOverlay_ArmTitleHint(void);
+void SettingsOverlay_CloseForLifecycle(void);
 void SettingsOverlay_Close(void);
 /* Imported sessions share host preferences while their campaign/save/editor
  * adapters are not yet installed. Restoring false restores normal navigation. */

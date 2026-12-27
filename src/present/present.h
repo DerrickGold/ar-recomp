@@ -183,6 +183,7 @@ typedef struct FrameSlot {
    * obj_apron + ws_extra. Flat presentation crops to the ordinary span. */
   int obj_apron;
   int hud_scale_percent;
+  bool title_prompt_visible;
   bool show_fps;
   int performance_overlay;
 

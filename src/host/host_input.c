@@ -339,7 +339,7 @@ static void OnGamepadHostAction(InputAction action) {
         SettingsOverlay_Close();
       } else {
         HostInput_ClearHeld();
-        SettingsOverlay_Open();
+        SettingsOverlay_OpenFromInput();
       }
       break;
     case kInputAction_Pause:
@@ -472,7 +472,7 @@ static void HandleKeyDown(const SDL_Event *event, bool imported) {
   if (event->key.repeat && event->key.key != SDLK_C) return;
   if (event->key.key == SDLK_ESCAPE || event->key.key == SDLK_F1) {
     HostInput_ClearHeld();
-    SettingsOverlay_Open();
+    SettingsOverlay_OpenFromInput();
   } else if (event->key.key == SDLK_P) {
     if (!imported && SceneInspector_HasSelection()) {
       const bool inspector_owned_pause = HostInput_InspectorOwnsPause();
@@ -764,7 +764,7 @@ static bool HandleEvent(const SDL_Event *event, InputScene scene) {
         if (SettingsOverlay_IsOpen())
           (void)SettingsOverlay_HandleKey(SDLK_ESCAPE, true, false);
         else
-          SettingsOverlay_Open();
+          SettingsOverlay_OpenFromInput();
         HostInput_ClearHeld();
       }
     }

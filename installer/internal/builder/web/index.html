@@ -9,6 +9,7 @@
 <link rel="stylesheet" href="builder/controls.css">
 <link rel="stylesheet" href="builder/theme.css">
 <link rel="stylesheet" href="builder/big-screen.css">
+<link rel="stylesheet" href="builder/button-glyphs.css">
 <link rel="stylesheet" href="builder/feedback.css">
 <link rel="stylesheet" href="builder/launcher.css">
 <link rel="stylesheet" href="builder/mobile.css">
@@ -64,7 +65,7 @@
     <p id="interface-language-status" role="status" hidden></p>
   </header>
   <section id="game-version-notice" class="notice game-version-notice" aria-labelledby="game-version-title" role="status" hidden>
-    <div><strong id="game-version-title"></strong><p id="game-version-help"></p><small id="game-version-labels"></small></div>
+    <details><summary id="game-version-title"></summary><p id="game-version-help"></p><small id="game-version-labels"></small></details>
     <div class="game-version-actions"><button id="game-version-rebuild" class="secondary" type="button" data-i18n="builder.version.review">Review rebuild</button><button id="game-version-dismiss" class="quiet" type="button" data-i18n="builder.language.dismiss_drop">Dismiss</button></div>
   </section>
   <section class="panel" id="panel-home" role="tabpanel" aria-labelledby="tab-home">
@@ -89,6 +90,10 @@
           <div class="play-status" data-i18n="builder.build.ready">Ready to play</div>
           <div class="actions">
             <button id="home-primary" type="button" disabled data-i18n="builder.home.checking">Checking your game…</button>
+            <button id="home-rebuild" class="secondary" type="button" hidden>
+              <svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 4v6h6M3.3 10a9 9 0 1 1 1 6"/></svg>
+              <span data-i18n="builder.version.short_rebuild">Rebuild</span>
+            </button>
             <button id="home-change-rom" type="button" class="secondary" hidden data-i18n="builder.guide.change">Change ROM…</button>
             <button id="home-find" class="secondary" type="button" hidden data-i18n="builder.output.find">Find existing game…</button>
             <button id="home-mods" class="secondary" data-nav="mods" type="button" hidden data-i18n="builder.nav.mods">Manage Mods</button>
@@ -106,11 +111,14 @@
           <p class="big-screen-brand"><span class="brand-sigil" aria-hidden="true">✦</span><span data-i18n="builder.brand.workshop">THE WORKSHOP</span></p>
           <div class="big-screen-heading">
             <h1 id="big-screen-title">ActRaiser</h1>
-            <button id="big-screen-language" class="quiet" type="button" aria-haspopup="dialog">
-              <span class="language-globe" aria-hidden="true"></span>
-              <span class="sr-only" data-i18n="interface.language">Interface language</span>
-              <span id="big-screen-language-name" lang="en">English</span>
-            </button>
+            <div class="big-screen-options" data-big-band>
+              <button id="big-screen-language" class="quiet" type="button" aria-haspopup="dialog">
+                <span class="language-globe" aria-hidden="true"></span>
+                <span class="sr-only" data-i18n="interface.language">Interface language</span>
+                <span id="big-screen-language-name" lang="en">English</span>
+              </button>
+              <button id="big-settings-open" class="quiet" type="button" aria-haspopup="dialog" data-i18n-aria="builder.nav.settings" data-i18n-title="builder.nav.settings">⚙</button>
+            </div>
           </div>
           <div id="big-screen-menu">
           <div id="big-screen-actions">
@@ -172,7 +180,7 @@
               <div class="big-build-header">
                 <h2 id="big-build-title" data-i18n="builder.nav.build">Build &amp; play</h2>
                 <div class="big-screen-footer" data-big-band>
-                  <button id="big-build-play" type="button" hidden data-i18n="builder.home.play">Play ActRaiser</button>
+                  <button id="big-build-play" type="button" hidden data-i18n="builder.big_screen.play">Play ActRaiser</button>
                   <button id="big-build-back" class="quiet" type="button"><span class="controller-glyph" role="img" data-pad-button="back" aria-label="Esc">Esc</span><span data-i18n="common.back">Back</span></button>
                 </div>
               </div>
@@ -464,11 +472,16 @@
       <div class="preference-row" id="close-on-launch-setting">
         <label for="close-on-launch" data-i18n="builder.launch.close_setting">Close Builder when the game launches</label>
         <input type="checkbox" id="close-on-launch" aria-describedby="close-on-launch-help">
-        <p id="close-on-launch-help" class="muted" data-i18n="builder.launch.close_help">The game keeps running. The Builder stays open if you have unsaved Workshop edits.</p>
+        <p id="close-on-launch-help" class="muted" data-i18n="builder.launch.close_help">The Builder waits for the game window to appear. Unsaved Workshop edits keep it open.</p>
       </div>
     </div>
     <section class="settings-help" aria-labelledby="settings-help-title">
       <h2 id="settings-help-title" data-i18n="builder.settings.help">Help and updates</h2>
+      <div id="settings-shortcut" class="game-shortcut" hidden>
+        <span data-i18n="builder.launch.settings">In-game settings</span>
+        <kbd id="settings-keyboard">Esc / F1</kbd><kbd id="settings-pad" hidden></kbd>
+      </div>
+      <p id="settings-versions" class="muted" hidden></p>
       <div class="project-links">
         <a href="https://github.com/DerrickGold/ar-recomp/releases" target="_blank" rel="noopener noreferrer" data-project-link="releases"><span data-i18n="builder.links.updates">Check for updates</span><span aria-hidden="true">↗</span></a>
         <a href="https://github.com/DerrickGold/ar-recomp" target="_blank" rel="noopener noreferrer" data-project-link="repository"><span data-i18n="builder.links.repository">GitHub repository</span><span aria-hidden="true">↗</span></a>
@@ -519,6 +532,34 @@
   </form>
 </dialog>
 
+<dialog id="big-settings" class="builder-dialog" aria-labelledby="big-settings-title">
+  <header class="big-dialog-heading">
+    <h2 id="big-settings-title" data-i18n="builder.nav.settings">Builder Settings</h2>
+    <form method="dialog"><button class="quiet" data-i18n="common.back">Back</button></form>
+  </header>
+  <button id="big-motion" class="secondary" type="button" aria-haspopup="dialog" autofocus>
+    <span data-i18n="builder.settings.scene_motion">Play scene motion</span><strong id="big-motion-value"></strong>
+  </button>
+  <button id="big-scenery" class="secondary" type="button" aria-haspopup="dialog">
+    <span data-i18n="builder.scenery">Scenery</span><strong id="big-scenery-value"></strong>
+  </button>
+  <button id="big-close-on-launch" type="button" class="secondary" role="switch" aria-checked="false" aria-describedby="big-close-help">
+    <span data-i18n="builder.launch.close_setting">Close Builder when the game launches</span><strong id="big-close-value" aria-hidden="true"></strong>
+  </button>
+  <p id="big-close-help" class="muted" data-i18n="builder.launch.close_help"></p>
+  <div id="big-settings-shortcut" class="game-shortcut" hidden>
+    <span data-i18n="builder.launch.settings">In-game settings</span>
+    <kbd id="big-settings-keyboard">Esc / F1</kbd><kbd id="big-settings-pad" hidden></kbd>
+  </div>
+  <p id="big-settings-versions" class="muted" hidden></p>
+</dialog>
+<dialog id="big-setting-picker" class="builder-dialog" aria-labelledby="big-setting-name">
+  <header class="big-dialog-heading">
+    <h2 id="big-setting-name"></h2>
+    <form method="dialog"><button class="quiet" data-i18n="common.back">Back</button></form>
+  </header>
+  <div id="big-setting-choices"></div>
+</dialog>
 <dialog id="big-screen-language-dialog" class="builder-dialog" aria-labelledby="big-screen-language-title">
   <header class="big-dialog-heading">
     <h2 id="big-screen-language-title" data-i18n="interface.language">Interface language</h2>
@@ -587,6 +628,20 @@
     <button type="submit" value="cancel" class="quiet" autofocus data-i18n="common.cancel">Cancel</button>
     <button id="close-workshop-confirm" type="submit" value="close" data-i18n="builder.close">Quit Builder</button>
   </form>
+</dialog>
+<dialog id="launch-splash" aria-labelledby="launch-title" aria-describedby="launch-shortcut launch-hint">
+  <img src="title-logo.png" width="2212" height="760" alt="">
+  <div class="launch-line" aria-hidden="true"></div>
+  <h2 id="launch-title" data-i18n="builder.launch.starting">Launching ActRaiser…</h2>
+  <div id="launch-shortcut" class="game-shortcut" hidden>
+    <span data-i18n="builder.launch.settings">In-game settings</span>
+    <kbd id="launch-keyboard">Esc / F1</kbd><kbd id="launch-pad" hidden></kbd>
+  </div>
+  <p id="launch-hint" role="status"></p>
+  <button id="launch-dismiss" class="secondary" type="button" autofocus>
+    <span class="controller-glyph" role="img" data-pad-button="back" aria-label="Esc">Esc</span>
+    <span data-i18n="builder.launch.dismiss">Back to Builder</span>
+  </button>
 </dialog>
 <dialog id="stale-build-dialog" class="builder-dialog" aria-labelledby="stale-build-title" aria-describedby="stale-build-help">
   <h2 id="stale-build-title" data-i18n="builder.version.play_title">Play without rebuilding?</h2>

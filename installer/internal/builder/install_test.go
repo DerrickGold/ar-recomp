@@ -634,3 +634,40 @@ func TestCleanupOfferSurvivesAMissingMeasureHook(t *testing.T) {
 		t.Fatalf("SlimSize = %q with no way to measure, want empty", got.SlimSize)
 	}
 }
+
+func TestLaunchWaitsForItsOwnPresentedWindow(t *testing.T) {
+	var path string
+	parent := t.TempDir()
+	app := newApplication(context.Background(), Options{
+		ProjectRoot: parent,
+		Detect: func() InstallState {
+			return InstallState{CanLaunch: true, Result: Result{BinaryPath: "game", WorkingDir: parent}}
+		},
+		Launch: func(result Result) error {
+			path = result.WindowReadyPath
+			if path == "" {
+				t.Fatal("missing signal path")
+			}
+			if _, err := os.Stat(path); !os.IsNotExist(err) {
+				t.Fatal("stale signal", err)
+			}
+			return os.WriteFile(path, []byte("1"), 0600)
+		},
+	}, "token")
+	recorder := httptest.NewRecorder()
+	app.ServeHTTP(recorder, httptest.NewRequest("POST", "/token/launch", strings.NewReader(`{"waitForWindow":true}`)))
+	if recorder.Code != 200 || !strings.Contains(recorder.Body.String(), `"windowReady":true`) || strings.Contains(recorder.Body.String(), path) {
+		t.Fatal(recorder.Code, recorder.Body.String())
+	}
+	if _, err := os.Stat(filepath.Dir(path)); !os.IsNotExist(err) {
+		t.Fatal("launch signal left behind", err)
+	}
+}
+
+func TestMissingWindowDoesNotAuthorizeAutoClose(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	if waitForGameWindow(ctx, nil, filepath.Join(t.TempDir(), "missing")) || waitForGameWindow(ctx, nil, "") {
+		t.Fatal("a missing signal must leave the Builder open")
+	}
+}

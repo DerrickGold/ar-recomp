@@ -72,17 +72,6 @@ enum {
 
 static uint32_t s_smooth_pixels[kArtworkSmoothMaximumPixels];
 
-static float SquaredDistanceToSegment(float px, float py, float ax, float ay,
-                                      float bx, float by) {
-  const float dx = bx - ax, dy = by - ay;
-  const float length = dx * dx + dy * dy;
-  float t = length > 0.0f ? ((px - ax) * dx + (py - ay) * dy) / length : 0.0f;
-  if (t < 0.0f) t = 0.0f;
-  if (t > 1.0f) t = 1.0f;
-  const float ex = px - (ax + t * dx), ey = py - (ay + t * dy);
-  return ex * ex + ey * ey;
-}
-
 #include "render/button_glyph_artwork.inc"
 
 /* Smooth enlargement of a captured native icon.
@@ -338,7 +327,7 @@ bool ArLocalizedTextArtwork_PrepareInlineObject(
   ArRenderTexture texture = ArRenderTexture_Invalid();
   int object_height = extent;
   if (kind == kArLocalizationInlineObject_Button) {
-    if (!PrepareButtonTexture(device,object->button,&texture)) return false;
+    if (!ArLocalizedTextArtwork_PrepareButton(device, object->button, &texture)) return false;
   } else if (name_cursor) {
     object_height = cluster->height;
     if (surface->line_advance > 0 && object_height > surface->line_advance)

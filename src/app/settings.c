@@ -1541,6 +1541,11 @@ const SettingDesc g_setting_descs[] = {
     kSettingType_Int, kApply_Passive, kSettingCat_Display,
     &g_settings.hud_scale_percent, 0, 0, 400, 25, false, NULL, 0,
     NULL, NULL, ParseHudScale, FormatHudScale },
+  { "settings_shortcut_used", NULL, "Settings shortcut used",
+    "Hide the title hint after opening settings manually.",
+    kSettingType_Bool, kApply_Passive, kSettingCat_Display,
+    &g_settings.settings_shortcut_used, 0, 0, 1, 1, false, NULL, 0,
+    NULL, NULL, NULL, NULL, .menu_hidden = true },
   { "settings_menu_layout", NULL, "Settings menu layout",
     "Auto uses Touch on Android and Classic on desktop. Changes apply immediately.",
     kSettingType_Enum, kApply_Passive, kSettingCat_Display,
@@ -3779,7 +3784,7 @@ SettingChangeResult Settings_ResetCategory(SettingCategory category) {
   for (int i = 0; i < g_setting_desc_count; i++) {
     const SettingDesc *desc = &g_setting_descs[i];
     if (desc->category != category || desc->type == kSettingType_Action ||
-        desc->field == &g_settings.graphics_preset)
+        desc->field == &g_settings.graphics_preset || desc->field == &g_settings.settings_shortcut_used)
       continue;
     SettingChangeResult result = Settings_Reset(desc);
     /* The enum is deliberately ordered by consequence for accepted changes:

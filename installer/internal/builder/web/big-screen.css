@@ -1,4 +1,8 @@
 body[data-big-screen=true] {
+  --big-button-font:clamp(15px,min(1.45vw,3vh),22px);
+  --big-button-height:clamp(44px,7vh,68px);
+  --big-button-inset:clamp(11px,1.15vw,18px);
+  --big-button-gap:clamp(9px,1.25vh,14px);
   --sidebar-w:0px;
   --workspace-header-h:0px;
   padding:0;
@@ -18,7 +22,7 @@ body[data-big-screen=true] {
   display:none;
 }
 [data-big-screen=true] .home-hero {
-  grid-template-columns:minmax(min(24rem,54%),1fr) minmax(0,1.25fr);
+  grid-template-columns:minmax(min(26rem,60%),1fr) minmax(0,1.25fr);
   gap:clamp(24px,4vw,74px);
   min-height:calc(100vh - 2 * clamp(24px,5vw,90px));
   margin:0;
@@ -45,44 +49,44 @@ body[data-big-screen=true] {
   margin:0 0 clamp(24px,5vh,60px);
 }
 #big-screen-title { margin:0; font-size:clamp(32px,5vw,92px); }
-#big-screen-language { min-height:44px; padding:6px 10px; font-size:clamp(14px,1.4vw,20px); white-space:nowrap; }
-#big-screen-actions {
-  display:grid;
-  gap:clamp(8px,1.7vh,16px);
-}
-#big-screen-actions > button {
-  width:100%;
-  min-height:clamp(48px,7vh,80px);
-  padding:10px clamp(14px,2vw,26px);
+/* One label column and row size for both full-width and paired actions.
+   Allow rows to grow when translations wrap. */
+:is(#big-screen-panel, body[data-big-screen=true] dialog) button {
+  min-height:var(--big-button-height);
+  padding:6px var(--big-button-inset);
+  font-size:var(--big-button-font);
+  line-height:1.3;
   text-align:start;
-  font-size:clamp(16px,2vw,28px);
 }
-.big-menu-tools {
+#big-screen-language { white-space:nowrap; }
+#big-screen-actions, .big-menu-tools {
   display:grid;
-  grid-template-columns:repeat(2,minmax(0,1fr));
-  gap:6px;
+  gap:var(--big-button-gap);
 }
-.big-menu-tools > button {
-  min-height:44px;
-  padding:6px 10px;
-  text-align:start;
-  font-size:clamp(14px,1.45vw,22px);
-  overflow-wrap:anywhere;
+#big-screen-actions > button { width:100%; }
+.big-menu-tools { grid-template-columns:repeat(2,minmax(0,1fr)); }
+.big-menu-tools > button { min-width:0; }
+.big-menu-tools:has(> button[hidden]) > button:not([hidden]) { grid-column:1/-1; }
+.big-menu-tools .controller-glyph {
+  order:1;
+  margin-inline-start:auto;
+  flex:none;
 }
 body[data-pad-family]:not([data-pad-family=keyboard]) .big-keyboard-glyph { display:none; }
 #big-screen-actions > #big-screen-rebuild {
   display:flex;
   flex-wrap:wrap;
-  align-items:baseline;
+  align-items:center;
+  align-content:center;
   justify-content:space-between;
   gap:2px 10px;
 }
 #big-screen-rebuild-note {
-  font-size:.74em;
+  font-size:max(13px,.8em);
   font-weight:500;
   color:var(--gold);
 }
-#big-screen-exit {
+.big-menu-tools > button.quiet {
   background:#172232df;
   color:var(--ink);
 }
@@ -134,7 +138,7 @@ body[data-pad-family]:not([data-pad-family=keyboard]) .big-keyboard-glyph { disp
   margin-top:clamp(12px,2vh,26px);
 }
 /* The Play and Rebuild buttons already communicate these idle states. */
-#big-screen-status:has(#state:is([data-i18n="builder.build.ready"],[data-i18n="builder.version.recommended"])) {
+#big-screen-status:has(#state:is([data-i18n="builder.build.ready"],[data-i18n="builder.version.recommended"],[data-i18n="builder.build.complete"])) {
   display:none;
 }
 #big-screen-status #state {
@@ -214,13 +218,12 @@ body[data-pad-family]:not([data-pad-family=keyboard]) .big-keyboard-glyph { disp
   display:grid;
   grid-template: "title status" auto "purpose status" auto / minmax(0,3fr) minmax(0,2fr);
   column-gap:16px;
-  padding:8px 14px;
+  padding-block:8px;
 }
 #big-screen-rom .rom-slot strong { grid-area:title; }
 #big-screen-rom .rom-slot small:not(.rom-slot-status) { grid-area:purpose; }
 #big-screen-rom .rom-slot-status { grid-area:status; align-self:center; }
-#big-screen-rom .rom-slot-actions { padding-inline-end:14px; }
-#big-screen-rom .rom-slot-actions button { min-height:44px; padding-inline:14px; font-size:inherit; }
+#big-screen-rom .rom-slot-actions { padding-inline-end:var(--big-button-inset); }
 #big-screen-rom:not([hidden]) ~ .big-menu-tools,
 #big-screen-menu:has(#big-screen-rom:not([hidden])) #big-screen-status:not(:has(#state[data-kind=failed])) { display:none; }
 #big-rom-actions {
@@ -242,10 +245,7 @@ body[data-pad-family]:not([data-pad-family=keyboard]) .big-keyboard-glyph { disp
 }
 #big-rom-actions button {
   width:fit-content;
-  min-height:44px;
-  font-size:inherit;
 }
-[data-big-screen=true] .home-companion .scene-stage canvas { max-height:42vh; object-fit:contain; }
 [data-big-build=true] .home-companion { display:none; }
 [data-big-mod-library=true] .home-hero { grid-template-columns:minmax(0,1fr); align-content:start; }
 [data-big-mod-library=true] :is(.home-companion,.big-screen-heading,.big-screen-brand,.big-screen-controls) { display:none; }
@@ -270,15 +270,13 @@ body[data-pad-family]:not([data-pad-family=keyboard]) .big-keyboard-glyph { disp
 .big-mod-header { margin-bottom:8px; }
 .big-mod-header h2, #big-mod-actions, .big-build-header :is(h2,h3,.big-screen-footer) { margin:0; }
 .big-mod-header h2 { min-width:0; overflow-wrap:anywhere; }
-#big-mod-actions > button { padding-inline:clamp(10px,1.35vw,16px); }
 @media (max-width:900px) {
   .big-mod-header, .big-mod-heading { column-gap:8px; }
   #big-customize-paging > [data-i18n="builder.big_screen.page"] { display:none; }
 }
-.big-choice-grid { display:grid; gap:8px; }
-.big-choice-grid > div { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; }
+.big-choice-grid { display:grid; gap:var(--big-button-gap); }
+.big-choice-grid > div { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:var(--big-button-gap); }
 .big-choice-grid > div:has(> [hidden]:only-child) { display:none; }
-.big-choice-grid button { min-height:42px; font-size:inherit; }
 .big-choice-grid button[aria-pressed=true] { background:#314252; color:var(--gold); border-color:#b79250; }
 #big-screen-language-status { margin:8px 0 0; color:var(--muted); }
 #big-screen-language-options button[aria-disabled=true] { opacity:.6; cursor:wait; }
@@ -320,7 +318,6 @@ body[data-pad-family]:not([data-pad-family=keyboard]) .big-keyboard-glyph { disp
 #big-customize-content .mod-install-feedback { margin:0 0 6px; }
 #big-mod-install-results { margin-block:0 12px; }
 [data-big-screen=true] .audio-transport .audio-volume { display:none; }
-[data-big-screen=true] .audio-controls button { min-height:46px; font-size:inherit; }
 [data-big-screen=true] #rom-import-selected:focus {
   outline:3px solid var(--gold);
   outline-offset:3px;
@@ -344,38 +341,28 @@ body[data-pad-family]:not([data-pad-family=keyboard]) .big-keyboard-glyph { disp
   color:#f7f7fa;
   font:700 .83em/1 system-ui,sans-serif;
 }
-/* Match the face shapes and ink colours in the game's procedural artwork. */
-body:not([data-pad-family=keyboard]) :is([data-pad-button=confirm],[data-pad-button=back],[data-pad-button=west],[data-pad-button=north]) {
-  min-width:1.75em;
+/* The game and the Builder use the same transparent button artwork.
+ * Keep each icon in the text flow with its accessible name on the host. */
+[data-pad-icon]::before {
+  content:"";
+  display:block;
+  width:var(--pad-size, max(24px, 1.9em));
+  height:var(--pad-size, max(24px, 1.9em));
+  flex:none;
+  background-repeat:no-repeat;
+  forced-color-adjust:none;
+}
+.controller-glyph[data-pad-icon] {
+  min-width:0;
+  min-height:0;
   padding:0;
-  border-radius:50%;
+  border:0;
+  background:none;
+  flex:none;
 }
-[data-pad-family=xbox] [data-pad-button=confirm] { color:#83d85a; }
-[data-pad-family=xbox] [data-pad-button=back] { color:#ff655f; }
-[data-pad-family=xbox] [data-pad-button=west] { color:#82baff; }
-[data-pad-family=xbox] [data-pad-button=north] { color:#ffdc60; }
-[data-pad-family=playstation] [data-pad-button=confirm] { color:#82baff; }
-[data-pad-family=playstation] [data-pad-button=back] { color:#ff817d; }
-[data-pad-family=playstation] [data-pad-button=west] { color:#e7a6d0; }
-[data-pad-family=playstation] [data-pad-button=north] { color:#79dfcb; }
-[data-pad-family=nintendo] [data-pad-button] { color:#252930; background:#dedfe3; }
-[data-pad-family=generic] :is([data-pad-button=confirm],[data-pad-button=back]) {
-  color:transparent;
-  background:radial-gradient(circle at 50% 27%, #8b9098 9%, transparent 11%),
-    radial-gradient(circle at 27% 50%, #8b9098 9%, transparent 11%),
-    radial-gradient(circle at 73% 50%, var(--right-glyph, #8b9098) 9%, transparent 11%),
-    radial-gradient(circle at 50% 73%, var(--bottom-glyph, #8b9098) 9%, transparent 11%), #30343a;
-}
-[data-pad-family=generic] [data-pad-button=confirm] { --bottom-glyph:#f7f7fa; }
-[data-pad-family=generic] [data-pad-button=back] { --right-glyph:#f7f7fa; }
 .big-screen-list {
   display:grid;
   gap:10px;
-}
-.big-screen-list button, .big-screen-footer button {
-  text-align:start;
-  min-height:clamp(43px,5.8vh,64px);
-  font-size:inherit;
 }
 .big-screen-list button[aria-pressed=true]:not(.big-mod-entry) {
   background:#314252;
@@ -430,7 +417,7 @@ body:not([data-pad-family=keyboard]) :is([data-pad-button=confirm],[data-pad-but
   flex:1;
   min-height:0;
 }
-#big-screen-rom #rom-checklist-rows { flex:1; }
+#big-screen-rom #rom-checklist-rows { flex:1; margin-bottom:8px; }
 #big-screen-panel > .big-screen-controls { flex-shrink:0; }
 
 [data-big-build=true] #panel-home { padding:var(--big-panel-block) clamp(18px,3vw,54px); }
@@ -519,11 +506,6 @@ body:not([data-pad-family=keyboard]) :is([data-pad-button=confirm],[data-pad-but
   display:flex;
   flex-wrap:wrap;
 }
-[data-big-screen=true] dialog button {
-  min-height:clamp(44px,2.25em + 8px,54px);
-  font-size:inherit;
-  text-align:start;
-}
 [data-big-screen=true] :is(#big-screen-panel,dialog) :is(button,a[href],input,textarea,summary):focus {
   outline:3px solid var(--gold);
   outline-offset:4px;
@@ -534,6 +516,9 @@ body:not([data-pad-family=keyboard]) :is([data-pad-button=confirm],[data-pad-but
     grid-template-columns:minmax(0,1fr);
     align-content:start;
   }
+}
+@media (min-width:651px) and (max-width:960px) {
+  [data-big-screen=true] #panel-home { padding-inline:3vw; }
 }
 @media (min-width:651px) {
   [data-big-screen=true] #mod-preview-dialog[open] {
@@ -558,9 +543,13 @@ body:not([data-pad-family=keyboard]) :is([data-pad-button=confirm],[data-pad-but
   [data-big-screen=true] #panel-home { padding-block:22px; }
   [data-big-screen=true] .home-hero { min-height:calc(100vh - 44px); }
   [data-big-screen=true] .big-screen-heading { margin-bottom:18px; }
-  [data-big-screen=true] .scene-stage canvas { max-height:52vh; object-fit:contain; }
   [data-big-build=true] .home-hero { min-height:0; }
   .big-screen-controls, .big-screen-feedback { margin-top:10px; }
+}
+@media (min-aspect-ratio:2/1) and (max-height:720px) {
+  /* On short ultrawide displays, keep the menu on screen by sizing the
+     entire preview, including its caption, as a unit. */
+  [data-big-screen=true] .home-companion { max-width:calc((100dvh - 112px) * 640 / 420); }
 }
 @media (max-height:540px) and (min-width:651px) {
   [data-big-screen=true] #panel-home { --big-panel-block:14px; padding-block:var(--big-panel-block); }
@@ -570,6 +559,22 @@ body:not([data-pad-family=keyboard]) :is([data-pad-button=confirm],[data-pad-but
   .big-screen-brand { display:none; }
   #big-screen-status { margin-top:8px; }
   .big-screen-controls { margin-top:8px; }
-  #big-screen-actions { gap:6px; }
-  #big-screen-actions > button { min-height:44px; padding-block:6px; }
+  #big-screen-rom .rom-slot {padding-block:3px}
+  #big-screen-rom #rom-checklist-rows {row-gap:6px}
+}
+
+.big-screen-options {display:flex; align-items:center; gap:var(--big-button-gap)}
+#big-screen-panel #big-settings-open {width:var(--big-button-height); padding:0; text-align:center; font-size:clamp(24px,2vw,32px)}
+#big-settings, #big-setting-picker {--dialog-width:38rem}
+#big-settings > button, #big-setting-choices button {
+  display:flex; align-items:center; justify-content:space-between; gap:12px;
+  width:100%; margin-top:var(--big-button-gap); white-space:normal;
+}
+#big-settings strong {color:var(--gold); text-align:end}
+#big-close-help {margin:14px 0 0}
+#big-setting-choices button[aria-pressed=true] {border-color:var(--gold); color:var(--gold)}
+#big-setting-choices button[aria-pressed=true]::after {content:"✓"}
+@media(max-height:540px) {
+  #big-settings, #big-setting-picker {padding:14px}
+  #big-close-help {font-size:14px}
 }

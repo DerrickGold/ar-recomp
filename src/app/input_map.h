@@ -278,10 +278,12 @@ int InputMap_ActionHintForDevice(char *buffer, int buffer_size, InputAction acti
                                  InputClass device);
 /* Retains the last active input device after release, respecting forced mode
  * and the disconnected-gamepad keyboard fallback. Call during frame capture. */
+int InputMap_GameActionHint(char *buffer, int buffer_size, InputAction action);
+/* Resolve a bound controller action using the selected pad's physical layout. */
+bool InputMap_GamepadActionPrompt(InputAction action, ArButtonPrompt *prompt);
 /* Capture all logical game button prompts once, using one active device. */
 void InputMap_FormatButtonPrompt(ArButtonPrompt *prompt,uint32 binding,SDL_GamepadType type);
 void InputMap_CaptureButtonPrompts(void *context, ArButtonPrompts *prompts);
-int InputMap_GameActionHint(char *buffer, int buffer_size, InputAction action);
 /* Borrowed display name without device prefix; NULL for an unknown control.
  * Hosts may localize a controller's typed kind/code, but key names originate
  * from the platform and are display-only, never the persisted identity. */

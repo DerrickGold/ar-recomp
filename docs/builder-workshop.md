@@ -43,17 +43,27 @@ picker, you may need to select it again.
 
 After opening a game folder, the Builder checks whether the game matches the
 release **bundled with this Builder**. This is an offline comparison, not an
-online check for newer releases. Play confirms a matching build. **Rebuild
+online check for newer releases. **Rebuild
 recommended** appears when the release inputs differ, or when an older install
 has no verifiable build record. When the previously saved ROM is readable,
 **Rebuild now** applies the bundled changes in one click. Otherwise **Review
 rebuild** opens Setup so you can select your ROM again. Saves, settings,
 language packs and custom assets are preserved.
 
-You can still play the existing game. Pressing any Play button on a stale or
-unverifiable build explains that this Builder's changes will not apply until
-you rebuild; choose **Play existing build**, **Rebuild now** (or **Review rebuild**
-if the ROM is missing), or **Cancel**. Matching builds launch without that prompt.
+**Dismiss** hides the recommendation and skips the reminder when you press
+Play. The Builder remembers that choice across restarts for this installed game
+and bundled release. If either changes, the Builder checks again. **Rebuild**
+stays beside **Play ActRaiser** while a rebuild is recommended and the build
+tools are available. You can also rebuild manually through **Setup**.
+
+If you leave the recommendation open, pressing Play offers **Play existing
+build**, **Rebuild now** (or **Review rebuild** if the ROM is missing), and
+**Cancel**. Choosing **Play existing build** applies to that launch only.
+
+**Builder Settings** shows the current Builder version and the version that
+built the installed game. Look under **Help and updates** on desktop or at
+the bottom of Settings in Big Screen. If the build record is missing or
+doesn't match the executable, the game version appears as unknown.
 
 The Builder keeps the ROM selected for a build as `user-rom.sfc` in the game
 data folder. Setup shows this saved path, and **Rebuild game** reuses it
@@ -78,6 +88,14 @@ the Workshop header. **Open game folder** in the desktop Builder shows the
 installation in your file manager. After a failed build, **Save build report**
 writes the diagnostic and log to the game folder’s `logs/` directory in either view. After a successful build,
 **Play ActRaiser** launches the game directly from Big Screen’s build status.
+
+The **Launching ActRaiser…** screen shows how to open in-game settings.
+Find the same shortcuts in **Builder Settings** on desktop and Big Screen.
+The controller shortcut follows your saved binding. For stick clicks, the
+Builder shows L3 or R3 alongside a short instruction. Controls without an
+icon appear by name. If the game opens behind the Builder, use **⌘ + Tab** on macOS or **Alt + Tab** on Windows
+and Linux to switch to it. **Back to Builder**, Escape, or controller Back
+dismisses the launch screen without canceling startup.
 
 Every Builder build starts with empty temporary directories for generated code,
 object files and Zig compiler caches, even when rebuilding the same release.
@@ -252,7 +270,9 @@ under `game-assets/imports/`, which game packaging carries automatically.
   content-derived ID and can coexist with an earlier installed revision.
 - **Builder Settings** contains scenery, help and project
   links. Enable **Close Builder when the game launches** to close the standalone
-  Builder after a successful launch. The game keeps running. Unsaved Workshop
+  Builder once the game presents a frame in a visible window. If the game cannot
+  confirm this within 30 seconds of the launch handoff, the Builder stays open.
+  Older builds may need a rebuild to send this confirmation. Unsaved Workshop
   edits and pending mod writes keep the Builder open. Recomp Launcher’s tracked
   sessions wait for the game to exit.
 
@@ -468,6 +488,9 @@ installation). The Builder can reuse these frames without the ROM or a running
 If the installation is read-only, the Builder keeps the artwork for the current
 session. If a frame is missing and the device cannot render it, Play keeps the
 open sky. Distributed packages contain no ROM-derived scenery.
+
+In Big Screen, open the gear beside the language selector for **Builder Settings**.
+Use the D-pad to highlight an option, Confirm to select it, and Back to return.
 
 Under **Play scene motion**, choose **Follow system**, **Animated scene**,
 **Still scene**, or **Scene off**. A system reduced-motion preference always

@@ -2,6 +2,7 @@
 #include "app/runtime_log.h"
 
 #include "render/localized_text_artwork.h"
+#include "render/ui_text_renderer.h"
 #include "render/localized_text_resources_internal.h"
 
 #include <stdio.h>
@@ -149,6 +150,46 @@ static bool ActivateFont(ArRenderDevice *device, const ArLocalizationFrame *fram
   }
   if (changed) ResetFontLayout(device);
   return true;
+}
+
+bool ArLocalizedTextPresenter_PrepareLabel(ArRenderDevice *device,
+    const ArLocalizationFrame *frame, const ArUiTextRun *run, ArTextSurface *surface) {
+  if (!surface || !run || run->struct_size < sizeof(*run) ||
+      run->abi_version != AR_UI_TEXT_RUN_ABI_VERSION || !run->utf8 || !run->utf8_bytes ||
+      !run->language_bcp47 || !ArLocalizationFrame_IsValid(frame) ||
+      !frame->primary_font || !frame->font_revision ||
+      !memchr(frame->font_stack_id, 0, sizeof(frame->font_stack_id)) ||
+      !ActivateFont(device, frame)) return false;
+
+  /* The interface language can differ from the pack. Let the interface
+   * renderer draw the whole label if this stack would show missing glyphs. */
+  const ArTextRasterizer *rasterizer = ArTextBackendInstance_Get(&s_presenter.fonts.instance);
+  for (size_t at = 0; at < run->utf8_bytes;) {
+    uint32_t scalar;
+    bool provided;
+    if (!ArUnicode_DecodeScalar(run->utf8, run->utf8_bytes, at, &scalar, &at)) return false;
+    if (ArTextGlyphNeedsCoverage(scalar) &&
+        (!ArTextRasterizer_HasGlyph(rasterizer, scalar, &provided, NULL, 0) || !provided))
+      return false;
+  }
+  const int pixels = run->font_pixels;
+  const int minimum = pixels > 1 ? pixels / 2 : 1;
+  ArTextRasterRequest request = {
+      .struct_size = sizeof(request), .abi_version = AR_TEXT_RASTER_REQUEST_ABI_VERSION,
+      .utf8 = run->utf8, .utf8_bytes = run->utf8_bytes,
+      .language_bcp47 = run->language_bcp47, .language_bcp47_bytes = strlen(run->language_bcp47),
+      .font_stack_id = frame->font_stack_id, .font_stack_id_bytes = strlen(frame->font_stack_id),
+      .font_revision = frame->font_revision,
+      .style_id = run->style_id, .band_rgb = run->band_rgb, .body_rgb = run->body_rgb,
+      .shadow_rgb = run->shadow_rgb, .shadow_enabled = run->shadow_enabled,
+      .font_pixels = pixels, .minimum_font_pixels = minimum,
+      .maximum_width = run->bounds.w, .maximum_height = run->bounds.h,
+      .alignment = kArTextHorizontalAlignment_Center,
+      .flags = kArTextRasterFlag_CropHorizontalWhitespace | kArTextRasterFlag_CropVerticalWhitespace,
+  };
+  if (!ArEnhancedTextSettings_Apply(&frame->settings, pixels, minimum, &request)) return false;
+  return ArTextSurfaceCache_Acquire(&s_presenter.fonts.cache, device, rasterizer,
+                                    &request, surface, NULL, 0);
 }
 
 static bool RectangleContains(ArRenderRectI outer, ArRenderRectI inner) {

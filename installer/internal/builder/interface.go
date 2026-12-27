@@ -12,13 +12,15 @@ import (
 	"slices"
 	"sync"
 
+	"github.com/DerrickGold/ar-recomp/installer/internal/buildworkspace"
 	"github.com/DerrickGold/ar-recomp/installer/internal/interfacecatalog"
 )
 
 type interfacePreferences struct {
-	Language      string `json:"language"`
-	CloseOnLaunch bool   `json:"closeOnLaunch,omitempty"`
-	SetupSkipped  bool   `json:"setupSkipped,omitempty"`
+	Language       string `json:"language"`
+	CloseOnLaunch  bool   `json:"closeOnLaunch,omitempty"`
+	SetupSkipped   bool   `json:"setupSkipped,omitempty"`
+	DismissedBuild string `json:"dismissedBuild,omitempty"`
 }
 
 // Interface catalogs are trusted executable resources, never imported game
@@ -65,6 +67,9 @@ func decodeInterfacePreferences(reader io.Reader) (interfacePreferences, error) 
 	}
 	if !slices.Contains(interfacecatalog.Locales(), value.Language) {
 		return value, errors.New("unsupported interface language")
+	}
+	if value.DismissedBuild != "" && !buildworkspace.ValidID(value.DismissedBuild) {
+		return value, errors.New("invalid dismissed build identity")
 	}
 	return value, nil
 }
@@ -114,9 +119,17 @@ func (app *application) interfaceBootstrap() (string, error) {
 		PreferenceError bool            `json:"preferenceError"`
 		CloseOnLaunch   bool            `json:"closeOnLaunch"`
 		SetupSkipped    bool            `json:"setupSkipped"`
-	}{prefs.Language, interfacecatalog.Locales(), messages, preferenceErr != nil, prefs.CloseOnLaunch, prefs.SetupSkipped}
+		DismissedBuild  string          `json:"dismissedBuild,omitempty"`
+	}{prefs.Language, interfacecatalog.Locales(), messages, preferenceErr != nil, prefs.CloseOnLaunch, prefs.SetupSkipped, prefs.DismissedBuild}
 	encoded, err := json.Marshal(value)
 	return string(encoded), err
+}
+
+type interfacePreferencePatch struct {
+	Language       *string `json:"language"`
+	CloseOnLaunch  *bool   `json:"closeOnLaunch"`
+	SetupSkipped   *bool   `json:"setupSkipped"`
+	DismissedBuild *string `json:"dismissedBuild"`
 }
 
 func (app *application) serveInterfacePreferences(w http.ResponseWriter, r *http.Request) {
@@ -127,15 +140,12 @@ func (app *application) serveInterfacePreferences(w http.ResponseWriter, r *http
 		return
 	}
 	defer r.Body.Close()
-	var patch struct {
-		Language      *string `json:"language"`
-		CloseOnLaunch *bool   `json:"closeOnLaunch"`
-		SetupSkipped  *bool   `json:"setupSkipped"`
-	}
+	var patch interfacePreferencePatch
 	decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1024))
 	decoder.DisallowUnknownFields()
 	if err := decoder.Decode(&patch); err != nil ||
-		(patch.Language == nil && patch.CloseOnLaunch == nil && patch.SetupSkipped == nil) ||
+		(patch == interfacePreferencePatch{}) ||
+		(patch.DismissedBuild != nil && !buildworkspace.ValidID(*patch.DismissedBuild)) ||
 		(patch.Language != nil && !slices.Contains(interfacecatalog.Locales(), *patch.Language)) {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "Invalid Builder preferences.", "errorCode": "builder.interface.invalid"})
 		return
@@ -147,7 +157,7 @@ func (app *application) serveInterfacePreferences(w http.ResponseWriter, r *http
 	}
 	// Merge individual changes under the same lock so a language change and
 	// a launch preference change cannot overwrite one another.
-	prefs, err := app.saveInterfacePreferences(patch.Language, patch.CloseOnLaunch, patch.SetupSkipped)
+	prefs, err := app.saveInterfacePreferences(patch)
 	if err != nil {
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "Could not save Builder preferences.", "errorCode": "builder.interface.save_failed", "detail": fmt.Sprint(err)})
 		return
@@ -155,18 +165,21 @@ func (app *application) serveInterfacePreferences(w http.ResponseWriter, r *http
 	writeJSON(w, http.StatusOK, prefs)
 }
 
-func (app *application) saveInterfacePreferences(language *string, closeOnLaunch, setupSkipped *bool) (interfacePreferences, error) {
+func (app *application) saveInterfacePreferences(patch interfacePreferencePatch) (interfacePreferences, error) {
 	app.interfaceMu.Lock()
 	defer app.interfaceMu.Unlock()
 	prefs, _ := app.readInterfacePreferencesLocked()
-	if language != nil {
-		prefs.Language = *language
+	if patch.Language != nil {
+		prefs.Language = *patch.Language
 	}
-	if closeOnLaunch != nil {
-		prefs.CloseOnLaunch = *closeOnLaunch
+	if patch.CloseOnLaunch != nil {
+		prefs.CloseOnLaunch = *patch.CloseOnLaunch
 	}
-	if setupSkipped != nil {
-		prefs.SetupSkipped = *setupSkipped
+	if patch.SetupSkipped != nil {
+		prefs.SetupSkipped = *patch.SetupSkipped
+	}
+	if patch.DismissedBuild != nil {
+		prefs.DismissedBuild = *patch.DismissedBuild
 	}
 	encoded, err := json.Marshal(prefs)
 	if err == nil {

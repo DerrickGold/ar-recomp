@@ -28,6 +28,10 @@ bool ArLocalizedTextArtwork_PrepareInlineObject(
     const ArTextRevealCluster *cluster, ArRenderRectI text_destination,
     int key_cell_extent, ArLocalizedPreparedInlineObject *prepared);
 
+/* Shared by inline dialogue objects and host hints, including native text. */
+bool ArLocalizedTextArtwork_PrepareButton(ArRenderDevice *device, ArButtonGlyph glyph,
+                                          ArRenderTexture *texture);
+
 /* Uploads one of the frame's artworks on first use and returns its texture,
  * reusing the cached upload while the pixels are unchanged. */
 bool ArLocalizedTextArtwork_PrepareTexture(ArRenderDevice *device,

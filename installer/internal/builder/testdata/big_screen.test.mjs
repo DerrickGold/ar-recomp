@@ -323,6 +323,7 @@ test("launcher hints are replaced by the controller in use, and disconnects rest
   const hints = names.map(button => ({
     dataset: {padButton: button},
     setAttribute(name, value) { this[name] = value; },
+    removeAttribute(name) { if (name === "data-pad-icon") delete this.dataset.padIcon; },
   }));
   const move = {};
   const panel = {
@@ -330,9 +331,19 @@ test("launcher hints are replaced by the controller in use, and disconnects rest
     querySelector: () => move,
     querySelectorAll: () => hints,
   };
-  window.workshopBigScreenNavigation(panel, () => {}, {isActive: () => false});
+  const menu = window.workshopMenuPadPrompt;
+  let shortcut;
+  window.workshopBigScreenNavigation(panel, () => {}, {isActive: () => false,
+    onPromptsChanged: () => { shortcut = menu("A / south").icon; }});
   assert.equal(panel.dataset.padFamily, "playstation");
-  assert.deepEqual(hints.map(node => node.textContent), ["✕", "○", "L1", "R1", "☰", "□", "△"]);
+  function checkIcons(family, symbols) {
+    assert.deepEqual(hints.map(node => node.dataset.padIcon), symbols.map(s => family+"-"+s));
+    assert.equal(shortcut, hints[0].dataset.padIcon);
+    assert.ok(hints.every(node => node["aria-label"] && !node.textContent));
+  }
+  checkIcons("playstation", ["cross","circle","l1","r1","start","square","triangle"]);
+  assert.equal(menu("R Trigger").icon, "playstation-r2");
+  assert.equal(menu("R Stick In").icon, "playstation-right_stick");
   assert.equal(hints[4]["aria-label"], "options_button");
 
   const pad = (index, id, pressed) => ({
@@ -342,7 +353,9 @@ test("launcher hints are replaced by the controller in use, and disconnects rest
   pads = [pad(0, "XInput STANDARD GAMEPAD"), pad(1, "Wireless Controller (Vendor: 054c Product: 0ce6)")];
   callback(16);
   assert.equal(panel.dataset.padFamily, "xbox");
-  assert.deepEqual(hints.map(node => node.textContent), ["A", "B", "LB", "RB", "☰", "X", "Y"]);
+  checkIcons("xbox", ["a","b","lb","rb","start","x","y"]);
+  assert.equal(menu("L Trigger").icon, "xbox-lt");
+  assert.equal(menu("L Bumper").icon, "xbox-lb");
 
   pads[1] = pad(1, pads[1].id, 0);
   callback(32);
@@ -354,13 +367,18 @@ test("launcher hints are replaced by the controller in use, and disconnects rest
 
   pads = [pad(2, "Nintendo Switch Pro Controller")];
   callback(64);
-  assert.deepEqual(hints.map(node => node.textContent), ["B", "A", "L", "R", "+", "Y", "X"]);
+  checkIcons("nintendo", ["b","a","l","r","start","y","x"]);
+  assert.equal(menu("L Trigger").icon, "nintendo-zl");
+  assert.equal(menu("View").icon, "nintendo-back");
   pads = [pad(3, "Generic USB gamepad")];
   callback(80);
   assert.equal(panel.dataset.padFamily, "playstation", "an unidentified controller can use the launcher hint");
   pads = [];
   callback(96);
   assert.equal(panel.dataset.padFamily, "keyboard");
+  assert.ok(hints.every(node => !node.dataset.padIcon));
+  assert.equal(menu("L Stick In").icon, "generic-left_stick");
+  assert.equal(menu("L Paddle").icon, "");
   assert.equal(hints[0].textContent, "Enter");
   assert.equal(hints[4].hidden, true);
   assert.equal(move.textContent, "builder.big_screen.move_keyboard");

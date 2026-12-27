@@ -129,6 +129,8 @@ bool ActRaiserLocalizationText_CopyComposeObservations(
     ActRaiserLocalizationComposeObservation *observations,
     size_t observation_capacity, size_t *observation_count,
     bool *dropped);
+/* Native start prompt or saved-game choices, independent of language packs. */
+bool ActRaiserLocalizationText_HasTitlePrompt(void);
 void ActRaiserLocalizationText_ResetObservation(void);
 
 #endif /* AR_ACTRAISER_LOCALIZATION_TEXT_H */

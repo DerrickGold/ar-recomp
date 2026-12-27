@@ -312,6 +312,7 @@ bool SettingsOverlay_IsDebugPanelDragging(void) {
 bool SettingsOverlay_IsOpen(void) {
   return s_overlay;
 }
+void SettingsOverlay_OpenFromInput(void) { SettingsOverlay_Open(); }
 void SettingsOverlay_Open(void) {
   s_overlay = true;
 }

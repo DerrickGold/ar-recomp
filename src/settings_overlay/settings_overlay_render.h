@@ -5,6 +5,7 @@
 #include <stdint.h>
 
 #include "render/render_types.h"
+#include "localization/button_prompt.h"
 #include "localization/ui_catalog.h"
 #include "render/ui_text_renderer.h"
 
@@ -40,6 +41,19 @@ bool SettingsOverlay_DrawEnhancedLabelAligned(ArRenderRectI bounds, uint8_t alph
                                                ArUiTextAlignment alignment);
 /* Draw the ROM dialog frame. Dimensions must be divisible by 8*scale. */
 bool SettingsOverlay_DrawGameFrame(ArRenderRectI rect, int scale);
+
+/* Borrow the game's presentation resources for this draw only. Native text
+ * remains usable without a game font or any translated text on screen. */
+struct ArLocalizationFrame;
+typedef struct SettingsOverlayHintAssets {
+  bool touch_menu;
+  const struct ArLocalizationFrame *frame;
+  bool (*label)(ArRenderDevice *, const struct ArLocalizationFrame *, const ArUiTextRun *,
+                ArTextSurface *);
+  bool (*button)(ArRenderDevice *, ArButtonGlyph, ArRenderTexture *);
+} SettingsOverlayHintAssets;
+void SettingsOverlay_RenderTitleHint(bool prompt_visible, ArRenderExtentI output,
+                                     const SettingsOverlayHintAssets *assets);
 
 /* `game_viewport` is used only to resolve the HUD's "Match game" scale. The
  * menu itself covers the complete render output. */

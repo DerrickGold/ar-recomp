@@ -49,9 +49,10 @@ type Result struct {
 	// a real failure reaches the user.
 	//
 	// Optional; with these empty the host falls back to the script.
-	BinaryPath  string `json:"binaryPath,omitempty"`
-	WorkingDir  string `json:"workingDir,omitempty"`
-	ModRecovery string `json:"-"`
+	BinaryPath      string `json:"binaryPath,omitempty"`
+	WorkingDir      string `json:"workingDir,omitempty"`
+	ModRecovery     string `json:"-"`
+	WindowReadyPath string `json:"-"`
 }
 
 // Options configures one local GUI session.
@@ -266,6 +267,7 @@ type status struct {
 	// RebuildROM names the existing local copy; no browser-supplied filesystem
 	// path is trusted and the original file-picker location is not needed.
 	RebuildROM string `json:"rebuildROM,omitempty"`
+	MenuPad    string `json:"menuPad,omitempty"`
 	// SelectedROM names the selected core only when it takes priority over a
 	// saved copy. The checklist always shows the full selection.
 	SelectedROM     string `json:"selectedROM,omitempty"`
@@ -629,6 +631,12 @@ func (app *application) writeStatus(response http.ResponseWriter) {
 		current.Progress = completedProgress()
 	}
 	app.mu.Unlock()
+	if current.Install.Build.BuilderVersion == "" {
+		current.Install.Build.BuilderVersion = app.options.Version
+	}
+	if current.Install.CanLaunch && !building {
+		current.MenuPad = menuPadBinding(app.options.ProjectRoot)
+	}
 	current.Mode = app.pageMode(current.Install)
 	current.LocalizationReady, current.LocalizationError = app.localizationAvailability()
 	current.RebuildROM, _ = reusableBuildROM(app.options.ProjectRoot)
@@ -860,7 +868,8 @@ func modRecoveryMode(root string) string {
 
 func (app *application) launch(response http.ResponseWriter, request *http.Request) {
 	var launchOptions struct {
-		ModRecovery string `json:"modRecovery"`
+		ModRecovery   string `json:"modRecovery"`
+		WaitForWindow bool   `json:"waitForWindow"`
 	}
 	decoder := json.NewDecoder(http.MaxBytesReader(response, request.Body, 4096))
 	if err := decoder.Decode(&launchOptions); (err != nil && !errors.Is(err, io.EOF)) ||
@@ -959,11 +968,47 @@ func (app *application) launch(response http.ResponseWriter, request *http.Reque
 		writeJSONError(response, http.StatusNotImplemented, "launching is unavailable on this host")
 		return
 	}
+	// A separate private directory prevents another launch from satisfying this request.
+	if launchOptions.WaitForWindow {
+		if dir, err := os.MkdirTemp("", "ar-launch-"); err == nil {
+			result.WindowReadyPath = filepath.Join(dir, "presented")
+			defer os.Remove(dir)
+			defer os.Remove(result.WindowReadyPath)
+		}
+	}
 	if err := app.options.Launch(result); err != nil {
 		writeJSONError(response, http.StatusInternalServerError, err.Error())
 		return
 	}
+	if launchOptions.WaitForWindow {
+		ctx, cancel := context.WithTimeout(request.Context(), 30*time.Second)
+		defer cancel()
+		ready := waitForGameWindow(ctx, app.closed, result.WindowReadyPath)
+		writeJSON(response, http.StatusOK, map[string]any{"state": "launched", "windowReady": ready})
+		return
+	}
 	writeJSON(response, http.StatusOK, map[string]string{"state": "launched"})
+}
+
+// A timeout (including older games without a signal) never authorizes closing.
+func waitForGameWindow(ctx context.Context, closed <-chan struct{}, path string) bool {
+	if path == "" {
+		return false
+	}
+	tick := time.NewTicker(100 * time.Millisecond)
+	defer tick.Stop()
+	for {
+		if info, err := os.Lstat(path); err == nil && info.Mode().IsRegular() && info.Size() == 1 {
+			return true
+		}
+		select {
+		case <-ctx.Done():
+			return false
+		case <-closed:
+			return false
+		case <-tick.C:
+		}
+	}
 }
 
 // slim removes the build-only files and re-probes. Synchronous: deleting a

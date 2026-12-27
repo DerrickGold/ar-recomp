@@ -51,6 +51,7 @@ type InstallState struct {
 }
 
 type BuildFreshness struct {
+	NoticeID       string `json:"noticeId,omitempty"`
 	State          string `json:"state"` // current, rebuild, unknown, or unavailable
 	Reason         string `json:"reason,omitempty"`
 	BuiltVersion   string `json:"builtVersion,omitempty"`

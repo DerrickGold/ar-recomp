@@ -292,6 +292,10 @@ static const char kSectionResetKey[] = "reset_section_defaults";
 
 static SDL_Window *s_window;      /* SDL input service only; never renders */
 static bool s_open;
+static bool s_save_setup_required;
+static bool s_title_hint_armed;
+static uint64_t s_title_hint_start;
+static void ApplyMenuNav(MenuNav nav, bool repeat);
 static bool s_last_touch_mode;
 static const SettingDesc *s_stick_tester;
 static bool s_host_settings_only;
@@ -868,7 +872,7 @@ void SettingsOverlay_ReportVoxelUnavailable(void) {
   if (s_open) SetStatus(Ui("overlay.status.voxel_unavailable"));
 }
 
-static void PersistChange(SettingChangeResult result) {
+static bool PersistPreferences(void) {
   char settings_file[kHostPathCapacity];
   const char *settings_path = getenv("AR_OVERLAY_TEST_SETTINGS_PATH");
   if (!settings_path || !settings_path[0])
@@ -877,8 +881,13 @@ static void PersistChange(SettingChangeResult result) {
   if (!Settings_SaveDeferred(settings_path)) {
     SetStatus(Ui("overlay.status.save_failed"));
     RuntimeLog_Printf("[settings-menu] could not save %s\n", settings_path);
-    return;
+    return false;
   }
+  return true;
+}
+
+static void PersistChange(SettingChangeResult result) {
+  if (!PersistPreferences()) return;
   if (result == kSettingChange_RestartPending && Settings_RestartPending())
     SetStatus(Ui(Settings_RelaunchPending() ? "overlay.restart.app" : "overlay.status.restart_required"));
   else if (result == kSettingChange_AppliedStickyDisable)
@@ -1430,6 +1439,8 @@ void SettingsOverlay_Destroy(void) {
   SettingsOverlayWidgets_Destroy();
   s_window = NULL;
   s_open = false;
+  s_save_setup_required = false;
+  s_title_hint_armed = false;
   s_stick_tester = NULL;
   s_host_settings_only = false;
   memset(&s_decision, 0, sizeof(s_decision));
@@ -1470,8 +1481,48 @@ void SettingsOverlay_Open(void) {
   RuntimeLog_Printf("[settings-menu] opened\n");
 }
 
+void SettingsOverlay_OpenFromInput(void) {
+  if (s_open) return;
+  SettingsOverlay_Open();
+  if (s_open && !g_settings.settings_shortcut_used) {
+    g_settings.settings_shortcut_used = true;
+    (void)PersistPreferences();
+  }
+}
+
+bool SettingsOverlay_BeginSaveSetup(void) {
+  SettingsOverlay_Open();
+  if (!SettingsOverlay_OpenSaveSlots(false)) return false;
+  s_save_setup_required = true;
+  return true;
+}
+
+/* Only the host can end mandatory setup, after it has committed to a
+ * restart (including a prepared slot or imported game) or an exit. */
+void SettingsOverlay_CloseForLifecycle(void) {
+  s_save_setup_required = false;
+  SettingsOverlay_Close();
+}
+
 void SettingsOverlay_Close(void) {
   if (!s_open) return;
+  if (s_save_setup_required) {
+    /* The overlay owns the pause. Back out of nested screens normally,
+     * then route closing the root back to Saves instead of ticking a game
+     * with an implicit slot. This also covers direct pad and touch closes. */
+    if (ManualIsOpen() && s_manual_hooks.close) {
+      s_manual_hooks.close();
+    } else if (s_capture_desc || s_editing) {
+      s_capture_desc = NULL;
+      StopEditing();
+    } else if (SaveSlotMenu_Active() || SaveSlotMenu_DecisionActive() || s_submenu_open ||
+               s_details.open || s_stick_tester) {
+      ApplyMenuNav(kMenuNav_Back, false);
+    } else if (!SettingsOverlay_OpenSaveSlots(false)) {
+      SetStatus(Ui("slots.read_failed"));
+    }
+    return;
+  }
   SaveSlotMenu_Close();
   s_status[0] = 0;
   s_details.open = false;
@@ -1638,7 +1689,8 @@ static bool ApplySaveSlotNavResult(SaveSlotMenuNavResult result) {
       s_row = s_slot_parent.row;
       s_top_row = s_slot_parent.top;
       s_tab[s_section] = s_slot_parent.tab;
-      s_status[0] = 0;
+      if (s_save_setup_required) SetStatus(Ui("overlay.status.choose_save"));
+      else s_status[0] = 0;
       SettingsOverlay_Refresh();
       return true;
   }
@@ -2659,7 +2711,7 @@ static void DrawMenuFooter(const MenuLayout *layout, const MenuChrome *c,
         !(section->icon == kOverlayIcon_Save && SaveSlotMenu_Available()))
       HINT(tabs, "overlay.hint.tab");
     HINT(confirm, "overlay.hint.open");
-    HINT(back, "overlay.hint.close");
+    HINT(back, s_save_setup_required ? "overlay.section.save" : "overlay.hint.close");
   }
 #undef HINT
   const int hint_y = bottom_y + bottom_height - 13 - kSmallLineHeight;
@@ -2762,6 +2814,43 @@ static void RenderMenu(ArRenderRectI game_viewport, bool preparing_voxel) {
   DrawMenu(&layout, preparing_voxel);
   if (s_stick_tester) DrawStickTester(&layout);
   SettingsOverlayPalette_Draw(&layout);
+}
+
+void SettingsOverlay_ArmTitleHint(void) {
+  s_title_hint_armed = !g_settings.settings_shortcut_used;
+  s_title_hint_start = 0;
+}
+
+void SettingsOverlay_RenderTitleHint(bool prompt_visible, ArRenderExtentI output,
+                                     const SettingsOverlayHintAssets *assets) {
+  if (!s_title_hint_armed) return;
+  if (g_settings.settings_shortcut_used || !prompt_visible || s_open || s_save_setup_required) {
+    if (s_title_hint_start || g_settings.settings_shortcut_used) s_title_hint_armed = false;
+    return;
+  }
+  const uint64_t now = HostClock_Milliseconds();
+  if (!s_title_hint_start) s_title_hint_start = now;
+  enum { kDuration = 5000, kFade = 650, kOpacity = 145 };
+  const uint64_t elapsed = now - s_title_hint_start;
+  if (elapsed >= kDuration) {
+    s_title_hint_armed = false;
+    return;
+  }
+  const uint64_t edge = elapsed < kDuration / 2 ? elapsed : kDuration - elapsed;
+  const uint8_t alpha = g_settings.reduced_motion || edge >= kFade
+      ? kOpacity : (uint8_t)(edge * kOpacity / kFade);
+  if (!alpha) return;
+  const char *label = Ui("overlay.hint.open_settings");
+  ArButtonPrompt prompt;
+  const bool touch = assets && assets->touch_menu;
+  const bool pad = !touch && InputMap_GamepadActionPrompt(kInputAction_Menu, &prompt);
+  ArButtonGlyph glyph;
+  if (pad && g_settings.localization_button_prompts && ArButtonGlyph_Parse(prompt.icon, &glyph) &&
+      SettingsOverlay_DrawTitleLine(assets, output, alpha, label, &glyph)) return;
+  const char *key = touch ? "MENU" : pad ? prompt.label : Ui("overlay.key.escape");
+  char text[192];
+  snprintf(text, sizeof(text), "%s  %s", key, label);
+  (void)SettingsOverlay_DrawTitleLine(assets, output, alpha, text, NULL);
 }
 
 void SettingsOverlay_Render(ArRenderRectI game_viewport) {

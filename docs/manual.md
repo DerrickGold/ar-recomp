@@ -456,6 +456,14 @@ For exact frames during replay, use `AR_SHOT_EVERY` or `AR_VRAMDUMP_GF`.
 
 ## The settings overlay
 
+Press **Esc** or **F1** to open Settings, or press the assigned controller
+button (left stick click by default). On touchscreens, tap **MENU**.
+A short reminder appears at the title prompt until you open Settings yourself.
+It uses your interface language and follows your Native or Enhanced text
+settings. With **Button glyphs** enabled, it shows the assigned controller
+button's icon when available. Keyboard and touch controls use text labels.
+Automatic save setup doesn't count as using the shortcut.
+
 The overlay is available from every game state. **Saves** is its first section,
 with the game's Progress Log quill icon. **System** is the last regular
 section and contains Restart and Exit. **Manual** appears when a manual is
@@ -922,9 +930,12 @@ recipes unchanged; fresh slots start as standard games. Left/Right or the page
 bindings change pages; Confirm enters the details, Up/Down scrolls them, and
 **F3 / SNES X** opens the full text. Back returns to the slot list.
 
-When no saved campaign or prepared new game exists, this menu opens before
-the title screen starts. Older saves are automatically adopted into Slot 1;
-see [Upgrading older saves](#upgrading-older-saves).
+When no saved campaign or prepared new game exists, choose a slot and confirm
+**Start new game and restart** before play begins. Back lets you adjust settings
+or exit through **System**. Closing Settings returns to the slot list until
+setup is complete. You can also import an existing save through **Advanced**.
+Older saves are automatically adopted into Slot 1. See
+[Upgrading older saves](#upgrading-older-saves).
 
 The slot list has a scrollbar, with **Advanced** at the bottom for the save
 editor, import/export and storage format. Press **SNES Y** (default keyboard

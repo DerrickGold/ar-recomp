@@ -385,6 +385,28 @@ void HostDisplay_LoadingCompleted(void) {
   s_first_gameplay_start_ns = 0;
 }
 
+/* Only the Builder's optional close-on-launch handshake uses this path.
+ * A loading frame counts. Do not require keyboard focus: the Builder
+ * itself can still own it until it closes. */
+static void NotifyBuilderWindowPresented(void) {
+  static bool finished;
+  if (finished) return;
+  const char *path = SDL_getenv("AR_WINDOW_READY_PATH");
+  if (!path || !*path) {
+    finished = true;
+    return;
+  }
+  if (!g_window) return;
+  SDL_WindowFlags flags = SDL_GetWindowFlags(g_window);
+  int width, height;
+  if ((flags & (SDL_WINDOW_HIDDEN | SDL_WINDOW_MINIMIZED | SDL_WINDOW_OCCLUDED)) ||
+      !SDL_GetWindowSizeInPixels(g_window, &width, &height) || width <= 0 || height <= 0)
+    return;
+  finished = true;
+  if (!SDL_SaveFile(path, "1", 1))
+    RuntimeLog_Printf("[window] Builder notification failed: %s\n", SDL_GetError());
+}
+
 static bool PresentCompositedFrame(HostDisplayPresentMode mode,
     const FrameSlot *source, bool streamed, bool interpolation) {
   if (mode == kHostDisplayPresent_Loading && PerformanceMetrics_Enabled()) {
@@ -409,6 +431,7 @@ static bool PresentCompositedFrame(HostDisplayPresentMode mode,
   const bool swapped = ArRenderDevice_Present(&g_render_device);
   PerformanceMetrics_End(swap);
   if (!swapped) return ReportPresentFailure();
+  NotifyBuilderWindowPresented();
   s_present_failure_reported = false;
 
   const uint64_t completed_at_ns = SDL_GetTicksNS();

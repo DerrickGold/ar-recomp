@@ -14,7 +14,8 @@ import (
 //go:embed web/index.html
 var pageHTML string
 
-//go:embed web/*.css web/*.js web/*.mjs
+//go:generate go run ./cmd/glyphs
+//go:embed web/*.css web/*.js web/*.mjs web/button-glyphs.png
 var frontendFiles embed.FS
 
 func serveFrontend(w http.ResponseWriter, r *http.Request, endpoint string) {
@@ -35,6 +36,8 @@ func serveFrontend(w http.ResponseWriter, r *http.Request, endpoint string) {
 		"builder/app.js":                  "web/app.js",
 		"builder/big-screen.js":           "big-screen.js",
 		"builder/big-screen.css":          "web/big-screen.css",
+		"builder/button-glyphs.css":       "web/button-glyphs.css",
+		"builder/button-glyphs.png":       "web/button-glyphs.png",
 		"builder/mobile.css":              "web/mobile.css",
 		"builder/mobile.js":               "web/mobile.js",
 		"builder/mod-packs.js":            "web/mod-packs.js",
@@ -77,6 +80,8 @@ func serveFrontend(w http.ResponseWriter, r *http.Request, endpoint string) {
 	typeName := "text/javascript; charset=utf-8"
 	if strings.HasSuffix(endpoint, ".css") {
 		typeName = "text/css; charset=utf-8"
+	} else if strings.HasSuffix(endpoint, ".png") {
+		typeName = "image/png"
 	}
 	if endpoint == "builder/scene-worker.js" {
 		w.Header().Set("Content-Security-Policy", "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'")

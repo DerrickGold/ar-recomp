@@ -22,6 +22,7 @@
 #include "render/effect_batch.h"
 #include "constants.h"
 #include "render/crt_post.h"
+#include "render/localized_text_artwork.h"
 #include "snesrecomp/game/types.h"
 #include "diorama/present_diorama.h"
 #include "present/presentation_surface.h"
@@ -380,6 +381,13 @@ void PresentHostUi(const FrameSlot *slot, ArRenderRectI viewport,
   PresentSceneInspector_Draw(slot, viewport);
   PresentCheatBadge(slot, viewport);
   const PerformanceScope settings = PerformanceMetrics_Begin(kPerformance_SettingsUi);
+  const SettingsOverlayHintAssets hint = {
+      .touch_menu = TouchControls_HasMenuButton(),
+      .frame = &slot->localization,
+      .label = ArLocalizedTextPresenter_PrepareLabel,
+      .button = ArLocalizedTextArtwork_PrepareButton,
+  };
+  SettingsOverlay_RenderTitleHint(slot->title_prompt_visible, output_size, &hint);
   SettingsOverlay_Render(viewport);
   PerformanceMetrics_End(settings);
   /* Above the menu: touch is how a phone player navigates it. */

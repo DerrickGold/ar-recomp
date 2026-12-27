@@ -430,12 +430,17 @@ if(ACTRAISER_GO_EXECUTABLE AND NOT CMAKE_CROSSCOMPILING)
         "${CMAKE_CURRENT_BINARY_DIR}/actraiser-builder${CMAKE_EXECUTABLE_SUFFIX}")
     add_custom_command(OUTPUT "${ACTRAISER_BUILDER_HELPER}"
         COMMAND ${CMAKE_COMMAND} -E env
+            "GOCACHE=${CMAKE_BINARY_DIR}/go-cache"
+            ${ACTRAISER_GO_EXECUTABLE} generate -run "cmd/glyphs" ./internal/builder
+        COMMAND ${CMAKE_COMMAND} -E env
             "GOCACHE=${CMAKE_BINARY_DIR}/go-cache" CGO_ENABLED=0
             ${ACTRAISER_GO_EXECUTABLE} build -trimpath
                 -o "${ACTRAISER_BUILDER_HELPER}" ./cmd/actraiser-builder
         WORKING_DIRECTORY "${ACTRAISER_INSTALLER_ROOT}"
         DEPENDS ${ACTRAISER_BUILDER_INPUTS} "${ACTRAISER_INSTALLER_ROOT}/go.mod"
             "${ACTRAISER_INSTALLER_ROOT}/go.sum"
+            "${CMAKE_CURRENT_SOURCE_DIR}/src/render/button_glyph_pixels.h"
+            "${CMAKE_CURRENT_SOURCE_DIR}/src/localization/button_prompt.h"
         COMMENT "Building ActRaiser Builder language/archive helper"
         VERBATIM)
     add_custom_target(actraiser_builder_helper DEPENDS "${ACTRAISER_BUILDER_HELPER}")

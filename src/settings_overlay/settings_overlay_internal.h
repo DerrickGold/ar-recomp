@@ -85,6 +85,8 @@ void DrawDebugHighlightedLine(const MenuLayout *layout,
  * `bytes` lets a caller draw a prefix. For the touch menu, which lays out in
  * window pixels rather than on the logical menu grid. */
 int SettingsOverlay_MeasureUiText(int font_pixels, const char *text, size_t bytes);
+bool SettingsOverlay_DrawTitleLine(const SettingsOverlayHintAssets *assets, ArRenderExtentI output,
+                                   uint8_t alpha, const char *text, const ArButtonGlyph *button);
 void SettingsOverlay_DrawUiText(ArRenderRectI bounds, int font_pixels, uint32_t color,
                                 ArUiTextAlignment alignment, const char *text, size_t bytes);
 void SettingsOverlay_FillPixelRect(ArRenderRectI rect, uint32_t color);

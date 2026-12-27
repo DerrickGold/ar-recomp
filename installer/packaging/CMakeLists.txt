@@ -106,6 +106,8 @@ if(SNESBUILD_GOOS STREQUAL "windows")
     set(_actraiser_go_output "${CMAKE_BINARY_DIR}/helper-input/actraiser-builder.exe")
 endif()
 add_custom_target(actraiser_builder_binary ALL
+    COMMAND ${CMAKE_COMMAND} -E env GOCACHE=${_go_cache}
+        ${GO_EXECUTABLE} -C ${INSTALLER_MODULE_DIR} generate -run "cmd/glyphs" ./internal/builder
     COMMAND ${CMAKE_COMMAND} -E env
         GOOS=${SNESBUILD_GOOS} GOARCH=${SNESBUILD_GOARCH} CGO_ENABLED=0
         GOCACHE=${_go_cache}

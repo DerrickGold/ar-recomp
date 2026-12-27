@@ -175,9 +175,8 @@ func relativeGameBinary(outputDir, binary string) (string, error) {
 type gameBuildChecker struct {
 	mu                          sync.Mutex
 	outputDir, inputID, version string
-	cachedRecord, cachedBinary  string
+	cachedDigest, cachedBinary  string
 	cachedInfo                  os.FileInfo
-	cached                      builder.BuildFreshness
 }
 
 func (c *gameBuildChecker) Check(binary string) builder.BuildFreshness {
@@ -186,7 +185,6 @@ func (c *gameBuildChecker) Check(binary string) builder.BuildFreshness {
 	state := builder.BuildFreshness{State: "unknown", Reason: "missing_record", BuilderVersion: c.version}
 	if !buildworkspace.ValidID(c.inputID) {
 		state.State, state.Reason = "unavailable", "builder_identity_unavailable"
-		return state
 	}
 	rel, err := relativeGameBinary(c.outputDir, binary)
 	if err != nil || !filepath.IsLocal(rel) || rel == "." {
@@ -197,51 +195,60 @@ func (c *gameBuildChecker) Check(binary string) builder.BuildFreshness {
 		return state
 	}
 	defer root.Close()
-	ri, err := root.Lstat(buildRecordName)
-	if err != nil {
-		return state
-	}
-	state.Reason = "invalid_record"
-	if !ri.Mode().IsRegular() || ri.Size() > 8192 {
-		return state
-	}
-	f, err := root.Open(buildRecordName)
-	if err != nil {
-		return state
-	}
-	data, err := io.ReadAll(io.LimitReader(f, 8193))
-	f.Close()
-	if err != nil || len(data) > 8192 {
-		return state
-	}
-	var record gameBuildRecord
-	if json.Unmarshal(data, &record) != nil || record.Schema != 1 || !buildworkspace.ValidID(record.InputID) || !buildworkspace.ValidID(record.SHA256) || len(record.Version) > 256 {
-		return state
-	}
-	state.BuiltVersion = record.Version
-	state.Reason = "game_changed"
-	if record.Binary != filepath.ToSlash(rel) {
-		return state
-	}
 	info, err := root.Lstat(rel)
 	if err != nil || !info.Mode().IsRegular() {
 		return state
 	}
-	if c.cachedRecord == string(data) && c.cachedBinary == rel && sameBuildFile(c.cachedInfo, info) {
-		return c.cached
+	if c.cachedBinary != rel || !sameBuildFile(c.cachedInfo, info) {
+		digest, err := hashInstalledGame(context.Background(), root, rel)
+		if err != nil {
+			return state
+		}
+		c.cachedDigest, c.cachedBinary, c.cachedInfo = digest, rel, info
 	}
-	digest, err := hashInstalledGame(context.Background(), root, rel)
-	if err == nil && digest == record.SHA256 {
-		state.State, state.Reason = "rebuild", "different_inputs"
+
+	record, reason := verifiedBuildRecord(root, rel, c.cachedDigest)
+	state.BuiltVersion = record.Version
+	if state.State == "unavailable" {
+		return state
+	}
+	state.Reason = reason
+	if reason == "" {
 		if record.InputID == c.inputID {
 			state.State, state.Reason = "current", "matching_inputs"
+			return state
 		}
+		state.State, state.Reason = "rebuild", "different_inputs"
 	}
-	// Do not cache transient read failures; a later status request can recover.
-	if err == nil {
-		c.cachedRecord, c.cachedBinary, c.cachedInfo, c.cached = string(data), rel, info, state
-	}
+	// A dismissal belongs to this installed game and Builder release only.
+	// Legacy games have no receipt, so include the executable digest too.
+	key, _ := json.Marshal([]string{c.inputID, c.version, record.InputID, record.Version, c.cachedDigest, state.Reason})
+	state.NoticeID = fmt.Sprintf("%x", sha256.Sum256(key))
 	return state
+}
+
+func verifiedBuildRecord(root *os.Root, rel, digest string) (gameBuildRecord, string) {
+	ri, err := root.Lstat(buildRecordName)
+	if err != nil {
+		return gameBuildRecord{}, "missing_record"
+	}
+	if !ri.Mode().IsRegular() || ri.Size() > 8192 {
+		return gameBuildRecord{}, "invalid_record"
+	}
+	f, err := root.Open(buildRecordName)
+	if err != nil {
+		return gameBuildRecord{}, "invalid_record"
+	}
+	defer f.Close()
+	data, err := io.ReadAll(io.LimitReader(f, 8193))
+	var record gameBuildRecord
+	if err != nil || len(data) > 8192 || json.Unmarshal(data, &record) != nil || record.Schema != 1 || !buildworkspace.ValidID(record.InputID) || !buildworkspace.ValidID(record.SHA256) || len(record.Version) > 256 {
+		return gameBuildRecord{}, "invalid_record"
+	}
+	if record.Binary != filepath.ToSlash(rel) || digest != record.SHA256 {
+		return gameBuildRecord{}, "game_changed"
+	}
+	return record, ""
 }
 
 func completeGameBuild(ctx context.Context, root, outputDir, inputID string, result builder.Result, buildErr error) (builder.Result, error) {

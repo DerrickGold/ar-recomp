@@ -145,6 +145,7 @@ cp "$SDL_NATIVE/build/libSDL3.so" "$JNI/"
 cp "$WORK/sdl-ttf/lib/libSDL3_ttf.so" "$JNI/"
 
 # --- Programs -----------------------------------------------------------------
+go -C "$ROOT/installer" generate -run 'cmd/glyphs' ./internal/builder
 GOFLAGS_ANDROID=(-trimpath -ldflags "-s -w -X main.version=$VERSION")
 GOOS=android GOARCH=arm64 CGO_ENABLED=0 go build -C "$ROOT/installer" "${GOFLAGS_ANDROID[@]}" \
   -o "$JNI/libbuilder.so" ./cmd/actraiser-builder

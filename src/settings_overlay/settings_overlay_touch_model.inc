@@ -43,6 +43,8 @@ static bool SlotRows(void) {
          page == kSaveSlotTouch_Regions;
 }
 
+bool OverlayTouch_SaveSetupRequired(void) { return s_save_setup_required; }
+
 OverlayTouchScreen OverlayTouch_Screen(void) {
   if (!s_open) return kOverlayTouchScreen_Closed;
   if (ManualIsOpen())
