@@ -21,7 +21,7 @@ body:not([data-big-screen=true]) {
 }
 :root:not([data-mobile=true]) .sidebar {display:contents}
 :root:not([data-mobile=true]) .brand {
-  flex-basis:auto; gap:10px; margin:0 18px 0 0; font:600 21px/1.1 var(--display);
+  flex:none; gap:10px; margin:0; font:600 21px/1.1 var(--display);
   letter-spacing:.025em; color:var(--ink);
 }
 .brand small {display:block;margin-left:0;font:600 10px/1.6 var(--font-ui); letter-spacing:.26em; color:var(--gold); text-transform:uppercase}
@@ -31,8 +31,8 @@ body:not([data-big-screen=true]) {
 }
 :root:not([data-mobile=true]) .tabs .tab {
   justify-content:center; padding:8px clamp(7px,.9vw,16px);
-  color:var(--muted); font-size:15px; border-radius:0;
-  min-height:46px; background:transparent; white-space:normal;
+  color:var(--muted); font-size:15px; border-radius:6px; flex:none;
+  min-height:46px; background:transparent; white-space:nowrap;
 }
 :root:not([data-mobile=true]) .tabs .tab:is(:hover,[aria-selected=true]) {color:var(--gold)}
 :root:not([data-mobile=true]) .tabs .tab[aria-selected=true] {
@@ -55,6 +55,18 @@ body:not([data-big-screen=true]) {
 #open-big-screen::before {content:"⛶"}
 #close::before {content:"×"}
 :root:not([data-mobile=true]) #tab-settings::before {content:"⚙"}
+:root:not([data-mobile=true]) .bar-language {flex:none}
+:root:not([data-mobile=true]) #dock-launch {white-space:nowrap; max-width:none}
+/* Keep the same tab row across pages even when Play is only offered in
+   Workshop and Manage Mods. Hidden actions remain invisible and unfocusable. */
+@media(min-width:1161px) {
+  :root:not([data-mobile=true]) body[data-play-ready=true] #dock[data-open=false] #dock-launch[hidden] {
+    display:block!important; visibility:hidden;
+  }
+}
+:root:not([data-mobile=true]) .workspace-bar[data-wrap=true] .tabs {
+  order:5; flex:1 0 100%; justify-content:center;
+}
 :root:not([data-mobile=true]) #dock {flex:1 1 0; gap:6px; min-width:0}
 :root:not([data-mobile=true]) #dock[data-open=true] {order:4; flex:1 1 100%; justify-content:flex-start}
 :root:not([data-mobile=true]) #dock .status-badge {max-width:100%;font-size:12px}
@@ -95,12 +107,21 @@ body:not([data-big-screen=true]) #workshop-overview > :not(#home-translations) {
   border-radius:4px; background:#0b1b36ed; border:1px solid #a6bddb77;
 }
 #workshop-overview .workshop-tools button:hover,#home-mods:hover,#home-find:hover {background:#1c3354}
-#workshop-overview .notice {background:#0b1b36ed}
+#workshop-overview [data-nav=localization]:disabled {
+  opacity:1; background:#101d34ee; border-style:dashed; color:var(--muted);
+}
+#workshop-overview [data-nav=localization]:disabled [data-i18n="builder.workshop.language_help"] {display:none}
+#workshop-overview [data-language-status] {overflow-wrap:anywhere}
+@media(max-height:580px) {
+  body:not([data-big-screen=true]) #workshop-overview {padding-block:18px}
+  #workshop-overview .workshop-tools button {padding:12px}
+}
 #home-translations {background:var(--page);padding:0 22px 22px; margin-top:24px}
 body:not([data-big-screen=true]) #panel-home .hero-copy {width:min(45%,460px);padding:0;z-index:auto}
-body:not([data-big-screen=true]) #home-title, #workshop-overview h1 {
+body:not([data-big-screen=true]) #home-title {
   font:500 clamp(35px,3.5vw,54px)/1.12 var(--display);color:var(--ink);letter-spacing:-.035em;
 }
+#workshop-overview h1 {font:700 32px/1.18 var(--font-ui); margin:0 0 18px}
 #guide-header {justify-content:start;border:0;padding:0;margin-bottom:17px;font-size:12px;text-transform:uppercase;letter-spacing:.14em}
 #guide-header::before {content:"◆";font-size:14px}
 #workshop-home-copy #home-game-note {font-size:15px}
@@ -126,17 +147,25 @@ body[data-play-ready=true]:not([data-guide=true]) .play-status {
   content:"";flex:1;height:1px;background:linear-gradient(90deg,transparent,#e3ba6dcc);
 }
 .play-status::after {transform:rotate(180deg)}
-body[data-play-ready=true]:not([data-big-screen=true]) #home-primary {flex:1.26;min-height:58px;font-size:18px}
-#home-mods {flex:1;min-height:58px;font-size:16px}
+body[data-play-ready=true]:not([data-big-screen=true]) #workshop-home-copy :is(#home-primary,#home-mods,#home-rebuild) {
+  flex:1; min-height:54px; padding-inline:12px; font-size:16px; font-weight:650; border-radius:6px;
+}
+body[data-play-ready=true] #workshop-home-copy #home-primary {flex-grow:1.26}
 #play-footer {
   display:flex;flex-wrap:wrap;align-items:center;gap:6px 18px;justify-content:flex-end;
   min-height:110px;padding:20px 6.5%;border-top:1px solid #b29a6485;
 }
 #play-footer #home-direct {margin:0 auto 0 0;border:0;padding:0;overflow-wrap:anywhere;min-width:0;flex:1 1 300px}
-#home-path {font:13px/1.7 ui-monospace,monospace}
+/* Show the filename at the end of a long path, keeping the full text selectable. */
+#play-footer .path-tail {
+  display:block; font:13px/1.7 ui-monospace,monospace; direction:rtl;
+  white-space:nowrap; overflow:hidden; text-overflow:ellipsis; text-align:left;
+}
 #play-footer .blurb {margin:0;border:0;padding:0;color:var(--muted)}
 #play-footer .blurb[open] {flex-basis:100%}
-#play-footer summary {padding:13px 0}
+#play-footer :is(button,summary) {min-height:44px; padding:11px 14px; font-size:14px; font-weight:600}
+#play-footer summary {color:var(--muted); cursor:pointer}
+#play-footer summary:hover {color:var(--ink)}
 body[data-guide=true] #play-footer:not(:has(#home-direct:not([hidden]),#home-reveal:not([hidden]))) {display:none}
 body[data-guide=true]:not([data-play-ready=true]):not([data-big-screen=true]) .home-hero {min-height:calc(100svh - var(--workspace-header-h))}
 body:not([data-big-screen=true]) .home-hero .home-companion {
@@ -172,7 +201,7 @@ body[data-big-screen=true]:not([data-scene-motion=off]) #panel-home:has(.scene-s
   body:not([data-big-screen=true]) #panel-home .hero-copy {width:48%}
   body:not([data-big-screen=true]) #workshop-overview > :not(#home-translations) {width:85%}
   body:not([data-big-screen=true]) .home-hero {--gutter:4vw}
-  body[data-play-ready=true]:not([data-big-screen=true]) #home-primary,#home-mods {font-size:15px;padding-inline:12px}
+  body[data-play-ready=true]:not([data-big-screen=true]) #workshop-home-copy :is(#home-primary,#home-mods,#home-rebuild) {font-size:15px;padding-inline:10px}
   #play-footer {gap:4px; padding:14px 4%}
 }
 @media(max-width:700px) {
@@ -205,7 +234,7 @@ body[data-scene-motion=off] #workshop-overview {
   body[data-play-ready=true] #workshop-home-copy :is(#home-primary,#home-mods) {flex-basis:100%;min-height:50px}
 }
 @media(max-width:480px){
-  :root:not([data-mobile=true]) .tabs {flex-wrap:nowrap;overflow:auto;justify-content:flex-start}
+  :root:not([data-mobile=true]) .workspace-bar .tabs {flex-wrap:nowrap;overflow:auto;justify-content:flex-start}
   :root:not([data-mobile=true]) .tabs .tab {flex:none}
   :root:not([data-mobile=true]) body:not([data-big-screen=true]) .workspace-bar {padding-inline:9px;gap:2px}
 }
@@ -306,7 +335,7 @@ body:not(:has(#panel-home:not([hidden]),#panel-build:not([hidden]))) #game-versi
   body[data-play-ready=true]:not([data-guide=true]) .play-logo {max-height:21vh; object-fit:contain; margin-bottom:14px}
 }
 /* Keep the launch controls and footer together on compact displays. Allow
-   long translations to wrap instead of truncating labels or paths. */
+   long translations to wrap without clipping controls. */
 @media (max-width:700px), (max-height:580px) {
   body[data-play-ready=true]:not([data-guide=true],[data-big-screen=true]) #panel-home .home-hero {
     min-height:0; padding-bottom:8px;
@@ -314,7 +343,7 @@ body:not(:has(#panel-home:not([hidden]),#panel-build:not([hidden]))) #game-versi
   body[data-play-ready=true]:not([data-guide=true],[data-big-screen=true]) .play-logo {
     max-height:min(10vh,104px); object-fit:contain; margin-bottom:8px;
   }
-  body[data-play-ready=true]:not([data-guide=true],[data-big-screen=true]) #workshop-home-copy :is(#home-primary,#home-mods) {
+  body[data-play-ready=true]:not([data-guide=true],[data-big-screen=true]) #workshop-home-copy :is(#home-primary,#home-mods,#home-rebuild) {
     flex:1 1 130px; padding-inline:8px; font-size:14px; min-height:48px;
   }
   #workshop-home-copy .home-links {margin-top:4px}
@@ -324,7 +353,8 @@ body:not(:has(#panel-home:not([hidden]),#panel-build:not([hidden]))) #game-versi
   body[data-play-ready=true]:not([data-guide=true],[data-big-screen=true]) .play-logo {max-height:18vh}
 }
 
-/* Play already has a shortcut. Keep the full action in the expanded notice and in Setup. */
+/* The adjacent Play and Setup controls already offer Rebuild. */
+#setup-heading #game-version-notice:not(:has(details[open])) #game-version-rebuild,
 body:has(#panel-home:not([hidden]) #home-rebuild:not([hidden])) #game-version-notice:not(:has(details[open])) #game-version-rebuild {display:none}
 
 /* Keep the optional rebuild action in the same row, including at handheld sizes. */

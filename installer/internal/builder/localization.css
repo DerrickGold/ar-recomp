@@ -600,7 +600,7 @@ details[open]>.loc-tool-label::after { transform:translateY(1px) rotate(225deg) 
 }
 @media(max-width:580px) {
   .loc-workflows { grid-template-columns:1fr; }
-  #loc-save-progress { margin-left:auto }
+  #loc-editor-actions { margin-left:auto }
   .loc-heading {
     gap:8px
   }

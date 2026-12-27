@@ -87,7 +87,7 @@
   function button(parent, label, action, options = {}) {
     const control = document.createElement("button");
     control.type = "button";
-    control.className = options.quiet ? "quiet" : "secondary";
+    control.className = options.id?.startsWith("uninstall:") ? "danger" : options.quiet ? "quiet" : "secondary";
     const caption = document.createElement("span");
     if (options.message) ui.set(caption, options.message, options.args);
     else caption.textContent = label;

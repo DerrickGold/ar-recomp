@@ -6,7 +6,7 @@ For `.o2r` and legacy `.arlang` installation and authoring with an editor or AI,
 the US contract for every message, including anchors and allowed placeholders.
 
 ActRaiser language packs are UTF-8 directories designed for ordinary text
-editors and the builder's Languages workspace. A pack contains no ROM
+editors and the Builder’s Translations workspace. A pack contains no ROM
 addresses, dictionary tokens, or font-tile numbers. New packs use **version 2**:
 wording, interpolation, layout and typography are explicit templates. The builder
 can upgrade a v1 pack into a separate v2 project. Archive preparation stages a
@@ -173,13 +173,13 @@ and hermetic build flows. Generated native baselines upgrade atomically to v2,
 retaining wording, control order and translation progress, and gain missing
 HUD/value templates and credits. Previous version directories remain intact. Community packs
 are never automatically rewritten. Its runtime path
-is `game-assets/languages/native-us/pack.ini`. The workshop's Languages section
+is `game-assets/languages/native-us/pack.ini`. The Workshop’s Translations section
 and Home shortcuts require this complete, valid source: start a build with your
 US ROM and they unlock automatically after extraction, before the rest of the
 build finishes. A later build failure does not relock the editor. A pre-existing
 valid source is recognized on opening the workshop, without requiring the ROM.
 Incomplete or invalid sources remain locked with an explanation; saved projects
-are not removed. Regional references can then be extracted within Languages.
+are not removed. Regional references can then be extracted within Translations.
 
 Both build flows and the GUI use the same Go extraction and authoring library.
 The browser sends edits to that library; it has no separate ROM decoder or pack
@@ -196,12 +196,12 @@ headers/link libraries and known wrong-architecture binaries before compiling.
 Use **Manage Mods** to install `.o2r` and legacy `.arlang` files, preview
 installed translations, choose a release, or enable and uninstall packs.
 The Builder converts legacy publications to `.o2r` during installation.
-Use **Workshop → Languages** to create a translation, open a saved project or
+Use **Workshop → Translations** to create a translation, open a saved project or
 backup, clone an edition, or extract a ROM reference. Search saved projects by
 name, locale or ID. Cloning creates a new ID and retains contributor credits,
 progress and content.
 
-Open a project to edit it. **Install or export… → Install in game** installs an
+Open a project to edit it. **Export or install… → Install in game** installs an
 editable project's game copy. Later saves refresh that managed copy and
 preserve its enabled state. Switching Builder sections preserves pending edits.
 Save them before closing or switching projects.
@@ -226,7 +226,7 @@ button (also Cmd+S / Ctrl+S) saves pending message text/status, metadata, privat
 notes and public notices in one validated project save. Invalid input leaves
 the entire pending change unsaved, with an error beside the Save action.
 The **Messages** and **Details & credits** tabs keep the working area compact
-without discarding pending edits. **Languages** returns to the package library and warns before
+without discarding pending edits. **Translations** returns to the package library and warns before
 discarding unsaved work.
 Route-specific value pickers insert supported placeholders; the shared Go
 validator checks edits and their native control anchors before saving. Native
@@ -240,7 +240,7 @@ fallback when needed. Identical extracted references can be reused without
 overwriting projects. The tree includes cross-release/future-phase routes,
 so its total is larger than the number of messages native to one ROM.
 
-Open **Install or export…** for **Download private backup**, or choose **Export .o2r…**
+Open **Export or install…** for **Download private backup**, or choose **Export .o2r…**
 to review the release before exporting. **Install a language pack** defaults to **Import new pack**, with an
 `.o2r` and `.arlang` file picker and drag-and-drop. **Install
 already imported** remains available for saved projects. **Author backup or
@@ -249,7 +249,7 @@ unpacked language folder** retains the native folder chooser and manual path.
 Legacy and authoring imports show a preview before changing the Workshop.
 Project imports support a distinct side-by-side ID or
 explicit replacement of the project with the incoming ID, never an unrelated
-open project. **Import & install**, or **Install or export… → Install in game** →
+open project. **Import & install**, or **Export or install… → Install in game** →
 **Install for this game**, installs all supplied translations under
 `game-assets/languages/packs/<package-id>/pack.ini`. Restart the game to refresh
 the installed catalog, then select the package by name in the system overlay.
@@ -380,7 +380,7 @@ keyboards still require their valid interactive grid and cannot be blanked.
 
 ## Checking font coverage
 
-Open an editable project in **Languages → Fonts**. Choose a primary font and
+Open an editable project in **Translations → Fonts**. Choose a primary font and
 up to eight ordered fallbacks; use **Move up**, **Move down**, and **Remove** to
 adjust the stack. Choose TTF/OTF files (up to 64 MiB each) or reuse a dependency
 already in the project. **Save** copies new files into the project in
@@ -413,7 +413,7 @@ Place an appropriately licensed TTF/OTF file inside the source pack directory
 `fallback = fonts/MyFallback.ttf` under `[fonts]` in `pack.ini`. Fallback rows
 are ordered and may repeat for different font files. Include any required
 license notices when sharing. Reimport the updated source directory through
-Languages, explicitly replacing the same-ID workshop project/installation when
+Translations, explicitly replacing the same-ID workshop project/installation when
 prompted; save or back up existing workshop edits first. Restart the game after
 installing. Do not edit files inside an installed immutable version directory.
 
@@ -1080,7 +1080,7 @@ pack passing the portable format validator will fit every layout/font setting.
 
 ## Tooling
 
-The build and Languages UI use the same Go extraction/authoring core. The build
+The build and Translations UI use the same Go extraction/authoring core. The build
 creates the U.S. starting source automatically. A source checkout can also run
 the command directly from the repository root by replacing
 `actraiser-builder` below with

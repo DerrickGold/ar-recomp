@@ -37,7 +37,7 @@ For a new game, the setup guide continues on **Play**. Select **Choose US ROM…
 choose an unmodified ActRaiser (USA) revision 0 file (`.sfc` or `.smc`), then
 select **Build game**. **Skip setup** dismisses the guide for this installation.
 You can still select the ROM and build directly on **Play**. To revisit the
-steps, choose **Setup → Setup guide**. If you reopen the Builder before a build
+steps, choose **Setup → Setup guide** or **Builder Settings → Help → Setup guide**. If you reopen the Builder before a build
 finishes, it checks for a saved ROM. If the ROM was only selected in the file
 picker, you may need to select it again.
 
@@ -61,7 +61,7 @@ build**, **Rebuild now** (or **Review rebuild** if the ROM is missing), and
 **Cancel**. Choosing **Play existing build** applies to that launch only.
 
 **Builder Settings** shows the current Builder version and the version that
-built the installed game. Look under **Help and updates** on desktop or at
+built the installed game. Look under **About and updates** on desktop or at
 the bottom of Settings in Big Screen. If the build record is missing or
 doesn't match the executable, the game version appears as unknown.
 
@@ -241,7 +241,7 @@ under `game-assets/imports/`, which game packaging carries automatically.
   **View build log** to review the last build. Optional cleanup is under
   **Storage & build tools**.
 - **Workshop** opens saved projects and authoring tools on desktop.
-  **Languages** includes translation creation, cloning, reference extraction
+  **Translations** includes translation creation, cloning, reference extraction
   and sharing. **Music** includes original-ROM music extraction, replacement
   previews, per-region variants and music pack export. The track picker marks
   songs with custom music and identifies songs with regional replacements only. **Save** stores
@@ -249,9 +249,9 @@ under `game-assets/imports/`, which game packaging carries automatically.
   packaging. **Discard all changes…** lists the affected tracks and regions
   before clearing unsaved music edits. In the pack dialog, **Close** keeps the
   pack details, file and track selections for this Builder session. **Discard
-  draft** clears the current pack draft. **Create title artwork pack** validates
+  draft** clears the current pack draft. **Title artwork** validates
   a 2212 × 760 PNG with at least 1% visible coverage.
-  **Create manual pack** packages your PDF for sharing. **Install in game** installs
+  **Manuals** packages your PDF for sharing. **Install in game** installs
   the pack and opens its type in **Manage Mods**. **Export .o2r…** saves a
   shareable archive. The Builder generates an ID from the pack's contents and
   metadata. Music replacements use Ogg Vorbis. Convert
@@ -263,8 +263,8 @@ under `game-assets/imports/`, which game packaging carries automatically.
   or export…**. The pack details are filled in, and the imported tracks and newly
   filled slots are selected. You can change the selection and version before export.
   **Finish editing** clears the pack details and keeps your saved music available for the next pack.
-  **Create title artwork pack** and **Create manual pack** offer the same import
-  action for their PNG or PDF. For a translation, use **Languages → Import for
+  **Title artwork** and **Manuals** offer the same import
+  action for their PNG or PDF. For a translation, use **Translations → Import for
   editing**. Original archives and installed mods are only affected by a separate
   export or install action. Supported README, license and icon files carry forward. Revised music, artwork and manual packs receive a new
   content-derived ID and can coexist with an earlier installed revision.
@@ -357,7 +357,7 @@ Two readers, two requirements:
   That is one book. An embedded figure or letterhead logo is off by tens of
   percent, which is what the rule still rejects.
 
-Use **Create manual pack** to publish a compatible scan album as a manual `.o2r`.
+Use **Manuals** to publish a compatible scan album as a manual `.o2r`.
 The Builder checks in-game compatibility when exporting or installing packs.
 Previously imported loose PDFs can still be read from **Manage Mods → Manual packs**.
 
@@ -392,14 +392,14 @@ music and artwork files remain available at their original paths.
 
 Install a shared language pack in **Manage Mods** or drop it onto the Builder.
 Legacy `.arlang` publications are converted to `.o2r` during installation.
-In **Workshop → Languages**, open a saved project or import an editable copy
+In **Workshop → Translations**, open a saved project or import an editable copy
 of a translation. Author backups (`.arproject`), compatible legacy ZIPs, and
 unpacked language folders are available under **Import for editing**.
 Publish releases through **Export .o2r…** with a version such as `1.0.0`.
 In the desktop app, choose the archive destination in the system Save dialog.
 
 Opening a saved project gives you an editable workshop copy. The editor's
-sticky toolbar has **Languages** and **Save**, with a visible
+sticky toolbar has **Translations** and **Save**, with a visible
 saved/unsaved indicator. **Save** (or Cmd+S / Ctrl+S) saves pending
 message text, Not started / WIP / Done status, package details, notes, public
 notices and font dependencies together. Validation failure leaves all of those edits unsaved so you
@@ -410,7 +410,7 @@ progress and explains why the installed copy could not be updated.
 Drafts survive switching between **Messages**, **Details & credits**, and **Fonts**.
 Opening a different message prompts only when the current message has unsaved
 text or status changes. Package details, credits, and font edits carry over.
-For the first installation, use **Install or export… → Install in game**, then
+For the first installation, use **Export or install… → Install in game**, then
 **Install for this game**. Subsequent saves update it automatically. Local
 installation keeps every supplied message, including unfinished translations.
 It does not ask you to confirm redistribution rights or filter someone else's
@@ -431,7 +431,7 @@ The library is sorted by package name, with locale and stable ID to distinguish
 editions. **Installed in game**, **Workshop only**, and **Read-only reference**
 badges make their roles explicit. An installed package can exist without an
 editable project; import its archive to edit a copy. Workshop shows up to four
-workshop projects; Languages contains the complete managed package library.
+workshop projects. Open **Translations** for the complete project library.
 
 While editing, choose a **Reference language** or **Extract reference ROM…**.
 This stays in the same project and preserves your unsaved work and cursor.
@@ -443,7 +443,7 @@ automatically; an existing source is validated and reused, not overwritten.
 
 ## Enable, disable or uninstall a translation
 
-Languages opens with a checklist of **Installed packs**. Check a pack to make it
+Open **Manage Mods → Languages**. Check a pack to make it
 available in the game's language selector; uncheck it to disable discovery without
 deleting its files or translation progress. Changes save immediately and take
 effect after restarting the game. The game still uses one selected language at

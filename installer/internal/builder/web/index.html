@@ -64,10 +64,12 @@
     </label>
     <p id="interface-language-status" role="status" hidden></p>
   </header>
-  <section id="game-version-notice" class="notice game-version-notice" aria-labelledby="game-version-title" role="status" hidden>
-    <details><summary id="game-version-title"></summary><p id="game-version-help"></p><small id="game-version-labels"></small></details>
-    <div class="game-version-actions"><button id="game-version-rebuild" class="secondary" type="button" data-i18n="builder.version.review">Review rebuild</button><button id="game-version-dismiss" class="quiet" type="button" data-i18n="builder.language.dismiss_drop">Dismiss</button></div>
-  </section>
+  <div id="play-notices">
+    <section id="game-version-notice" class="notice game-version-notice" aria-labelledby="game-version-title" role="status" hidden>
+      <details><summary id="game-version-title"></summary><p id="game-version-help"></p><small id="game-version-labels"></small></details>
+      <div class="game-version-actions"><button id="game-version-rebuild" class="secondary" type="button" data-i18n="builder.version.review">Review rebuild</button><button id="game-version-dismiss" class="quiet" type="button" data-i18n="builder.language.dismiss_drop">Dismiss</button></div>
+    </section>
+  </div>
   <section class="panel" id="panel-home" role="tabpanel" aria-labelledby="tab-home">
     <div class="home-hero">
       <div class="hero-copy">
@@ -129,8 +131,10 @@
             <button id="big-screen-build-open" class="secondary" type="button" hidden data-i18n="builder.build.status">Build status</button>
             <div id="big-screen-rom" hidden>
               <div id="big-screen-rom-checklist"></div>
-              <div id="big-rom-actions" data-big-band>
+              <div id="big-rom-actions" class="big-screen-footer" data-big-band>
                 <button id="big-rom-checklist-back" class="quiet" type="button"><span class="controller-glyph" role="img" data-pad-button="back" aria-label="Esc">Esc</span><span data-i18n="common.back">Back</span></button>
+                <span class="big-screen-prompt"><span class="controller-glyph" role="img" data-pad-button="confirm" aria-label="Enter">Enter</span><span data-i18n="builder.big_screen.select_action">Select</span></span>
+                <span class="big-screen-prompt" id="big-rom-paging" role="group" data-i18n-aria="builder.big_screen.page_list" data-i18n-title="builder.big_screen.page_list" hidden><span class="controller-glyph" role="img" data-pad-button="left" aria-label="Page Up">PgUp</span><span class="controller-glyph" role="img" data-pad-button="right" aria-label="Page Down">PgDn</span><span data-i18n="builder.big_screen.page">Page</span></span>
               </div>
             </div>
             <div class="big-menu-tools" data-big-band>
@@ -148,11 +152,8 @@
           </div>
           <section id="big-screen-customize" aria-labelledby="big-customize-title" hidden>
             <div class="big-mod-header">
-              <div class="big-mod-heading">
-                <h2 id="big-customize-title" data-i18n="builder.nav.mods">Manage Mods</h2>
-                <span class="big-screen-prompt" id="big-customize-paging" role="group" data-i18n-aria="builder.big_screen.page_list" data-i18n-title="builder.big_screen.page_list" hidden><span class="controller-glyph" role="img" data-pad-button="left" aria-label="Page Up">PgUp</span><span class="controller-glyph" role="img" data-pad-button="right" aria-label="Page Down">PgDn</span><span data-i18n="builder.big_screen.page">Page</span></span>
-              </div>
-              <div id="big-mod-actions" class="big-screen-footer" data-big-band>
+              <h2 id="big-customize-title" data-i18n="builder.nav.mods">Manage Mods</h2>
+              <div id="big-mod-actions" data-big-band>
                 <button class="secondary" id="big-mod-filter" type="button" aria-haspopup="dialog"><span class="sr-only" data-i18n="builder.mods.filter">Filter mods</span><strong id="big-mod-filter-value" data-i18n="builder.mods.all_types">All mods</strong></button>
                 <button class="secondary" id="big-mod-install" type="button" data-i18n="builder.mods.install_action">Install mod</button>
                 <button class="quiet" id="big-mod-refresh" type="button" data-i18n="builder.mods.refresh">Refresh packs</button>
@@ -166,33 +167,32 @@
               <div id="big-customize-rows" class="big-screen-list"></div>
             </div>
             <div class="big-screen-footer" id="big-mod-footer" data-big-band>
-              <button class="secondary" id="big-mod-primary" type="button" hidden><span class="controller-glyph" role="img" data-pad-button="confirm" aria-label="Enter">Enter</span><span id="big-mod-primary-label"></span></button>
-              <button class="secondary" id="big-mod-preview-open" type="button" data-pad-action="west" aria-keyshortcuts="X" aria-haspopup="dialog" hidden><span class="controller-glyph" role="img" data-pad-button="west" aria-label="X">X</span><span data-i18n="builder.mods.preview_button">Preview</span></button>
-              <button class="secondary" id="big-mod-more" type="button" data-pad-action="north" aria-keyshortcuts="Y" aria-haspopup="dialog" hidden><span class="controller-glyph" role="img" data-pad-button="north" aria-label="Y">Y</span><span data-i18n="builder.mods.actions">Actions</span></button>
-              <button class="quiet" id="big-game-music" type="button" data-i18n="builder.mods.rom_music" hidden>Game music</button>
-              <button class="secondary" id="big-music-extract" type="button" hidden data-i18n="builder.assets.extract_previews">Extract original-audio previews</button>
-              <button class="quiet" id="big-customize-desktop" type="button" hidden data-i18n="builder.big_screen.desktop">Desktop Workshop</button>
               <button class="quiet" id="big-customize-back" type="button"><span class="controller-glyph" role="img" data-pad-button="back" aria-label="Esc">Esc</span><span data-i18n="common.back">Back</span></button>
+              <span class="big-screen-prompt" id="big-customize-paging" role="group" data-i18n-aria="builder.big_screen.page_list" data-i18n-title="builder.big_screen.page_list" hidden><span class="controller-glyph" role="img" data-pad-button="left" aria-label="Page Up">PgUp</span><span class="controller-glyph" role="img" data-pad-button="right" aria-label="Page Down">PgDn</span><span data-i18n="builder.big_screen.page">Page</span></span>
+              <div id="big-mod-tools">
+                <button class="secondary" id="big-mod-primary" type="button" hidden><span class="controller-glyph" role="img" data-pad-button="confirm" aria-label="Enter">Enter</span><span id="big-mod-primary-label"></span></button>
+                <button class="secondary" id="big-mod-preview-open" type="button" data-pad-action="west" aria-keyshortcuts="X" aria-haspopup="dialog" hidden><span class="controller-glyph" role="img" data-pad-button="west" aria-label="X">X</span><span data-i18n="builder.mods.preview_button">Preview</span></button>
+                <button class="secondary" id="big-mod-more" type="button" data-pad-action="north" aria-keyshortcuts="Y" aria-haspopup="dialog" hidden><span class="controller-glyph" role="img" data-pad-button="north" aria-label="Y">Y</span><span data-i18n="builder.mods.actions">Actions</span></button>
+                <button class="quiet" id="big-game-music" type="button" data-i18n="builder.mods.rom_music" hidden>Game music</button>
+                <button class="secondary" id="big-music-extract" type="button" hidden data-i18n="builder.assets.extract_previews">Extract original-audio previews</button>
+                <button class="quiet" id="big-customize-desktop" type="button" hidden data-i18n="builder.big_screen.desktop">Desktop Workshop</button>
+              </div>
             </div>
           </section>
           <section id="big-screen-build" aria-labelledby="big-build-title" hidden>
             <div class="big-build-main">
-              <div class="big-build-header">
-                <h2 id="big-build-title" data-i18n="builder.nav.build">Build &amp; play</h2>
-                <div class="big-screen-footer" data-big-band>
-                  <button id="big-build-play" type="button" hidden data-i18n="builder.big_screen.play">Play ActRaiser</button>
-                  <button id="big-build-back" class="quiet" type="button"><span class="controller-glyph" role="img" data-pad-button="back" aria-label="Esc">Esc</span><span data-i18n="common.back">Back</span></button>
-                </div>
-              </div>
+              <h2 id="big-build-title" data-i18n="builder.nav.build">Build &amp; play</h2>
               <div id="big-build-summary"><p id="big-build-phase" class="muted" hidden></p></div>
               <div id="big-build-stages"></div>
             </div>
             <div class="big-build-console">
-              <div class="big-build-header">
-                <h3 id="big-build-log-title" data-i18n="builder.build.log">Build log</h3>
-                <span class="big-build-log-hint big-screen-prompt"><span class="controller-glyph" role="img" data-pad-button="left" aria-label="Page Up">PgUp</span><span class="controller-glyph" role="img" data-pad-button="right" aria-label="Page Down">PgDn</span><span data-i18n="builder.big_screen.log_scroll">Scroll log</span></span>
-              </div>
+              <h3 id="big-build-log-title" data-i18n="builder.build.log">Build log</h3>
               <div id="big-build-log"><pre id="big-launch-details" data-big-scroll hidden></pre></div>
+            </div>
+            <div class="big-screen-footer" data-big-band>
+              <button id="big-build-back" class="quiet" type="button"><span class="controller-glyph" role="img" data-pad-button="back" aria-label="Esc">Esc</span><span data-i18n="common.back">Back</span></button>
+              <span id="big-build-paging" class="big-screen-prompt" hidden><span class="controller-glyph" role="img" data-pad-button="left" aria-label="Page Up">PgUp</span><span class="controller-glyph" role="img" data-pad-button="right" aria-label="Page Down">PgDn</span><span data-i18n="builder.big_screen.log_scroll">Scroll log</span></span>
+              <button id="big-build-play" type="button" hidden data-i18n="builder.big_screen.play">Play ActRaiser</button>
             </div>
           </section>
           <div class="big-screen-controls">
@@ -206,7 +206,7 @@
       </div>
     </div>
     <footer id="play-footer">
-          <p id="home-direct" hidden><span data-i18n="builder.guide.direct">You can also start ActRaiser directly from this file</span><strong id="home-path"></strong></p>
+          <p id="home-direct" hidden><span data-i18n="builder.guide.direct">You can also start ActRaiser directly from this file</span><strong class="path-tail"><bdi id="home-path" dir="ltr"></bdi></strong></p>
             <button id="home-reveal" class="quiet" type="button" hidden data-i18n="builder.output.open">Open game folder</button>
             <button class="quiet" type="button" id="guide-open" hidden data-i18n="builder.guide.open">Setup guide</button>
           <details class="blurb"><summary data-i18n="builder.help.about">About ActRaiser</summary><img class="manual-cover" src="boxart.webp" width="760" height="555" loading="lazy" alt="Original ActRaiser box artwork" data-i18n-alt="builder.help.box_art">
@@ -224,48 +224,35 @@
   </section>
 
   <section class="panel" id="panel-build" role="tabpanel" aria-labelledby="tab-build" hidden>
-    <div class="page-heading"><div><h1 data-i18n="builder.nav.setup">Setup</h1><p data-i18n="builder.build.intro">ActRaiser (USA) supplies the core game. Review your ROMs before building.</p></div></div>
-    <div class="sidebar-tools">
+    <div class="page-heading" id="setup-heading">
+      <h1 data-i18n="builder.nav.setup">Setup</h1>
       <button class="secondary" type="button" id="setup-guide" hidden data-i18n="builder.guide.open">Setup guide</button>
-      <button class="quiet" type="button" id="game-folder-open" hidden data-i18n="builder.output.change">Change game folder…</button>
-      <button class="quiet" type="button" id="import-install-open" hidden data-i18n="builder.import.open">Import previous installation…</button>
     </div>
-    <p class="notice" data-language-status data-i18n="builder.language.source_checking" role="status">Checking the native US language source…</p>
-    <div id="build-rom-checklist">
-      <section id="rom-checklist" aria-labelledby="rom-checklist-title">
-        <div class="rom-checklist-heading">
-          <h2 id="rom-checklist-title" data-i18n="builder.roms.title">ROM checklist</h2>
-          <button id="rom-checksums-open" type="button" class="quiet" aria-haspopup="dialog" disabled data-i18n="builder.roms.checksums">ROM checksums</button>
-        </div>
-        <p id="rom-checklist-help" class="muted" data-i18n="builder.roms.desktop_picker">Select a checklist entry or drop .sfc and .smc files here.</p>
-        <input id="rom-picker" type="file" accept=".sfc,.smc" hidden>
-        <div id="rom-checklist-rows" data-big-page-list></div>
-        <button id="rom-import-selected" class="secondary" type="button" hidden data-i18n="builder.roms.import_selected">Import selected extras</button>
-        <p id="rom-checklist-unavailable" role="status" hidden></p>
-        <p id="rom-checklist-feedback" role="status" hidden></p>
-      </section>
-    </div>
-    <details id="setup-regional-archive">
-      <summary data-i18n="builder.media.archive_summary">Import a private regional media archive</summary>
-      <form id="regional-media-form" class="regional-media-card">
-        <p data-i18n="builder.media.archive_help">Install a private .armedia archive you extracted earlier. Select regional ROMs through the checklist above.</p>
-        <label for="regional-media-file" data-i18n="builder.media.archive_file">Private .armedia file</label>
-        <input id="regional-media-file" type="file" accept=".armedia" required>
-        <div class="regional-media-actions"><button id="regional-media-install" type="submit" data-i18n="builder.media.install_archive">Install archive</button><button id="regional-media-refresh" type="button" class="secondary" data-i18n="builder.media.refresh">Refresh installed files</button></div>
-        <p id="regional-media-status" role="status" aria-live="polite"></p>
-        <ul id="regional-media-donors" class="regional-media-donors" aria-label="Regional media availability" data-i18n-aria="builder.media.availability"></ul>
-        <p class="section-note" data-i18n="builder.media.choose">After installation, restart the game and choose regional artwork or music under Settings → Regions → Art & music. Missing donors use the US fallback; gameplay rules do not require a donor ROM.</p>
-        <p class="section-note" data-i18n="builder.media.private">These files contain ROM-derived graphics and music data. Keep them private; they are not shareable language packs.</p>
-      </form>
-    </details>
-    <div id="build-box">
-      <form id="build-form">
-        <p id="saved-rom-note" class="muted" role="status" hidden></p>
-        <div class="actions">
-          <button id="build" type="submit" data-i18n="builder.nav.build_game">Build game</button>
-          <button id="launch" class="secondary" type="button" disabled data-i18n="builder.home.play">▶ Play ActRaiser</button>
-        </div>
-      </form>
+    <div class="setup-game">
+      <div id="build-box">
+        <form id="build-form">
+          <p id="setup-intro" data-i18n="builder.build.intro">ActRaiser (USA) supplies the core game. Review your ROMs before building.</p>
+          <p id="saved-rom-note" class="muted" role="status" hidden></p>
+          <div class="actions">
+            <button id="build" type="submit" data-i18n="builder.nav.build_game">Build game</button>
+            <button id="launch" class="secondary" type="button" disabled data-i18n="builder.home.play">▶ Play ActRaiser</button>
+          </div>
+        </form>
+      </div>
+      <div id="build-rom-checklist">
+        <section id="rom-checklist" aria-labelledby="rom-checklist-title">
+          <div class="rom-checklist-heading">
+            <h2 id="rom-checklist-title" data-i18n="builder.roms.title">ROM checklist</h2>
+            <button id="rom-checksums-open" type="button" class="quiet" aria-haspopup="dialog" disabled data-i18n="builder.roms.checksums">ROM checksums</button>
+          </div>
+          <p id="rom-checklist-help" class="muted" data-i18n="builder.roms.desktop_picker">Select a checklist entry or drop .sfc and .smc files here.</p>
+          <input id="rom-picker" type="file" accept=".sfc,.smc" hidden>
+          <div id="rom-checklist-rows" data-big-page-list></div>
+          <button id="rom-import-selected" class="secondary" type="button" hidden data-i18n="builder.roms.import_selected">Import selected extras</button>
+          <p id="rom-checklist-unavailable" role="status" hidden></p>
+          <p id="rom-checklist-feedback" role="status" hidden></p>
+        </section>
+      </div>
     </div>
 
     <!-- Why building is unavailable. Only rendered in the modes where the
@@ -289,6 +276,23 @@
     </div>
 
     <button id="view-build-log" class="quiet" type="button" hidden data-i18n="builder.build.view_log">View build log</button>
+    <div class="sidebar-tools">
+      <button class="quiet" type="button" id="game-folder-open" hidden data-i18n="builder.output.change">Change game folder…</button>
+      <button class="quiet" type="button" id="import-install-open" hidden data-i18n="builder.import.open">Import previous installation…</button>
+    </div>
+    <details id="setup-regional-archive">
+      <summary data-i18n="builder.media.archive_summary">Import a private regional media archive</summary>
+      <form id="regional-media-form" class="regional-media-card">
+        <p data-i18n="builder.media.archive_help">Install a private .armedia archive you extracted earlier. Select regional ROMs through the checklist above.</p>
+        <label for="regional-media-file" data-i18n="builder.media.archive_file">Private .armedia file</label>
+        <input id="regional-media-file" type="file" accept=".armedia" required>
+        <div class="regional-media-actions"><button id="regional-media-install" type="submit" data-i18n="builder.media.install_archive">Install archive</button><button id="regional-media-refresh" type="button" class="secondary" data-i18n="builder.media.refresh">Refresh installed files</button></div>
+        <p id="regional-media-status" role="status" aria-live="polite"></p>
+        <ul id="regional-media-donors" class="regional-media-donors" aria-label="Regional media availability" data-i18n-aria="builder.media.availability"></ul>
+        <p class="section-note" data-i18n="builder.media.choose">After installation, restart the game and choose regional artwork or music under Settings → Regions → Art & music. Missing donors use the US fallback; gameplay rules do not require a donor ROM.</p>
+        <p class="section-note" data-i18n="builder.media.private">These files contain ROM-derived graphics and music data. Keep them private; they are not shareable language packs.</p>
+      </form>
+    </details>
     <!-- CLEANUP OFFER. Appears after a successful build, and on any install
          that still carries removable build files. -->
     <details id="slim-box" hidden>
@@ -374,12 +378,15 @@
     <div id="workshop-overview" class="panel">
       <div class="page-heading"><h1 data-i18n="builder.nav.workshop">Workshop</h1></div>
       <div class="workshop-tools">
-        <button type="button" class="secondary" data-nav="localization" disabled><strong data-i18n="builder.nav.languages">Languages</strong><span data-i18n="builder.workshop.language_help">Create or edit a translation and publish a language pack.</span></button>
+        <button type="button" class="secondary" data-nav="localization" disabled>
+          <strong data-i18n="builder.workshop.translations">Translations</strong>
+          <span data-i18n="builder.workshop.language_help">Create or edit a translation and publish a language pack.</span>
+          <span data-language-status data-i18n="builder.language.source_checking" role="status">Checking the native US language source…</span>
+        </button>
         <button type="button" class="secondary" data-nav="assets"><strong data-i18n="builder.assets.music">Music</strong><span data-i18n="builder.workshop.asset_help">Compare original tracks, edit replacements, and package music mods.</span></button>
-        <button type="button" class="secondary" id="workshop-package-title"><strong data-i18n="builder.mods.export_title">Create title artwork pack</strong><span data-i18n="builder.workshop.title_help">Package a custom PNG for the title screen.</span></button>
-        <button type="button" class="secondary" id="workshop-package-pdf"><strong data-i18n="builder.mods.export_manual">Create manual pack</strong><span data-i18n="builder.workshop.manual_help">Turn a compatible PDF manual into a shareable mod.</span></button>
+        <button type="button" class="secondary" id="workshop-package-title"><strong data-i18n="builder.assets.title_art">Title artwork</strong><span data-i18n="builder.workshop.title_help">Package a custom PNG for the title screen.</span></button>
+        <button type="button" class="secondary" id="workshop-package-pdf"><strong data-i18n="builder.workshop.manuals">Manuals</strong><span data-i18n="builder.workshop.manual_help">Turn a compatible PDF manual into a shareable mod.</span></button>
       </div>
-      <p class="notice" data-language-status data-i18n="builder.language.source_checking" role="status">Checking the native US language source…</p>
       <section id="home-translations" hidden>
         <div class="section-heading"><h2 data-i18n="builder.home.translations">Return to your translations</h2></div>
         <div id="home-projects" class="project-library"></div>
@@ -388,7 +395,7 @@
     <div id="workshop-navigation" class="actions" hidden>
       <button type="button" class="workshop-back" data-nav="workshop"><span aria-hidden="true">←</span> <span data-i18n="builder.nav.workshop">Workshop</span></button>
       <div class="workshop-tabs" role="tablist" aria-label="Workshop" data-i18n-aria="builder.nav.workshop">
-        <button class="tab" id="tab-localization" role="tab" aria-selected="false" aria-controls="panel-localization" tabindex="-1" disabled data-i18n-title="builder.language.unavailable_title" title="Requires the native US language source"><span class="nav-icon" aria-hidden="true">文</span><span data-i18n="builder.nav.languages">Languages</span></button>
+        <button class="tab" id="tab-localization" role="tab" aria-selected="false" aria-controls="panel-localization" tabindex="-1" disabled data-i18n-title="builder.language.unavailable_title" title="Requires the native US language source"><span class="nav-icon" aria-hidden="true">文</span><span data-i18n="builder.workshop.translations">Translations</span></button>
         <button class="tab" id="tab-assets" role="tab" aria-selected="false" aria-controls="panel-assets" tabindex="-1"><span class="nav-icon" aria-hidden="true">♫</span><span data-i18n="builder.assets.music">Music</span></button>
       </div>
     </div>
@@ -403,8 +410,8 @@
           <button type="button" id="discard-assets" class="quiet" hidden disabled data-i18n="builder.assets.discard_all_menu">Discard all changes…</button>
           <input id="asset-pack-music-import-file" type="file" accept=".o2r" hidden>
           <button type="button" id="asset-pack-music-import-open" class="secondary" data-i18n="builder.mods.import_edit">Import .o2r…</button>
-          <button type="button" id="asset-pack-export-open" class="secondary" data-i18n="builder.mods.install_export">Install or export…</button>
           <button type="submit" id="save-assets-top" disabled data-i18n="common.save">Save</button>
+          <button type="button" id="asset-pack-export-open" class="secondary" data-i18n="builder.mods.install_export">Export or install…</button>
         </div>
       </div>
 
@@ -459,42 +466,67 @@
 
   <section class="panel" id="panel-settings" role="tabpanel" aria-labelledby="tab-settings" hidden>
     <div class="page-heading"><h1 data-i18n="builder.nav.settings">Builder Settings</h1></div>
-    <div class="builder-preferences">
-      <button id="mobile-big-screen" class="secondary" type="button" data-i18n="builder.big_screen.mobile_open" hidden>Big Screen</button>
-      <div class="preference-row">
-        <label for="scene-motion" data-i18n="builder.settings.scene_motion">Play scene motion</label>
-        <select id="scene-motion"><option value="auto" data-i18n="builder.motion.auto">Follow system</option><option value="animated" data-i18n="builder.motion.animated">Animated scene</option><option value="still" data-i18n="builder.motion.still">Still scene</option><option value="off" data-i18n="builder.motion.off">Scene off</option></select>
-      </div>
-      <div class="preference-row">
-        <label for="scene-setting" data-i18n="builder.scenery">Scenery</label>
-        <select id="scene-setting"><option value="fillmore" data-i18n="builder.scenery.fillmore">Fillmore · the Master’s patrol</option><option value="forest" data-i18n="builder.scenery.forest">Fillmore · forest entrance</option><option value="sky" data-i18n="builder.scene.placeholder">Open sky</option><option value="palace" data-i18n="builder.scenery.palace">Sky Palace · angel patrol</option></select>
-      </div>
-      <div class="preference-row" id="close-on-launch-setting">
-        <label for="close-on-launch" data-i18n="builder.launch.close_setting">Close Builder when the game launches</label>
-        <input type="checkbox" id="close-on-launch" aria-describedby="close-on-launch-help">
-        <p id="close-on-launch-help" class="muted" data-i18n="builder.launch.close_help">The Builder waits for the game window to appear. Unsaved Workshop edits keep it open.</p>
-      </div>
+    <div class="settings-column">
+      <section class="settings-group" aria-labelledby="appearance-title">
+        <h2 id="appearance-title" data-i18n="builder.settings.appearance">Appearance</h2>
+        <div class="builder-preferences">
+          <button id="mobile-big-screen" class="secondary" type="button" data-i18n="builder.big_screen.mobile_open" hidden>Big Screen</button>
+          <div class="preference-row">
+            <label for="scene-motion" data-i18n="builder.settings.scene_motion">Play scene motion</label>
+            <select id="scene-motion"><option value="auto" data-i18n="builder.motion.auto">Follow system</option><option value="animated" data-i18n="builder.motion.animated">Animated scene</option><option value="still" data-i18n="builder.motion.still">Still scene</option><option value="off" data-i18n="builder.motion.off">Scene off</option></select>
+          </div>
+          <div class="preference-row">
+            <label for="scene-setting" data-i18n="builder.scenery">Scenery</label>
+            <select id="scene-setting"><option value="fillmore" data-i18n="builder.scenery.fillmore">Fillmore · the Master’s patrol</option><option value="forest" data-i18n="builder.scenery.forest">Fillmore · forest entrance</option><option value="sky" data-i18n="builder.scene.placeholder">Open sky</option><option value="palace" data-i18n="builder.scenery.palace">Sky Palace · angel patrol</option></select>
+          </div>
+        </div>
+      </section>
+      <section class="settings-group" aria-labelledby="launching-title">
+        <h2 id="launching-title" data-i18n="builder.settings.launching">Launching</h2>
+        <div class="preference-row builder-preferences" id="close-on-launch-setting">
+          <label for="close-on-launch" data-i18n="builder.launch.close_setting">Close Builder when the game launches</label>
+          <label class="launch-toggle">
+            <input type="checkbox" id="close-on-launch" role="switch" aria-describedby="close-on-launch-help">
+            <span class="preference-switch" aria-hidden="true"></span>
+            <span data-i18n="builder.settings.off" aria-hidden="true">Off</span>
+            <span data-i18n="builder.settings.on" aria-hidden="true">On</span>
+          </label>
+          <p id="close-on-launch-help" class="muted" data-i18n="builder.launch.close_help">The Builder waits for the game window to appear. Unsaved Workshop edits keep it open.</p>
+        </div>
+      </section>
     </div>
-    <section class="settings-help" aria-labelledby="settings-help-title">
-      <h2 id="settings-help-title" data-i18n="builder.settings.help">Help and updates</h2>
-      <div id="settings-shortcut" class="game-shortcut" hidden>
-        <span data-i18n="builder.launch.settings">In-game settings</span>
-        <kbd id="settings-keyboard">Esc / F1</kbd><kbd id="settings-pad" hidden></kbd>
-      </div>
-      <p id="settings-versions" class="muted" hidden></p>
-      <div class="project-links">
-        <a href="https://github.com/DerrickGold/ar-recomp/releases" target="_blank" rel="noopener noreferrer" data-project-link="releases"><span data-i18n="builder.links.updates">Check for updates</span><span aria-hidden="true">↗</span></a>
-        <a href="https://github.com/DerrickGold/ar-recomp" target="_blank" rel="noopener noreferrer" data-project-link="repository"><span data-i18n="builder.links.repository">GitHub repository</span><span aria-hidden="true">↗</span></a>
-        <p id="project-link-status" role="status" hidden></p>
-      </div>
-      <details class="workshop-help"><summary data-i18n="builder.help.projects">How do workshop projects and installed packs differ?</summary><p data-i18n="builder.help.projects_help">Opening a pack makes an editable workshop copy. Install it once from the editor; saving then automatically updates the installed copy. Restart the game to load changes. Choose the package name in the game’s localization settings; translated packs use enhanced text rendering.</p></details>
-    </section>
+    <div class="settings-column">
+      <section class="settings-group" aria-labelledby="controls-title">
+        <h2 id="controls-title" data-i18n="builder.settings.controls">In-game controls</h2>
+        <div id="settings-shortcut" class="game-shortcut" hidden>
+          <span data-i18n="builder.launch.settings">In-game settings</span>
+          <kbd id="settings-keyboard">Esc / F1</kbd><kbd id="settings-pad" hidden></kbd>
+        </div>
+      </section>
+      <section class="settings-group" aria-labelledby="about-title">
+        <h2 id="about-title" data-i18n="builder.settings.about">About and updates</h2>
+        <p id="settings-versions" class="muted" hidden></p>
+        <div class="project-links">
+          <a href="https://github.com/DerrickGold/ar-recomp/releases" target="_blank" rel="noopener noreferrer" data-project-link="releases"><span data-i18n="builder.links.updates">Check for updates</span><span aria-hidden="true">↗</span></a>
+          <a href="https://github.com/DerrickGold/ar-recomp" target="_blank" rel="noopener noreferrer" data-project-link="repository"><span data-i18n="builder.links.repository">GitHub repository</span><span aria-hidden="true">↗</span></a>
+          <p id="project-link-status" role="status" hidden></p>
+        </div>
+      </section>
+      <section class="settings-group" aria-labelledby="settings-help-title">
+        <h2 id="settings-help-title" data-i18n="builder.settings.help">Help</h2>
+        <button class="secondary" type="button" id="settings-guide" hidden data-i18n="builder.guide.open">Setup guide</button>
+        <details class="workshop-help"><summary data-i18n="builder.help.projects">How do workshop projects and installed packs differ?</summary><p data-i18n="builder.help.projects_help">Opening a pack makes an editable workshop copy. Install it once from the editor; saving then automatically updates the installed copy. Restart the game to load changes. Choose the package name in the game’s localization settings; translated packs use enhanced text rendering.</p></details>
+      </section>
+    </div>
   </section>
 </main>
 <dialog id="asset-pack-export" class="builder-dialog" aria-labelledby="asset-pack-export-heading">
   <form id="asset-pack-export-form">
-    <div class="pack-dialog-heading">
-      <h2 id="asset-pack-export-heading" data-i18n="builder.mods.pack_music">Create music pack</h2>
+    <div class="pack-dialog-heading editor-toolbar">
+      <div class="editor-identity">
+        <h2 id="asset-pack-export-heading" data-i18n="builder.mods.pack_music">Create music pack</h2>
+        <span id="asset-pack-edit-status" role="status" hidden data-i18n="builder.assets.track_unsaved">Unsaved</span>
+      </div>
       <div class="actions">
         <input id="asset-pack-file-import-file" type="file" accept=".o2r" hidden>
         <button type="button" id="asset-pack-file-import-open" class="secondary" data-i18n="builder.mods.import_edit">Import .o2r…</button>
@@ -527,7 +559,7 @@
   <h2 id="builder-confirm-title"></h2>
   <p id="builder-confirm-message"></p>
   <form method="dialog" class="dialog-actions">
-    <button type="submit" class="quiet" value="cancel" data-i18n="common.cancel" autofocus>Cancel</button>
+    <button type="submit" class="quiet" value="cancel" autofocus><span class="controller-glyph" role="img" data-pad-button="back" aria-label="Esc">Esc</span><span data-i18n="common.cancel">Cancel</span></button>
     <button type="submit" id="builder-confirm-accept" class="danger" value="accept"></button>
   </form>
 </dialog>
@@ -535,7 +567,7 @@
 <dialog id="big-settings" class="builder-dialog" aria-labelledby="big-settings-title">
   <header class="big-dialog-heading">
     <h2 id="big-settings-title" data-i18n="builder.nav.settings">Builder Settings</h2>
-    <form method="dialog"><button class="quiet" data-i18n="common.back">Back</button></form>
+    <form method="dialog"><button class="quiet"><span class="controller-glyph" role="img" data-pad-button="back" aria-label="Esc">Esc</span><span data-i18n="common.back">Back</span></button></form>
   </header>
   <button id="big-motion" class="secondary" type="button" aria-haspopup="dialog" autofocus>
     <span data-i18n="builder.settings.scene_motion">Play scene motion</span><strong id="big-motion-value"></strong>
@@ -545,25 +577,28 @@
   </button>
   <button id="big-close-on-launch" type="button" class="secondary" role="switch" aria-checked="false" aria-describedby="big-close-help">
     <span data-i18n="builder.launch.close_setting">Close Builder when the game launches</span><strong id="big-close-value" aria-hidden="true"></strong>
+    <span class="preference-switch" aria-hidden="true"></span>
   </button>
   <p id="big-close-help" class="muted" data-i18n="builder.launch.close_help"></p>
-  <div id="big-settings-shortcut" class="game-shortcut" hidden>
-    <span data-i18n="builder.launch.settings">In-game settings</span>
-    <kbd id="big-settings-keyboard">Esc / F1</kbd><kbd id="big-settings-pad" hidden></kbd>
-  </div>
-  <p id="big-settings-versions" class="muted" hidden></p>
+  <footer class="big-settings-info">
+    <div id="big-settings-shortcut" class="game-shortcut" hidden>
+      <span data-i18n="builder.launch.settings">In-game settings</span>
+      <kbd id="big-settings-keyboard">Esc / F1</kbd><kbd id="big-settings-pad" hidden></kbd>
+    </div>
+    <p id="big-settings-versions" class="muted" hidden></p>
+  </footer>
 </dialog>
 <dialog id="big-setting-picker" class="builder-dialog" aria-labelledby="big-setting-name">
   <header class="big-dialog-heading">
     <h2 id="big-setting-name"></h2>
-    <form method="dialog"><button class="quiet" data-i18n="common.back">Back</button></form>
+    <form method="dialog"><button class="quiet"><span class="controller-glyph" role="img" data-pad-button="back" aria-label="Esc">Esc</span><span data-i18n="common.back">Back</span></button></form>
   </header>
   <div id="big-setting-choices"></div>
 </dialog>
 <dialog id="big-screen-language-dialog" class="builder-dialog" aria-labelledby="big-screen-language-title">
   <header class="big-dialog-heading">
     <h2 id="big-screen-language-title" data-i18n="interface.language">Interface language</h2>
-    <form method="dialog"><button class="quiet" data-i18n="common.back">Back</button></form>
+    <form method="dialog"><button class="quiet"><span class="controller-glyph" role="img" data-pad-button="back" aria-label="Esc">Esc</span><span data-i18n="common.back">Back</span></button></form>
   </header>
   <div id="big-screen-language-options" class="big-choice-grid"></div>
   <p id="big-screen-language-status" role="status" hidden></p>
@@ -571,7 +606,7 @@
 <dialog id="big-mod-filter-dialog" class="builder-dialog" aria-labelledby="big-mod-filter-title">
   <header class="big-dialog-heading">
     <h2 id="big-mod-filter-title" data-i18n="builder.mods.filter">Filter mods</h2>
-    <form method="dialog"><button class="quiet" data-i18n="common.cancel">Cancel</button></form>
+    <form method="dialog"><button class="quiet"><span class="controller-glyph" role="img" data-pad-button="back" aria-label="Esc">Esc</span><span data-i18n="common.back">Back</span></button></form>
   </header>
   <div id="big-customize-menu" class="big-choice-grid">
     <div data-big-band>
@@ -592,13 +627,16 @@
   </div>
 </dialog>
 <dialog id="big-mod-actions-dialog" class="builder-dialog" aria-labelledby="big-mod-actions-title">
-  <h2 id="big-mod-actions-title"></h2>
-  <form method="dialog" class="dialog-actions" data-big-band><div id="big-mod-options"></div><button class="quiet" autofocus data-i18n="common.cancel">Cancel</button></form>
+  <header class="big-dialog-heading">
+    <h2 id="big-mod-actions-title"></h2>
+    <form method="dialog"><button class="quiet" autofocus><span class="controller-glyph" role="img" data-pad-button="back" aria-label="Esc">Esc</span><span data-i18n="common.back">Back</span></button></form>
+  </header>
+  <div id="big-mod-options" class="big-screen-list"></div>
 </dialog>
 <dialog id="rom-checksums-dialog" class="builder-dialog" aria-labelledby="rom-checksums-title">
   <header class="big-dialog-heading">
     <h2 id="rom-checksums-title" data-i18n="builder.roms.checksums">ROM checksums</h2>
-    <form method="dialog"><button class="quiet" data-i18n="builder.feedback.close">Close</button></form>
+    <form method="dialog"><button class="quiet"><span class="controller-glyph" role="img" data-pad-button="back" aria-label="Esc">Esc</span><span class="big-back-label" data-i18n="common.back">Back</span><span data-i18n="builder.feedback.close">Close</span></button></form>
   </header>
   <div id="rom-checksums-content" tabindex="0" data-big-scroll role="region" aria-labelledby="rom-checksums-title">
     <p data-i18n="builder.roms.checksum_help">A first build requires ActRaiser (USA). The other ROMs are optional. Compare SHA-256 against the ROM data after omitting any 512-byte copier header.</p>
@@ -608,15 +646,16 @@
 <dialog id="big-rom-dialog" class="builder-dialog" aria-labelledby="big-rom-title">
   <header class="big-dialog-heading">
     <h2 id="big-rom-title" data-i18n="builder.big_screen.browse_roms">Browse ROMs</h2>
+    <button id="big-rom-back" class="quiet" type="button"><span class="controller-glyph" role="img" data-pad-button="back" aria-label="Esc">Esc</span><span data-i18n="common.back">Back</span></button>
     <p id="big-rom-location" role="status"></p>
   </header>
   <p id="big-rom-message" role="status" hidden></p>
   <div id="big-rom-entries" class="big-screen-list big-screen-scroll" data-big-page-list></div>
   <div class="dialog-actions" data-big-band>
+    <span class="big-screen-prompt" id="big-files-paging" role="group" data-i18n-aria="builder.big_screen.page_list" data-i18n-title="builder.big_screen.page_list" hidden><span class="controller-glyph" role="img" data-pad-button="left" aria-label="Page Up">PgUp</span><span class="controller-glyph" role="img" data-pad-button="right" aria-label="Page Down">PgDn</span><span data-i18n="builder.big_screen.page">Page</span></span>
     <button id="big-rom-up" class="secondary" type="button" data-pad-action="west" hidden><span class="controller-glyph" role="img" data-pad-button="west" aria-label="X">X</span><span data-i18n="builder.big_screen.rom_up">Up one folder</span></button>
     <button id="big-rom-computer" class="quiet" type="button" data-pad-action="north" hidden><span class="controller-glyph" role="img" data-pad-button="north" aria-label="Y">Y</span><span data-i18n="builder.big_screen.rom_computer">Computer</span></button>
     <button id="big-rom-android-picker" class="secondary" type="button" data-i18n="builder.big_screen.android_picker" hidden>Android file picker</button>
-    <button id="big-rom-back" class="quiet" type="button"><span class="controller-glyph" role="img" data-pad-button="back" aria-label="Esc">Esc</span><span data-i18n="common.cancel">Cancel</span></button>
   </div>
 </dialog>
 
@@ -625,7 +664,7 @@
   <h2 id="close-workshop-title" data-i18n="builder.close_title">Quit Builder?</h2>
   <p id="close-workshop-message" data-i18n="builder.close_confirm">Unsaved edits will be discarded. Saved projects and installed mods will be kept.</p>
   <form method="dialog" class="dialog-actions">
-    <button type="submit" value="cancel" class="quiet" autofocus data-i18n="common.cancel">Cancel</button>
+    <button type="submit" value="cancel" class="quiet" autofocus><span class="controller-glyph" role="img" data-pad-button="back" aria-label="Esc">Esc</span><span data-i18n="common.cancel">Cancel</span></button>
     <button id="close-workshop-confirm" type="submit" value="close" data-i18n="builder.close">Quit Builder</button>
   </form>
 </dialog>
@@ -647,7 +686,7 @@
   <h2 id="stale-build-title" data-i18n="builder.version.play_title">Play without rebuilding?</h2>
   <p id="stale-build-help" data-i18n="builder.version.play_help">Playing now uses your existing game build. Changes bundled with this Builder will not be applied until you rebuild. Your saves and settings are kept when rebuilding.</p>
   <div class="dialog-actions">
-    <button id="stale-build-cancel" class="quiet" type="button" autofocus data-i18n="common.cancel">Cancel</button>
+    <button id="stale-build-cancel" class="quiet" type="button" autofocus><span class="controller-glyph" role="img" data-pad-button="back" aria-label="Esc">Esc</span><span data-i18n="common.cancel">Cancel</span></button>
     <button id="stale-build-play" class="secondary" type="button" data-i18n="builder.version.play_existing">Play existing build</button>
     <button id="stale-build-review" type="button" data-i18n="builder.version.review">Review rebuild</button>
   </div>
@@ -656,7 +695,7 @@
   <h2 id="mod-recovery-title" data-i18n="builder.mods.scan_failed">The mod setup could not be refreshed.</h2>
   <p id="mod-recovery-detail" class="muted"></p>
   <div class="dialog-actions">
-    <button id="mod-recovery-cancel" class="quiet" type="button" data-i18n="common.cancel">Cancel</button>
+    <button id="mod-recovery-cancel" class="quiet" type="button"><span class="controller-glyph" role="img" data-pad-button="back" aria-label="Esc">Esc</span><span data-i18n="common.cancel">Cancel</span></button>
     <button id="mod-recovery-play" class="secondary" type="button" hidden></button>
     <button id="mod-recovery-retry" type="button" autofocus data-i18n="builder.mods.retry_scan">Retry scan</button>
   </div>
@@ -668,7 +707,7 @@
       <h2 id="mod-source-title"></h2>
       <span id="mod-source-paging" class="big-screen-prompt" role="group" data-i18n-aria="builder.big_screen.page_list" hidden><span class="controller-glyph" role="img" data-pad-button="left" aria-label="Page Up">PgUp</span><span class="controller-glyph" role="img" data-pad-button="right" aria-label="Page Down">PgDn</span><span data-i18n="builder.big_screen.page">Page</span></span>
     </div>
-    <form method="dialog"><button class="quiet" data-i18n="common.cancel">Cancel</button></form>
+    <form method="dialog"><button class="quiet"><span class="controller-glyph" role="img" data-pad-button="back" aria-label="Esc">Esc</span><span class="big-back-label" data-i18n="common.back">Back</span><span data-i18n="common.cancel">Cancel</span></button></form>
   </header>
   <div id="mod-source-list" class="big-screen-list big-screen-scroll" data-big-page-list></div>
 </dialog>
@@ -680,7 +719,7 @@
     <button type="button" class="secondary" id="mod-preview-save" hidden data-i18n="builder.mods.save_copy">Save .o2r copy</button>
     <button type="button" class="secondary" id="mod-preview-prev" hidden data-i18n="builder.mods.previous_page">Previous page</button>
     <button type="button" class="secondary" id="mod-preview-next" hidden data-i18n="builder.mods.next_page">Next page</button>
-    <button type="button" class="secondary" id="mod-preview-close" data-i18n="builder.feedback.close">Close</button>
+    <button type="button" class="secondary" id="mod-preview-close"><span class="controller-glyph" role="img" data-pad-button="back" aria-label="Esc">Esc</span><span class="big-back-label" data-i18n="common.back">Back</span><span data-i18n="builder.feedback.close">Close</span></button>
   </div>
 </dialog>
 <dialog id="legacy-mod-dialog" class="builder-dialog" aria-labelledby="legacy-mod-title">

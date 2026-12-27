@@ -6,13 +6,13 @@ import {Node, setup, messages} from "./interface_dom.mjs";
 
 test("initial language readiness copy is bound without waiting for a status response",()=>{
   const html=readFileSync(new URL("../web/index.html",import.meta.url),"utf8");
-  const tags=[...html.matchAll(/<button[^>]*id="tab-localization"[^>]*>|<p[^>]*data-language-status[^>]*>/g)].map(m=>m[0]);
-  assert.equal(tags.length,3);
+  const tags=[...html.matchAll(/<button[^>]*id="tab-localization"[^>]*>|<span[^>]*data-language-status[^>]*>/g)].map(m=>m[0]);
+  assert.equal(tags.length,2);
   for(const locale of ["en","fr","de","ja"]){
     const s=setup(locale);
     for(const tag of tags){
       const attrs=Object.fromEntries([...tag.matchAll(/([a-z0-9-]+)="([^"]*)"/g)].map(m=>[m[1],m[2]]));
-      const node=new Node(tag.startsWith("<button")?"button":"p","untranslated startup",attrs);
+      const node=new Node(tag.startsWith("<button")?"button":"span","untranslated startup",attrs);
       s.doc.children.push(node);s.ui.apply(node);
       if(tag.includes("tab-localization"))assert.equal(node.getAttribute("title"),s.ui.text("builder.language.unavailable_title"));
       else assert.equal(node.textContent,s.ui.text("builder.language.source_checking"));
@@ -248,7 +248,7 @@ test("pack publishing keeps metadata and regional selections per draft through c
 // Run the actual application alongside i18n, with a deliberately small DOM.
 // No copied asset state machine and no browser/server dependency. Unsupported
 // row selectors fail loudly so this fixture cannot silently hide new behavior.
-function setupAssetApp(tracks=[["song-09","Track 09"],["song-01","Sky Palace"]],{desktopShell=false}={}){
+function setupAssetApp(tracks=[["song-09","Track 09"],["song-01","Sky Palace"]],{desktopShell=false,measureHeader=false}={}){
   const s=setup(), ids=new Map(),rows=[];
   const node=id=>{
     if(!ids.has(id)){const n=new Node("div");n.id=id;n.files=[];n.focus=()=>{s.doc.activeElement=n;};n.closest=()=>null;ids.set(id,n);s.doc.children.push(n);}
@@ -286,7 +286,7 @@ function setupAssetApp(tracks=[["song-09","Track 09"],["song-01","Sky Palace"]],
   tabs.forEach(tab=>tab.setAttribute("aria-controls",tab.id.replace("tab-","panel-")));
   node("tab-progress").setAttribute("aria-controls","build-view");
   node("tab-progress").hidden=true;
-  for(const id of ["big-screen-rom-checklist","build-rom-checklist"]){
+  for(const id of ["big-screen-rom-checklist","build-rom-checklist","setup-heading","play-notices"]){
     const host=node(id);
     host.append=child=>{
       if(child.parentNode)child.parentNode.children=child.parentNode.children.filter(item=>item!==child);
@@ -351,6 +351,21 @@ function setupAssetApp(tracks=[["song-09","Track 09"],["song-01","Sky Palace"]],
     reportROMUpload=value=>{selecting=value;onSelecting();};
     return {load(){},availability(){},chooseCore(){pickerCalls.push("us");},isSelecting:()=>selecting,async upload(files){droppedROMs.push(...files);}};
   };
+  const observer=event=>class {
+    constructor(update){this.update=update;}
+    observe(target){target[event]=this.update;}
+  };
+  s.context.ResizeObserver=observer("onResize");
+  s.context.MutationObserver=observer("onChange");
+  if(measureHeader){
+    s.context.window.ResizeObserver=s.context.ResizeObserver;
+    header.querySelector=selector=>node(selector);
+    node(".tabs").children=tabs;
+    for(const tab of tabs)tab.getBoundingClientRect=()=>({width:150});
+    s.context.getComputedStyle=()=>({columnGap:"10px",paddingLeft:"16px",paddingRight:"16px"});
+    header.clientWidth=1030;
+    for(const id of [".brand",".sidebar-bottom",".bar-language","dock-launch"])node(id).offsetWidth=100;
+  }
   const requests=[], urls=[];
   Object.assign(s.context,{location:{hash:"#unknown"},matchMedia:()=>({matches:false,addEventListener(){}}),
     URL:{createObjectURL(file){urls.push(file);return "blob:pending-track";},revokeObjectURL(){throw Error("unexpected file release");}},
@@ -619,6 +634,33 @@ test("dismissing a pending splash does not cancel or duplicate launch",async()=>
   await click;
   assert.equal(s.node("launch-splash").open,false);
   assert.deepEqual(s.requests,[["status","GET"],["launch","POST"]]);
+});
+
+test("desktop tabs reflow when translated Play or Build status changes the required width",()=>{
+  const s=setupAssetApp(undefined,{measureHeader:true});
+  const header=s.doc.querySelector(".workspace-bar"),launch=s.node("dock-launch");
+  launch.onResize();
+  assert.equal(header.dataset.wrap,"false");
+  launch.offsetWidth=200;
+  launch.onResize();
+  assert.equal(header.dataset.wrap,"true");
+  header.clientWidth=1150;
+  launch.onResize();
+  assert.equal(header.dataset.wrap,"false");
+  s.node("tab-progress").hidden=false;
+  s.node("tab-progress").onResize();
+  assert.equal(header.dataset.wrap,"true");
+});
+
+test("Setup and Play share the same dismissible rebuild recommendation",async()=>{
+  const s=stalePlayFixture("rebuild"), notice=s.node("game-version-notice");
+  await s.node("tab-build").fire("click");
+  assert.equal(notice.parentNode,s.node("setup-heading"));
+  await s.node("game-version-dismiss").fire("click");
+  await s.node("tab-home").fire("click");
+  assert.equal(notice.parentNode,s.node("play-notices"));
+  assert.equal(notice.hidden,true);
+  assert.equal(s.node("home-rebuild").hidden,false);
 });
 
 test("dismissing a build keeps Rebuild accessible and skips only that release's prompt",async()=>{
@@ -1172,6 +1214,7 @@ test("Play builds in place and a completed build also offers launch in Workshop"
   assert.equal(n("guide-step").textContent,"Step 3 of 3");
   assert.equal(n("home-primary").textContent,s.ui.text("builder.home.play"));
   assert.equal(n("home-path").textContent,path);
+  assert.equal(n("home-path").title,path);
   await n("guide-finish").fire("click");
   assert.equal(n("guide-header").hidden,true);
   assert.equal(n("home-mods").hidden,false);
@@ -1247,6 +1290,27 @@ test("auto-close requires a visible game window and keeps unsaved edits",async()
     assert.equal(calls.includes("launch"),true);
     assert.equal(calls.includes("close"),windowReady===true&&!dirty);
     if(!windowReady)assert.equal(s.node("launch-hint").textContent,s.ui.text("builder.launch.unconfirmed"));
+  }
+});
+
+test("Big Screen paging prompts follow the active log and overflowing lists",()=>{
+  const {node}=setupAssetApp();
+  node("big-screen-panel").hidden=false;
+  for(const [viewport,prompt] of [
+    ["log","big-build-paging"],["big-launch-details","big-build-paging"],
+    ["big-customize-content","big-customize-paging"],["rom-checklist-rows","big-rom-paging"],
+    ["big-rom-entries","big-files-paging"]
+  ]){
+    const list=node(viewport), hint=node(prompt);
+    list.clientHeight=list.scrollHeight=100;
+    list.onResize();
+    assert.equal(hint.hidden,true,viewport);
+    list.scrollHeight=240;
+    list.onChange();
+    assert.equal(hint.hidden,false,viewport);
+    list.clientHeight=0;
+    list.onResize();
+    assert.equal(hint.hidden,true,viewport);
   }
 });
 

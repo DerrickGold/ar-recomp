@@ -14,7 +14,6 @@
     const issues = choices.querySelector('[data-big-page="issues"]');
     const installResults = $("big-mod-install-results"), content = $("big-customize-content");
     const rows = $("big-customize-rows"), report = $("big-customize-status");
-    const paging = $("big-customize-paging");
     const desktop = $("big-customize-desktop");
     const refresh = $("big-mod-refresh"), install = $("big-mod-install");
     const backButton = $("big-customize-back"), extract = $("big-music-extract");
@@ -83,7 +82,7 @@
       control.className = "secondary big-mod-entry";
       control.dataset.modControl = id;
       control.dataset.bigRow = "";
-      control.dataset.bigSide = "big-mod-filter big-mod-footer";
+      control.dataset.bigSide = "big-mod-filter big-mod-tools";
       if (action && typeof enabled === "boolean") control.setAttribute("aria-pressed", String(enabled));
       title.textContent = name;
       labels.append(title);
@@ -372,7 +371,6 @@
       menu.hidden = !!page;
       section.hidden = !page;
       actions.hidden = !library;
-      paging.hidden = page === "track";
       rows.replaceChildren();
       items.clear();
       selectRow();

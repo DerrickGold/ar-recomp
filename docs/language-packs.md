@@ -15,7 +15,7 @@ The same picker converts legacy `.arlang` publications to `.o2r`.
 Installing v1 content prepares a v2 game copy.
 
 Private `.arproject` backups and compatible legacy ZIPs remain under **Author
-backup or legacy archive** in **Workshop → Languages → Open a project or backup**. Unpacked authoring folders
+backup or legacy archive** in **Workshop → Translations → Import for editing**. Unpacked authoring folders
 are available under **Advanced: unpacked language folder**.
 
 ### Manual installation
@@ -74,7 +74,7 @@ the upgrade. The command-line `language install` also upgrades the installed
 copy and reports it. Original archives and saved projects stay unchanged.
 
 To edit or publish the converted templates, open the existing project in
-Languages and choose **Create v2 copy** with a new package ID. The builder
+**Workshop → Translations** and choose **Create v2 copy** with a new package ID. The builder
 writes inferred historical layout, font, numeral and color rules into readable
 templates. It preserves wording, control anchors,
 progress and notes. Review the new copy in side-by-side playback, then install

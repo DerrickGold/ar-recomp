@@ -17,6 +17,7 @@
     const exportClose = document.getElementById("asset-pack-export-close");
     const discard = document.getElementById("asset-pack-export-discard");
     const trackCount = document.getElementById("asset-pack-track-count");
+    const editStatus = document.getElementById("asset-pack-edit-status");
     const exportHeading = document.getElementById("asset-pack-export-heading");
     const musicFields = document.getElementById("asset-pack-export-music");
     const titleField = document.getElementById("asset-pack-export-image");
@@ -65,7 +66,8 @@
       importButton.hidden = exportType === musicType;
       importButton.disabled = exportBusy;
       exportClose.disabled = exportBusy;
-      discard.hidden = !currentDraft() && !importedSource;
+      editStatus.hidden = !currentDraft();
+      discard.hidden = editStatus.hidden && !importedSource;
       ui.set(discard, key(importedSource ? "finish_editing" : "discard_draft"));
       discard.disabled = exportBusy;
       exportSubmit.disabled = exportInstall.disabled = exportBusy || !valid;

@@ -114,13 +114,34 @@ code {
   gap:4px 16px;
 }
 #close-on-launch-setting p { grid-column:1; font-size:13px; }
-#close-on-launch {
-  grid-column:2;
-  grid-row:1 / span 2;
-  width:20px;
-  height:20px;
-  margin:0;
+#close-on-launch-setting .launch-toggle {
+  grid-column:2; grid-row:1 / span 2;
+  position:relative; display:flex; align-items:center; justify-content:flex-end;
+  gap:10px; min-height:44px; font-size:16px;
 }
+.launch-toggle > input { position:absolute; inset:0; width:100%; height:100%; margin:0; opacity:0; cursor:pointer; }
+.launch-toggle:has(:focus-visible) { outline:2px solid var(--gold); outline-offset:3px; border-radius:6px; }
+.launch-toggle:has(:disabled) { opacity:.55; }
+.launch-toggle :checked ~ [data-i18n="builder.settings.off"],
+.launch-toggle input:not(:checked) ~ [data-i18n="builder.settings.on"] { display:none; }
+.launch-toggle .preference-switch { order:1; }
+.preference-switch {
+  width:1.9em;
+  height:1.1em;
+  padding:.15em;
+  border-radius:1em;
+  background:#52647c;
+}
+.preference-switch::before {
+  content:"";
+  display:block;
+  width:.8em;
+  height:.8em;
+  border-radius:50%;
+  background:var(--ink);
+}
+:is([aria-checked=true],.launch-toggle:has(:checked)) .preference-switch { background:#80d7b0; }
+:is([aria-checked=true],.launch-toggle:has(:checked)) .preference-switch::before { margin-inline-start:auto; background:#14253a; }
 #workshop-overview { container-type:inline-size; }
 .workshop-tools { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; }
 @container (min-width:60rem) { .workshop-tools { grid-template-columns:repeat(4,minmax(0,1fr)); } }
@@ -286,8 +307,24 @@ button.workshop-back {
 .tab[data-badge=bad] .badge {
   background:var(--bad)
 }
-.settings-help { max-width:720px; margin-top:28px; }
-.settings-help h2 { margin:0 0 8px; }
+.settings-group { max-width:760px; }
+.settings-group:not(:has(> :not(h2,[hidden]))) { display:none; }
+.settings-column + .settings-column, .settings-group + .settings-group { margin-top:20px; }
+.settings-group h2 { margin:0 0 8px; }
+.settings-group .builder-preferences { max-width:none; }
+.settings-column + .settings-column .settings-group + .settings-group { border-top:1px solid var(--line); padding-top:18px; }
+.settings-group :is(#settings-versions,#settings-shortcut) { margin:0 0 8px; font-size:14px; }
+.settings-group .workshop-help { margin:0; padding:12px 14px; }
+.settings-group #settings-guide { margin-bottom:10px; }
+@media(min-width:1020px) {
+  #panel-settings:not([hidden]) {
+    display:grid; grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);
+    gap:22px clamp(24px,4vw,64px); align-items:start;
+  }
+  #panel-settings .page-heading { grid-column:1/-1; margin:0; }
+  #panel-settings .page-heading h1 { margin:0; }
+  #panel-settings .settings-column { margin:0; }
+}
 .project-links {
   display:flex;
   flex-wrap:wrap;
@@ -399,16 +436,9 @@ main {
 .page-heading {
   margin:0 0 22px
 }
-.page-heading p:not(.eyebrow) {
+.page-heading p {
   color:var(--muted);
   max-width:66ch
-}
-.eyebrow {
-  font-size:10px;
-  font-weight:600;
-  letter-spacing:.17em;
-  color:#c9ad77;
-  margin-bottom:17px
 }
 .muted {
   color:var(--muted);
@@ -680,7 +710,7 @@ input[type=checkbox] {
 .file-control input[type=file]:disabled+.file-control-view {
   opacity:.48
 }
-#build-box,#play-box {
+#play-box {
   padding:25px;
   border:1px solid var(--line);
   border-radius:8px;
@@ -688,7 +718,35 @@ input[type=checkbox] {
   margin:20px 0;
   max-width:850px
 }
-#build-rom-checklist { max-width:850px; }
+#panel-build > * { max-width:1000px; }
+#setup-heading { display:flex; align-items:center; flex-wrap:wrap; gap:10px 16px; margin-bottom:16px; }
+#setup-heading h1 { margin:0 auto 0 0; }
+#setup-heading .game-version-notice {
+  width:auto; max-width:100%; margin:0; padding:5px 8px 5px 14px;
+  flex-flow:row wrap; align-items:center; gap:6px 12px;
+}
+#setup-heading .game-version-notice:has(details[open]) { flex:1 0 100%; }
+.setup-game { border:1px solid var(--line); border-radius:10px; background:var(--panel); }
+.setup-game:has(#build-box[hidden]):not(:has(#rom-checklist:not([hidden]))) { display:none; }
+#build-rom-checklist #rom-checklist { padding:16px 20px; border:0; background:none; }
+#build-rom-checklist #rom-checklist-title {color:var(--ink)}
+#build-rom-checklist #rom-checklist-help { margin:0 0 6px; font-size:14px; }
+#build-rom-checklist #rom-checklist-rows { margin-top:8px; }
+#build-box { padding:12px 20px; border-bottom:1px solid var(--line); }
+#build-box #build-form { display:flex; align-items:center; flex-wrap:wrap; gap:10px; margin:0; }
+#setup-intro:has(+ #saved-rom-note:not([hidden])) { display:none; }
+#build-box :is(#setup-intro,#saved-rom-note) { flex:1 1 24ch; margin:0; min-width:0; font-size:13px; }
+#build-box .actions { margin:0 0 0 auto; }
+#panel-build .sidebar-tools { margin:16px 0; }
+#panel-build .sidebar-tools button { font-size:var(--control-font); }
+@media(max-height:650px) and (min-width:701px) {
+  #panel-build { padding-top:12px; }
+  #setup-heading { margin-bottom:10px; }
+  #build-rom-checklist #rom-checklist, #build-box { padding:10px 14px; }
+  #build-rom-checklist .rom-checklist-heading { margin-bottom:4px; }
+  #build-rom-checklist .rom-slot { padding-block:5px; }
+  #build-rom-checklist .rom-slot small { margin-top:1px; }
+}
 #rom-checksums-dialog { --dialog-width:52rem; }
 #rom-checksums-dialog[open] { display:flex; flex-direction:column; }
 #rom-checksums-content { min-height:0; overflow:auto; }
@@ -882,7 +940,12 @@ pre {
   padding:10px 12px;
   margin-bottom:18px
 }
-.editor-toolbar { display:flex; align-items:center; flex-wrap:wrap; gap:8px }
+.editor-toolbar { display:flex; align-items:center; flex-wrap:wrap; gap:8px; min-width:0; }
+.editor-toolbar > :is(button,details), .editor-toolbar .actions { flex-shrink:0; max-width:100%; }
+.editor-toolbar .actions { gap:8px; }
+body:not([data-big-screen=true]) :is(.tabs,.workshop-tabs,.loc-editor-tabs,.editor-toolbar) :is(button,summary):focus-visible {
+  border-radius:6px; outline:2px solid var(--gold); outline-offset:2px;
+}
 .editor-toolbar :is(#save-assets-top,#loc-save-progress):disabled { background:var(--secondary); color:var(--muted); border-color:var(--line); }
 .editor-identity { flex:1 1 12rem; min-width:0; overflow-wrap:anywhere }
 .editor-identity :is(h1,strong) { display:block; margin:0; font-size:16px; font-weight:650; line-height:1.35; letter-spacing:normal }
@@ -922,9 +985,10 @@ pre {
   font-weight:450
 }
 .asset-track-button[aria-current=true] {
-  background:#29394d;
+  background:#344d69;
   color:var(--ink)
 }
+.asset-track-button[aria-current=true]::after {content:"✓" / "";}
 #asset-track-value, .asset-track-button {
   display:flex; align-items:center; gap:.55rem; text-align:start;
 }
@@ -1532,7 +1596,9 @@ pre {
 :is(#panel-workshop,#asset-pack-export) { --field-border:#66798f; }
 :is(#panel-workshop,#asset-pack-export) label { font-weight:600; }
 :is(#panel-workshop,#asset-pack-export) :is(input,textarea,select) { font-weight:400; }
-.pack-dialog-heading { display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:.75rem; }
+.pack-dialog-heading { justify-content:space-between; padding-bottom:14px; border-bottom:1px solid var(--line); }
+.pack-dialog-heading h2 { font-size:19px; line-height:1.35; }
+#asset-pack-edit-status { color:var(--gold); }
 .pack-dialog-heading .actions { margin:0; }
 #asset-pack-export-discard { margin-inline-end:auto; }
 .pack-metadata {
@@ -1593,14 +1659,16 @@ body:not([data-big-screen=true]) .hero-copy {padding:0;min-width:0}
 #guide-header #guide-step {font-size:13px;white-space:nowrap}
 #home-files,#home-direct {border-block-start:1px solid var(--line);padding-top:14px;color:var(--muted);font-size:13px}
 #home-files>div {margin-bottom:10px}
-#home-files strong,#home-path {display:block;color:var(--ink);font-size:14px}
+#home-files strong {display:block;color:var(--ink);font-size:14px}
+#home-path {color:var(--ink)}
 #home-files span,#home-path {user-select:text}
 #workshop-home-copy #home-primary {min-height:54px;font-size:16px;padding-inline:24px}
 #home-direct {margin:22px 0 0}
 #home-progress progress {display:block;width:100%;accent-color:var(--gold);margin:14px 0 6px}
 #home-phase {font-size:13px;font-variant-numeric:tabular-nums}
 .home-links {display:flex;flex-wrap:wrap;gap:0 6px;margin:12px -8px 0}
-.home-links .quiet {font-size:13px;padding-inline:8px;border-color:transparent}
+.home-links .quiet, #view-build-log {font-size:14px; padding-inline:8px; border-color:transparent; min-height:40px}
+#view-build-log {margin-inline-start:-8px}
 #workshop-home-copy .blurb {margin-top:14px;padding-top:14px}
 body[data-guide=true] #workshop-home-copy .blurb {display:none}
 body[data-guide=true]:not([data-big-screen=true]) #home-primary {flex:1 0 100%}

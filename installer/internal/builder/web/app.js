@@ -5,6 +5,7 @@
 const ui=window.workshopI18n;
 const form=document.querySelector("#build-form"), build=document.querySelector("#build"), launch=document.querySelector("#launch");
 const state=document.querySelector("#state"), log=document.querySelector("#log"), closeButton=document.querySelector("#close");
+const versionNotice=document.querySelector("#game-version-notice"), versionReview=document.querySelector("#game-version-rebuild");
 const track=document.querySelector("#track");
 const buildView=document.querySelector("#build-view"), buildViewTitle=document.querySelector("#build-view-title");
 const buildProgress=document.querySelector("#build-progress"), buildPhase=document.querySelector("#build-phase");
@@ -110,6 +111,10 @@ function selectTab(tab,{history=true,focus=true,activate=true}={}){
   if(bigScreen||!tab||tab.disabled||tab.hidden||closed) return false;
   if(activeTab!==tab) scrollPositions.set(activeTab.id,window.scrollY);
   if(romChecklistSection.parentNode!==buildROMChecklist) buildROMChecklist.append(romChecklistSection);
+  if(tab===buildTab||tab===tabs[0]){
+    const host=document.querySelector(tab===buildTab?"#setup-heading":"#play-notices");
+    if(versionNotice.parentNode!==host) host.append(versionNotice);
+  }
   const authoring=authorTabs.includes(tab);
   workshopOverview.hidden=authoring;
   workshopNavigation.hidden=!authoring;
@@ -159,8 +164,8 @@ function route(){
     let target=tab||tabs[0];
     if(target===languageTab&&!localizationChecked) return;
     if(target.disabled){
-      target=buildTab;
-      window.history.replaceState(null,"","#build");
+      target=tab===languageTab?workshopTab:buildTab;
+      window.history.replaceState(null,"","#"+target.id.slice(4));
     }
     if(routed&&target===activeTab) return;
     routed=true; selectTab(target,{history:false,focus:false});
@@ -302,7 +307,7 @@ function applyLocalizationAvailability(data){
       ++homeRequest; // Ignore a library response already in flight.
       document.querySelector("#home-projects").replaceChildren();
       document.querySelector("#home-translations").hidden=true;
-      if(activeTab===languageTab) selectTab(buildTab);
+      if(activeTab===languageTab) selectTab(workshopTab);
     }
   }
   if(first) route(); // Resolve a direct #localization link only after checking.
@@ -314,8 +319,29 @@ const workspaceHeader=document.querySelector(".workspace-bar");
 function syncHeaderHeight(){
   document.documentElement.style.setProperty("--workspace-header-h",workspaceHeader.offsetHeight+"px");
 }
-if(window.ResizeObserver) new ResizeObserver(syncHeaderHeight).observe(workspaceHeader);
-else window.addEventListener("resize",syncHeaderHeight);
+// Measure the intrinsic width of the controls. A
+// translated tab or the launch action can appear without a window resize.
+if(window.ResizeObserver){
+  new ResizeObserver(syncHeaderHeight).observe(workspaceHeader);
+  const brand=workspaceHeader.querySelector(".brand");
+  const nav=workspaceHeader.querySelector(".tabs");
+  const tools=workspaceHeader.querySelector(".sidebar-bottom");
+  const language=workspaceHeader.querySelector(".bar-language");
+  const fitNavigation=()=>{
+    if(bigScreen || document.documentElement.dataset.mobile==="true") return;
+    const style=getComputedStyle(workspaceHeader);
+    const available=workspaceHeader.clientWidth-parseFloat(style.paddingLeft)-parseFloat(style.paddingRight);
+    const visible=[...nav.children].filter(tab=>!tab.hidden);
+    const tabWidth=visible.reduce((sum,tab)=>sum+tab.getBoundingClientRect().width,0)
+      +Math.max(0,visible.length-1)*parseFloat(getComputedStyle(nav).columnGap);
+    const needed=brand.offsetWidth+tabWidth+dockLaunch.offsetWidth+language.offsetWidth+tools.offsetWidth
+      +4*parseFloat(style.columnGap);
+    workspaceHeader.dataset.wrap=String(Math.ceil(needed)>Math.floor(available));
+  };
+  const observer=new ResizeObserver(fitNavigation);
+  for(const el of [brand,...nav.children,dockLaunch,language,tools]) observer.observe(el);
+  window.addEventListener("resize",fitNavigation);
+}else window.addEventListener("resize",syncHeaderHeight);
 syncHeaderHeight();
 
 /* Track navigation hides, never recreates or disables, the upload controls.
@@ -1023,7 +1049,6 @@ const slimCopy=document.querySelector("#slim-copy"), slimDone=document.querySele
 const slimDismiss=document.querySelector("#slim-dismiss");
 let slimDismissed=false, lastMode="", lastSceneBuildState="";
 
-const versionNotice=document.querySelector("#game-version-notice"), versionReview=document.querySelector("#game-version-rebuild");
 function coreROM(){ return selectedROM||savedROM; }
 function romSetupKey(){
   if(romChecklist.isSelecting()) return "builder.roms.checking_files";
@@ -1274,13 +1299,14 @@ function updateHome(){
   const path=result.outputPath||result.binaryPath||data.outputPath;
   home("home-direct").hidden=!play||!path||androidHost;
   home("home-path").textContent=path||"";
+  home("home-path").title=path||"";
   home("guide-back").hidden=!guided||building||play||folder||(!review&&!currentFolder);
   home("guide-back").disabled=busy;
   home("guide-skip").hidden=!guided||building||play;
   home("guide-skip").disabled=busy||savingSkip;
   home("guide-finish").hidden=!guided||!play;
   home("guide-open").hidden=guided||building||!install.canRebuild||androidHost;
-  home("setup-guide").hidden=building||!install.canRebuild||androidHost;
+  home("settings-guide").hidden=home("setup-guide").hidden=building||!install.canRebuild||androidHost;
   home("home-log").hidden=building||!log.textContent||guided&&play;
   home("home-checklist").hidden=building||folder||play||!install.canRebuild;
   updateDockLaunch();
@@ -1298,6 +1324,7 @@ function startGuide(){
 }
 home("guide-open").addEventListener("click",startGuide);
 home("setup-guide").addEventListener("click",startGuide);
+home("settings-guide").addEventListener("click",startGuide);
 home("guide-finish").addEventListener("click",()=>{
   guided=false;
   guideNavigate("done");
@@ -1908,6 +1935,7 @@ bigCloseOnLaunch.addEventListener("click",()=>saveClosePreference(!closeOnLaunch
 closeOnLaunchInput.addEventListener("change",()=>saveClosePreference(closeOnLaunchInput.checked,closeOnLaunchInput));
 async function saveClosePreference(requested,source){
   if(closed||closeOnLaunchInput.disabled)return;
+  const restoreFocus=document.activeElement===closeOnLaunchInput;
   closeOnLaunchInput.disabled=true;
   bigCloseOnLaunch.setAttribute("aria-disabled","true");
   try{
@@ -1923,6 +1951,7 @@ async function saveClosePreference(requested,source){
   }finally{
     closeOnLaunchInput.checked=closeOnLaunch;
     closeOnLaunchInput.disabled=closed;
+    if(restoreFocus&&!closed&&document.activeElement===document.body) closeOnLaunchInput.focus({preventScroll:true});
     if(bigSettings.open) syncBigSettings();
   }
 }
@@ -1931,6 +1960,28 @@ const staleActions=staleBuildDialog.querySelector(".dialog-actions");
 const desktopSlots=[homePrimary,form,savedROMNote,importROMExtras,state,log,stepsBox,buildReport,reportStatus].map(node=>[node,node.parentNode,node.nextSibling]);
 const desktopStaleOrder=[...staleActions.children];
 let desktopTab=tabs[0], switchingView=false;
+
+// Page hints follow the visible viewport. Lists can change without resizing
+// their viewport, and Build status swaps between the log and launch details.
+function watchPaging(hintID,...viewports){
+  const hint=document.querySelector("#"+hintID);
+  const update=()=>{
+    if(bigPanel.hidden) return;
+    hint.hidden=!viewports.some(node=>node.clientHeight && node.scrollHeight>node.clientHeight);
+  };
+  const resize=new ResizeObserver(update);
+  const changes=new MutationObserver(update);
+  for(const node of viewports){
+    resize.observe(node);
+    changes.observe(node,{childList:true,characterData:true,subtree:true,attributes:true,attributeFilter:["hidden"]});
+  }
+}
+if(typeof ResizeObserver==="function"){
+  watchPaging("big-build-paging",log,bigLaunchDetails);
+  watchPaging("big-rom-paging",document.querySelector("#rom-checklist-rows"));
+  watchPaging("big-files-paging",document.querySelector("#big-rom-entries"));
+  watchPaging("big-customize-paging",document.querySelector("#big-customize-content"));
+}
 
 function setView(next, destination){
   window.workshopFeedback?.clear(state);
@@ -1941,12 +1992,11 @@ function setView(next, destination){
     document.body.dataset.bigScreen="true";
     bigScreenROMChecklist.append(romChecklistSection);
     bigActions.prepend(homePrimary);
-    bigROMActions.prepend(form,importROMExtras);
-    bigROMActions.append(savedROMNote);
+    bigROMActions.append(form,importROMExtras,savedROMNote);
     document.querySelector("#big-screen-status").prepend(state,bigProgress);
     document.querySelector("#big-build-log").append(log);
     document.querySelector("#big-build-stages").append(stepsBox);
-    bigBuildBack.before(buildReport);
+    bigBuildPlay.before(buildReport);
     document.querySelector("#big-build-summary").after(reportStatus);
     log.dataset.bigScroll="";
     homePanel.removeAttribute("role");
