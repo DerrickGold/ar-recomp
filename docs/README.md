@@ -1,32 +1,34 @@
-# ActRaiser Recompiled documentation
+# ActRaiser Recomp documentation
 
-Player guides, content-authoring contracts, and maintained game-data references.
-For downloads and build instructions, start with the
+Guides for playing the game, creating content, and understanding its code.
+For downloads and installation, start with the
 [project README](https://github.com/DerrickGold/ar-recomp#quick-start).
 Read the notes for each version on [GitHub Releases](https://github.com/DerrickGold/ar-recomp/releases).
 
-## Playing and creating content
+## Playing and updating
 
 - [Manual](manual.md) — controls, settings, saves, and troubleshooting.
-- [Builder and Workshop](builder-workshop.md) — building the game and replacing
-  artwork, music, and text.
+- [Builder and Workshop](builder-workshop.md) — setup, updates, mods, and content creation.
 - [Desktop packages and user data](desktop-packaging.md) — portable installs,
   save locations, and packaging a local build.
-- [Android preview builds](android.md) — source builds, installation, touch
-  controls, and data locations.
+- [Android setup and source builds](android.md) — installing the experimental
+  APK, touch controls, and data locations.
+- [Performance overlay](performance-overlay.md) — reading frame timings
+  and reporting a slow scene.
+
+## Creating content
+
 - [Language packs](language-packs.md) and [pack format](language-pack-format.md)
   — translation authoring, validation, installation, and sharing.
 - [Instrument packs](instrument-packs.md) — preparing samples, tuning and
   looping them, and packaging a custom soundtrack instrument set.
 - [Text templates and standalone sample](text-template-core.md) — typography,
   playback controls, and a reusable host example.
-- [Performance overlay](performance-overlay.md) — interpreting measurements
-  and reporting a slow scene.
 - [Action scene editor](https://github.com/DerrickGold/ar-recomp/blob/main/tools/action_editor/README.md)
   and [diorama depth shapes](diorama-depth-shapes.md) — authoring enhanced rooms.
 
-These application and tool guides remain at the top level. Native gameplay,
-memory layouts, scripts, and save formats are grouped by game.
+Technical references for gameplay, memory layouts, scripts, and saves are
+grouped by game below.
 
 ## ActRaiser 1
 

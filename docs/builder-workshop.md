@@ -1,16 +1,16 @@
-# The builder workshop
+# Builder and Workshop
 
-Choose a shared `.o2r` language pack in **Play → Manage Mods** or drop it onto
-the Builder. The Languages filter also includes imported
-legacy `.arlang` packs and translations delivered to the mods folder. See
-[installation and external authoring](language-packs.md)
-for archive/folder layouts, updates, command-line tools and AI-ready references.
-The installed-package checklist manages directly copied archives too.
+Use **Play** to build and launch the game, **Workshop** to create content, and
+**Manage Mods** to install packs and choose what the game uses. Shared packs
+use the `.o2r` format. Choose one in Manage Mods or drop it onto the Builder.
+Older `.arlang` translations can be imported there too.
 
 Open `ActRaiserRecompBuilder.app` on macOS, `ActRaiserRecompBuilder.AppImage`
 on Linux, or `ActRaiserRecompBuilder.exe` on Windows to enter the Workshop.
 The generic Linux builder's `ActRaiserRecompBuilder.sh` launcher opens the same
 interface in your browser.
+
+## Building and updating
 
 **Check for updates** in **Builder Settings** opens the project's GitHub Releases page
 in your system browser. Download a newer Builder there, then rebuild your game
@@ -270,10 +270,10 @@ under `game-assets/imports/`, which game packaging carries automatically.
   content-derived ID and can coexist with an earlier installed revision.
 - **Builder Settings** contains scenery, help and project
   links. Enable **Close Builder when the game launches** to close the standalone
-  Builder once the game presents a frame in a visible window. If the game cannot
-  confirm this within 30 seconds of the launch handoff, the Builder stays open.
-  Older builds may need a rebuild to send this confirmation. Unsaved Workshop
-  edits and pending mod writes keep the Builder open. Recomp Launcher’s tracked
+  Builder once the game presents a frame in a visible window. Older games that
+  cannot report this use a ten-second wait instead, provided the game is still
+  running. A startup failure leaves the Builder open. Unsaved Workshop
+  edits and pending mod writes also keep it open. RecompLauncher's tracked
   sessions wait for the game to exit.
 
 The tab bar supports arrow-key navigation, Home and End. Browser Back and
@@ -472,15 +472,15 @@ import/export, credits and installation details.
 ## Play page scenery
 
 Setup and the Workshop overview open above the clouds. When your game is ready,
-Play shows **Fillmore · the Master’s patrol** by default. In **Builder Settings**
-under **Scenery**, choose **Fillmore · forest entrance** for a second view,
-**Open sky** to keep the clouds, or **Sky Palace · angel patrol**.
+Play shows **World above the clouds** by default when its artwork has been
+extracted from your ROM. In **Builder Settings → Scenery**, you can instead
+choose a Fillmore patrol, the forest entrance, the Sky Palace, or **Open sky**.
+The available scenes depend on the ROM content you've imported.
 
-The Builder extracts Fillmore’s maps, tiles, palettes and character poses from
-your clean US ROM. The action editor’s shared renderer draws a single HD-2D
-background for each view the first time you use it. The Builder displays that
-frame with the original sprites animated separately. The encounters are a
-silent decorative loop. They never take input or change the game or your saves.
+The Builder extracts the scenery and character artwork from your clean US ROM.
+For the Fillmore views, it renders a background once, then animates the original
+sprites over it. These scenes are silent decorative loops. They never take
+input or change the game or your saves.
 
 The local cache lives in `game-assets/workshop/` (inside `utils/` in a packaged
 installation). The Builder can reuse these frames without the ROM or a running

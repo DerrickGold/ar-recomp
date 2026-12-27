@@ -18,8 +18,8 @@ For application controls, building, and shared authoring tools, see the
 - [Regional differences](regional-differences.md) — a comparison of the retail
   releases, with unresolved findings identified.
 - [Randomizer](randomizer.md) — seeded campaign settings and save compatibility.
-- [Action environments](action-environments.md) — Aitos, Marahna, and Death Heim
-  enhancements and their editing controls.
+- [Action environments](action-environments.md) — stage effects across all six
+  lands and Death Heim, with settings and editing controls.
 - [Unused content and oddities](https://github.com/DerrickGold/ar-recomp/blob/main/docs/actraiser-1/unused-content.md) — debug facilities, remnants,
   and unexplained assets, with evidence limits.
 - [Modern SIM menu](../manual.md#modern-sim-menu) — the optional town interface.

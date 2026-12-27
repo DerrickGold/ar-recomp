@@ -217,7 +217,7 @@ If FUSE is unavailable, run the AppImage with `APPIMAGE_EXTRACT_AND_RUN=1`.
 Use your download's filename in place of this example.
 
 ```sh
-APPIMAGE_EXTRACT_AND_RUN=1 ./ActRaiserRecompBuilder-v0900-linux-arm64.AppImage
+APPIMAGE_EXTRACT_AND_RUN=1 "./ActRaiserRecompBuilder-<tag>-linux-arm64.AppImage"
 ```
 
 ### Linux browser Builder fallback
@@ -248,7 +248,7 @@ To force a complete integrity check, close the Builder and start it with
 
 ```sh
 ./ActRaiserRecompBuilder.app/Contents/MacOS/ActRaiserRecompBuilder --verify-bundle
-./ActRaiserRecompBuilder-v0900-linux-x64.AppImage --verify-bundle
+"./ActRaiserRecompBuilder-<tag>-linux-x64.AppImage" --verify-bundle
 ```
 
 Use your download's actual filename. Successful checks refresh the cache;
@@ -370,7 +370,7 @@ Tools, Go 1.27.4 or newer, and the packaging prerequisites:
 brew install go cmake pkgconf xz zstd squashfs glib shared-mime-info sevenzip
 ```
 
-From the repository root, run `git submodule update --init --recursive`
+From the repository root, run `git submodule update --init --recursive snesrecomp-go`
 to load the pinned recompiler and runtime. Then run `make release` to build
 the configured platform downloads without a VM.
 
@@ -383,10 +383,10 @@ These commands run packaging directly; they do not require Python lint modules,
 Node.js lint tools, or the game test dependencies.
 
 Download names include the exact release tag, for example
-`ActRaiserRecompBuilder-v0900-windows-x64-portable.zip` and
-`ActRaiserRecompBuilder-v0900-linux-arm64.AppImage`. The compact tag `v0900`
-represents version 0.9; `v1000` would represent 1.0. Starting at 1.0, use dotted
-tags such as `v1.0`. Both tag styles are preserved as written in filenames.
+`ActRaiserRecompBuilder-v1.0.0-windows-x64-portable.zip` and
+`ActRaiserRecompBuilder-v1.0.0-linux-arm64.AppImage`. Releases use dotted
+tags such as `v1.0.0`. Earlier releases used compact tags such as `v0900`;
+packaging preserves either style as written in filenames.
 Linux and Windows download names use `x64`. Build targets retain `linux-x86_64`
 and `windows-x86_64`. The old `release-steam-deck` target also produces the
 Linux x64 AppImage, which supports Steam Deck and desktop Linux.
@@ -397,8 +397,8 @@ distance/hash and `-dirty` suffix when present. To set the release version
 explicitly, pass `RELEASE_VERSION` to either local or remote packaging:
 
 ```sh
-make release RELEASE_VERSION=v0900
-make release-remote build-host RELEASE_VERSION=v1.0
+make release RELEASE_VERSION=v1.0.0
+make release-remote build-host RELEASE_VERSION=v1.0.0
 ```
 
 The selected version is used for filenames, checksums, and the bundled tools'

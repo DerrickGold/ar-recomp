@@ -1,17 +1,19 @@
 # Language pack authoring format
 
-For `.o2r` and legacy `.arlang` installation and authoring with an editor or AI, start with
-[Install, create and share language packs](language-packs.md). The accompanying
-[machine-readable route reference](language-authoring-reference.json) supplies
-the US contract for every message, including anchors and allowed placeholders.
+For installation and a step-by-step translation workflow, start with
+[Install, create and share language packs](language-packs.md). This reference
+explains the files and text commands used by packs. The accompanying
+[machine-readable message reference](language-authoring-reference.json) lists
+each US message, its required control commands (anchors), and the values the
+game can insert (placeholders).
 
 ActRaiser language packs are UTF-8 directories designed for ordinary text
 editors and the Builder’s Translations workspace. A pack contains no ROM
 addresses, dictionary tokens, or font-tile numbers. New packs use **version 2**:
-wording, interpolation, layout and typography are explicit templates. The builder
-can upgrade a v1 pack into a separate v2 project. Archive preparation stages a
-v2 copy of legacy translations. A v1 unpacked pack can still prompt the player
-to upgrade it.
+the text, inserted values, layout, and font styles are written out in templates.
+The Builder can upgrade a v1 pack into a separate v2 project. Installing an
+older archive prepares an upgraded game copy and keeps the original archive.
+An unpacked v1 pack can still prompt the player to upgrade it.
 
 The game applies packs to simulation-mode and Sky Palace menus/dialogue/HUD, action
 HUD labels and counters, action stage cards and pause/stage messages, and the
@@ -141,11 +143,13 @@ notice files, not unrelated files in that directory.
 
 ## Current runtime controls
 
-The system overlay's **Localization** section separates **Game text** from
-**Enhanced font** settings. Native rendering always uses the unchanged U.S.
+Open **Language** in the settings menu to choose **Interface language** and
+**Text source**. Its **Enhanced font** tab controls text appearance.
+Native rendering always uses the unchanged U.S.
 text and font. Selecting any external pack requires enhanced rendering, even
 an alternative English pack; selecting Native US restores the native/enhanced
-choice. Enhanced rendering uses the chosen text source and supports
+choice. These are text-rendering choices, independent of the game's 2D or 3D
+graphics mode. Enhanced text uses the chosen text source and supports
 80–140% font size, Crisp/Smooth sampling, and None/Low resolution/Mosaic
 pixelation with strengths 2, 4, 6, or 8. Defaults are 140%, Crisp, and Mosaic 2.
 Choose Pixelation = None for the full-resolution font without a pixelation
@@ -154,8 +158,8 @@ Pixelation strength is an upper bound: small windows and tightly fitted text
 automatically use finer blocks to avoid reducing characters to unreadable dots.
 These settings can be changed during play and are saved with other settings.
 
-The **Interface** tab selects English, French, German or Japanese for the system
-menu, independently of game text and the builder's interface preference.
+**Interface language** selects English, French, German or Japanese for the
+settings menu, independently of game text and the Builder's interface language.
 Setting labels, descriptions, choices and controller-binding captions are
 translated, as are the manual reader's page counters and control hints (not
 the installed manual’s own page images). Saved setting keys/values, package names, player names and

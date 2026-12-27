@@ -11,24 +11,26 @@ with or without the overlay.
 
 ## Reading the panel
 
-- **FPS / ms / p95 / max** describe completed backend presents, including
-  repeated source states. They measure submission/return cadence, rather than
-  simulation speed, physical scanout or the delivery rate of distinct game
-  states. Lower CPU intervals or higher FPS alone do not establish smoother
-  visible motion.
-- **Ticks / redraws** describe simulation ticks and retained-frame draw calls per
-  presentation. Redraws are not held game frames: streaming uses that draw path
-  for every presentation, even when the source tick changes.
+- **FPS / ms / p95 / max** measure how often the renderer finishes handing a
+  frame to the display system, including repeated pictures. `ms` is the time
+  between those handoffs; `p95` is the time that 95% of them meet or beat, and
+  `max` is the longest. These numbers do not measure game speed or exactly when
+  a frame reaches your screen. Higher FPS alone does not prove smoother motion.
+- **Ticks / redraws** count game updates and draws of the retained scene per
+  frame handed to the display system. A redraw can contain a new game update;
+  it does not necessarily repeat the previous picture.
 - **Source holds / skips** replace that row during native streamed playback.
   They count actual repeated source ticks and omitted ticks per second.
   At 90 Hz, a 60 Hz source naturally holds about 30 presentations per second;
   at 60 Hz, the 60.0988 Hz source naturally omits roughly one tick every ten
   seconds. Those counts alone do not prove judder. Interpolated endpoints are
   excluded because they do not identify the synthesized image on screen.
-- **AVG / PEAK** measure CPU wall time, including any driver calls that block.
-  Nested stages overlap, so adding every row does not give total frame time.
-- **Present/wait** includes submission and waiting inside the presentation API.
-  **Pacing/sleep** is the host's explicit frame limiting. High values can be
+- **AVG / PEAK** show average and longest elapsed CPU times, including time
+  spent waiting for a graphics driver. Some stages include others, so adding
+  every row does not give the total frame time.
+- **Present/wait** includes sending the frame and waiting inside the graphics
+  API. **Pacing/sleep** is time deliberately spent waiting to meet the frame
+  limit. High values can be
   normal with VSync or a limiter; they do not necessarily indicate a slow game.
 - **GPU execution: unavailable** means GPU execution time is not measured,
   not that the GPU is doing no work.

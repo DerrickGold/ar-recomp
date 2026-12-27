@@ -1,9 +1,9 @@
 # Install, create and share language packs
 
-Language packs are data, not plugins or executable code. You do not need the
-language editor to install one, write a translation, or publish your work.
-This guide is the short workflow; [the format reference](language-pack-format.md)
-defines the complete script syntax and game constraints.
+Install a shared translation through Manage Mods, or create your own in
+Workshop. This guide covers both workflows. You can also write a pack in a
+text editor; the [format reference](language-pack-format.md) explains its files,
+text commands, and limits.
 
 ## Install a shared `.o2r` language pack
 
@@ -11,8 +11,8 @@ defines the complete script syntax and game constraints.
 2. Use the **Languages** filter to preview, enable or uninstall packs.
 3. Restart the game and choose the enabled pack under **Language → Text source**.
 
-The same picker converts legacy `.arlang` publications to `.o2r`.
-Installing v1 content prepares a v2 game copy.
+The same picker converts older `.arlang` packs to `.o2r` and upgrades older
+pack formats for the game. The original file stays unchanged.
 
 Private `.arproject` backups and compatible legacy ZIPs remain under **Author
 backup or legacy archive** in **Workshop → Translations → Import for editing**. Unpacked authoring folders
@@ -27,7 +27,7 @@ Use the game's writable data directory, not the inside of an application bundle:
    folder. For a legacy `.arlang`, use `game-assets/languages/packs/`.
 3. Start the game normally. Older `utils/` bundles still use their `run-game`
    script.
-4. Open the system overlay → Language → Text source and select its package name.
+4. Open in-game settings → **Language → Text source** and select its package name.
 
 The filename can contain spaces and does not have to match the package name,
 ID or locale. Avoid filenames starting with a dot: hidden entries are ignored.

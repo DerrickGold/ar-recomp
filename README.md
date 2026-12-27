@@ -3,15 +3,20 @@
 **Play the full SNES ActRaiser campaign on your computer.** The Builder
 recompiles the code from your USA ROM into a native game you can launch
 directly. You can keep the original look, play in widescreen, or give the
-action stages and towns depth with optional 3D views.
+action stages and towns depth with optional 3D views. An experimental Android
+Builder also lets you build and play on your device.
 
-![ActRaiser Recomp title screen with the optional high-resolution logo](/assets/title-hd.png)
+[![Watch the ActRaiser Recomp trailer on YouTube](/assets/trailer-thumbnail.jpg)][trailer]
 
 **[Download the Builder](https://github.com/DerrickGold/ar-recomp/releases)** ·
+**[▶ Watch the trailer on YouTube][trailer]**
+
 [Quick start](#quick-start) · [Features](#features) · [Quality of life](#quality-of-life) ·
 [Project status](#progress-at-a-glance) ·
 [Manual](docs/manual.md) · [Release notes](https://github.com/DerrickGold/ar-recomp/releases) ·
 [Build from source](#build-from-source) · [AI disclosure](#ai-disclosure)
+
+[trailer]: https://www.youtube.com/watch?v=KEVGI46ERSg
 
 [![Total GitHub release downloads](https://img.shields.io/github/downloads/DerrickGold/ar-recomp/total)](https://github.com/DerrickGold/ar-recomp/releases)
 ![Downloads for the latest GitHub release](https://img.shields.io/github/downloads/DerrickGold/ar-recomp/latest/total)
@@ -41,7 +46,7 @@ on an independent decompilation.
 | Desktop platforms | ✅ Major platforms tested | Windows, Apple Silicon macOS, and Steam Deck are playable. Builds are also available for Intel macOS and desktop Linux. |
 | Android | 🟡 Experimental | Install the Builder APK and build on your device. Requires Android 10+, arm64, and Vulkan. Device coverage and performance still need extensive testing. See [Android setup](docs/android.md#installing-a-released-android-builder). |
 | Localization | ✅ Available | Create and export translations in Workshop, then install and enable them in Manage Mods. See [Language packs](docs/language-packs.md). |
-| Mod packs | ✅ Asset packs available | Install, preview, and choose music, title artwork, languages, and manuals in `.o2r` packs. Broader mod support is planned. See [Mod packs](#mod-packs). |
+| Mod packs | ✅ Asset packs available | Install and choose music, instruments, title artwork, languages, and manuals in `.o2r` packs. Broader mod support is planned. See [Mod packs](#mod-packs). |
 | Regional rules | 🔵 Ready for more testing | US, Japanese, and European rules are implemented. More playtesting across campaigns and settings combinations is needed. |
 | Decompilation | 🟡 In progress | I'm rewriting parts of the game in code that people can read and maintain, with the goal of matching the original behavior. |
 | ActRaiser 2 | 📋 Full campaign planned | You can already [import its Master](docs/builder-workshop.md#actraiser-2-master) from your own ActRaiser 2 (USA) ROM and play as him in the first game's stages. |
@@ -77,7 +82,9 @@ cover the USA game and all five optional ROMs.
 ### 1. Download and open the Builder
 
 Get the download for your machine from [GitHub Releases](https://github.com/DerrickGold/ar-recomp/releases).
-Extract ZIP and `.tar.xz` downloads to a writable folder. In the filenames
+Extract ZIP and `.tar.xz` downloads to a writable folder. On Linux, make the
+AppImage executable in your file manager's permissions or with
+`chmod +x ActRaiserRecompBuilder-*.AppImage`. In the filenames
 below, `<tag>` stands for the release tag shown on the download page.
 
 | Platform | Download | Open |
@@ -86,7 +93,7 @@ below, `<tag>` stands for the release tag shown on the download page.
 | Windows (x64 or ARM64) | `ActRaiserRecompBuilder-<tag>-windows-x64-portable.zip` or `-windows-arm64-portable.zip` | `ActRaiserRecompBuilder.exe` |
 | Linux x64, including Steam Deck | `ActRaiserRecompBuilder-<tag>-linux-x64.AppImage` | Open the AppImage. On Steam Deck, use Desktop Mode for a manual install. |
 | Linux ARM64 | `ActRaiserRecompBuilder-<tag>-linux-arm64.AppImage` | Open the AppImage on Ubuntu 26.04 LTS or a system that meets the [Linux AppImage requirements](docs/desktop-packaging.md#linux-appimage-requirements). |
-| Linux browser Builder fallback (x64 or ARM64) | `ActRaiserRecompBuilder-<tag>-linux-x64.tar.xz` or `-linux-arm64.tar.xz` | Run `./ActRaiserRecompBuilder.sh` in the extracted folder. It opens the Workshop in your browser. |
+| Linux browser Builder fallback (x64 or ARM64) | `ActRaiserRecompBuilder-<tag>-linux-x64.tar.xz` or `-linux-arm64.tar.xz` | Run `./ActRaiserRecompBuilder.sh` in the extracted folder. It opens the Builder in your browser. |
 | Android 10+ (arm64, Vulkan) | `ActRaiserRecompBuilder-<tag>-android-arm64.apk` | Install the APK, select your USA ROM, and build on the device. [Experimental Android setup](docs/android.md#installing-a-released-android-builder). |
 
 Older releases label the Linux x64 AppImage `steam-deck`. Keep the portable
@@ -119,7 +126,7 @@ what your game uses. Press **F8** or your controller's **Menu / Options** button
 to switch to **Big Screen** for controller navigation. You can also build and
 launch through [RecompLauncher](docs/desktop-packaging.md#recomplauncher).
 
-![The Builder after selecting a ROM, during the build, and when the game is ready](/assets/builder-build.gif)
+![The Builder's setup guide after selecting a USA ROM, ready to build the game](/assets/builder-setup.webp)
 
 ### 3. Play
 
@@ -131,6 +138,13 @@ keep the executable and the rest of the game folder together.
 Press **Esc** or **F1** on the keyboard, or **L3** on your controller, to open
 settings. See the [controls guide](docs/manual.md#controls) to change bindings.
 
+<details>
+<summary>See the Builder's Big Screen view</summary>
+
+![The Builder's Big Screen menu, with the extracted world above the clouds beside Play and Manage Mods](/assets/builder-big-screen.webp)
+
+</details>
+
 ### 4. Update or import an existing installation
 
 Open **Builder Settings → Check for updates** to find newer downloads.
@@ -138,11 +152,20 @@ Open **Builder Settings → Check for updates** to find newer downloads.
 > [!IMPORTANT]
 > Close the game and back up your `saves/` folder before rebuilding.
 
-Open the newer Builder and build into your existing game folder. Your saves,
-settings, language packs, and custom assets carry over. If the update
+Open the newer Builder and choose your existing game folder. It compares your
+game with the release bundled in that Builder. Select **Rebuild now** to use
+your saved ROM, or **Review rebuild** to select it again. This check works
+offline; **Check for updates** is how you find newer downloads.
+
+Your saves, settings, language packs, and custom assets carry over. If the update
 replaces bundled Diorama scenery, it keeps a backup of your previous edits.
 For per-user macOS or Linux installs, replace the generated app and keep your
 existing data folder.
+
+If you'd rather rebuild later, choose **Dismiss** or **Play existing build**
+when prompted. **Builder Settings → About and updates** shows both the Builder
+version and the version used to build your game. See the
+[update and rebuild guide](docs/builder-workshop.md#building-and-updating).
 
 After rebuilding, **Manage Mods → Review legacy customizations…** can move
 compatible music assignments, title artwork, and manuals into `.o2r` packs.
@@ -172,7 +195,7 @@ The game you build contains data from your ROM and is for your own use.
 Open **Video → General → Graphics preset** to set up Action and Simulation
 together. Choose **Classic** for the original 2D look, **Enhanced** for 2D
 with lighting and particles, or one of four **3D** levels. **3D Ultra** uses
-the trailer's graphics settings. You can still adjust each effect individually.
+the graphics settings shown in [the trailer][trailer]. You can still adjust each effect individually.
 **Custom** remembers your last personal setup when you switch presets.
 [Compare the six built-in presets](docs/manual.md#graphics-presets)
 
@@ -206,7 +229,7 @@ Open **Action → Scene → Action 3D** to choose how the stages look:
 | **Diorama** | Backgrounds and sprites sit on separate layers. The camera can tilt and pull back to show the space between them. |
 | **Voxel 3D (WIP)** | Supported rooms have modeled floors, ramps, doorways, and selected objects. They keep the original artwork and gameplay. Other rooms use Diorama. |
 
-Diorama is the default 3D option. **Dynamic Cam** moves with the action.
+**Dynamic Cam** is the default camera for 3D and moves with the action.
 **Free Cam** lets you orbit and zoom, and keeps the room centered when you
 zoom far out. Switch back to Diorama to use your saved background and layer
 settings. See [Action 3D modes](docs/manual.md#action-3d-modes).
@@ -343,9 +366,10 @@ has a section for fixes to the original game. [Enhancements](docs/manual.md#enha
 | **Camera controls** | Orbit with the right stick or right-drag, zoom with triggers or the wheel, and recenter with R3 or middle-click. Adjust sensitivity, deadzone, and vertical inversion. |
 | **Free Cam framing** | Keep manually controlled action scenes framed near room edges and centered when zoomed out. [Camera control](docs/manual.md#camera-control) |
 | **Steam Deck controls** | Use Steam Input or the built-in pad in Desktop Mode. L3 opens settings. [Steam Deck controls](docs/manual.md#steam-deck) |
-| **Android touch controls** | Rebind the preview's on-screen buttons. They hide when a physical controller is connected. [Android controls](docs/android.md#playing) |
-| **Xbox One USB on macOS** | Use an original Xbox One controller over USB in a macOS source build. Set `AR_XBOX_USB_ROOT` to the separate bridge module when configuring CMake. [Build from source](#build-from-source) |
+| **Android touch controls** | Rebind the on-screen buttons. They hide when a physical controller is connected. [Android controls](docs/android.md#playing) |
+| **Android menus with a controller** | Navigate the Builder and Touch settings layout without tapping the screen. [Controller navigation](docs/android.md#controller-navigation-without-touch) |
 | **Settings overlay** | Open settings with `Esc`, `F1`, or L3, including after the ending. Changes save automatically, and you can reset defaults by section. |
+| **Settings help** | Read descriptions and explanations for unavailable options. Press F3 or SNES X to expand a long description. |
 | **In-game manual** | Install a manual pack or compatible PDF in Manage Mods and read it from the settings overlay. [Manual guide](docs/builder-workshop.md#install-and-share-manuals) |
 | **Enhanced text** | Adjust font size, choose Crisp or Smooth rendering, or give enhanced text a low-resolution pixel look. [Language packs](docs/language-packs.md) |
 
@@ -382,6 +406,9 @@ See [Save slots](docs/manual.md#save-slots) and the
 
 | Feature | What you can do |
 |---|---|
+| **Graphics presets** | Set up Action and towns together with Classic, Enhanced, or four 3D quality levels. |
+| **Custom graphics setup** | Switch between presets and your saved Custom setup. See which settings you changed and reset them to the chosen preset. |
+| **Reduced motion** | Stop automatic camera tilt and jolts in Action and towns while keeping manual rotation, zoom, and recentering. |
 | **Screen ratio** | Choose 4:3, 16:9, 16:10, or Stretch. |
 | **Automatic screen ratio** | Fit the game view to the window as you resize it. Action stages cap at 16:9 in Auto. |
 | **Pixel aspect** | Choose the original CRT pixel proportions or square pixels. |
@@ -419,6 +446,7 @@ See [Display and scaling](docs/manual.md#display-and-scaling),
 | **Audio frequency** | Match the device rate automatically or choose a fixed rate. SDL uses at least 44.1 kHz for output. |
 | **Audio buffer size** | Adjust the audio buffer and restart to apply it. |
 | **Enhanced music** | Switch between original and replacement music while a song is playing. |
+| **Instrument packs** | Change the sounds used to play the original soundtrack. Install an instrument `.o2r` in Manage Mods and turn on Enhanced music. [Instrument pack guide](docs/instrument-packs.md) |
 | **Replacement music fades** | Hear replacement tracks fade at the original game's pace during transitions, including boss entrances. |
 
 See the [audio settings](docs/manual.md#audio) and
@@ -433,7 +461,10 @@ See the [audio settings](docs/manual.md#audio) and
 
 | Feature | What you can do |
 |---|---|
-| **Mod catalog** | Install, enable, disable, and preview music, title artwork, language, and manual packs in Manage Mods. Filter the list by type. |
+| **Mod catalog** | Install and manage music, instrument, title artwork, language, and manual packs in Manage Mods. Filter the list by type and preview supported content. |
+| **Guided setup** | Choose your USA ROM, build, and launch from Play. Visit Workshop while the build runs. |
+| **Rebuild reminders** | Compare an installed game with the Builder's bundled release and choose when to update. |
+| **Saved ROM for rebuilding** | Rebuild without finding the original ROM again. The Builder keeps a local copy in your game folder. |
 | **Multiple pack imports** | Drop several packs on the Builder and see the installation result for each file. |
 | **Replacement choices** | Choose which pack to use when several replace the same track, region, or other content. Disabling and re-enabling a selected pack restores its preference. |
 | **Music previews** | Browse the original soundtrack and active replacements. Play, pause, or seek ten seconds at a time. Desktop previews also have a volume control. |
@@ -441,6 +472,8 @@ See the [audio settings](docs/manual.md#audio) and
 | **Pack creation and export** | Create music, title artwork, language, and manual packs in Workshop. Install them in your game or export `.o2r` archives. |
 | **Legacy customization import** | Review existing music, title artwork, and manual replacements and convert compatible entries to packs with backups. Legacy `.arlang` releases convert when installed. |
 | **Big Screen** | Use a controller to set up, build, manage mods, and launch. Switch between desktop and Big Screen with F8 or Menu / Options. |
+| **Controller file browser** | Choose ROMs and mods without a mouse. Each picker remembers its last folder. |
+| **Builder scenery** | Choose a locally extracted game scene or open sky, and control its motion. Desktop and Big Screen share these choices for the browser session. |
 | **RecompLauncher support** | Build, update, and launch through RecompLauncher using your own ROM. The Builder also discovers packs in the launcher's mod folder. |
 | **Workshop draft protection** | Keep drafts while moving between sections and check for unsaved changes before leaving or quitting. Save editable projects separately from exported packs. |
 | **Build logs and reports** | Review the last build log from Setup or save a report after a failed build. |
@@ -515,8 +548,9 @@ visual issue, and save an annotated screenshot and report.
 ### Mod packs
 
 Open **Manage Mods** in the Builder or drop an `.o2r` pack onto it. Supported
-packs contain music, title artwork, languages, or manuals. Preview a pack
-before enabling it, and choose which replacement to use when packs overlap.
+packs contain music, instruments, title artwork, languages, or manuals.
+Preview supported content before enabling it, and choose which replacement
+to use when packs overlap.
 Desktop and Big Screen share the same catalog and selections.
 
 Use **Workshop** to create a pack, then choose **Install in game** to use it
@@ -525,6 +559,9 @@ project for future changes as well as the exported pack. Existing
 customizations can move into packs through the
 [legacy customization review](docs/builder-workshop.md#move-legacy-customizations-to-manage-mods).
 These asset packs are the foundation for broader mod support.
+
+Instrument packs use a file-based authoring workflow. See
+[making an instrument pack](docs/instrument-packs.md) to create one from your own samples.
 
 ### Asset and music replacements
 
@@ -550,7 +587,7 @@ You can adjust font size and use fallback fonts for characters your main font
 lacks. The original US text remains available with its original font.
 See the [language pack guide](docs/language-packs.md).
 
-![Editing a translation beside the original US dialogue in the Workshop](/assets/language-workshop.png)
+![Editing an example French translation beside the original US dialogue in Workshop](/assets/language-workshop.webp)
 
 ### Regional rules, artwork, and music
 
@@ -574,18 +611,22 @@ and the development libraries for SDL3 3.4+ and SDL3_ttf 3.2+. On macOS you
 can use the Xcode Command Line Tools. On Windows, use a native compiler and
 a shell with Make.
 
-Clone the repository with both pinned submodules. [snesrecomp-go](https://github.com/DerrickGold/snesrecomp-go)
-supplies the recompiler and portable runner. The experimental DS target also
-uses [snesrecomp-nds](https://github.com/DerrickGold/snesrecomp-nds).
+Clone the repository and initialize [snesrecomp-go](https://github.com/DerrickGold/snesrecomp-go),
+which supplies the pinned recompiler and portable runner:
 
 ```sh
-git clone --recurse-submodules https://github.com/DerrickGold/ar-recomp.git
+git clone https://github.com/DerrickGold/ar-recomp.git
 cd ar-recomp
+git submodule update --init --recursive snesrecomp-go
 ```
 
-After a plain clone, a pull, or a branch switch, run
-`git submodule update --init --recursive` from the repository root.
+After a pull or branch switch, run
+`git submodule update --init --recursive snesrecomp-go` from the repository root.
 This checks out the exact revisions the project expects.
+The experimental DS target also uses
+[snesrecomp-nds](https://github.com/DerrickGold/snesrecomp-nds); initialize
+`platforms/nds/snesds` if you are working on that target. Normal desktop,
+Android, and release builds do not need it.
 GitHub's source ZIP omits the submodule files. If an older checkout
 has files left in `snesrecomp-go/` or `platforms/nds/snesds/`, see the
 [upgrade instructions](CONTRIBUTING.md#recompiler-and-runner).
@@ -602,7 +643,7 @@ after editing C or C++, run `cmake --build --preset play`. If a toolchain
 update changes code generation, [regenerate the existing banks](CONTRIBUTING.md#recompiler-and-runner)
 before rebuilding.
 
-See [Android preview builds](docs/android.md) for the debug APK and
+See [Android setup and source builds](docs/android.md) for the debug APK and
 [desktop packaging](docs/desktop-packaging.md) to package a game or Builder.
 To split release builds across machines, use
 `make release-remote build-host other-host localhost` with your own SSH

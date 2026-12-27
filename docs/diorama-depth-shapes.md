@@ -62,7 +62,7 @@ depth copies use the existing independent path. Renderers without the shader
 also retain that path. `AR_DIORAMA_PRIORITY_SURFACE=0` selects it for A/B captures.
 
 In disjoint full-add scenes, a non-additive BG2 supplies the main-screen color
-base. Marahna uses it for the water tint and animated ripples. Skybox-only mode
+base. Marahna uses it for the water tint and animated ripples. The **Skybox** background setting
 retains that color plane and its authored projection while replacing the
 distant backdrop. Otherwise BG1/OBJ add their colors to the ROM skybox instead,
 washing out the scenery and losing the water colors. Ordinary BG2 sky planes

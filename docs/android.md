@@ -1,19 +1,57 @@
-# Android preview builds
+# Android setup and source builds
 
-ActRaiser Recompiled can run on Android phones and tablets. This is a preview
-for testers. There are two ways to get it: build a debug APK from a source
-checkout and install it over USB, or install the experimental Android Builder
-app, which builds the game on the phone from your ROM. The Android Builder is
-also published with each release as a signed APK to sideload
-([Installing a released Android Builder](#installing-a-released-android-builder)).
+Android support is **experimental** and needs more testing across devices.
+The released Builder APK builds and runs the game on your device from your own
+ActRaiser (USA) ROM. It requires **Android 10 or newer**, an **arm64 device**,
+and **Vulkan**. If you run into a problem,
+[open a GitHub issue](https://github.com/DerrickGold/ar-recomp/issues) with your
+device model, Android version, and what happened.
 
-The APK from `make android` contains your ROM and is for your own device. Do
-not share it.
+## Installing a released Android Builder
 
-## What you need
+Each release includes `ActRaiserRecompBuilder-<version>-android-arm64.apk`
+with a `.sha256` checksum beside it. The app is not on Google Play, so you
+install it yourself ("sideloading"):
+
+1. Download the APK on the phone, or on a computer and copy it over.
+2. Optional, recommended: check that it is the real release. On a computer,
+   compare `shasum -a 256 ActRaiserRecompBuilder-*.apk` with the `.sha256`
+   file, and check who signed it with
+   `apksigner verify --print-certs ActRaiserRecompBuilder-*.apk` (from the
+   Android SDK's build-tools). The certificate's SHA-256 digest must be the
+   one in this repository's
+   [`tools/android/release-certificate.sha256`](../tools/android/release-certificate.sha256).
+   On the phone, the AppVerifier app shows the same digest.
+3. Open the APK. Android asks once whether the app you opened it from (your
+   browser or file manager) may install apps; allow it.
+4. To update, install a newer release the same way. Android only accepts an
+   update signed with the same key, so your ROM, builds, saves and settings
+   carry over. Uninstalling deletes them.
+
+If installation fails, include the exact Android warning and your device model
+when [reporting the problem](https://github.com/DerrickGold/ar-recomp/issues).
+
+## Build and play on the device
+
+1. On first launch, let the app unpack its build tools.
+2. On **Play**, tap **Choose US ROM…** and select your ActRaiser (USA) ROM.
+3. Tap **Build game**. Allow several minutes and keep the app on screen for
+   the best build speed. The notification shows progress if you switch away.
+4. Tap **Play ActRaiser**. Saves and settings stay in the app's private storage.
+
+To update, install the newer APK and rebuild from your saved ROM when prompted.
+You do not need to uninstall the app; uninstalling deletes its private data.
+
+## Building APKs from source
+
+You can also build either the game APK or the Builder APK on a computer.
+The game APK made by `make android` contains your ROM and is for your own use.
+The Builder APK contains build tools and no ROM.
+
+### What you need
 
 - A Git checkout on **macOS or Linux**. Before building either APK from
-  source, run `git submodule update --init --recursive` at the repository
+  source, run `git submodule update --init --recursive snesrecomp-go` at the repository
   root to load the pinned recompiler and runtime.
 - Your **US ROM** for `make android`. You can build the Android Builder
   without a ROM.
@@ -47,7 +85,9 @@ Gradle needs a JDK 17–23: the build keeps `JAVA_HOME` only when it is one, and
 otherwise uses an installed one and prints which (for example when a shell
 profile still sets `JAVA_HOME` to an old JDK 8).
 
-## Build the APK
+### Build the game APK
+
+<a name="build-the-apk"></a>
 
 From the repository root:
 
@@ -92,7 +132,9 @@ Use `tools/regen.sh --allow-stubs` to regenerate the baseline for a comparison.
 Both modes currently report unresolved traps for the broad US configuration.
 The `--allow-stubs` flag keeps those runtime guards and allows the preview build.
 
-## Build on the phone: the Android Builder (experimental)
+### Build the Builder APK
+
+<a name="build-on-the-phone-the-android-builder-experimental"></a>
 
 The Android Builder is an app that runs the Builder and Workshop on the phone
 itself and builds the game there from your ROM, so the APK holds no ROM and
@@ -109,50 +151,13 @@ listed above, but no ROM. This development build is called **ActRaiser Builder
 (dev)** on the phone and installs beside a released copy instead of replacing
 it; the two keep separate data.
 
-In the app:
-
-1. The first launch unpacks the build tools (about 110 MB, once per version).
-2. In **Setup**, tap **ActRaiser (USA)** and choose your ROM file.
-3. Tap **Build**. A full build takes several minutes and needs about 4 GB of
-   free memory. Keep the app on screen: it keeps the screen awake while
-   building, because Android runs background work on the phone's slower cores
-   (measured at about four times slower). The notification shows the build's
-   progress, and the build continues if you switch away.
-4. Tap **Play**. The game opens in its own window; your saves and settings stay
-   in the app's private storage.
+Use the [on-device setup steps](#build-and-play-on-the-device) after installation.
 
 The Workshop uses a touch layout on phones: a tab bar along the bottom in
 portrait and a side rail in landscape. Mods, music and languages work as on
 the desktop, including imported ActRaiser 2 content (the Builder compiles it
 too, which adds to the build time), except that the Languages font check and
 dialogue playback are not available on Android yet.
-
-## Installing a released Android Builder
-
-Each release includes `ActRaiserRecompBuilder-<version>-android-arm64.apk`
-with a `.sha256` checksum beside it. The app is not on Google Play, so you
-install it yourself ("sideloading"):
-
-1. Download the APK on the phone, or on a computer and copy it over.
-2. Optional, recommended: check that it is the real release. On a computer,
-   compare `shasum -a 256 ActRaiserRecompBuilder-*.apk` with the `.sha256`
-   file, and check who signed it with
-   `apksigner verify --print-certs ActRaiserRecompBuilder-*.apk` (from the
-   Android SDK's build-tools). The certificate's SHA-256 digest must be the
-   one in this repository's
-   [`tools/android/release-certificate.sha256`](../tools/android/release-certificate.sha256).
-   On the phone, the AppVerifier app shows the same digest.
-3. Open the APK. Android asks once whether the app you opened it from (your
-   browser or file manager) may install apps; allow it.
-4. To update, install a newer release the same way. Android only accepts an
-   update signed with the same key, so your ROM, builds, saves and settings
-   carry over. Uninstalling deletes them.
-
-Starting in 2026–2027, Google is phasing in developer verification for apps
-installed outside Google Play on certified Android devices, region by region.
-Where it applies, Android may show an extra confirmation, or a delay, before
-installing an app from an unregistered developer. Installing over USB with
-`adb install` is not affected.
 
 ## RecompLauncher cloud saves
 
@@ -304,41 +309,53 @@ a different computer requires uninstalling first, which **deletes your saves**
   resumes where you left it. **Exit to desktop** saves and closes the game, and
   removes it from the recent-apps list.
 
-### Android TV
+### Controller navigation without touch
 
-The Builder opens in **Big Screen** from the TV launcher. Use the D-pad or
-left stick to move, the bottom face button or remote Select to confirm, and
-the right face button or remote Back to go back. The Builder's **Mobile view**
+<a name="android-tv"></a>
+
+The Builder and the in-game Touch settings layout accept controller input,
+so their menus can be used without a touchscreen. Android TV and other
+device types still need testing.
+
+In **Big Screen**, use the D-pad or left stick to move, the bottom face
+button to confirm, and the right face button to go back. A remote's Select
+and Back buttons serve the same menu actions. The Builder's **Mobile view**
 uses the same installation. Open **Builder Settings → Big Screen** or press
 the controller's Menu button to switch back.
 
 Big Screen can browse the Builder's **Imports folder** or open the Android
-file picker. If the TV has no file picker, copy your ROM or mod files to the
+file picker. If the device has no file picker, copy your ROM or mod files to the
 Builder's app-specific `Android/data/io.github.derrickgold.arrecomp.builder/files/Imports/`
 folder and select them with the in-app browser.
 
 Use a gamepad for gameplay. Its left-stick click or Guide button opens the
-settings overlay, as does the TV remote's Back button. The game uses the
-same touch-friendly overlay across Android phones, tablets, and TVs.
+settings overlay, as does Android's Back action. The same Touch layout
+accepts touch, keyboard, and controller input.
 Use the controller's D-pad and shoulders to navigate settings and switch tabs.
 
 ## Your data
 
-Saves, settings and replacement content live in:
+The released **Builder APK** keeps its game, ROM, saves, settings, and mods in
+its private `files/game/` directory. This directory is separate from the
+external **Imports** folder and is not normally accessible over USB. Use
+the game's save import/export controls to transfer campaigns, or
+[RecompLauncher cloud saves](#recomplauncher-cloud-saves) for backup and restore.
+
+The separate **game APK built from source** normally stores data at:
 
 ```text
 Android/data/io.github.derrickgold.arrecomp/files/game/
 ```
 
-You can open this folder from a computer over USB. To replace music or
-artwork, copy files into its `game-assets/` folder using the file names that
+Where the device permits USB access, you can copy files into this folder.
+To replace music or artwork manually, use `game-assets/` and the file names that
 `game-assets/manifest.ini` lists. They take effect the next time the game
 starts, with no rebuild. Installing a newer APK refreshes the files the APK
 ships, including `manifest.ini`, but leaves files you added alone. Your
 `config.ini` and `settings.ini` are never overwritten.
 
-**Uninstalling the app deletes this folder.** Copy `saves/` somewhere safe
-before uninstalling or switching computers.
+**Uninstalling either app deletes its data.** Export or back up your saves
+before uninstalling.
 
 ## Known limitations
 

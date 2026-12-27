@@ -1,9 +1,9 @@
-# Manual — running, configuring, and tuning the game
+# Player manual
 
-This is the player and power-user reference for launching, configuration,
-controls, settings, developer tools, cheats, and asset replacement. For a first
-run, use the quick-start instructions beside the build launcher; the in-game
-settings overlay (`Esc`/`F1`) also explains each selected row.
+Use this guide to change controls, adjust graphics and sound, manage saves,
+and replace artwork or music. For installation, start with the
+[Quick start](../README.md#quick-start). In the game, press **Esc**, **F1**, or
+**L3** to open settings and read help for the selected option.
 
 **Contents**
 
@@ -12,6 +12,7 @@ settings overlay (`Esc`/`F1`) also explains each selected row.
 - [Controls](#controls)
 - [Host hotkeys](#host-hotkeys)
 - [The settings overlay](#the-settings-overlay)
+- [Graphics presets](#graphics-presets)
 - [Display and scaling](#display-and-scaling)
 - [Audio](#audio)
 - [Save slots](#save-slots)
@@ -25,9 +26,18 @@ settings overlay (`Esc`/`F1`) also explains each selected row.
 
 ## Launching the game
 
-A bundle-built game is launched by its `run-game` script (`run-game.command` on
-macOS, `run-game.bat` on Windows, `run-game.sh` on Linux) and needs no
-arguments. A source build is launched directly:
+After building, select **Play ActRaiser** in the Builder. You can also open
+the game directly: `ActRaiserRecomp.app` on macOS,
+`ActRaiserRecomp.exe` on Windows, or `ActRaiserRecomp.AppImage` on Linux and
+Steam Deck. On Android, select **Play ActRaiser** in the Builder app.
+
+Older folder bundles use `run-game.command` on macOS, `run-game.bat` on
+Windows, or `run-game.sh` on Linux. These scripts need no arguments.
+
+<details>
+<summary>Source builds and diagnostic logs</summary>
+
+Launch a source build directly:
 
 ```sh
 ./build-release/ActRaiserRecomp ar.sfc --config config.ini        # normal play
@@ -70,20 +80,23 @@ you pass carries its own `[Graphics]`/`[Sound]` sections too), so
 `dev-config.ini` and `nocheats-config.ini` are complete, self-contained configs,
 not overlays.
 
+</details>
+
 All paths below are relative to the selected **game data directory**. Portable
 folder releases keep data beside the game; portable native apps use their
-`.portable` sidecar's data folder. Installed native launchers use:
+`.portable` file to select a data folder. Without that file, macOS and Linux
+game apps use the locations below:
 
 | Platform | Default game data directory |
 | --- | --- |
-| Windows | `%LOCALAPPDATA%/ActRaiserRecomp/game` |
+| Windows | The game folder |
 | macOS | `~/Library/Application Support/ActRaiserRecomp/game` |
 | Linux | `$XDG_DATA_HOME/ActRaiserRecomp/game`, or `~/.local/share/ActRaiserRecomp/game` |
 
-The native launcher's `--data-dir`, `--portable`, and `--global` options control
-that choice. The game honors the launcher's `AR_USER_DATA_DIR` before applying
-folder-bundle defaults. Source builds without an explicit data directory retain
-their launch directory. Save metadata contains no machine-specific absolute paths.
+The macOS/Linux launcher's `--data-dir`, `--portable`, and `--global` options
+control that choice. Source builds use their launch directory unless given
+an explicit data directory. See [storage and moving an installation](desktop-packaging.md#portable-and-per-user-storage)
+before copying saves between locations.
 
 ## Configuration files
 
@@ -120,6 +133,7 @@ keys such as `window_scale`, `extended_aspect`, `pixel_aspect`, `audio_enabled`,
 **Video → General → Settings menu layout** switches between **Classic** and
 **Touch** immediately. Touch works with a mouse, keyboard, or controller as
 well as a touchscreen. **Auto** picks Classic on desktop and Touch on Android.
+This changes the settings menu's layout, independently of your graphics preset.
 
 Resolution order is:
 
@@ -302,6 +316,8 @@ Turning rumble off keeps the strength you chose.
 - In SIM, the angel feels a light pulse as each arrow leaves the bow, even
   when the shot misses. Angel damage and miracles have their own feedback.
   Lightning gives a sharp pulse and earthquakes give a longer rumble.
+- Controllers with both grip and trigger vibration feel the bow release move
+  from the triggers into the grips. Other controllers use a standard pulse.
 - On controllers with independent trigger vibration, the trigger on the
   side of a sword hit or an incoming attack vibrates more strongly. When
   the direction is unknown, both sides feel the same. Other controllers
