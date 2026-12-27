@@ -217,38 +217,34 @@ void ActRaiser_ApplyCheats(void) {
    * applies the gate itself. */
   ActRaiser_ApplyMagicCycle();
 
-  if (!ActRaiser_IsActionMapGroup(g_ram[kActRaiserWram_MapGroup])) return;
+  static bool retro_pinned;
+  if (!ActRaiser_IsActionMapGroup(g_ram[kActRaiserWram_MapGroup])) {
+    /* The simulation reuses the player slot. Never release a pin into it. */
+    retro_pinned = false;
+    return;
+  }
 
-  /* AR_INF_HP: infinite health. =1 -> auto: pin player HP ($1D) to the
-   * high-water max seen this stage (self-calibrates to "full" once you've been
-   * at full, so we needn't know max HP statically). =<n> -> pin to literal n. */
-  {
-    static int previous_cheat_mode;
-    static unsigned highest_hp;
-    int cheat_mode = g_settings.cheat_inf_hp;
-    if (cheat_mode != previous_cheat_mode) {
-      /* Entering/re-entering auto mode must calibrate from the current stage,
-       * not reuse a high-water value captured before a live toggle. */
-      if (cheat_mode == 1) highest_hp = 0;
-      previous_cheat_mode = cheat_mode;
-    }
-    if (cheat_mode) {
-      if (cheat_mode > 1) {
-        g_ram[kActRaiserWram_PlayerHp] = (uint8)cheat_mode;
-      } else {
-        unsigned current_hp = g_ram[kActRaiserWram_PlayerHp];
-        if (current_hp > highest_hp && current_hp <= 0xFF)
-          highest_hp = current_hp;
-        if (highest_hp)
-          g_ram[kActRaiserWram_PlayerHp] = (uint8)highest_hp;
-      }
+  /* $1E is the native maximum even if the cheat is enabled after a hit.
+   * Once the boss stops the clock, leave HP to the clear and recovery
+   * routines. The next stage clears $E8 without changing the user's setting. */
+  const bool stage_clear = g_ram[kActRaiserWram_ActionTimerStop] != 0;
+  const int hp = g_settings.cheat_inf_hp;
+  if (hp > 0) {
+    const uint8 max_hp = g_ram[kActRaiserWram_PlayerMaximumHp];
+    if (!stage_clear) {
+      const uint8 target = hp == 1 ? max_hp : (uint8)hp;
+      if (target) g_ram[kActRaiserWram_PlayerHp] = target;
+    } else if (max_hp && g_ram[kActRaiserWram_PlayerHp] > max_hp) {
+      /* Fixed HP can exceed the real cap. $A2B5 waits for exact equality,
+       * and the native heal queue can only raise HP. Discard excess once. */
+      g_ram[kActRaiserWram_PlayerHp] = max_hp;
     }
   }
 
   /* The ordinary clock ($02:BC82) ticks when its frame divider underflows.
    * Boss defeat stops that clock via $E8. The clear sequence ($00:A20D)
    * then spends $E6/$E7 directly, one unit of time per score award. */
-  if (g_settings.cheat_freeze_timer && !g_ram[kActRaiserWram_ActionTimerStop])
+  if (g_settings.cheat_freeze_timer && !stage_clear)
     g_ram[kActRaiserWram_ActionTimerDivider] = kActRaiserActionTimerInitialDivider;
 
   /* AR_MOONJUMP=1: hold the game's jump button (SNES B) to FLY UP. We move the player
@@ -275,61 +271,41 @@ void ActRaiser_ApplyCheats(void) {
     }
   }
 
-  /* AR_NO_KNOCKBACK=1: permanent invuln -> no hit registers -> no damage, no
-   * knockback, no hitstun (speedrun "ignore hits"), using the game's own
-   * i-frames. The hit-check gates on the INVULN FLAG ($08D0 bit 0x2000, +$30),
-   * which the game sets on a hit and clears when the i-frame TIMER ($08C6, +$26)
-   * counts down to 0. This authentic invulnerability state also suppresses
-   * water drag; disable the cheat for movement/terrain-physics validation.
-   * So we (a) pin the timer to 0xFF so the game never clears
-   * the flag, and (b) SET the flag ourselves each frame so invuln is active from
-   * frame one (without needing a first hit to bootstrap it — that was the
-   * "works only after getting hit once" gap). Offsets found via AR_WATCHOBJ=08A0
-   * while taking a hit. AR_NO_KNOCKBACK=<hexoff> (other than 1) instead raw-pins
-   * $08A0+off to 0xFF for experimentation. */
-  {
-    static int prior_mode;
-    int mode = g_settings.cheat_no_knockback;
-    if (prior_mode == 1 && mode != 1) {
-      /* Release only the two fields owned by full-invulnerability mode. Raw
-       * experimental offset pins are intentionally not guessed/restored. */
-      g_ram[kActRaiserWram_PlayerInvulnerabilityTimer] = 0;
-      g_ram[kActRaiserWram_PlayerFlags + 1] &=
-          (uint8)~kActRaiserPlayerFlag_InvulnerableHighByte;
-    }
-    prior_mode = mode;
-    if (mode) {
-      if (mode == 1) {
-        g_ram[kActRaiserWram_PlayerInvulnerabilityTimer] = 0xFF;
-        /* MAGIC EXCEPTION: the cast gate ($00:9843 ->
-         * $00:9DE1) does BIT #$2008 on player state $08D0 and refuses to cast
-         * while the invuln flag ($2000) is set -- pinning it unconditionally made
-         * magic permanently dead. Lift the pin ONLY when a cast will actually
-         * fire this frame, i.e. when every condition of the game's own gate
-         * holds: cast button held ($00A0 & $C0 -- the NMI joypad shadow of
-         * $4218&$F4, bit7=A bit6=X, level-sensitive so the 1-frame NMI lag is
-         * fine), no cast in progress ($F8==0), magic equipped ($02AC!=0), and
-         * MP available ($21>0). The instant the cast starts the game sets $F8
-         * nonzero -> the pin snaps back ON for the whole cast animation.
-         * Residual vulnerability: only the 1-2 frames between press and cast
-         * start; holding the button with no magic/MP no longer drops invuln
-         * at all (the old version was vulnerable the entire time the button
-         * was held). */
-        int cast_imminent =
-            (g_ram[kActRaiserWram_InputHeldHigh] & 0xC0) != 0 &&
-            g_ram[kActRaiserWram_MagicCastState] == 0 &&
-            g_ram[kActRaiserWram_SelectedMagic] != 0 &&
-            g_ram[kActRaiserWram_WorkingMagicPoints] != 0;
-        if (cast_imminent)
-          g_ram[kActRaiserWram_PlayerFlags + 1] &=
-              (uint8)~kActRaiserPlayerFlag_InvulnerableHighByte;
-        else
-          g_ram[kActRaiserWram_PlayerFlags + 1] |=
-              kActRaiserPlayerFlag_InvulnerableHighByte;
-      } else {
-        g_ram[kActRaiserWram_PlayerObject + (unsigned)mode] = 0xFF;
-      }
-    }
+  const int mode = g_settings.cheat_no_knockback;
+  if (mode == kNoKnockback_Retro) {
+    /* Preserve the old pin and its magic exception. The cast gate at
+     * $00:9DE1 rejects $2000, so lift it only while a cast can start. */
+    const bool cast_imminent =
+        (g_ram[kActRaiserWram_InputHeldHigh] & 0xC0) != 0 &&
+        g_ram[kActRaiserWram_MagicCastState] == 0 &&
+        g_ram[kActRaiserWram_SelectedMagic] != 0 &&
+        g_ram[kActRaiserWram_WorkingMagicPoints] != 0;
+    ActRaiser_WriteWram16(kActRaiserWram_PlayerInvulnerabilityTimer, 0xFF);
+    if (cast_imminent)
+      g_ram[kActRaiserWram_PlayerFlags + 1] &= (uint8)~kActRaiserPlayerFlag_InvulnerableHighByte;
+    else
+      g_ram[kActRaiserWram_PlayerFlags + 1] |= kActRaiserPlayerFlag_InvulnerableHighByte;
+    retro_pinned = true;
+    return;
+  }
+  if (retro_pinned) {
+    retro_pinned = false;
+    ActRaiser_WriteWram16(kActRaiserWram_PlayerInvulnerabilityTimer, 0);
+    g_ram[kActRaiserWram_PlayerFlags + 1] &= (uint8)~kActRaiserPlayerFlag_InvulnerableHighByte;
+  }
+
+  /* After player control, enemy contact ($8970) and terrain ($8C12) debit
+   * HP and set Hurt for the next player update. Consume only a surviving
+   * hit before $9D4F diverts to recoil. Keep the current movement, attack
+   * and animation, and let $9D7B count down the usual protection once.
+   * Zero HP and time expiry still take the native death path. */
+  if (mode == kNoKnockback_On && g_ram[kActRaiserWram_PlayerHp] &&
+      (g_ram[kActRaiserWram_PlayerFlags] & kActRaiserPlayerFlag_Hurt)) {
+    g_ram[kActRaiserWram_PlayerFlags] &= (uint8)~kActRaiserPlayerFlag_Hurt;
+    g_ram[kActRaiserWram_PlayerFlags + 1] |= kActRaiserPlayerFlag_InvulnerableHighByte;
+    ActRaiser_WriteWram16(kActRaiserWram_PlayerInvulnerabilityTimer,
+                         kActRaiserPlayerHitProtectionTicks);
+    ActRaiser_RequestPlayerHit();
   }
 }
 

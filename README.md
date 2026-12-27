@@ -464,12 +464,12 @@ debug settings** enabled. Full randomized campaigns still need playtesting.
 
 | Feature | What you can do |
 |---|---|
-| **Infinite action health** | Keep the Master’s health full in action stages. |
+| **Infinite action health** | Restore full HP even if you enable it after taking damage. Refills pause during stage clear and resume in the next action stage. |
 | **Infinite magic scrolls** | Keep magic scrolls available during action stages. |
 | **Infinite miracle points** | Keep SP full in towns. |
 | **Infinite angel health** | Keep the angel's health full in towns. |
-| **No knockback** | Prevent damage, knockback, and hitstun during ordinary play. |
-| **Freeze timer** | Stop the action timer. The boss clear countdown can still have issues with this cheat. |
+| **No knockback** | **On** keeps damage and brief protection after hits while removing recoil and stun. **Retro** keeps the original constant invulnerability and flashing. |
+| **Freeze timer** | Freeze the timer during play. After a boss defeat, the remaining time still counts toward your score. |
 | **Moonjump** | Hold jump to fly upward and adjust the climb speed. |
 | **Ranged sword** | Fire a projectile with a sword swing. |
 | **All magic** | Unlock all four spells. |

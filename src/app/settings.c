@@ -219,6 +219,30 @@ static bool ParseInfHp(const char *text, void *field) {
   return true;
 }
 
+static const char *const kNoKnockbackLabels[] = {"Off", "On", "Retro"};
+
+static bool ParseNoKnockback(const char *text, void *field) {
+  if (!text || !*text) return false;
+  for (int i = 0; i < kNoKnockback_Count; ++i) {
+    if (!strcmp(text, kNoKnockbackLabels[i]) || (text[0] == '0' + i && !text[1])) {
+      *(int *)field = i;
+      return true;
+    }
+  }
+  /* Keep the former boolean spellings in settings files and launch options. */
+  if (!strcmp(text, "off") || !strcmp(text, "false") || !strcmp(text, "False") ||
+      !strcmp(text, "no") || !strcmp(text, "No"))
+    *(int *)field = kNoKnockback_Off;
+  else if (!strcmp(text, "on") || !strcmp(text, "true") || !strcmp(text, "True") ||
+           !strcmp(text, "yes") || !strcmp(text, "Yes"))
+    *(int *)field = kNoKnockback_On;
+  else if (!strcmp(text, "retro"))
+    *(int *)field = kNoKnockback_Retro;
+  else
+    return false;
+  return true;
+}
+
 static bool ParseMoonjumpLegacy(const char *text, void *field) {
   bool *enabled = (bool *)field;
   if (!text || !text[0] || text[0] == '0') {
@@ -2991,8 +3015,8 @@ const SettingDesc g_setting_descs[] = {
                "Keep the angel's health at its current maximum.",
                kSettingCat_Cheats, 0, false, NULL, NULL),
   INT_SETTING(cheat_inf_hp, "AR_INF_HP", "Infinite action HP",
-              "Refill action health continuously. 1 uses the highest health reached in the "
-              "stage. Higher values set the exact health to maintain.",
+              "1 restores full health. Higher values set an exact HP amount. Refills pause "
+              "during stage clear and resume in the next action stage.",
               kSettingCat_Cheats, 0, 0, 255, ParseInfHp, NULL),
   BOOL_SETTING(cheat_freeze_timer, "AR_FREEZE_TIMER", "Freeze timer",
                "Freeze the action timer during play. Remaining time still counts toward "
@@ -3008,11 +3032,11 @@ const SettingDesc g_setting_descs[] = {
               "Moonjump on.",
               kSettingCat_Cheats, 6, 1, 255, NULL, NULL),
   { "cheat_no_knockback", "AR_NO_KNOCKBACK", "No knockback",
-    "Prevent damage, knockback, and the brief stun from a hit. The Master flashes while "
-    "this cheat is active.",
-    kSettingType_Bool, kApply_Passive, kSettingCat_Cheats,
-    &g_settings.cheat_no_knockback, 0, 0, 1, 1, false, NULL, 0,
-    NULL, NULL, NULL, NULL },
+    "On lets hits deal damage without recoil or stun. You get brief protection after each "
+    "hit. Retro keeps the Master invulnerable and flashing.",
+    kSettingType_Enum, kApply_Passive, kSettingCat_Cheats,
+    &g_settings.cheat_no_knockback, kNoKnockback_Off, kNoKnockback_Off, kNoKnockback_Retro,
+    1, false, kNoKnockbackLabels, kNoKnockback_Count, NULL, NULL, ParseNoKnockback, NULL },
   BOOL_SETTING(cheat_magic_cycle, "AR_MAGIC_CYCLE", "Cycle magic spell",
                "Cycle through unlocked spells during action stages. Set the shortcut under "
                "Controls. This shows a cheat badge.",

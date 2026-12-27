@@ -67,7 +67,7 @@ def run_case(game, rom, directory, case, refresh="vsync", *, pacing_trace=False,
                AR_INPUT_LATENCY_TRACE=str(trace), AR_INPUT_LATENCY_PROBE_AT=probe_at,
                AR_INPUT_LATENCY_PROBE_HOLD_MS=str(hold_ms),
                AR_INPUT_REPLAY=str(replay), AR_REPLAY_LIVE_AFTER_END="1", AR_SIM_MENU_STYLE="Original",
-               AR_INF_HP="1", AR_NO_KNOCKBACK="1", AR_QUIT_FRAMES=quit_at,
+               AR_INF_HP="1", AR_NO_KNOCKBACK="Retro", AR_QUIT_FRAMES=quit_at,
                AR_FRAME_STREAM=stream, AR_INTERP_ENABLE=interpolation,
                AR_MUSIC_REPLACEMENTS="0", AR_ENABLE_RUN_DIR="0")
     if diorama:

@@ -927,6 +927,11 @@ void ActRaiser_RequestDialogueBlip(CpuState *cpu) {
                  "enhanced-dialogue", false);
 }
 
+void ActRaiser_RequestPlayerHit(void) {
+  /* Keep the hit event from $00:9C47 even when the cheat skips recoil. */
+  PostCopRequest(&g_cpu, 0x04, 0x009C47, "player-hit", false);
+}
+
 /* ActRaiser COP syscall — the SECOND software interrupt, structurally identical
  * to BRK. The ROM's COP vector ($00:FFE4 -> $8526) is:
  *   PHP; SEP #$20; STA $00035A; PLP; RTI

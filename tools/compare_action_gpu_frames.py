@@ -89,7 +89,7 @@ bind_key_render_compare = Key 43 Tab
                AR_FRAME_LIMIT_FPS='0', AR_WINDOW_MODE='Windowed', AR_WS_HEADLESS='1',
                AR_EXTENDED_ASPECT_RATIO='16:10', AR_ASPECT_PAR='Square pixels', AR_DISPLAY_MODE='2',
                AR_WARP=a.room, AR_WARP_AT='500', AR_DIORAMA_AT='900', AR_INF_HP='1',
-               AR_NO_KNOCKBACK='0' if a.allow_hits else '1', AR_ACTION_BG_HLE='1', AR_RENDER_WORKERS='3', AR_AUDIO_VOLUME='0',
+               AR_NO_KNOCKBACK='0' if a.allow_hits else 'Retro', AR_ACTION_BG_HLE='1', AR_RENDER_WORKERS='3', AR_AUDIO_VOLUME='0',
                AR_HEADLESS='1', AR_HEADLESS_VIDEO='1', AR_MUSIC_REPLACEMENTS='0', AR_FRAME_STREAM='0',
                AR_GPU_FRAME_HANDOFF=a.handoff,
                AR_GPU_DIRECT_LAYERS=a.direct_layers,

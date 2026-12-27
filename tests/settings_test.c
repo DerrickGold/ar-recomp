@@ -1024,7 +1024,7 @@ static void TestLegacySeedEncodings(void) {
   Test_SetEnv("AR_INF_MP", "1", 1);
   Test_SetEnv("AR_INF_HP", "0x20", 1); /* leading zero historically disables */
   Test_SetEnv("AR_MOONJUMP", "9", 1);
-  Test_SetEnv("AR_NO_KNOCKBACK", "1", 1); /* now a plain on/off toggle */
+  Test_SetEnv("AR_NO_KNOCKBACK", "1", 1);
   Test_SetEnv("AR_PIN", "7E00210A,7F1234AA", 1);
   Test_SetEnv("AR_WS_SPRITES", "0", 1);
   Test_SetEnv("AR_AUDIO_VOLUME", "137", 1);
@@ -1038,7 +1038,7 @@ static void TestLegacySeedEncodings(void) {
   CHECK(g_settings.cheat_inf_hp == 0);
   CHECK(g_settings.cheat_moonjump);
   CHECK(g_settings.cheat_moonjump_speed == 9);
-  CHECK(g_settings.cheat_no_knockback);
+  CHECK(g_settings.cheat_no_knockback == kNoKnockback_On);
   CHECK(g_settings.pin_count == 2);
   CHECK(g_settings.audio_master_volume == 100);
   CHECK(!g_settings.audio_dialog_blip);
@@ -1228,11 +1228,20 @@ static void TestMutationApi(void) {
   CHECK(!strcmp(value, "255"));
 
   const SettingDesc *no_knockback = Settings_Find("cheat_no_knockback");
-  /* Now a plain on/off toggle: any nonzero normalizes to 1 and formats "On". */
+  CHECK(no_knockback->type == kSettingType_Enum);
   CHECK(Settings_SetLong(no_knockback, 1) == kSettingChange_Applied);
   Settings_FormatValue(no_knockback, value, sizeof(value));
   CHECK(!strcmp(value, "On"));
   CHECK(Settings_SetText(no_knockback, value) == kSettingChange_Unchanged);
+  CHECK(Settings_SetText(no_knockback, "true") == kSettingChange_Unchanged);
+  CHECK(Settings_SetText(no_knockback, "2") == kSettingChange_Applied);
+  CHECK(g_settings.cheat_no_knockback == kNoKnockback_Retro);
+  Settings_FormatValue(no_knockback, value, sizeof(value));
+  CHECK(!strcmp(value, "Retro"));
+  CHECK(Settings_SetText(no_knockback, value) == kSettingChange_Unchanged);
+  CHECK(Settings_SetText(no_knockback, "3") == kSettingChange_Rejected);
+  CHECK(Settings_SetText(no_knockback, "Off") == kSettingChange_Applied);
+  CHECK(g_settings.cheat_no_knockback == kNoKnockback_Off);
 
   const SettingDesc *freeze = Settings_Find("cheat_freeze_timer");
   Settings_FormatValue(freeze, value, sizeof(value));
@@ -1325,7 +1334,7 @@ static void TestCheatsCanBeStagedOutsideTheirRuntimeMode(void) {
   CHECK(g_settings.cheat_freeze_timer);
   CHECK(g_settings.cheat_moonjump);
   CHECK(g_settings.cheat_moonjump_speed == 9);
-  CHECK(g_settings.cheat_no_knockback == 1);
+  CHECK(g_settings.cheat_no_knockback == kNoKnockback_On);
 }
 
 static void TestNoWideBudget(void) {

@@ -87,6 +87,7 @@ enum {
   kActRaiserWram_DestinationMapGroup = 0x001B,
   kActRaiserWram_Lives = 0x001C,
   kActRaiserWram_PlayerHp = 0x001D,
+  kActRaiserWram_PlayerMaximumHp = 0x001E,
   kActRaiserWram_WorkingMagicPoints = 0x0021,
   kActRaiserWram_Bg1CameraX = 0x0022,
   kActRaiserWram_Bg1CameraY = 0x0024,
@@ -302,7 +303,9 @@ enum {
   kActRaiserObjectFlip_Horizontal = 0x4000,
   kActRaiserObjectFlip_Vertical = 0x8000,
   kActRaiserObjectFlip_Mask = 0xC000,
+  kActRaiserPlayerFlag_Hurt = 0x0008,
   kActRaiserPlayerFlag_Invulnerable = 0x2000,
+  kActRaiserPlayerHitProtectionTicks = 0x20, /* $00:9C9A */
   kActRaiserPlayerFlag_InvulnerableHighByte = 0x20,
   kActRaiserUnknownMapGroup = 0xFF,
 };

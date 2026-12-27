@@ -84,7 +84,7 @@
         "AR_DIORAMA": "0",
         "AR_SIM3D": "0",
         "AR_MOONJUMP": "1",
-        "AR_NO_KNOCKBACK": "1",
+        "AR_NO_KNOCKBACK": "Retro",
         "AR_RANGED_SWORD": "1"
       }
     },
@@ -104,7 +104,7 @@
         "AR_DIORAMA": "0",
         "AR_SIM3D": "0",
         "AR_MOONJUMP": "1",
-        "AR_NO_KNOCKBACK": "1",
+        "AR_NO_KNOCKBACK": "Retro",
         "AR_RANGED_SWORD": "1"
       }
     }

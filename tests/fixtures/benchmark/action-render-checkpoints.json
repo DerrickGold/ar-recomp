@@ -13,7 +13,7 @@
         "AR_WS_HEADLESS": "1", "AR_EXTENDED_ASPECT_RATIO": "16:10",
         "AR_ASPECT_PAR": "Square pixels", "AR_DISPLAY_MODE": "2",
         "AR_ACTION_BG_HLE": "1", "AR_MOONJUMP": "1",
-        "AR_NO_KNOCKBACK": "1", "AR_RANGED_SWORD": "1"
+        "AR_NO_KNOCKBACK": "Retro", "AR_RANGED_SWORD": "1"
       }
     },
     "aitos-diorama": {
@@ -28,7 +28,7 @@
         "AR_WS_HEADLESS": "1", "AR_EXTENDED_ASPECT_RATIO": "16:10",
         "AR_ASPECT_PAR": "Square pixels", "AR_DISPLAY_MODE": "2",
         "AR_ACTION_BG_HLE": "1", "AR_MOONJUMP": "1",
-        "AR_NO_KNOCKBACK": "1", "AR_RANGED_SWORD": "1", "AR_DIORAMA_AT": "1330"
+        "AR_NO_KNOCKBACK": "Retro", "AR_RANGED_SWORD": "1", "AR_DIORAMA_AT": "1330"
       }
     },
     "death-heim-flat": {
@@ -43,7 +43,7 @@
         "AR_WS_HEADLESS": "1", "AR_EXTENDED_ASPECT_RATIO": "16:10",
         "AR_ASPECT_PAR": "Square pixels", "AR_DISPLAY_MODE": "2",
         "AR_ACTION_BG_HLE": "1", "AR_MOONJUMP": "1",
-        "AR_NO_KNOCKBACK": "1", "AR_RANGED_SWORD": "1"
+        "AR_NO_KNOCKBACK": "Retro", "AR_RANGED_SWORD": "1"
       }
     },
     "death-heim-diorama": {
@@ -58,7 +58,7 @@
         "AR_WS_HEADLESS": "1", "AR_EXTENDED_ASPECT_RATIO": "16:10",
         "AR_ASPECT_PAR": "Square pixels", "AR_DISPLAY_MODE": "2",
         "AR_ACTION_BG_HLE": "1", "AR_MOONJUMP": "1",
-        "AR_NO_KNOCKBACK": "1", "AR_RANGED_SWORD": "1", "AR_DIORAMA_AT": "1330"
+        "AR_NO_KNOCKBACK": "Retro", "AR_RANGED_SWORD": "1", "AR_DIORAMA_AT": "1330"
       }
     }
   }

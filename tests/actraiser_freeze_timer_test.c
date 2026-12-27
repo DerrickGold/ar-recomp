@@ -7,7 +7,10 @@ uint8 g_ram[kActRaiserWramSize];
 CpuState g_cpu;
 Settings g_settings;
 
-/* The other cheats and the level warp stay idle in this fixture. */
+static unsigned hit_events;
+void ActRaiser_RequestPlayerHit(void) { ++hit_events; }
+
+/* No input, magic cycling or level warp in this fixture. */
 SrRunnerHandle *ActRaiser_Runner(void) {
   assert(!"unexpected runner query");
   return NULL;
@@ -50,6 +53,100 @@ static void ExpectFrozenClock(uint16 time, uint16 time_after_tick) {
   }
 }
 
+static void TestKnockback(void) {
+  const uint16 flags = kActRaiserWram_PlayerFlags;
+  const uint16 timer = kActRaiserWram_PlayerInvulnerabilityTimer;
+  g_ram[kActRaiserWram_PlayerHp] = 6;
+  ActRaiser_WriteWram16(flags, 3 | kActRaiserPlayerFlag_Hurt);
+  ActRaiser_WriteWram16(timer, 0xFF00);
+  ActRaiser_WriteWram16(kActRaiserWram_PlayerHandler, 0x9884);
+  ActRaiser_WriteWram16(kActRaiserWram_PlayerVelocityX, 2);
+  ActRaiser_ApplyCheats();
+  assert(ActRaiser_ReadWram16(flags) == (3 | kActRaiserPlayerFlag_Hurt));
+  assert(hit_events == 0);
+
+  g_settings.cheat_no_knockback = kNoKnockback_On;
+  ActRaiser_ApplyCheats();
+  assert(g_ram[kActRaiserWram_PlayerHp] == 6);
+  assert(ActRaiser_ReadWram16(kActRaiserWram_PlayerHandler) == 0x9884);
+  assert(ActRaiser_ReadWram16(kActRaiserWram_PlayerVelocityX) == 2);
+  assert(ActRaiser_ReadWram16(flags) == (3 | kActRaiserPlayerFlag_Invulnerable));
+  assert(ActRaiser_ReadWram16(timer) == 32);
+  assert(hit_events == 1);
+
+  /* The native update owns the countdown, even after switching Off. */
+  for (int remaining = 31; remaining >= 0; --remaining) {
+    if (remaining == 4) g_settings.cheat_no_knockback = kNoKnockback_Off;
+    ActRaiser_WriteWram16(timer, remaining);
+    if (!remaining) ActRaiser_WriteWram16(flags, 3);
+    ActRaiser_ApplyCheats();
+    assert(ActRaiser_ReadWram16(timer) == remaining);
+    assert(ActRaiser_ReadWram16(flags) == (remaining ? 0x2003 : 3));
+    assert(hit_events == 1);
+  }
+
+  g_settings.cheat_no_knockback = kNoKnockback_Retro;
+  ActRaiser_ApplyCheats();
+  assert(ActRaiser_ReadWram16(timer) == 255);
+  assert(ActRaiser_ReadWram16(flags) == 0x2003);
+  g_ram[kActRaiserWram_InputHeldHigh] = 0x80;
+  g_ram[kActRaiserWram_SelectedMagic] = 1;
+  g_ram[kActRaiserWram_WorkingMagicPoints] = 1;
+  ActRaiser_ApplyCheats();
+  assert(ActRaiser_ReadWram16(flags) == 3);
+  g_ram[kActRaiserWram_MagicCastState] = 1;
+  ActRaiser_ApplyCheats();
+  assert(ActRaiser_ReadWram16(flags) == 0x2003);
+  g_settings.cheat_no_knockback = kNoKnockback_On;
+  ActRaiser_ApplyCheats();
+  assert(ActRaiser_ReadWram16(flags) == 3);
+  assert(ActRaiser_ReadWram16(timer) == 0);
+
+  /* Lethal hits still dispatch to the game unless infinite HP saves us. */
+  g_ram[kActRaiserWram_PlayerHp] = 0;
+  ActRaiser_WriteWram16(flags, 3 | kActRaiserPlayerFlag_Hurt);
+  ActRaiser_ApplyCheats();
+  assert(ActRaiser_ReadWram16(flags) == (3 | kActRaiserPlayerFlag_Hurt));
+  assert(hit_events == 1);
+  g_settings.cheat_inf_hp = 1;
+  g_ram[kActRaiserWram_PlayerMaximumHp] = 8;
+  ActRaiser_ApplyCheats();
+  assert(g_ram[kActRaiserWram_PlayerHp] == 8);
+  assert(ActRaiser_ReadWram16(flags) == 0x2003);
+  assert(hit_events == 2);
+}
+
+static void TestHealthAcrossClear(int mode) {
+  g_settings.cheat_inf_hp = mode;
+  g_ram[kActRaiserWram_MapGroup] = kActRaiserMapGroup_Fillmore;
+  g_ram[kActRaiserWram_PlayerMaximumHp] = 12;
+  g_ram[kActRaiserWram_PlayerHp] = 5;
+  ActRaiser_ApplyCheats();
+  assert(g_ram[kActRaiserWram_PlayerHp] == (mode == 1 ? 12 : mode));
+
+  g_ram[kActRaiserWram_ActionTimerStop] = 1;
+  /* The clear handler waits for HP == max. It cannot heal down from 20. */
+  ActRaiser_ApplyCheats();
+  assert(g_ram[kActRaiserWram_PlayerHp] == 12);
+  for (int step = -12; step <= 12; ++step) {
+    int hp = step < 0 ? -step : step;
+    g_ram[kActRaiserWram_PlayerHp] = hp;
+    ActRaiser_ApplyCheats();
+    assert(g_ram[kActRaiserWram_PlayerHp] == hp);
+  }
+  g_ram[kActRaiserWram_MapGroup] = kActRaiserMapGroup_NonAction;
+  g_ram[kActRaiserWram_ActionTimerStop] = 0;
+  g_ram[kActRaiserWram_PlayerHp] = 3;
+  ActRaiser_ApplyCheats();
+  assert(g_ram[kActRaiserWram_PlayerHp] == 3);
+
+  g_ram[kActRaiserWram_MapGroup] = kActRaiserMapGroup_Fillmore;
+  g_ram[kActRaiserWram_PlayerMaximumHp] = 8;
+  ActRaiser_ApplyCheats();
+  assert(g_ram[kActRaiserWram_PlayerHp] == (mode == 1 ? 8 : mode));
+  assert(g_settings.cheat_inf_hp == mode);
+}
+
 int main(void) {
   g_settings.cheat_freeze_timer = true;
   g_ram[kActRaiserWram_MapGroup] = kActRaiserMapGroup_NonAction;
@@ -79,5 +176,9 @@ int main(void) {
   g_ram[kActRaiserWram_ActionTimerDivider] = 0;
   ActRaiser_ApplyCheats();
   assert(g_ram[kActRaiserWram_ActionTimerDivider] == 0);
+  TestHealthAcrossClear(1);
+  TestHealthAcrossClear(20);
+  g_settings.cheat_inf_hp = 0;
+  TestKnockback();
   return 0;
 }

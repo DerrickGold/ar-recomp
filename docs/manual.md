@@ -990,10 +990,10 @@ applying when their action or simulation engine becomes active.
 
 | Key | Effect |
 |---|---|
-| `AR_INF_HP=1` | pins player HP — infinite health |
+| `AR_INF_HP=1` | Restore full HP even when enabled after a hit. Values from 2 to 255 maintain a fixed amount. At stage clear, excess HP drops to the normal maximum and the game handles recovery. Refills resume in the next action stage. |
 | `AR_FREEZE_TIMER=1` | freezes the action-stage timer during play. After a boss defeat, the game converts remaining time into points and advances to the next scene |
 | `AR_MOONJUMP=1` | enable moonjump; hold the normal jump button to fly upward (`AR_MOONJUMP_SPEED`, default 6 px/frame) |
-| `AR_NO_KNOCKBACK=1` | permanent invincibility — no damage, no hitstun. Magic-aware: invulnerability drops only for the 1-2 frames where a spell cast actually fires |
+| `AR_NO_KNOCKBACK` | **Off** (`0`) uses normal hits. **On** (`1`) allows damage and brief invulnerability after hits without recoil or hitstun. Fatal hits still kill. **Retro** (`2`) keeps the former constant invulnerability and flashing, briefly lifting protection to let spells start. |
 | `AR_ALL_MAGIC=1` | unlocks all four spells in the equip menu |
 | `AR_MAGIC_CYCLE=1` | legacy seed for the **Cheats > Cycle magic spell** toggle. Arms the rebindable *Cycle magic spell* control (Settings > Controls; default keyboard `M`, no pad default) which steps through the spells the save has UNLOCKED during an action stage and reloads each one's resident OBJ tiles. No longer reserves a SNES button, so `AR_MAGIC_CYCLE_BTN` is gone. A cheat badge is drawn while it is armed. |
 | `AR_RANGED_SWORD=1` | sword fires a projectile |

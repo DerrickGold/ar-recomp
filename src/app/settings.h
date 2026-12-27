@@ -27,6 +27,13 @@ typedef enum {
 
 enum { kDisplayMode_PresetCount = kDisplayMode_Custom };
 
+enum {
+  kNoKnockback_Off,
+  kNoKnockback_On,
+  kNoKnockback_Retro,
+  kNoKnockback_Count,
+};
+
 /* Host window presentation. Borderless is desktop-fullscreen (SDL's default
  * fullscreen); Exclusive requests a real fullscreen video mode. */
 typedef enum {
@@ -479,7 +486,7 @@ typedef struct Settings {
   bool cheat_freeze_timer;
   bool cheat_moonjump;
   int  cheat_moonjump_speed;
-  bool cheat_no_knockback;   /* full-invuln "ignore hits"; on/off */
+  int  cheat_no_knockback;   /* kNoKnockback_* */
   /* Arms the "Cycle magic spell" input action (kInputAction_MagicCycle). The
    * binding alone does nothing; this is the switch that makes it live, and
    * while it is on the presentation layer shows a cheat badge so a recording

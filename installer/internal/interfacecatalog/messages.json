@@ -4701,10 +4701,10 @@
   {
     "key": "setting.cheat_inf_hp.help",
     "text": [
-      "Refill action health continuously. 1 uses the highest health reached in the stage. Higher values set the exact health to maintain.",
-      "1 suit le maximum atteint dans le niveau ; les valeurs supérieures sont des PV explicites.",
-      "1 folgt dem bisherigen Höchstwert im Level; höhere Werte sind wörtliche TP.",
-      "1はステージ内で到達した最大値に追従します。より大きい値はHPそのものです。"
+      "1 restores full health. Higher values set an exact HP amount. Refills pause during stage clear and resume in the next action stage.",
+      "1 rétablit tous les PV. Les valeurs supérieures fixent le nombre de PV. La recharge s’interrompt en fin de niveau et reprend au niveau d’action suivant.",
+      "1 stellt alle TP wieder her. Höhere Werte legen die TP genau fest. Die Heilung pausiert am Levelende und setzt in der nächsten Actionstufe wieder ein.",
+      "1でHPを全回復し、それより大きい値では指定したHPを維持します。ステージクリア時は回復を止め、次のアクションステージで再開します。"
     ]
   },
   {
@@ -4737,12 +4737,15 @@
   {
     "key": "setting.cheat_no_knockback.help",
     "text": [
-      "Prevent damage, knockback, and the brief stun from a hit. The Master flashes while this cheat is active.",
-      "Empêche les dégâts, le recul et l’étourdissement à l’impact. Le Maître clignote tant que la triche est active.",
-      "Verhindert Schaden, Rückstoß und Erstarren bei Treffern. Der Meister blinkt, solange der Cheat aktiv ist.",
-      "ダメージ、ノックバック、被弾時の硬直を防ぎます。有効中はマスターが点滅します。"
+      "On lets hits deal damage without recoil or stun. You get brief protection after each hit. Retro keeps the Master invulnerable and flashing.",
+      "Activé : les coups infligent des dégâts sans recul ni étourdissement, avec une brève protection après chaque coup. En mode Rétro, le Maître reste invulnérable et clignote.",
+      "Ein: Treffer verursachen Schaden ohne Rückstoß oder Betäubung. Nach jedem Treffer bist du kurz geschützt. Bei Retro bleibt der Meister unverwundbar und blinkt.",
+      "オンではダメージを受けても吹き飛ばされず、硬直もしません。被弾後は短時間無敵になります。レトロではマスターが常に無敵になり、点滅します。"
     ]
   },
+  {"key":"setting.cheat_no_knockback.value.0","text":["Off","Désactivé","Aus","オフ"]},
+  {"key":"setting.cheat_no_knockback.value.1","text":["On","Activé","Ein","オン"]},
+  {"key":"setting.cheat_no_knockback.value.2","text":["Retro","Rétro","Retro","レトロ"]},
   {
     "key": "setting.cheat_magic_cycle.help",
     "text": [

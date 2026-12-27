@@ -144,6 +144,7 @@ typedef struct { uint16 A, X, Y, S, D; uint8 DB, PB, P, m_flag, x_flag,
 /* ---- defined in actraiser_rtl.c ---- */
 SrRunnerHandle *ActRaiser_Runner(void);
 const SnesRunnerApi *ActRaiser_RunnerApi(void);
+void ActRaiser_RequestPlayerHit(void);
 bool ActRaiser_QueryPpuState(SrPpuStateSnapshot *state);
 uint8_t ActRaiser_QueryHdmaActiveMask(void);
 bool ActRaiser_ResetPpuFrameCaptures(void);
