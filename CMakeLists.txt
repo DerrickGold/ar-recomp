@@ -3020,6 +3020,7 @@ if(BUILD_TESTING)
         # work with no SDL/PPU closure, so linking it here costs nothing.
         src/randomizer/randomizer.c src/action/action_placements.c
         src/app/input_map.c
+        src/actraiser/actraiser_rumble.c
         src/platform/sdl/gamepad_poll_sdl.c
         src/app/user_data_dir.c
     )
@@ -3861,6 +3862,7 @@ if(BUILD_TESTING)
 
     add_executable(actraiser_actor_stats_test tests/actraiser_actor_stats_test.c
         src/randomizer/randomizer.c src/action/action_placements.c
+        src/actraiser/actraiser_rumble.c
         src/actraiser/actraiser_difficulty.c
         src/actraiser/actraiser_actor_stats.c src/actraiser/actraiser_platform_skull.c src/actraiser/actraiser_cast_hold.c
        )
@@ -3886,6 +3888,7 @@ if(BUILD_TESTING)
     add_test(NAME actraiser_freeze_timer COMMAND actraiser_freeze_timer_test)
 
     add_executable(actraiser_difficulty_test tests/actraiser_difficulty_test.c
+        src/actraiser/actraiser_rumble.c
         src/actraiser/actraiser_difficulty.c
        )
     target_link_libraries(actraiser_difficulty_test PRIVATE
@@ -4273,6 +4276,7 @@ if(BUILD_TESTING)
     target_link_libraries(actraiser_ar2_master_test PRIVATE actraiser_ar2_master_test_support)
     add_test(NAME actraiser_ar2_master COMMAND actraiser_ar2_master_test)
     add_executable(actraiser_ar2_master_runtime_test tests/actraiser_ar2_master_runtime_test.c
+        src/actraiser/actraiser_rumble.c
         src/actraiser/actraiser_ar2_master.c
         src/actraiser/actraiser_ar2_master_presentation.c)
     target_link_libraries(actraiser_ar2_master_runtime_test PRIVATE actraiser_ar2_master_test_support)

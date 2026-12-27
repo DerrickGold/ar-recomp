@@ -3875,6 +3875,19 @@ int main(int argc, char **argv) {
   CHECK(SettingsOverlay_HandleKey(SDLK_Z, true, false));
   CHECK(!strcmp(SettingsOverlay_SelectedKey(), "input_device"));
   CHECK(!Settings_IsMenuVisible(Settings_Find("input_bind_page")));
+  RowToKey("input_rumble");
+  CHECK(g_settings.input_rumble);
+  CHECK(SettingsOverlay_HandleKey(SDLK_Z, true, false) && !g_settings.input_rumble);
+  const int strength_row = InputMap_GamepadCount() ? 3 : 2;
+  CHECK(OverlayTouch_RowAt(strength_row, &filter_row) &&
+        filter_row.desc == Settings_Find("input_rumble_strength") &&
+        !filter_row.available && strstr(filter_row.help, "Enable Controller rumble"));
+  CHECK(SettingsOverlay_HandleKey(SDLK_Z, true, false) && g_settings.input_rumble);
+  CHECK(OverlayTouch_RowAt(strength_row, &filter_row) &&
+        filter_row.available && !strcmp(filter_row.value, "70%"));
+  OverlayTouch_SetValue(filter_row.desc, 45);
+  CHECK(g_settings.input_rumble_strength == 45);
+  OverlayTouch_SetValue(filter_row.desc, 70);
   NavToTab(1);
   CHECK(g_settings.input_bind_page == kInputClass_Keyboard);
   CHECK(!strcmp(SettingsOverlay_SelectedKey(), "bind_key_up"));

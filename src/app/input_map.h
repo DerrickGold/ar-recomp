@@ -6,6 +6,7 @@
 #include <SDL3/SDL.h>
 
 #include "app/settings.h"
+#include "app/rumble.h"
 #include "localization/button_prompt.h"
 #include "snesrecomp/game/types.h"
 
@@ -143,6 +144,8 @@ enum {
  * gamecontrollerdb.txt sitting next to the ROM. Safe to call headless. */
 void InputMap_Init(void);
 void InputMap_Shutdown(void);
+/* Main-thread only. Returns whether the next gameplay tick needs observation. */
+bool InputMap_UpdateRumble(bool playing, RumbleImpact impact);
 /* Resolve Auto to Gamepad on Steam Deck without changing the saved setting.
  * Explicit Keyboard/Gamepad choices are retained; disconnected-pad fallback
  * is still handled by the shared input arbiter. */

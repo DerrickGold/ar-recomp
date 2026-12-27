@@ -333,6 +333,7 @@ has a section for fixes to the original game. [Enhancements](docs/manual.md#enha
 |---|---|
 | **Rebindable controls** | Set keyboard and gamepad bindings separately. Keyboard bindings follow physical key positions when you change layouts. |
 | **Gamepad selection** | Pick a connected pad or follow the first connected pad as devices are plugged in and unplugged. Use `gamecontrollerdb.txt` to add SDL controller mappings. |
+| **Controller rumble** | Set vibration strength for sword hits, arrow releases, damage, spells and miracles. Controllers with independent trigger vibration can also indicate the side of a hit. |
 | **Controller shortcuts** | Bind settings, pause, fast-forward, camera reset, and rendering comparison to controller buttons. |
 | **Stick as D-pad** | Use the left stick for digital movement and adjust how far it must move before it counts as a direction. |
 | **Analog angel movement** | Fly in any direction in towns, vary speed with the left stick, and adjust the angel's own deadzone. |

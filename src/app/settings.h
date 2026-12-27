@@ -747,6 +747,8 @@ typedef struct Settings {
   int input_device;           /* InputDeviceMode: auto / keyboard / gamepad */
   int input_gamepad_slot;     /* 0 = first connected, else 1-based slot */
   int input_bind_page;        /* which class the Input category lists */
+  bool input_rumble;
+  int input_rumble_strength;  /* % of the authored motor intensities */
   int input_stick_deadzone;   /* left stick, percent of full travel */
   bool input_stick_as_dpad;
   bool input_analog_angel;

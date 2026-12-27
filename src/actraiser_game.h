@@ -132,6 +132,7 @@ enum {
   kActRaiserWram_ActionTimerStop = 0x00E8,
   kActRaiserWram_InputEnableMask = 0x00F4,
   kActRaiserWram_MagicCastState = 0x00F8,
+  kActRaiserWram_MagicCastTransition = 0x00F9,
   kActRaiserWram_TransitionRequest = 0x00FB,
 
   /* Glyph delay and $02 continuation clear-versus-retained-row policy. */

@@ -6,6 +6,7 @@
 #ifdef __APPLE__
 #define _DARWIN_C_SOURCE 1
 #endif
+#include "actraiser/actraiser_rumble.h"
 #include "actraiser/actraiser_rtl_internal.h"
 #include "funcs.h"
 #include "app/runtime_log.h"
@@ -944,6 +945,9 @@ void ActRaiser_RequestPlayerHit(void) {
 static void ActRaiser_CopHook(CpuState *cpu) {
   const uint8 id = (uint8)(cpu->A & 0xFF);
   const uint32 site = ActRaiser_LastBlockPc();
+  /* $01:B42A is the arrow spawn, before the arrow record enters flight.
+   * Observe the native event even if the player has muted sound effects. */
+  if (site == 0x01B42A && id == 0x15) ActRaiserRumble_Arrow();
   const uint16 vector = cpu->emulation ? 0xfff4u : 0xffe4u;
   const bool observe_interrupt =
       RtlGameEventEnabled(SR_EVENT_MASK_INTERRUPT);

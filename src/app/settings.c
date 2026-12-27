@@ -913,6 +913,8 @@ static bool DioramaSkyModeOffered(long value) {
          (value == kDioramaSky_Both && g_settings.show_debug_settings);
 }
 
+static bool RumbleEnabled(void) { return g_settings.input_rumble; }
+
 static bool WindowScaleAvailable(void) {
   return g_settings.window_mode == kWindowMode_Windowed;
 }
@@ -2524,6 +2526,14 @@ const SettingDesc g_setting_descs[] = {
     kSettingType_Int, kApply_Passive, kSettingCat_Input,
     &g_settings.input_gamepad_slot, 0, 0, 8, 1, false, NULL, 0,
     NULL, NULL, ParseGamepadSlot, FormatGamepadSlot },
+  BOOL_SETTING(input_rumble, NULL, "Controller rumble",
+               "Vibrate on hits, spells and miracles. Supported controllers also indicate "
+               "the side of a hit through the triggers.",
+               kSettingCat_Input, 1, false, NULL, NULL),
+  { "input_rumble_strength", NULL, "Rumble strength",
+    "Adjust the strength of all controller vibrations.",
+    kSettingType_Int, kApply_Passive, kSettingCat_Input,
+    &g_settings.input_rumble_strength, 70, 0, 100, 5, false, NULL, 0, RumbleEnabled },
   { "input_bind_page", NULL, "Configure bindings for",
     "Choose whether the rows below edit keyboard or gamepad bindings.",
     kSettingType_Enum, kApply_Passive, kSettingCat_Input,
@@ -3273,6 +3283,7 @@ const char *Settings_UnavailableHelpKey(const SettingDesc *desc) {
   if ((gate == Sim3DRimLightAvailable && !Present_SimRimMaskSupported()) ||
       ((gate == Sim3DEffectLightingAvailable || gate == Sim3DParticlesAvailable) &&
        !Present_EffectRendererSupported())) return "overlay.hardware_unavailable";
+  if (gate == RumbleEnabled) return "overlay.needs.rumble";
   if (gate == WindowScaleAvailable) return "overlay.needs.window";
   if (gate == PictureInPictureFullscreenAvailable) return "overlay.needs.pip";
   if (gate == WidescreenActive) return "overlay.needs.wide";

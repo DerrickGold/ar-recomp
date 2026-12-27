@@ -1,3 +1,4 @@
+#include "actraiser/actraiser_rumble.h"
 #include "actraiser/actraiser_ar2_master_internal.h"
 #include "app/runtime_log.h"
 
@@ -1214,6 +1215,8 @@ RecompReturn ActRaiser_Ar2MasterHitPass(CpuState *cpu) {
 }
 
 bool ActRaiser_Ar2MasterHitTestEntry(CpuState *cpu) {
+  /* The native $8B67 entry runs for stock and replacement characters. */
+  if (cpu) ActRaiserRumble_AttackTest(cpu->X, cpu->Y);
   return s_available && s_stage_enabled && cpu && !cpu->m_flag && !cpu->x_flag &&
          InActionStage(cpu) && cpu->Y == kActRaiserWram_PlayerObject;
 }

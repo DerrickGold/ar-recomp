@@ -3,6 +3,8 @@
 #include "app/config.h"
 #include "present/display_geometry.h"
 #include "app/input_map.h"
+#include "actraiser/actraiser_rumble.h"
+#include "actraiser_game.h"
 #include "actraiser/actraiser_angel_input.h"
 #include "render/render_capabilities.h"
 #include "app/settings.h"
@@ -1501,6 +1503,172 @@ static void TestButtonPrompts(void) {
     CHECK(prompts.buttons[i].label[0] && prompts.buttons[i].icon[0]);
   Settings_Init();
   InputMap_Clear();
+}
+
+static void TestRumbleEvents(void) {
+  uint8_t *ram = calloc(1, kActRaiserWramSize);
+  CHECK(ram != NULL);
+  if (!ram) return;
+  const int player = kActRaiserWram_PlayerObject;
+  const int enemy = player + kActRaiserActionObjectStride;
+  const int beam = enemy + kActRaiserActionObjectStride;
+  ram[kActRaiserWram_MapGroup] = kActRaiserMapGroup_Fillmore;
+  ram[kActRaiserWram_CurrentMap] = 1;
+  ram[kActRaiserWram_PlayerHp] = 10;
+  ram[kActRaiserWram_PlayerHandler] = kActRaiserPlayerHandler_GroundControl & 255;
+  ram[kActRaiserWram_PlayerHandler + 1] = kActRaiserPlayerHandler_GroundControl >> 8;
+  ram[kActRaiserWram_PlayerPositionX] = 100;
+  ram[enemy + kActRaiserActionObject_WorldX] = 115;
+  ram[enemy + kActRaiserActionObject_HitPoints] = 4;
+
+  /* Broad-phase overlap is not a hit. Neither is damage from a beam or spell,
+   * even when the same target was under the sword earlier in this tick. */
+  ActRaiserRumble_Begin(ram);
+  ActRaiserRumble_AttackTest(enemy, player);
+  CHECK(ActRaiserRumble_End().cue == kRumble_None);
+  ActRaiserRumble_Begin(ram);
+  ActRaiserRumble_AttackTest(enemy, player);
+  ActRaiserRumble_AttackTest(enemy, beam);
+  ram[enemy + kActRaiserActionObject_Flags] = 8;
+  ram[enemy + kActRaiserActionObject_HitPoints]--;
+  CHECK(ActRaiserRumble_End().cue == kRumble_None);
+  ram[enemy + kActRaiserActionObject_Flags] = 0;
+  ActRaiserRumble_Begin(ram);
+  ActRaiserRumble_AttackTest(enemy, player);
+  ram[enemy + kActRaiserActionObject_Flags] = 8;
+  ram[enemy + kActRaiserActionObject_HitPoints]--;
+  RumbleImpact hit = ActRaiserRumble_End();
+  CHECK(hit.cue == kRumble_Strike && hit.side == 1);
+  ram[enemy + kActRaiserActionObject_Flags] = 0;
+  ActRaiserRumble_Begin(ram);
+  ActRaiserRumble_AttackTest(enemy, player);
+  ram[enemy + kActRaiserActionObject_Flags] = 8;
+  ram[enemy + kActRaiserActionObject_HitPoints] = 0;
+  ActRaiserRumble_AttackTest(beam, player);
+  CHECK(ActRaiserRumble_End().cue == kRumble_Defeat);
+
+  ram[enemy + kActRaiserActionObject_WorldX] = 90;
+  ActRaiserRumble_Begin(ram);
+  ActRaiserRumble_Contact(enemy, player);
+  ram[kActRaiserWram_PlayerHp] -= 3;
+  hit = ActRaiserRumble_End();
+  CHECK(hit.cue == kRumble_HeavyHurt && hit.side == -1);
+  ActRaiserRumble_Begin(ram);
+  ram[kActRaiserWram_PlayerHp]--;
+  hit = ActRaiserRumble_End();
+  CHECK(hit.cue == kRumble_Hurt && !hit.side); /* terrain */
+  ActRaiserRumble_Begin(ram);
+  ram[kActRaiserWram_MagicCastState] = 1; /* blocked cast */
+  CHECK(ActRaiserRumble_End().cue == kRumble_None);
+  ram[kActRaiserWram_MagicCastState] = 0;
+  ActRaiserRumble_Begin(ram);
+  ram[kActRaiserWram_MagicCastTransition] = 1;
+  CHECK(ActRaiserRumble_End().cue == kRumble_Cast);
+  ActRaiserRumble_Begin(ram);
+  CHECK(ActRaiserRumble_End().cue == kRumble_None);
+  ActRaiserRumble_Begin(ram);
+  ram[kActRaiserWram_PlayerHp] = 0;
+  ram[kActRaiserWram_MapGroup] = kActRaiserMapGroup_NonAction;
+  ram[kActRaiserWram_CurrentMap] = kActRaiserNonActionMap_Fillmore;
+  CHECK(ActRaiserRumble_End().cue == kRumble_None);
+
+  ActRaiserRumble_Begin(ram);
+  ActRaiserRumble_Arrow();
+  CHECK(ActRaiserRumble_End().cue == kRumble_Arrow);
+  ActRaiserRumble_Begin(ram);
+  CHECK(ActRaiserRumble_End().cue == kRumble_None);
+  ActRaiserRumble_Begin(ram);
+  ram[kActRaiserWram_SimUserMiracleActive] = 1;
+  ram[kActRaiserWram_SimMiracleKind] = 4;
+  CHECK(ActRaiserRumble_End().cue == kRumble_Quake);
+  ActRaiserRumble_Begin(ram);
+  CHECK(ActRaiserRumble_End().cue == kRumble_None);
+  ram[kActRaiserWram_AngelCurrentHp] = 4;
+  ActRaiserRumble_Begin(ram);
+  ActRaiserRumble_Arrow();
+  ram[kActRaiserWram_AngelCurrentHp]--;
+  CHECK(ActRaiserRumble_End().cue == kRumble_AngelHurt);
+  free(ram);
+}
+
+typedef struct { Uint16 low, high, left, right; } TestMotors;
+
+static bool SDLCALL TestBodyRumble(void *data, Uint16 low, Uint16 high) {
+  TestMotors *motors = data;
+  motors->low = low;
+  motors->high = high;
+  return true;
+}
+
+static bool SDLCALL TestTriggerRumble(void *data, Uint16 left, Uint16 right) {
+  TestMotors *motors = data;
+  motors->left = left;
+  motors->right = right;
+  return true;
+}
+
+static void TestRumbleOutput(void) {
+  Settings_Init();
+  CHECK(g_settings.input_rumble && g_settings.input_rumble_strength == 70);
+  const SettingDesc *enabled = Settings_Find("input_rumble");
+  const SettingDesc *strength = Settings_Find("input_rumble_strength");
+  CHECK(Settings_SetLong(enabled, 0) == kSettingChange_Applied && !Settings_IsAvailable(strength));
+  CHECK(Settings_SetLong(strength, 50) == kSettingChange_Applied);
+  CHECK(Settings_Save("actraiser-rumble-test.ini"));
+  Settings_InitWithFile("actraiser-rumble-test.ini");
+  remove("actraiser-rumble-test.ini");
+  CHECK(!g_settings.input_rumble && g_settings.input_rumble_strength == 50);
+  CHECK(Settings_SetLong(enabled, 1) == kSettingChange_Applied && Settings_IsAvailable(strength));
+  CHECK(SDL_InitSubSystem(SDL_INIT_GAMEPAD));
+  SDL_VirtualJoystickDesc desc;
+  SDL_INIT_INTERFACE(&desc);
+  desc.type = SDL_JOYSTICK_TYPE_GAMEPAD;
+  desc.nbuttons = SDL_GAMEPAD_BUTTON_COUNT;
+  desc.button_mask = (1u << SDL_GAMEPAD_BUTTON_COUNT) - 1;
+  desc.name = "Virtual rumble pad";
+  TestMotors motors[2] = {0};
+  SDL_JoystickID ids[2];
+  for (int i = 0; i < 2; ++i) {
+    desc.userdata = &motors[i];
+    desc.Rumble = TestBodyRumble;
+    desc.RumbleTriggers = i ? NULL : TestTriggerRumble;
+    ids[i] = SDL_AttachVirtualJoystick(&desc);
+    CHECK(ids[i]);
+    SDL_Event added = {.type = SDL_EVENT_GAMEPAD_ADDED};
+    added.gdevice.which = ids[i];
+    InputMap_HandleEvent(&added);
+  }
+  const RumbleImpact right = {kRumble_Hurt, 1}, left = {kRumble_Hurt, -1};
+  g_settings.input_device = kInputDevice_Auto;
+  CHECK(!InputMap_UpdateRumble(true, right));
+  InputMap_HandlePadButton(SDL_GAMEPAD_BUTTON_WEST, true);
+  InputMap_HandlePadButton(SDL_GAMEPAD_BUTTON_WEST, false);
+  CHECK(InputMap_UpdateRumble(true, (RumbleImpact){kRumble_Arrow, 0}));
+  CHECK(motors[0].high > 0 && !motors[0].right);
+  const int arrow = motors[0].high;
+  CHECK(InputMap_UpdateRumble(true, right));
+  CHECK(motors[0].low && motors[0].high > arrow && motors[0].right > motors[0].left);
+  const int half = motors[0].low;
+  CHECK(InputMap_UpdateRumble(true, (RumbleImpact){kRumble_Strike, -1}));
+  CHECK(motors[0].low == half && motors[0].right > motors[0].left);
+  CHECK(!InputMap_UpdateRumble(false, left));
+  CHECK(!motors[0].low && !motors[0].right);
+  g_settings.input_rumble_strength = 100;
+  CHECK(InputMap_UpdateRumble(true, left));
+  CHECK(motors[0].left > motors[0].right && abs(motors[0].low - half * 2) <= 1);
+  g_settings.input_device = kInputDevice_Gamepad;
+  g_settings.input_gamepad_slot = 2;
+  CHECK(InputMap_UpdateRumble(true, right));
+  CHECK(!motors[0].low && !motors[0].left && motors[1].low && !motors[1].right);
+  g_settings.input_rumble = false;
+  CHECK(!InputMap_UpdateRumble(true, left) && !motors[1].low);
+  g_settings.input_rumble = true;
+  g_settings.input_device = kInputDevice_Keyboard;
+  CHECK(!InputMap_UpdateRumble(true, left) && !motors[1].low);
+  InputMap_Shutdown();
+  for (int i = 0; i < 2; ++i) SDL_DetachVirtualJoystick(ids[i]);
+  SDL_QuitSubSystem(SDL_INIT_GAMEPAD);
+  Settings_Init();
 }
 
 static void TestInputHintDeviceRetention(void) {
@@ -3508,6 +3676,8 @@ int main(int argc, char **argv) {
   TestInputBindings();
   TestInputBindingHints();
   TestButtonPrompts();
+  TestRumbleEvents();
+  TestRumbleOutput();
   TestInputHintDeviceRetention();
   TestTwinStickBindings();
   TestAnalogAngelInput();

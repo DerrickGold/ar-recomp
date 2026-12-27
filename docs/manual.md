@@ -291,6 +291,22 @@ Open **Test sticks** on the Devices tab to see each stick’s live position
 against its deadzone. Release both sticks to check for drift. When analog
 angel movement is enabled, the ring shows its deadzone on the left stick.
 
+**Controls → Devices → Controller rumble** is on by default. **Rumble
+strength** starts at 70% and adjusts from 0% to 100% in steps of 5%.
+Turning rumble off keeps the strength you chose.
+
+- In Action, a sword hit gives a short pulse. A finishing blow gives a
+  stronger pulse. Misses, sword beams and spell damage do not trigger it.
+  Casting a spell gives one separate pulse. Taking damage gives a heavier
+  vibration that scales with health lost.
+- In SIM, the angel feels a light pulse as each arrow leaves the bow, even
+  when the shot misses. Angel damage and miracles have their own feedback.
+  Lightning gives a sharp pulse and earthquakes give a longer rumble.
+- On controllers with independent trigger vibration, the trigger on the
+  side of a sword hit or an incoming attack vibrates more strongly. When
+  the direction is unknown, both sides feel the same. Other controllers
+  use standard rumble if available.
+
 In simulation towns, **Analog angel movement** uses the left stick for free
 movement angles and speed proportional to its deflection.
 Movement follows the fixed map axes and does not rotate the world. The angel
@@ -454,7 +470,7 @@ installed. Each section remembers the last tab you visited.
 | Globe, terrain, world clouds or Sky Palace | Towns → World |
 | Town shadows, lighting, particles or haze | Towns → Effects |
 | Sound levels and enhanced music | Audio |
-| Device, analog movement or camera sensitivity | Controls → Devices |
+| Device, rumble, analog movement or camera sensitivity | Controls → Devices |
 | Menu language, translation or text rendering | Language |
 | Regional gameplay, artwork or music choices | Regions |
 

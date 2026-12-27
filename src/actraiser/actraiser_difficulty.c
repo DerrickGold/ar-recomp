@@ -1,3 +1,4 @@
+#include "actraiser/actraiser_rumble.h"
 #include "actraiser_difficulty.h"
 #include "actraiser/regional/actraiser_regional_runtime.h"
 #include "actraiser_game.h"
@@ -59,6 +60,8 @@ RecompReturn ActRaiser_DifficultySpawn(CpuState *cpu) {
   return Continue(0x00968f,0x00966f);
 }
 bool ActRaiser_DifficultyContactEntry(CpuState *cpu) {
+  /* $8A24 has the exact source even when native damage rules apply. */
+  if (cpu) ActRaiserRumble_Contact(cpu->X, cpu->Y);
   return ActRaiserRegional_DifficultySnapshot().contact_extra==1 && Mode(cpu,0,1) &&
       Slot(cpu->X) && Slot(cpu->Y) && cpu->X!=cpu->Y &&
       cpu_read16(cpu,0,0x8a)==cpu->Y && cpu->_flag_C &&

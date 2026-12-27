@@ -11,6 +11,7 @@
 #include <SDL3/SDL.h>
 
 #include "actraiser/actraiser_rtl.h"
+#include "actraiser/actraiser_rumble.h"
 #include "actraiser/actraiser_action_bg.h"
 #include "actraiser/actraiser_angel.h"
 #include "actraiser_game.h"
@@ -83,6 +84,26 @@
 static bool s_window_hidden;
 enum { kUninitializedEnvironmentOption = -2 };
 
+/* Only the runner touches WRAM and only the event thread touches SDL pads.
+ * Keep the strongest impact across catch-up ticks in a single atomic word.
+ * The low two bits encode left, center, right as 0, 1, 2. */
+static atomic_bool s_observe_rumble;
+static atomic_uint s_pending_rumble;
+
+static void PublishImpact(RumbleImpact impact) {
+  if (!impact.cue) return;
+  const unsigned event = ((unsigned)impact.cue << 2) | (unsigned)(impact.side + 1);
+  unsigned prior = atomic_load(&s_pending_rumble);
+  while ((prior >> 2) < (unsigned)impact.cue &&
+         !atomic_compare_exchange_weak(&s_pending_rumble, &prior, event)) {}
+}
+
+static void ServiceRumble(bool playing) {
+  const unsigned event = atomic_exchange(&s_pending_rumble, 0);
+  RumbleImpact impact = {(RumbleCue)(event >> 2), (int)(event & 3) - 1};
+  atomic_store(&s_observe_rumble, InputMap_UpdateRumble(playing, impact));
+}
+
 static void RtlDrawPpuFrame(void) {
   (void)RtlGameDrawPpuFrame();
 }
@@ -115,7 +136,10 @@ static bool RunOneRecompiledFrame(uint32 live_inputs, uint32 angel_stick, uint8 
       g_ram, kSnesWramSize, Ar2Content_Atlas(), replay.inputs);
   FrameTrace *input_trace = FrameTrace_InputLatency();
   const uint64_t tick_start_ns = input_trace ? SDL_GetTicksNS() : 0;
+  const bool observe = live_policy && atomic_load(&s_observe_rumble);
+  if (observe) ActRaiserRumble_Begin(g_ram);
   (void)RtlRunFrame(inputs);
+  if (observe) PublishImpact(ActRaiserRumble_End());
   if (input_trace) {
     const FrameInputLatencyRow row = {.kind = kFrameInputLatency_Tick,
         .time_ns = tick_start_ns, .tick = snes_frame_counter, .inputs = inputs};
@@ -950,7 +974,11 @@ void GameLoop_Run(const GameSessionConfig *config) {
       ArSdlMetalDisplayLink_SetEnabled(g_window, false);
       metal_display_link = false;
     }
-    if (!config->headless) HostXboxUsbGamepad_Update();
+    if (!config->headless) {
+      HostXboxUsbGamepad_Update();
+      ServiceRumble(live_controls && g_window && (SDL_GetWindowFlags(g_window) & SDL_WINDOW_INPUT_FOCUS) &&
+          !HostInput_IsPaused() && !SettingsOverlay_IsOpen() && !HostInput_RenderComparisonOwnsPause());
+    }
     /* A reset request is valid only in the owner iteration that handled it.
      * Early exits (pause, transition, shutdown) must not defer a recapture. */
     (void)HostDisplay_TakeVoxelCameraReseed(false);
@@ -1747,6 +1775,7 @@ void GameLoop_Run(const GameSessionConfig *config) {
                       yield_trace.slow_yields, (double)yield_trace.maximum_ns / 1e6);
   HostDisplay_SetProducerPacing(false);
   HostDisplay_InvalidatePresentHistory();
+  ServiceRumble(false);
   InputMap_SetAngelControlsActive(false);
   InputMap_SetTwinStickActive(false);
 }

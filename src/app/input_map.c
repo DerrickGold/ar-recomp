@@ -30,6 +30,7 @@ typedef struct {
   char name[64];
   int16_t stick_axes[SDL_GAMEPAD_AXIS_RIGHTY + 1];
   bool has_left_stick, has_right_stick;
+  bool rumble, trigger_rumble;
 } GamepadSlot;
 
 static GamepadSlot s_pads[kMaxGamepads];
@@ -164,6 +165,77 @@ static GamepadSlot *SelectedGamepad(void) {
   return &s_pads[selected - 1];
 }
 
+/* SDL's body motors are low/high frequency, not left/right. Only the
+ * independently addressable triggers get a spatial bias. */
+typedef struct {
+  uint8_t low, high, trigger;
+  uint16_t ms;
+} RumblePulse;
+
+static const RumblePulse kRumblePulses[kRumble_Count] = {
+  [kRumble_Arrow]     = {  6,  28,  0,  32},
+  [kRumble_Miracle]   = { 28,  25,  0, 100},
+  [kRumble_Strike]    = { 29,  65, 25,  55},
+  [kRumble_Defeat]    = { 50,  76, 32,  80},
+  [kRumble_Cast]      = { 52,  65,  0, 150},
+  [kRumble_Lightning] = { 57,  95,  0, 110},
+  [kRumble_Quake]     = { 92,  32,  0, 290},
+  [kRumble_AngelHurt] = { 47,  62,  0, 100},
+  [kRumble_Hurt]      = { 74,  65, 35, 140},
+  [kRumble_HeavyHurt] = { 95,  80, 45, 200},
+  [kRumble_Death]     = {100,  85, 48, 300},
+};
+
+static SDL_JoystickID s_last_pad_input;
+static struct {
+  SDL_JoystickID id;
+  RumbleCue cue;
+  Uint64 until;
+  bool triggers;
+} s_rumble;
+
+static void StopRumble(void) {
+  if (!s_rumble.id) return;
+  const int slot = SlotForJoystick(s_rumble.id);
+  if (slot >= 0 && SDL_GetTicks() < s_rumble.until) {
+    if (s_pads[slot].rumble) SDL_RumbleGamepad(s_pads[slot].pad, 0, 0, 0);
+    if (s_rumble.triggers) SDL_RumbleGamepadTriggers(s_pads[slot].pad, 0, 0, 0);
+  }
+  s_rumble.id = 0;
+}
+
+static Uint16 MotorLevel(int percent) {
+  return (Uint16)(UINT16_MAX * percent * g_settings.input_rumble_strength / 10000);
+}
+
+bool InputMap_UpdateRumble(bool playing, RumbleImpact impact) {
+  GamepadSlot *pad = SelectedGamepad();
+  const InputDeviceMode mode = InputMap_DeviceMode();
+  if (!playing || !g_settings.input_rumble || g_settings.input_rumble_strength <= 0 ||
+      !pad || (!pad->rumble && !pad->trigger_rumble) || mode == kInputDevice_Keyboard ||
+      (mode == kInputDevice_Auto && s_last_pad_input != pad->id)) {
+    StopRumble();
+    return false;
+  }
+  if (s_rumble.id && s_rumble.id != pad->id) StopRumble();
+  if (impact.cue <= kRumble_None || impact.cue >= kRumble_Count) return true;
+  const Uint64 now = SDL_GetTicks();
+  if (s_rumble.id && now < s_rumble.until && impact.cue <= s_rumble.cue) return true;
+  const RumblePulse *pulse = &kRumblePulses[impact.cue];
+  if (pad->rumble)
+    SDL_RumbleGamepad(pad->pad, MotorLevel(pulse->low), MotorLevel(pulse->high), pulse->ms);
+  if (pad->trigger_rumble && (pulse->trigger || s_rumble.triggers)) {
+    const Uint16 level = MotorLevel(pulse->trigger);
+    SDL_RumbleGamepadTriggers(pad->pad, impact.side > 0 ? level / 2 : level,
+        impact.side < 0 ? level / 2 : level, pulse->ms);
+  }
+  s_rumble.id = pad->id;
+  s_rumble.until = now + pulse->ms;
+  s_rumble.cue = impact.cue;
+  s_rumble.triggers = pad->trigger_rumble && pulse->trigger;
+  return true;
+}
+
 static bool JoystickIsSelected(SDL_JoystickID id) {
   const GamepadSlot *pad = SelectedGamepad();
   return pad && pad->id == id;
@@ -180,6 +252,10 @@ static void AddGamepad(SDL_JoystickID id) {
   GamepadSlot *slot = &s_pads[s_pad_count++];
   slot->id = id;
   slot->pad = pad;
+  const SDL_PropertiesID props = SDL_GetGamepadProperties(pad);
+  slot->rumble = SDL_GetBooleanProperty(props, SDL_PROP_GAMEPAD_CAP_RUMBLE_BOOLEAN, false);
+  slot->trigger_rumble = SDL_GetBooleanProperty(props,
+      SDL_PROP_GAMEPAD_CAP_TRIGGER_RUMBLE_BOOLEAN, false);
   /* Native SDL access also identifies the Deck when DMI is unavailable.
    * Steam Virtual Gamepad's ID is shared with desktop PCs and is not evidence
    * of Deck hardware. */
@@ -215,6 +291,8 @@ static void RemoveGamepad(SDL_JoystickID id) {
   if (slot < 0) return;
   RuntimeLog_Printf("[input] gamepad %d disconnected: %s\n",
           slot + 1, s_pads[slot].name);
+  if (id == s_rumble.id) StopRumble();
+  if (id == s_last_pad_input) s_last_pad_input = 0;
   SDL_CloseGamepad(s_pads[slot].pad);
   for (int i = slot; i + 1 < s_pad_count; i++) s_pads[i] = s_pads[i + 1];
   s_pad_count--;
@@ -288,6 +366,8 @@ void InputMap_Init(void) {
 }
 
 void InputMap_Shutdown(void) {
+  StopRumble();
+  s_last_pad_input = 0;
   s_angel_controls_active = false;
   if (s_watching_gamepads) {
     SDL_RemoveEventWatch(TrackGamepadActivity, NULL);
@@ -794,6 +874,7 @@ SettingChangeResult InputMap_ApplyBinding(const SettingDesc *desc,
 /* --- Runtime state -------------------------------------------------------- */
 
 void InputMap_Clear(void) {
+  StopRumble();
   s_key_bits = s_pad_bits = s_stick_bits = 0;
   s_host_axis_held = 0;
   s_host_key_held = 0;
@@ -835,6 +916,7 @@ void InputMap_HandleKey(int scancode, bool pressed, bool repeated) {
   for (int a = 0; a < kInputAction_Count; a++) {
     if (g_settings.input_bind[kInputClass_Keyboard][a] != want) continue;
     if (a < kInputAction_PadCount) {
+      if (pressed && !repeated) s_last_pad_input = 0;
       if (!repeated) SetActionBit(&s_key_bits, (InputAction)a, pressed);
     } else if (INPUT_ACTION_IS_ANALOG(a)) {
       /* Polled, not dispatched — see InputMap_AnalogAction. */
@@ -1010,6 +1092,7 @@ uint32 InputMap_ArbitrateState(InputDeviceMode mode, bool gamepad_connected, boo
 
 void InputMap_HandlePadButton(SDL_GamepadButton button, bool pressed) {
   if (button < 0 || button >= SDL_GAMEPAD_BUTTON_COUNT) return;
+  if (pressed && SelectedGamepad()) s_last_pad_input = SelectedGamepad()->id;
   const bool was_pressed = s_pad_button_down[button];
   s_pad_button_down[button] = pressed;
   uint32 want = INPUT_BIND_MAKE(kInputBind_PadButton, button, false);
@@ -1181,6 +1264,10 @@ void InputMap_HandleEvent(const SDL_Event *event) {
     case SDL_EVENT_GAMEPAD_AXIS_MOTION:
       InputMap_ObserveStickMotion(event);
       if (!JoystickIsSelected(event->gaxis.which)) break;
+      if (AxisIsActive(event->gaxis.axis, event->gaxis.value,
+          kInputAxisMaximumMagnitude * LeftStickDeadzonePercent() / kPercentScale,
+          kInputAxisMaximumMagnitude * RightStickDeadzonePercent() / kPercentScale))
+        s_last_pad_input = event->gaxis.which;
       HandlePadAxis((SDL_GamepadAxis)event->gaxis.axis, event->gaxis.value);
       break;
     default:

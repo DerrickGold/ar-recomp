@@ -678,7 +678,8 @@ static void OrderMenuRows(const MenuTab *tab) {
     "-", "audio_frequency", "audio_samples", NULL
   };
   static const char *const input[] = {
-    "input_device", "input_gamepad_slot", "input_analog_angel", "input_stick_as_dpad",
+    "input_device", "input_gamepad_slot", "input_rumble", "input_rumble_strength",
+    "-", "input_analog_angel", "input_stick_as_dpad",
     "input_stick_deadzone", "input_test_sticks",
     "-", "input_cam_sensitivity", "input_cam_invert_y", "input_cam_deadzone", NULL
   };
