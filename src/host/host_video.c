@@ -194,8 +194,16 @@ void HostVideo_Create(const char *title, bool hidden_capture) {
    * feature requirements are prepared and gated before gameplay below. */
   g_settings.gpu_shaders_enabled = true;  /* legacy config/UI mirror */
   if (!ArSdlRenderBackend_CreateForWindow(
-          &g_render_device, g_window, SelectGpuDriver()))
+          &g_render_device, g_window, SelectGpuDriver())) {
+#ifdef AR_IOS
+    char reason[512];
+    SDL_snprintf(reason, sizeof reason, "SDL GPU render backend creation failed: %s",
+                 SDL_GetError());
+    Die(reason);
+#else
     Die("SDL GPU render backend creation failed");
+#endif
+  }
 #ifdef __ANDROID__
   /* Held upright, a phone gives the game the top half of the screen and the
    * touch controls the bottom half. */
@@ -255,7 +263,7 @@ static void EndTouchMenuLayer(void) {
 }
 
 void HostVideo_InstallTouchMenu(void) {
-#ifdef __ANDROID__
+#if defined(__ANDROID__) || defined(AR_IOS)
   const bool default_touch = true;
 #else
   /* Preserve the desktop development override for the Auto preference. */

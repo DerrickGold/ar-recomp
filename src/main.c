@@ -1,9 +1,8 @@
 #include <stdio.h>
 #include <string.h>
-#if defined(_WIN32) || defined(__ANDROID__)
+#if defined(_WIN32) || defined(__ANDROID__) || defined(AR_IOS)
 #include <SDL3/SDL.h>
-/* Windows: SDL supplies UTF-8 argv from the wide command line. Android: this
- * renames main to SDL_main, which SDLActivity calls from libmain.so. */
+/* SDL supplies UTF-8 argv on Windows and owns the mobile app entry points. */
 #include <SDL3/SDL_main.h>
 #endif
 

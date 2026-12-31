@@ -105,7 +105,15 @@ else()
     message(STATUS "snesrecomp SIMD: portable implementation forced")
 endif()
 
-find_package(SDL3 3.4.0 REQUIRED)
+if(IOS AND AR_IOS_SDL_SOURCE)
+    set(SDL_SHARED OFF)
+    set(SDL_STATIC ON)
+    set(SDL_TEST_LIBRARY OFF)
+    set(SDL_INSTALL OFF)
+    add_subdirectory("${AR_IOS_SDL_SOURCE}" sdl3 EXCLUDE_FROM_ALL)
+else()
+    find_package(SDL3 3.4.0 REQUIRED)
+endif()
 
 # Optional local USB reader for original Xbox One controllers on macOS.
 # Empty by default: normal builds keep their existing SDL dependencies.
@@ -407,6 +415,28 @@ add_executable(ActRaiserRecomp
 )
 include(cmake/ImportedGames.cmake)
 target_link_libraries(ActRaiserRecomp PRIVATE actraiser_regional_rules)
+if(IOS)
+    if(CMAKE_OSX_SYSROOT MATCHES "[Ss]imulator")
+        set(AR_IOS_PLATFORM iPhoneSimulator)
+    else()
+        set(AR_IOS_PLATFORM iPhoneOS)
+    endif()
+    set_target_properties(ActRaiserRecomp PROPERTIES MACOSX_BUNDLE TRUE
+        XCODE_ATTRIBUTE_PRODUCT_BUNDLE_IDENTIFIER "${AR_IOS_BUNDLE_ID}"
+        XCODE_ATTRIBUTE_TARGETED_DEVICE_FAMILY "1"
+        XCODE_ATTRIBUTE_CODE_SIGN_STYLE Automatic
+        MACOSX_BUNDLE_INFO_PLIST "${CMAKE_CURRENT_SOURCE_DIR}/tools/ios/Info.plist.in")
+    set(_ios_rom "${CMAKE_CURRENT_SOURCE_DIR}/build/ios/user-rom.sfc")
+    set(_ios_defaults installer/packaging/templates/config.ini action-effects.ini diorama-layers.ini)
+    set_source_files_properties("${_ios_rom}" ${_ios_defaults} PROPERTIES MACOSX_PACKAGE_LOCATION Resources)
+    target_sources(ActRaiserRecomp PRIVATE "${_ios_rom}" ${_ios_defaults})
+    if(CMAKE_GENERATOR STREQUAL "Xcode")
+        # Let Xcode's Signing & Capabilities editor set the installed ID.
+        set(AR_IOS_BUNDLE_ID "$(PRODUCT_BUNDLE_IDENTIFIER)")
+    endif()
+    target_compile_definitions(ActRaiserRecomp PRIVATE AR_IOS=1)
+    target_link_options(ActRaiserRecomp PRIVATE -ObjC)
+endif()
 
 # Use the same original sword artwork as Builder-produced game executables.
 # Raw development builds remain regular binaries, with no app-bundle staging.

@@ -24,8 +24,8 @@
 #if defined(AR_PLATFORM_COROUTINE)
 #include "ar_platform_coroutine.h"
 #define AR_COROUTINE_ASM 1
-#elif defined(__ANDROID__) && defined(__aarch64__)
-/* Bionic declares ucontext_t but implements none of its context functions. */
+#elif (defined(__ANDROID__) || defined(AR_IOS)) && defined(__aarch64__)
+/* The mobile ports use an explicit stack switch instead of ucontext. */
 #define AR_COROUTINE_ASM 1
 #endif
 #ifdef _WIN32

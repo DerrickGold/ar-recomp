@@ -3,6 +3,10 @@
 
 #include "app/ini_upgrade_apply.h"
 
+#ifdef AR_IOS
+#include <SDL3/SDL_filesystem.h>
+#endif
+
 #include <errno.h>
 #include <stdbool.h>
 #include <stdio.h>
@@ -186,7 +190,14 @@ void IniUpgrade_ApplyShippedDefaults(void) {
     UserDataFile(live_path, sizeof live_path, leaf);
 
     char default_path[kIniUpgradePathMax];
+#ifdef AR_IOS
+    /* The read-only bundle is separate from the writable working directory. */
+    const char *base = SDL_GetBasePath();
+    if (!base || snprintf(default_path, sizeof default_path, "%s%s", base, leaf) >=
+                     (int)sizeof default_path) continue;
+#else
     snprintf(default_path, sizeof default_path, "defaults/%s", leaf);
+#endif
 
     char *shipped = ReadWholeFile(default_path, NULL);
     if (!shipped) continue;   /* no default for this file: nothing to do */

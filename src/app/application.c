@@ -120,6 +120,20 @@ static int Application_ParseArgs(Application *app, int argc, char **argv) {
     return 1;
   }
   if (!app->rom_path) app->rom_path = android_rom;
+#elif defined(AR_IOS)
+  /* Read the cartridge from the app bundle. The existing data-root path
+   * below keeps saves, logs and settings in writable application storage. */
+  const char *base = SDL_GetBasePath();
+  char *prefs = SDL_GetPrefPath("ActRaiserRecomp", "Game");
+  static char ios_rom[kHostPathCapacity];
+  if (!base || !prefs || SDL_setenv_unsafe("AR_USER_DATA_DIR", prefs, 1) != 0 ||
+      SDL_snprintf(ios_rom, sizeof ios_rom, "%suser-rom.sfc", base) >= (int)sizeof ios_rom) {
+    SDL_free(prefs);
+    SDL_Log("Could not resolve iOS storage: %s", SDL_GetError());
+    return 1;
+  }
+  SDL_free(prefs);
+  app->rom_path = ios_rom;
 #endif
 
   /* Desktop launchers resolve portable/custom/global storage once and pass

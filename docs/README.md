@@ -13,6 +13,8 @@ Read the notes for each version on [GitHub Releases](https://github.com/DerrickG
   save locations, and packaging a local build.
 - [Android setup and source builds](android.md) — installing the experimental
   APK, touch controls, and data locations.
+- [iPhone source builds](ios.md) — building your own copy on a Mac, testing
+  in Simulator, and signing for a connected iPhone.
 - [Performance overlay](performance-overlay.md) — reading frame timings
   and reporting a slow scene.
 

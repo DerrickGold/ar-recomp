@@ -65,6 +65,8 @@ static bool s_android_tv;
 static bool ControlsEnabled(void) {
 #ifdef __ANDROID__
   const bool platform_touch = !s_android_tv;
+#elif defined(AR_IOS)
+  const bool platform_touch = true;
 #else
   const bool platform_touch = false;
 #endif

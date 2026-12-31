@@ -232,6 +232,13 @@ dev: config.ini
 	cmake --build --preset play
 	@echo "Built ./build-release/ActRaiserRecomp — run it with: ./build-release/ActRaiserRecomp $(ROM) --config config.ini"
 
+.PHONY: ios ios-sim ios-xcode
+ios: IOS_TARGET = device
+ios-sim: IOS_TARGET = simulator
+ios-xcode: IOS_TARGET = xcode
+ios ios-sim ios-xcode:
+	$(PYTHON) tools/ios/build.py $(IOS_TARGET) --rom $(call shell_quote,$(ROM)) $(if $(filter 1,$(INSTALL)),--install)
+
 # Android preview build (docs/android.md): a debug APK for USB testing, built
 # without the Builder. Needs JDK 17 and the Android SDK/NDK listed in
 # tools/android/build-apk.sh. INSTALL=1 also installs and launches it over adb.

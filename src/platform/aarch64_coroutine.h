@@ -19,10 +19,15 @@ void ArCoroutine_Entry(void);
 __asm__(
     ".text\n"
     ".p2align 2\n"
+#ifdef __APPLE__
+    ".private_extern _ArCoroutine_Switch\n"
+    "_ArCoroutine_Switch:\n"
+#else
     ".global ArCoroutine_Switch\n"
     ".hidden ArCoroutine_Switch\n"
     ".type ArCoroutine_Switch, %function\n"
     "ArCoroutine_Switch:\n"
+#endif
     "  sub sp, sp, #160\n"
     "  stp x19, x20, [sp, #0]\n"
     "  stp x21, x22, [sp, #16]\n"
@@ -49,6 +54,10 @@ __asm__(
     "  ldp d14, d15, [sp, #144]\n"
     "  add sp, sp, #160\n"
     "  ret\n"
+#ifdef __APPLE__
+    ".private_extern _ArCoroutine_Entry\n"
+    "_ArCoroutine_Entry:\n"
+#else
     ".size ArCoroutine_Switch, .-ArCoroutine_Switch\n"
     /* First resume of a fresh stack "returns" here with the entry function
      * in x20. A coroutine entry never returns; trap if it ever does. */
@@ -56,9 +65,13 @@ __asm__(
     ".hidden ArCoroutine_Entry\n"
     ".type ArCoroutine_Entry, %function\n"
     "ArCoroutine_Entry:\n"
+#endif
     "  blr x20\n"
     "  brk #0\n"
-    ".size ArCoroutine_Entry, .-ArCoroutine_Entry\n");
+#ifndef __APPLE__
+    ".size ArCoroutine_Entry, .-ArCoroutine_Entry\n"
+#endif
+);
 
 /* Builds the frame ArCoroutine_Switch pops on the first resume of STACK and
  * returns the stack pointer to resume. */

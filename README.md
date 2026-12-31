@@ -45,6 +45,7 @@ on an independent decompilation.
 | Action stage graphics | 🔵 Ongoing polish | Action stages in all six lands have their own environmental effects. Widescreen artwork, Diorama backgrounds and skyboxes, and Voxel rooms are still being refined, including Death Heim. |
 | Desktop platforms | ✅ Major platforms tested | Windows, Apple Silicon macOS, and Steam Deck are playable. Builds are also available for Intel macOS and desktop Linux. |
 | Android | 🟡 Experimental | Install the Builder APK and build on your device. Requires Android 10+, arm64, and Vulkan. Device coverage and performance still need extensive testing. See [Android setup](docs/android.md#installing-a-released-android-builder). |
+| iPhone | 🟡 Experimental, source only | [Build your own copy on a Mac](docs/ios.md) with Xcode and your USA ROM. Tested in Simulator. Signing and play on a physical iPhone still need testing. |
 | Localization | ✅ Available | Create and export translations in Workshop, then install and enable them in Manage Mods. See [Language packs](docs/language-packs.md). |
 | Mod packs | ✅ Asset packs available | Install and choose music, instruments, title artwork, languages, and manuals in `.o2r` packs. Broader mod support is planned. See [Mod packs](#mod-packs). |
 | Regional rules | 🔵 Ready for more testing | US, Japanese, and European rules are implemented. More playtesting across campaigns and settings combinations is needed. |
@@ -605,6 +606,9 @@ See [regional rules](docs/actraiser-1/regional-settings.md) and
 ## Development
 
 ### Build from source
+
+For iPhone, follow the [iPhone build guide](docs/ios.md). It covers Xcode,
+Simulator and signing your own build. The steps below build the desktop game.
 
 Install Go 1.27.4 or newer, CMake 3.25 or newer, GNU Make, a C/C++ compiler,
 and the development libraries for SDL3 3.4+ and SDL3_ttf 3.2+. On macOS you
